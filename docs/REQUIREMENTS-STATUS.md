@@ -1,10 +1,10 @@
 # Requirements Status
 
 > version: V1.0
-> current_stage: 12_acceptance
-> stage_status: mixed
-> confirmed_scope: stage11_r3_and_stage12_acceptance_and_confirmed_v1_scope
-> pending_scope: stage13_overall_freeze_signoff_development_admission_and_runtime_evidence
+> current_stage: 13_v1_document_freeze
+> stage_status: confirmed
+> confirmed_scope: stage13_confirmed_v1_document_baseline_only
+> pending_scope: stage14_master_prompt_development_admission_and_runtime_evidence
 > client_baseline_status: confirmed
 > staff_business_rules_status: confirmed
 > change_policy: record_required
@@ -15,7 +15,7 @@
 
 ## 1. 当前结论
 
-- 当前进入阶段 12，锁定验收标准与已确认 V1.0 范围。首条 A1_CORE 链路优先完成预约、确认、到店开工、服务完成、线下收款、顾客回看。整体冻结签收沿项目流程的阶段 13。 [验收与冻结清单](12-v1-acceptance-and-freeze.md) · [开工计划](12-a1-core-monorepo-kickoff.md)
+- 阶段 13 已完成 V1.0 已确认文档冻结。首条 A1_CORE 优先完成预约、确认、到店开工、服务完成、线下收款、顾客回看。正式开工及真实应用验收按准入执行。 [冻结记录](13-v1-document-freeze.md) · [验收清单](12-v1-acceptance-and-freeze.md) · [开工与上线路线图](12-a1-core-monorepo-kickoff.md)
 - 客户端 V1.0 业务基线及店员端本批业务规则已确认，待执行的页面与技术事项依正式模块分批。
 - 所有门店业务操作均不设置老板审批或二次审批。只有消费退款、充值退款和免单的原因必填；其他原因均选填。每次成功修改自动记录操作人、服务端时间、修改前值和修改后值。
 - 消费结算成功后，最终应收、实收、付款拆分和收款时间锁定。少收在原单追加补收，多收或不应收走退款；不提供更正收款或直接覆盖余额。
@@ -79,7 +79,7 @@
 - 🟡 10 UI / Design System（客户端部分提前并行）
 - ✅ 11 技术架构（R3 定稿；目标环境按阶段 12 取证）
 - 🟡 12 测试与验收（标准、冻结清单和开工计划已收口，应用联测待执行）
-- ⬜ 13 V1.0 需求冻结（整体范围待最终签收）
+- ✅ 13 V1.0 需求冻结（已确认文档范围已签收）
 - ⬜ 14 Codex Master Prompt
 - ⬜ 15 Codex 开发
 - ⬜ 16 项目审查
@@ -99,7 +99,7 @@
 | 平台 Web 后台 | 账号密码、独立多账号同权限、3 组 9 项页面、单店导出和受限修复已列入正式范围。双端核心验收通过后接入 Web，依赖平台处理的功能随对应动作和回写验收开放。账号管理及技术契约待设计 | [05](05-platform-web-admin.md) |
 | 首批 API 与鉴权 | 双端核心契约 0.3.0 已定稿，平台 API 及 §9 依赖事项按后续阶段收口 | [08](08-api-and-authorization.md) |
 | 数据库与运行设计 | 首批 V001、V002 R3 和阶段 11 运行设计已定稿，目标环境、真实 AppID 和实测运行证据按阶段 12 验收 | [11](11-technical-architecture-and-runtime.md) · [验证](11-runtime-verification.md) |
-| V1.0 验收／冻结清单 | 已确认业务范围和首条交付顺序已列，真实运行验收与整体冻结签收待执行 | [12](12-v1-acceptance-and-freeze.md) · [开工计划](12-a1-core-monorepo-kickoff.md) |
+| V1.0 验收／冻结清单 | 已确认文档范围已冻结，真实应用和目标环境验收待执行 | [13 冻结记录](13-v1-document-freeze.md) · [12 验收清单](12-v1-acceptance-and-freeze.md) · [路线图](12-a1-core-monorepo-kickoff.md) |
 | UI | 顾客端精确视觉在阶段10继续收口；店员端页面布局与菜单排序已锁定 | 10a～10c、10d |
 | 字段、API、DTO、事件、数据库命名 | 734 个逻辑字段（C=324／S=365／D=45／P=0）以注册表为唯一依据。退役字段禁新写，物理契约继续另行设计 | FIELD-REGISTRY |
 

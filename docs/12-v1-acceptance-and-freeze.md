@@ -3,14 +3,14 @@
 > status: mixed
 > status_scope: stage12_acceptance_and_v1_freeze_inventory
 > confirmed_scope: confirmed_v1_scope_acceptance_criteria_and_a1_core_first_slice
-> pending_scope: stage13_overall_freeze_signoff_and_runtime_acceptance_evidence
+> pending_scope: formal_implementation_start_and_runtime_acceptance_evidence
 > development_readiness: partial
 > blocked_by: [DEC-EXEC-01, DEC-EXEC-02]
 > technical_baseline: openapi_0.3.0_v001_v002_r3
 
 ## 1. 冻结基线
 
-阶段 12 锁定验收标准和已经确认的 V1.0 规则，先交付可验收的双端首链路。V1.0 整体冻结签收沿用项目流程的阶段 13。尚待拍板的功能、环境和接口映射在本清单列明，按对应批次关闭；签收时以主仓提交标识验收版本。社区小店按一人或两三人日常运营走查；同一员工可以确认预约、开工、完成和登记收款。 [总流程](00-project-workflow.md) · [当前状态](REQUIREMENTS-STATUS.md)
+阶段 12 锁定验收标准和已经确认的 V1.0 规则，先交付可验收的双端首链路。已确认文档的冻结签收见[阶段 13 冻结记录](13-v1-document-freeze.md)。尚待拍板的功能、环境和接口映射在本清单列明，按对应批次关闭；签收时以主仓提交标识验收版本。社区小店按一人或两三人日常运营走查；同一员工可以确认预约、开工、完成和登记收款。 [总流程](00-project-workflow.md) · [当前状态](REQUIREMENTS-STATUS.md)
 
 | 基线 | 锁定内容 | 权威入口 |
 |---|---|---|
