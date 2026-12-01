@@ -129,7 +129,7 @@ LIMIT 1
                         if (!Set.of("cash", "wechat", "alipay", "other", "wallet").contains(method)
                                 || !methods.add(method)) throw Fault.bad();
                         var amount = positive(row, "payment_amount");
-                        if (row.has("external_collection_id")) {
+                        if (row.hasNonNull("external_collection_id")) {
                             id(text(row, "external_collection_id", 20));
                             throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
                         }
@@ -139,7 +139,7 @@ LIMIT 1
                     if (total.compareTo(expected) != 0)
                         throw new Fault(422, "PAYMENT_TOTAL_MISMATCH");
                     if (methods.contains("wallet")) throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
-                    if (input.has("coupon_lock_token")
+                    if (input.hasNonNull("coupon_lock_token")
                             || !db.rows(
                                             "SELECT coupon_instance_id FROM coupon_settlement_lock"
                                                 + " WHERE store_id=? AND order_id=? FOR UPDATE",

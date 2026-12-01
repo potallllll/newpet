@@ -113,10 +113,12 @@ def exercise(base, sql):
         sql("DROP TRIGGER k4_fail_delivery",admin=True)
     assert facts()==untouched
     gate=Barrier(2)
+    with_nulls={**payment,"coupon_lock_token":None,
+                "payment_splits":[{**payment["payment_splits"][0],"external_collection_id":None}]}
     def parallel(key):
         gate.wait()
         try:
-            return pay(key,want=201)
+            return pay(key,with_nulls,want=201)
         except AssertionError as exc:
             assert exc.args[0]==("recordInitialPayment",409,"VERSION_CONFLICT",201), exc
             return None
@@ -126,7 +128,7 @@ def exercise(base, sql):
     assert sum(r is not None for r in results)==1
     paid=next(r for r in results if r)
     winning=keys[results.index(paid)]
-    assert pay(winning,want=201)==paid
+    assert pay(winning,with_nulls,want=201)==paid
     pay(winning,{**payment,"payment_splits":[{"payment_method":"wechat","payment_amount":amount}]},want=409,error="IDEMPOTENCY_CONFLICT")
     pay("k4-again-paid",{**payment,"order_amount_version":"2"},want=409,error="STATE_CONFLICT")
     assert facts().split("\t")==["2","80.00","paid","1","1","0","0","0","1","1","1"]
