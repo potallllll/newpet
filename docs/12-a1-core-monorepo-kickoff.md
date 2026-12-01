@@ -1,41 +1,129 @@
-# 12｜首批单仓初始化开工计划
+# 12｜首批单仓开工与 V1.0 上线路线图
 
 > status: mixed
 > status_scope: stage12_a1_core_kickoff_plan
 > confirmed_scope: repository_layout_delivery_order_and_first_slice_acceptance
-> pending_scope: formal_implementation_start_environment_and_delivery_owners
+> pending_scope: formal_implementation_start_environment_delivery_owners_and_full_rollout_schedule
 > development_readiness: partial
 > blocked_by: [DEC-EXEC-01, DEC-EXEC-02]
+> planning_baseline: 2eae5df5ceec8dc1914adfae5af6716811b294eb
 
-首批在 `potallllll/newpet` 单仓推进，第一条可运行功能从客户预约到原账单回看。使用阶段 11 定稿及阶段 08 OpenAPI 0.3.0。建议从验收基线新建 `codex/a1-core-init` 实施分支，按下列顺序提交。正式开工前登记实际分支、环境和负责人。 [冻结清单](12-v1-acceptance-and-freeze.md) · [技术架构](11-technical-architecture-and-runtime.md)
+## 1. 首条交付与全程里程碑
 
-## 1. 初始化与交付顺序
+在 `potallllll/newpet` 单仓推进。第一条可运行链路是**顾客预约 → 门店确认 → 到店检查并开工 → 服务完成 → 登记线下实收 → 顾客回看原账单**。K0～K5 是 M1 的开工步骤；M2～M7 继续覆盖双端剩余功能、发布和后置的平台 Web。M2～M7 的具体日期、负责人和环境随各批次登记。开工分支建议为 `codex/a1-core-init`。本路线图引用现行业务规则和阶段 08 契约，阶段 13 整体冻结签收及 DEC-EXEC-01／02 的剩余事项按状态页执行。 [冻结清单](12-v1-acceptance-and-freeze.md) · [技术架构](11-technical-architecture-and-runtime.md) · [当前状态](REQUIREMENTS-STATUS.md)
 
-| 顺序 | 交付范围 | 达成条件 |
+| 里程碑 | 交付 | 进入下一步的证据 |
 |---|---|---|
-| K0 · 准备 | 在 GitHub `main` 锁定基线和迁移指纹；登记开发分支、前后端接口与验收负责人、开发／联调环境、目标部署及凭证注入方式。分开记录占位开发、有效测试号和正式发布。 | 按 DEC-EXEC-01／02 记录决策和授权。仅记录环境与凭证变量名，密钥由受保护环境注入。 |
-| K1 · 单仓骨架 | `backend/` 的 Java 21、Spring Boot 3.5 系列、Maven Wrapper 和 Flyway；`apps/customer-miniapp/`、`apps/staff-miniapp/` 建 uni-app Vue 3 双入口，共用 API 类型和开发构建锁文件；给 `apps/platform-web/` 预留目录。MySQL 8.0、Redis 7.x 兼容；登记精确版本及实际构建命令。 | 可从干净检出构建双端及后端，依赖可复现。用仓库的 V001、V002 在空库和带存量演练，打开应用检查实际 Flyway 历史与校验和。开发集成环境启动数据库、Redis 与 API，有真实健康状态。 |
-| K2 · 身份与原预约 | 两端会话与手机号校验；公开店铺与可预约洗护项目；顾客本人宠物；原预约提交、店员列表/详情及确认。 | 双端凭证受众、本店／本人范围、幂等回执与预约上屏；插入跨店和过期身份负例。若跨 AppID 可信证据未具备，按阶段 08/11 条件保持相应跨端换绑关闭。 |
-| K3 · 到店、开始、完成 | 确认预约关联唯一原单；原预约到店转单，逐宠完成真实检查，再手动开始；完成时确认新增异常，走原站内通知规则。 | 状态、版本、检查、审计和事件同一事务提交。服务完成、账单未收款可从顾客端读回。多宠、快开或复杂路径按正式验收继续接入。 |
-| K4 · 线下记账和回看 | 先实现单宠洗护、单笔线下渠道、原订单结算。复用原结算允许的金额与支付逻辑，再从顾客的原账单和服务记录读出一致结果。 | 付款事实、业绩归属、审计和原账单一致。金额或版本不符拒绝，重复收款不写第二笔。真实交易时间与录入时间分开，线下联调按合成环境或门店实际约定取证。 |
-| K5 · 首条签收 | 关闭完整平台 Web，跑阶段 12 六步主链；重跑拒绝、停用、并发、重放、网络中断和异常检查。两个有效微信测试号的实际能力独立验证。 | 双端录像或步骤记录、接口请求 ID、脱敏事务证据、构建和迁移版本齐全。主链通过后，再扩 A1_CORE 的寄养、商品、退款等路径，再按依赖开 A2_ENABLER 和 A_DEPENDENT。 |
+| M1 · 预约与收款首链 | 执行 K0～K5，同时启动外部准备。首链选择 23 个已登记操作，优先验证单宠、单项目、单笔真实线下渠道。 | 同一预约、原服务、原结算及顾客账单一致。重复提交、越权、过期会话和错误应收均有前后状态证据。 |
+| M2 · 双端服务与寄养 | 补营业配置、店员及档案、预约改期／终止、快开、洗美与护理、寄养多宠和分批离店、挂单、站内通知。 | 多宠只结本批、未收可按规则修正离店时间、结算后时间和原账目受保护。店员停用后旧会话失效，站内消息可读。 |
+| M3 · 商品、钱包与原单账务 | 补单 SKU、购物车、商品需求、预占和超时扫描、手录入库、消费补收与退款、充值／充值退款、选券及业绩核对。 | 库存、钱包、券、资金和审计能按原单对账。锁、超时、重试、原路退款及赠送权益已用的分支通过。 |
+| M4 · 按依赖开放的能力 | 接入私有媒体四步、真实收款凭证和超时商品补记、邀请码、AI 拍照入库／洗护报告，以及已获微信授权的订阅通知。 | 真实供应商或微信证据齐全后逐项开开关。未满足依赖的功能按契约显示原状态；无图服务和手录入库仍可用。 |
+| M5 · 预发布验收 | 对拟发布范围做并发压测、故障注入、备份及 PITR、版本回滚、真机和发布配置检查。 | 验收记录能复跑，首批拟发布的操作和业务用例逐项签收。阻断问题全部关闭，拟延后能力明确范围、依赖和关闭状态。 |
+| M6 · 双端提审、灰度与正式放量 | 分别提交两个小程序；获得对应批准后进入受控试点，完成 7 天并行记账核对，再独立放量。 | 两端审核、真实构建和回执一致；试点日报、账务和业务状态对齐，故障回退已演练。 |
+| M7 · 平台 Web | 双端稳定后，评审后续迁移和平台 API，完成 `apps/platform-web/` 的建设及独立域名发布。 | 平台身份、导出、受限修复等按阶段 05 验收；平台 Web 停用时双端核心链正常。 |
 
-## 2. 首链路接口交接
+## 2. M1 单仓初始化与首链
 
-路径和 DTO 直接从主仓 OpenAPI 生成。下表使用正式 `operationId`，具体方法、字段、响应及版本以现有契约为准。
+| 步骤 | 交付与通过条件 |
+|---|---|
+| K0 · 准备 | 从当前 `main` 固定阶段 08 OpenAPI 0.3.0 和阶段 11 V001／V002 R3，登记开发分支、双端与后端负责人、联调和验收负责人、部署目标及选择的环境。区分本地占位、有效测试号和生产正式 AppID；只登记密钥引用和变量名。 |
+| K1 · 骨架与联调数据 | 建 `backend/`（Java 21、Spring Boot 3.5 系列、Maven Wrapper、Flyway）、`apps/customer-miniapp/`、`apps/staff-miniapp/`（uni-app Vue 3），预留 `apps/platform-web/`。MySQL 8.0、Redis 7.x 兼容，锁定实际版本及构建命令。空库和带存量迁移均检查 Flyway 历史。独立测试种子按下文执行，验收从全新检出完成构建、种子重跑及健康检查。 |
+| K2 · 身份、冷启动和预约 | 双端接微信与手机号认证，会话回查先于进入需要权限的页面。顾客选门店和本人宠物发预约，店员从列表进入详情并确认。实测冷启动时的有效会话、已过期凭证、店员停用及恢复，旧会话不会复活；另验跨店、错误受众及同键重试。 |
+| K3 · 到店、开工、完成 | 原预约转唯一服务单，逐宠检查后手动开始。完成时确认有无新增异常，照片和普通说明依规则选填。完成后顾客能从原服务读回，账单显示实收尚未登记；按原规则提交审计和站内通知事件。 |
+| K4 · 原单收款和回看 | 员工从原订单结算范围登记实际线下渠道与发生时间，写入一笔初始付款，按真实归属记账；顾客从本人订单及服务回查。收款请求只断言服务端当前应收，金额、版本或权限不符无业务副作用。 |
+| K5 · 首链签收 | 关闭完整平台 Web，跑 A1-E2E-01～06 并保留真实端、请求和数据库证据。验证断线回原单、重复和并发、越店、员工停用及异常检查。测试号无法提供的真实微信能力单独标记 `blocked`。 |
 
-| 参与端 | 实现批次 | 接口和业务守卫 |
+### K1 联调种子与环境边界
+
+- 提供可按稳定业务标识重跑的独立种子脚本，放在 Flyway 迁移目录外。空库先跑原 V001／V002，再显式执行种子。仅接收经过校验的本地库或隔离联调库，生产及未列入许可的目标立即退出。脚本只处理本轮创建的联调记录，保留执行日志，不覆盖已有业务、口令或密钥。
+- 最少包括双端 `auth_wechat_app` 登记、1 家可预约门店、1 个有效老板或店员身份及任职关系、2 个启用洗护项目。本地用独立合成顾客与 1 只自有宠物，另准备不同门店或不同顾客的负例身份。首次执行、重复执行和换用空库执行的结果均须可复验。建店和项目维护在契约中属 `A2_ENABLER`，K2 可直接使用已准备的测试门店。
+- 本地 AppID 占位值沿现有配置。Spring 合成认证实现用 `@Profile("local")` 隔离；启动配置校验同时拒绝联调或生产启用合成认证，CI 检查生产配置及真实构建。隔离真机联调从环境注入双端有效测试 AppID，测试顾客通过真实微信与手机号认证建立身份，店员通过已验证的测试身份关联任职。合成结果只记本地证据。 [AppID 配置](../infra/wechat/development-appids.json) · [发布检查](../scripts/check_miniapp_release.py)
+
+### K2～K4 接口交接
+
+| 步骤 | 契约操作 | 关键验证 |
 |---|---|---|
-| 双端 | K2 | `exchangeWeChat`、`verifyWeChatPhone`，相同平台身份与各端受众按凭证校验。公开目录 `listPublicStores`／`getPublicStore`／`listPublicAppointmentServices`；顾客宠物 `listOwnedPets`／`createOwnedPet`。 |
-| 顾客 → 店员 | K2 | `createAppointment`、`getOwnAppointment`、`listStaffAppointments`、`getStaffAppointment`、`confirmAppointment`。选店及原顾客关系以服务端确定，同一提交按幂等键处理。 |
-| 店员 | K3 | `convertAppointment`、`getStaffService`、`startService`、`completeService`。先转单再开始，按原预约和服务版本检查，服务结束后才进入收款。 |
-| 店员 → 顾客 | K4 | `getStaffOrder`、`getStaffSettlement`、`recordInitialPayment`、`getOwnService`、`listOwnOrders`、`getOwnOrder`。表单展示应收，提交时用 `final_receivable_amount` 断言核对；外部渠道填 `payment_occurred_at`。 |
+| K2 · 双端与目录 | `exchangeWeChat`、`verifyWeChatPhone`、`getSessionContext`、`listPublicStores`、`getPublicStore`、`listPublicAppointmentServices`、`listOwnedPets`、`createOwnedPet` | 两端冷启动持已有凭证访问 `GET /auth/session`，按服务端当前用户及经营关系进入对应页面；无凭证或确定失效则重新认证。网络或依赖故障提示重试，不沿用旧任职。 |
+| K2 · 顾客预约到门店 | `createAppointment`、`getOwnAppointment`、`listStaffAppointments`、`getStaffAppointment`、`confirmAppointment` | 服务端确定门店、顾客和父对象，同键仅提交一次。 |
+| K3 · 店员履约 | `convertAppointment`、`getStaffService`、`startService`、`completeService` | 原预约和服务版本符合条件才推进，服务完成才进入收款。 |
+| K4 · 收款及回看 | `getStaffOrder`、`getStaffSettlement`、`recordInitialPayment`、`getOwnService`、`listOwnOrders`、`getOwnOrder` | `final_receivable_amount` 用于断言，外部渠道提交实际 `payment_occurred_at`，顾客读取同一原单。 |
 
-后端先查可信会话、门店／本人、父对象，再校验状态与版本；同一事务写业务事实、审计及待投递事件。双端前端遇断线先查原单或使用原幂等键，根据真实结果恢复；本地缓存按现有规则在提交成功或退出时清理。店员可在少量操作内办完，每次业务确认沿原规则，流程签收记录实际点击、重复录入和跳转。 [OpenAPI](../contracts/openapi.batch-a.json) · [授权矩阵](../contracts/authorization-matrix.csv) · [验收用例](08-acceptance-matrix.md)
+后端验证当前会话、端受众、门店／本人、父对象、状态及版本。业务事实、审计和 Outbox 行在同一事务提交。M1 验主链原事件与站内最小投影；M2 接消息列表和已读，M4 再启微信订阅。端上断线先查原单或重用原幂等键，提交成功或退出按原规则清理本地临时缓存。 [OpenAPI](../contracts/openapi.batch-a.json) · [授权矩阵](../contracts/authorization-matrix.csv) · [验收用例](08-acceptance-matrix.md)
 
-## 3. 工程和环境准入
+## 3. M2～M4 剩余功能执行顺序
 
-- 配置仅登记样板。开发 AppID 用 `YOUR_CUSTOMER_APPID` 和 `YOUR_STAFF_APPID`。未取得有效测试号时只能运行标记为本地／合成的认证用例；真实微信、跨端身份及通知的验收分别留证。发布校验两个实际构建、生产配置和摘要回执。
-- CI 计划按顺序运行契约校验、迁移探针、后端测试、双端构建和 A1 冒烟。发布作业在受保护环境校验实际构建的 AppID。首批归档本地与 CI 可复跑的命令、可访问的真实集成环境、数据准备和恢复办法。
-- 开工时使用 `python -B tests/verify_contract.py --standards --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql`、`python -B tests/verify_release_guard.py` 和迁移手册的命令回归现有底座。实际后端、双端与目标服务的执行命令随 K1 工程一起登记。
-- `DEC-EXEC-01` 本次已明确首链范围和单仓计划，实际开发分支与开工授权待落实。 `DEC-EXEC-02` 本次明确 AppID 策略及配置入口，实际测试号／正式号分配、负责人与部署环境待登记。当前交付为正式技术基线和开工计划，应用验证状态随实际交付更新。 [执行标准](execution/deepseek-execution-standard.md) · [AppID 占位配置](../infra/wechat/development-appids.json) · [阶段 11 验证](11-runtime-verification.md)
+| 顺序 | 实施与验证 |
+|---|---|
+| M2.1 · 身份、配置、预约补全 | 依次接任职邀请与入职管理、营业设置、服务项目及本店资料，再补顾客／店员预约列表、改期提议、撤销、拒绝和未到店。访问权限使用当前有效会话；跨端换绑须有可信微信分组证据。 |
+| M2.2 · 洗美护理和寄养 | 扩展快开、项目加项、历史、取消／中止与合法补改。寄养先入住和日常照护，再多宠独立记录及分批离店；已离店未收款可按版本修正实际离店时间并重算原批，保留首次确认事实。挂单与离店分离，挂单解除后保留历史。无图路径先通，M4 接媒体。 |
+| M3.1 · 商品和库存 | 先单 SKU、分类和库存校正／人工入库，再顾客需求、店员确认预占、结算出库、取消／超时扫描，最后实际退货回库。扫描和收款使用同一原单和预占事实竞争；不依据历史扫描结果覆盖已成交记录。寄养加餐沿有在住关联的普通商品。 |
+| M3.2 · 钱包、优惠与账务 | 先储值与账本读回，再券模板及发券，最后结算选券、锁券、释放和成功后核销。原单调价、免单、补收和消费退款按支付原渠道及钱包原组成处理；充值退款区分标准与老板协商模式，已用赠送权益不得静默进入自动计算。补齐订单归属和实际实收减退款的业绩取数。依赖外部凭证的补记在 M4 开放。 |
+| M4.1 · 媒体与凭证 | `createMediaUploadIntent` → 客户端上传本次对象 → `completeMediaUpload` 校验真实类型／尺寸／内容及不可变版本 → 父对象授权挂接后 `getAuthorizedMediaDownload`。验跨店、过期、对象替换和旧链接；寄养健康资料可直接挂原 `boarding_stay`，营业执照保留正式可见范围。外部收款证据和超期商品补记联验时间、分摊上限、原单、库存及幂等。 |
+| M4.2 · 渠道及受条件能力 | 验 Outbox 领取、租约回收、旧令牌拒回写、单次入站通知；微信订阅按真实授权和不确定投递规则降级。邀请码验证单次兑换、期限及密封回执。AI 拍照识别只回填原入库表单；AI 洗护报告按顾客发起及同单一次规则，广告或识别依赖未通过时保持对应能力关闭。 |
+
+操作清单在附录中逐个登记。上传动作、后台扫描、Outbox worker 和实际部署环节是工程交付，也纳入验收记录。当前未进入 OpenAPI 首批契约的业务，按归属模块、字段登记与冻结清单另行交付。 [寄养与店员端](04-staff-miniapp.md) · [原单账务](03d-customer-orders.md) · [钱包与券](03c-customer-wallet.md) · [商品与入库](03e-customer-products.md) · [运行恢复](11-operations-and-recovery.md)
+
+## 4. 外部前置与并行安排
+
+以 K0 为起点开办外部事项，每项登记实际负责人、发起日、预计日、回执、阻塞及替代的可验证范围。计划以依赖和回执推进，审核周期按地区、主体和服务商实际进度更新。
+
+| 事项 | 何时启动 | 最晚所需证据及未完成时的安排 |
+|---|---|---|
+| 域名、备案与 TLS | K0 并行确认 API、下载、平台 Web 所用域名及部署地区，核对域名 ICP 和两端小程序备案适用要求并提早报送。 | M5 确认预发布域名、证书和微信合法域名配置；M6 提审／公开访问前按适用要求拿回执并配好正式域名。平台独立域名的手续同步准备，开通在 M7。 |
+| 双端小程序主体和类目 | K0 核对发布主体、管理员、两个正式 AppID、微信要求的企业认证及适用宠物服务类目所需资料。同步准备体验号、隐私保护指引和审核路径。 | K2 真机联调使用有效测试环境；M6 两端分别校验主体、类目、隐私与正式构建资料。只按实际官方审核结果放行。 |
+| 微信开放平台／UnionID | K0 核对账号归属、关联资格、双端绑定和可信开放平台命名空间，申请相应权限。 | M2～M4 取两个有效应用的微信实际响应及归组证据。未取得可信证据时相应跨端换绑关闭；按现有同端认证流程继续联调。 |
+| 云 MySQL／Redis／私有对象存储 | K0 并行申请隔离联调和生产预发资源、网络、数据库备份归档、私有桶、KMS、告警及账户权限。 | K1 有可用 MySQL／Redis，M4 有私有存储、权限及授权下载，M5 有目标规格预发布、备份与恢复环境。生产凭证经受保护环境注入。 |
+
+## 5. M5～M6 验收、提审与灰度
+
+| 节点 | 执行动作及验收证据 |
+|---|---|
+| M5.1 · 全范围回归与并发 | 以阶段 08 的 59 条用例和 G12 技术准入为基准，逐条标明拟发布范围和实测结果。用并发连接试最后一件商品、同一张券和同一订单的券锁、同一退款余额／赠送权益、重复收款、预占到期与商品成交竞争。检查唯一业务事实、真实出入库和金额总额守恒；留准确的并发量、吞吐量、P95／P99、错误率与 DB 锁等待，按批准负载验收。 |
+| M5.2 · 故障与恢复 | 隔离预发模拟 Redis 断连、超时或清空，验证当前鉴权、限频降级、Outbox 与预占扫描继续、旧租约不能回写、库存／资金／券无重复写入。生产同规格预发跑第一次加密 MySQL 全备和连续 binlog PITR，恢复到独立实例并排除停止点后的事务；核对实收、退款、余额、库存、券、权限和对象版本。MySQL 目标 RPO ≤ 5 分钟、RTO ≤ 2 小时，私有对象目标 RPO ≤ 15 分钟、RTO ≤ 4 小时。演练记录故障时点、恢复点、可恢复服务时点，以及应用回退或前向修复处置。 |
+| M5.3 · 发布候选签收 | CI 做契约、迁移、后端测试、双端构建和 A1 冒烟；独立验证正式发布 AppID 及构建摘要回执、生产关闭合成认证、隐私和日志脱敏。真机走首链、门店关闭、停用会话和依赖降级，建立版本、开关和回退记录。 |
+| M6.1 · 两端分别向微信提审 | 登记正式 AppID、类目、隐私保护指引、协议及数据用途、合法域名、审核账号／体验入口和最短审核路径。记录每端提交、补件与通过的版本。获得所需批准后，使用已验签同一构建进入灰度。 |
+| M6.2 · 试点 7 天并行对账 | 在批准的少量社区门店运行连续 7 天。线下收付款只实际发生一次，店主用既有台账和 NewPet 独立核对事实；NewPet 每笔按原单入账一次。每日按原单及真实发生时间对预约、完成、收款、退款、余额和库存，登记差异、服务中断、责任人及修复版本；客流不足时补做实际样本再签收。 |
+| M6.3 · 放量或暂停 | 双端审核通过、试点对账无未解释差异、发布范围无阻断问题且回退演练通过后放量。发现越权、错账、重复收款或主链不可用时暂停扩大，按已批准回退方案保全原单和审计。修正后重跑受影响用例、对账并恢复放量。 |
+
+验收台账分别记录文档／Schema、合成数据库探针、实际接口、真机和目标环境。每条含提交 SHA、构建及迁移版本、环境、用例与请求 ID、预期、实测、脱敏证据及负责人。未执行记 `not_run`，环境通不过记 `blocked`。 [阶段 08 联测矩阵](08-acceptance-matrix.md) · [G12 技术准入](11-stage12-admission.md) · [运行与恢复目标](11-operations-and-recovery.md)
+
+## 6. M7 平台 Web 后置建设
+
+1. **先冻结平台契约与迁移方案。** 双端 M6 稳定后，按阶段 05 收口平台账号发放、重置、会话、导出留存和动作契约。建议下一可用迁移版本以 V003 评审，先建 `platform_admin`，再按阶段 09 终审 §9 为 `payment_record.actor_platform_id`、`refund_record.actor_platform_id`、`refund_request.editing_platform_id` 三处专属列同批补到平台账号主键的外键。先核对已有非空值和孤立引用，建立必要索引，验收引用约束后再开放平台代办及退款草稿入口。两份已入库迁移按原版本保留。`idempotency_record.actor_kind/actor_id` 和 `audit_log.actor_type/actor_id` 继续按各自的身份类型追溯经办人。平台账号使用独立账号密码，多账号统一权限，审计保留实际经办人。 [V001 SQL](../backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql) · [平台规范](05-platform-web-admin.md)
+2. **再上线平台能力。** 在 `apps/platform-web/` 按阶段 05 的三组九项逐批建设。优先账号鉴权、首页待办和按门店导出，再开放平台审核、客服及店员端异常受限修复。金额代办在授权条件满足时沿原单复用补收或退款，原账本与实际经办保留。每批联验跨端回写、敏感导出权限及中断时的业务降级。 [阶段 05 页面和权限](05-platform-web-admin.md)
+3. **独立域名、灰度及回退。** 完成平台 Web 域名、适用备案和 TLS，按平台权限配置独立会话、入口和告警。先在预发验证增量迁移、账号停用、导出与审计，再限量开放给平台人员。验收包括关闭平台 Web 或审核接口后的客户端与店员端回归。平台依赖的前台能力在对应平台动作与回写通过后单独开放。 [平台发布顺序](05-platform-web-admin.md) · [部署恢复](11-operations-and-recovery.md)
+
+## 7. 接口分批附录
+
+阶段 08 OpenAPI 0.3.0 共 **144 个操作**，契约标签为 **A1_CORE 103、A2_ENABLER 32、A_DEPENDENT 9**。下表按交付里程碑归档，每个操作只列一次；A2 的门店、项目或券模板能力可作为本批功能的先决工作，能力开放仍按契约 `x-release-gate` 判定。M5～M7 是验收、发布和后置平台动作，平台新增接口另行登记。
+
+交付分布为 **M1 23 项、M2 61 项、M3 51 项、M4 9 项**。
+
+| 里程碑 | 工作组 | 操作数 | OpenAPI 操作标识 |
+|---|---|---:|---|
+| M1 | 首链 K2～K4 | 23 | `exchangeWeChat`、`verifyWeChatPhone`、`getSessionContext`、`listPublicStores`、`getPublicStore`、`listPublicAppointmentServices`、`listOwnedPets`、`createOwnedPet`、`createAppointment`、`getOwnAppointment`、`listStaffAppointments`、`getStaffAppointment`、`confirmAppointment`、`convertAppointment`、`getStaffService`、`startService`、`completeService`、`getStaffOrder`、`getStaffSettlement`、`recordInitialPayment`、`getOwnService`、`listOwnOrders`、`getOwnOrder` |
+| M2 | 认证与任职 | 11 | `confirmWeChatRebind`、`logoutSession`、`previewStaffInvitation`、`acceptStaffInvitation`、`registerOwnerStore`、`createStaffInvitation`、`listStoreStaff`、`disableStaff`、`restoreStaff`、`removeStaff`、`changeOwnDisplayName` |
+| M2 | 门店与档案 | 14 | `getPublicBusinessHours`、`getBusinessSettings`、`replaceBusinessSettings`、`listStoreServiceItems`、`createServiceItem`、`updateServiceItem`、`disableServiceItem`、`restoreServiceItem`、`editOwnedPet`、`listStoreCustomers`、`createLocalCustomer`、`getLocalCustomer`、`createLocalPet`、`getStaffWorkbench` |
+| M2 | 预约 | 10 | `listOwnAppointments`、`rejectAppointment`、`cancelCustomerAppointment`、`proposeCustomerReschedule`、`decideCustomerReschedule`、`cancelStaffAppointment`、`proposeStaffReschedule`、`decideStaffReschedule`、`matchQuickOrderAppointment`、`markAppointmentNoShow` |
+| M2 | 洗美与护理 | 8 | `listStaffServices`、`createQuickServiceOrder`、`addCareToWash`、`editServiceResult`、`cancelService`、`interruptService`、`reopenService`、`acknowledgeOwnService` |
+| M2 | 寄养 | 10 | `listStaffBoarding`、`getStaffBoarding`、`createBoardingOrder`、`correctBoardingRate`、`recordBoardingCare`、`editBoardingCare`、`confirmBoardingCheckout`、`correctBoardingCheckoutTimes`、`listOwnBoardings`、`getOwnBoarding` |
+| M2 | 订单查询、金额及挂单 | 6 | `listStaffOrders`、`listStaffHolds`、`adjustSettlementReceivable`、`holdSettlement`、`releaseSettlementHold`、`recordHoldContact` |
+| M2 | 站内消息 | 2 | `listOwnMessages`、`readOwnMessage` |
+| M3 | 原单资金与业绩 | 11 | `confirmWaiver`、`recordSupplement`、`createRefundRequest`、`getCurrentRefundRequest`、`editRefundRequest`、`confirmConsumptionRefund`、`changeOrderAttribution`、`getOwnPerformance`、`getStorePerformance`、`closeRefundRequest`、`listOwnPerformanceOrders` |
+| M3 | 钱包与券 | 16 | `getOwnWallet`、`listOwnCoupons`、`getStaffWallet`、`listRecharges`、`recordRecharge`、`recordRechargeRefund`、`listGrantableTemplates`、`createCouponTemplate`、`updateCouponTemplate`、`listStaffCustomerCoupons`、`grantCustomerCoupons`、`removeUnusedCoupons`、`listSettlementCoupons`、`lockSettlementCoupon`、`releaseSettlementCoupon`、`listOwnWalletLedger` |
+| M3 | 商品与库存 | 24 | `listPublicProducts`、`getPublicProduct`、`getCart`、`replaceCart`、`submitProductRequest`、`submitBoardingSnackRequest`、`createCounterProductOrder`、`confirmProductOrder`、`editRequestedProductItems`、`cancelUnsettledProductOrder`、`recordActualProductReturn`、`listStaffProducts`、`createStoreProduct`、`updateStoreProduct`、`deleteUnusedProduct`、`listStoreProductCategories`、`createStoreProductCategory`、`editStoreProductCategory`、`removeStoreProductCategory`、`adjustInventory`、`listStockIntakes`、`startStockIntake`、`getStockIntake`、`postStockIntake` |
+| M4 | 真实收款证据与超时补记 | 2 | `createExternalCollectionEvidence`、`recoverExpiredProductSale` |
+| M4 | 邀请码 | 2 | `createInviteCode`、`redeemInviteCode` |
+| M4 | 私有媒体 | 3 | `createMediaUploadIntent`、`completeMediaUpload`、`getAuthorizedMediaDownload` |
+| M4 | 洗护 AI 报告 | 2 | `getOwnWashAiReport`、`startOwnWashAiReport` |
+
+## 8. 开工前登记
+
+DEC-EXEC-01 待登记正式开发授权、实际分支和交付责任；DEC-EXEC-02 待登记联调与部署环境、测试／正式 AppID 及账号配置责任。当前验收证据限于阶段 11 SQL、AppID 合成门禁和阶段 08 契约检查。沿用下列已可执行命令，应用和双端的实际构建命令随 K1 交付登记。
+
+```powershell
+python -B tests/verify_contract.py --standards --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql
+python -B tests/verify_release_guard.py
+```
+
+[执行标准](execution/deepseek-execution-standard.md) · [阶段 11 复验命令和结果](11-runtime-verification.md)
