@@ -34503,7 +34503,10 @@
             "$ref": "#/components/schemas/PositiveMoney"
           },
           "external_collection_id": {
-            "$ref": "#/components/schemas/Id"
+            "anyOf": [
+              { "$ref": "#/components/schemas/Id" },
+              { "type": "null" }
+            ]
           }
         },
         "required": [
@@ -34623,7 +34626,7 @@
             "$ref": "#/components/schemas/Timestamp"
           },
           "coupon_lock_token": {
-            "type": "string",
+            "type": ["string", "null"],
             "minLength": 1,
             "maxLength": 512,
             "pattern": "^\\S+(?![\\s\\S])"

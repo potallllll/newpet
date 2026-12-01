@@ -49,6 +49,22 @@
           <button :disabled="serviceBusy" @click="work.change(false)">完成服务</button>
         </template>
         <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
+        <button v-if="service.service_internal_status==='completed'" class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
+        <view v-if="bill && settlement && bill.order.order_id===service.order_id">
+          <view class="heading">订单 {{bill.order.order_id}}</view>
+          <view>应收 ¥{{settlement.final_receivable_amount}}　实收 ¥{{settlement.paid_amount}}</view>
+          <template v-if="settlement.settlement_status==='pending' && bill.order.customer_visible_status==='pending_settlement'">
+            <view>本单实收（元）</view>
+            <input type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
+            <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
+            <picker mode="date" :value="payDay" @change="payDay=$event.detail.value">实际收款日期　{{payDay}}</picker>
+            <picker mode="time" :value="payTime" @change="payTime=$event.detail.value">实际收款时间　{{payTime}}</picker>
+            <button :disabled="payBusy" @click="cashier.record()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
+          </template>
+          <view v-else-if="settlement.settled_at">已结算　{{displayTime(settlement.settled_at)}}</view>
+          <view v-else>待本单服务完成后收款</view>
+        </view>
+        <text v-if="payError" class="notice">{{payError}}</text>
         <view class="heading">洗护前后照片（选填）</view>
         <view v-for="part in photoParts" :key="part.key" class="row">
           <text>{{part.label}}</text>
@@ -73,9 +89,12 @@ import {onShow} from '@dcloudio/uni-app'
 import K2Login from '../../components/K2Login.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 import type {components} from '../../api-types'
+import {settlementWork,methodLabels} from './settlement'
 import {serviceWork,parts,photoParts} from './service'
 type S=components['schemas']
 const api=miniapp('staff')
+const cashier=settlementWork(api)
+const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const work=serviceWork(api)
 const stages=['before','after'] as const
 const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
@@ -120,7 +139,7 @@ async function load(){
 async function open(id:string){
   const seq=++detailRequest
   try{
-    error.value='';detail.value=null;work.reset()
+    error.value='';detail.value=null;work.reset();cashier.reset()
     const {data:row,ids}=await api.appointmentDetail<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq===detailRequest && context.value?.staff_context){detail.value=row;await work.appointment(id,ids)}
   }catch(e){error.value=(e as Error).message}
@@ -150,7 +169,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
+function clearPrivate(){cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>
