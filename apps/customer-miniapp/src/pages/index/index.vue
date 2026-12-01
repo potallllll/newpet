@@ -54,6 +54,24 @@
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
         <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
         <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
+        <button v-if="resultStore" class="secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
+      </view>
+      <view v-if="shop" class="card">
+        <view class="heading">我的订单</view>
+        <button class="secondary" @click="loadBills()">查看本店订单</button>
+        <view v-if="billsLoaded && !billRows.length">暂无订单</view>
+        <button v-for="row in billRows" :key="row.order_id" class="secondary" @click="openBill(row.store_id,row.order_id)">
+          {{displayTime(row.created_at)}} · {{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}
+        </button>
+        <button v-if="billCursor" class="secondary" @click="loadBills(true)">更多订单</button>
+      </view>
+      <view v-if="ownBill" class="card">
+        <view class="heading">订单 {{ownBill.order.order_id}}</view>
+        <view>{{orderLabels[ownBill.order.customer_visible_status]}}</view>
+        <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
+        <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
+        <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>
+        <button class="secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
     </template>
     <text class="notice" v-if="error">{{ error }}</text>
@@ -73,6 +91,35 @@ const pets=ref<S['OwnerPet'][] >([]),services=ref<S['PublicServiceItem'][] >([])
 const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
 const linkedServices=ref<string[]>([])
 const ownResult=ref<S['CustomerService']|null>(null)
+const resultStore=ref('')
+const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][]>([])
+const billCursor=ref<string|null>(null),billsLoaded=ref(false)
+const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
+const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
+let listRequest=0,billRequest=0
+function clearBills(){
+  listRequest++;billRequest++;ownBill.value=null;billRows.value=[];billCursor.value=null;billsLoaded.value=false
+}
+async function loadBills(more=false){
+  const store=shop.value?.store_id,user=context.value?.platform_user_id
+  if(!store || !user || (more && !billCursor.value))return
+  const seq=++listRequest
+  try{
+    const query=more?'?cursor='+encodeURIComponent(billCursor.value!):''
+    const data=await api.call<S['CustomerOrderList']>('/customer/stores/'+store+'/orders'+query)
+    if(seq!==listRequest || shop.value?.store_id!==store || context.value?.platform_user_id!==user)return
+    billRows.value=more?[...billRows.value,...data.items]:data.items;billCursor.value=data.next_cursor;billsLoaded.value=true
+  }catch(e){if(seq===listRequest)error.value=(e as Error).message}
+}
+async function openBill(store:string,id:string){
+  const seq=++billRequest,user=context.value?.platform_user_id
+  if(!user || !store)return
+  ownBill.value=null
+  try{
+    const data=await api.call<S['CustomerOrder']>('/customer/stores/'+store+'/orders/'+id)
+    if(seq===billRequest && context.value?.platform_user_id===user)ownBill.value=data
+  }catch(e){if(seq===billRequest)error.value=(e as Error).message}
+}
 const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const partNames={skin:'皮肤',ears:'耳朵',eyes:'眼睛',mouth:'口腔',nails:'趾甲',coat:'被毛',full_body:'全身'}
 let target:{store:string,id:string}|null=null
@@ -88,7 +135,7 @@ async function readService(store:string,id:string){
   ownResult.value=null
   try{
     const row=await api.call<S['CustomerService']>('/customer/stores/'+store+'/service-records/'+id)
-    if(seq===serviceRead && context.value?.platform_user_id===user)ownResult.value=row
+    if(seq===serviceRead && context.value?.platform_user_id===user){ownResult.value=row;resultStore.value=store}
   }catch(e){error.value=(e as Error).message}
 }
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
@@ -106,6 +153,7 @@ function serviceLabel(pet:string){
 }
 function setType(e:any){kind.value=['wash','groom','boarding'][Number(e.detail.value)];choices.value={}}
 async function loadShop(id:string){
+  if(shop.value?.store_id!==id){clearBills();serviceRead++;ownResult.value=null}
   const version=++shopLoad
   shop.value=null;services.value=[];choices.value={}
   const [store,items]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services')])
@@ -149,7 +197,7 @@ async function refresh(){
 }
 async function login(){await safe(async()=>{await api.login();await loadPrivate()})}
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
-watch(phase,p=>{if(p!=='ready'){pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
+watch(phase,p=>{if(p!=='ready'){clearBills();serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')

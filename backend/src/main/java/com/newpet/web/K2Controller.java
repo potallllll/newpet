@@ -11,19 +11,23 @@ import com.newpet.auth.Traffic;
 import com.newpet.catalog.Directory;
 import com.newpet.core.Fault;
 import com.newpet.core.Pages;
+import com.newpet.order.InitialPayments;
+import com.newpet.order.OrderViews;
 import com.newpet.service.AppointmentConversion;
 import com.newpet.service.ServiceRecords;
-import org.springframework.transaction.annotation.Isolation;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.*;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1")
 class K2Controller {
+    private final OrderViews orders;
+    private final InitialPayments payments;
     private final AppointmentConversion conversions;
     private final ServiceRecords services;
     private final Authentication auth;
@@ -36,6 +40,8 @@ class K2Controller {
     private final HttpServletRequest request;
 
     K2Controller(
+            OrderViews orders,
+            InitialPayments payments,
             AppointmentConversion conversions,
             ServiceRecords services,
             Authentication auth,
@@ -46,6 +52,8 @@ class K2Controller {
             Pages pages,
             Traffic traffic,
             HttpServletRequest request) {
+        this.orders = orders;
+        this.payments = payments;
         this.conversions = conversions;
         this.services = services;
         this.auth = auth;
@@ -254,5 +262,54 @@ class K2Controller {
             @RequestHeader("Idempotency-Key") String key) {
         return result(
                 200, services.transition(writer("staff"), id(id), body, key, requestId(), false));
+    }
+
+    @GetMapping("/staff/orders/{order}")
+    @Transactional
+    ResponseEntity<?> staffOrder(@PathVariable String order) {
+        return result(200, orders.detail(actor("staff").store(), id(order), null));
+    }
+
+    @GetMapping("/staff/orders/{order}/settlements/{settlement}")
+    @Transactional
+    ResponseEntity<?> settlement(@PathVariable String order, @PathVariable String settlement) {
+        return result(
+                200, orders.staffSettlement(actor("staff").store(), id(order), id(settlement)));
+    }
+
+    @PostMapping("/staff/orders/{order}/settlements/{settlement}/payments")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    ResponseEntity<?> pay(
+            @PathVariable String order,
+            @PathVariable String settlement,
+            @RequestBody JsonNode body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return result(
+                201,
+                payments.record(
+                        writer("staff"), id(order), id(settlement), body, key, requestId()));
+    }
+
+    @GetMapping("/customer/stores/{store}/orders")
+    @Transactional
+    ResponseEntity<?> ownOrders(
+            @PathVariable String store,
+            @RequestParam(required = false) String order_type,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return result(
+                200,
+                orders.list(
+                        actor("customer").user(),
+                        id(store),
+                        order_type,
+                        cursor,
+                        pages.size(limit)));
+    }
+
+    @GetMapping("/customer/stores/{store}/orders/{order}")
+    @Transactional
+    ResponseEntity<?> ownOrder(@PathVariable String store, @PathVariable String order) {
+        return result(200, orders.detail(id(store), id(order), actor("customer").user()));
     }
 }

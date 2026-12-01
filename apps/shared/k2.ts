@@ -8,7 +8,8 @@ const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
 const messages: Record<string, string> = {
   SESSION_REVOKED: '登录已失效，请重新登录。', AUTH_REQUIRED: '请先登录。',
   APP_AUDIENCE_MISMATCH: '请从对应的小程序重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
-  VERSION_CONFLICT: '预约已有变动，请刷新详情。', STATE_CONFLICT: '预约状态已更新，请刷新详情。',
+  VERSION_CONFLICT: '记录已有变动，请刷新原单。', STATE_CONFLICT: '当前状态不支持此操作，请刷新原单。',
+  RECEIVABLE_AMOUNT_CONFLICT: '应收已变化，请重新核对原单。', PAYMENT_TOTAL_MISMATCH: '收款合计须与当前应收一致。',
   STORE_NOT_OPEN: '这个时间门店休息，请另选到店时间。', TIME_WINDOW_CLOSED: '预约时间已过，请重新选择。',
   CUSTOMER_LINK_REQUIRED: '这家店有待核对的顾客资料，请联系门店。',
   NOT_FOUND: '记录不存在或当前账号无法查看。', INVALID_REQUEST: '请核对填写的资料。',
