@@ -72,14 +72,21 @@ public class Secrets {
     }
 
     byte[] crypt(boolean encrypt, byte[] input, String associated) {
+        return crypt("challenge-key", encrypt, input, associated);
+    }
+
+    byte[] crypt(String domain, boolean encrypt, byte[] input, String associated) {
+        return aes(Base64.getUrlDecoder().decode(tag(domain, "v1")), encrypt, input, associated);
+    }
+
+    byte[] aes(byte[] key, boolean encrypt, byte[] input, String associated) {
         ready();
         try {
             byte[] iv = encrypt ? random(12) : Arrays.copyOf(input, 12);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            byte[] derived = Base64.getUrlDecoder().decode(tag("challenge-key", "v1"));
             cipher.init(
                     encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(derived, "AES"),
+                    new SecretKeySpec(key, "AES"),
                     new GCMParameterSpec(128, iv));
             cipher.updateAAD(associated.getBytes(StandardCharsets.UTF_8));
             if (!encrypt) return cipher.doFinal(input, 12, input.length - 12);

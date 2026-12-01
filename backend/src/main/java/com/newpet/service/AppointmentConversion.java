@@ -18,7 +18,11 @@ public class AppointmentConversion {
 
     private final OrderViews orders;
 
-    AppointmentConversion(Data db, Writes writes, OrderViews orders) {
+    private final AppointmentOrderLines orderLines;
+
+    AppointmentConversion(
+            Data db, Writes writes, OrderViews orders, AppointmentOrderLines orderLines) {
+        this.orderLines = orderLines;
         this.orders = orders;
         this.db = db;
         this.writes = writes;
@@ -92,35 +96,7 @@ VALUES(?,?,?,'wash_groom','open','mini_program',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP
                             appt,
                             actor.staff());
                     String order = db.lastId();
-                    for (var line : lines) {
-                        if (!Set.of("wash", "groom").contains(String.valueOf(line.get("category"))))
-                            throw new Fault(409, "STATE_CONFLICT");
-                        db.write(
-                                """
-INSERT INTO consumption_order_item(store_id,customer_id,order_id,store_pet_id,service_item_id,
-  item_kind,requested_quantity,confirmed_quantity,item_original_unit_price,item_original_amount,item_snapshot)
-VALUES(?,?,?,?,?,'service',1,1,?,?,?)
-""",
-                                store,
-                                customer,
-                                order,
-                                line.get("store_pet_id"),
-                                line.get("service_item_id"),
-                                line.get("price"),
-                                line.get("price"),
-                                line.get("service_item_snapshot"));
-                        var item = db.lastId();
-                        db.write(
-                                """
-INSERT INTO service_record(store_id,order_id,order_item_id,store_pet_id,service_type,service_internal_status)
-VALUES(?,?,?,?,?,'not_started')
-""",
-                                store,
-                                order,
-                                item,
-                                line.get("store_pet_id"),
-                                line.get("category"));
-                    }
+                    for (var line : lines) orderLines.createLine(store, customer, order, line);
                     db.write(
                             """
 INSERT INTO order_settlement(store_id,order_id,settlement_scope,settlement_status,

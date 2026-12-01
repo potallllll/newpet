@@ -10,7 +10,8 @@ const messages: Record<string, string> = {
   APP_AUDIENCE_MISMATCH: '请从对应的小程序重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
   VERSION_CONFLICT: '记录已有变动，请刷新原单。', STATE_CONFLICT: '当前状态不支持此操作，请刷新原单。',
   RECEIVABLE_AMOUNT_CONFLICT: '应收已变化，请重新核对原单。', PAYMENT_TOTAL_MISMATCH: '收款合计须与当前应收一致。',
-  STORE_NOT_OPEN: '这个时间门店休息，请另选到店时间。', TIME_WINDOW_CLOSED: '预约时间已过，请重新选择。',
+  INVITE_INELIGIBLE: '当前账号不符合本店入职条件。', ACCOUNT_BINDING_CONFLICT: '当前微信绑定无法确认，请联系客服处理。',
+  STORE_NOT_OPEN: '这个时间门店休息，请另选到店时间。', TIME_WINDOW_CLOSED: '已到预约确认或改期截止，请刷新原预约。',
   CUSTOMER_LINK_REQUIRED: '这家店有待核对的顾客资料，请联系门店。',
   NOT_FOUND: '记录不存在或当前账号无法查看。', INVALID_REQUEST: '请核对填写的资料。',
   TOO_MANY_REQUESTS: '操作频繁，请稍后再试。', DEPENDENCY_UNAVAILABLE: '服务暂时不可用，请重试。',
@@ -36,8 +37,9 @@ export function miniapp(audience: Audience) {
   let challenge = ''
   let generation = 0
   let authBusy = false
+  const rebindKey = actionKey()
 
-  async function call<T>(path: string, method: 'GET'|'POST' = 'GET', body?: unknown, key?: string,
+  async function call<T>(path: string, method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE' = 'GET', body?: unknown, key?: string,
                          credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void): Promise<T> {
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
     const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
@@ -46,8 +48,10 @@ export function miniapp(audience: Audience) {
     const header: Record<string,string> = { 'X-Miniapp-Client': audience }
     if (credential) header.Authorization = 'Bearer ' + credential
     if (key) header['Idempotency-Key'] = key
+    // WeChat's request API supports POST but does not expose PATCH.
+    if (method === 'PATCH') header['X-HTTP-Method-Override'] = 'PATCH'
     let res
-    try { res = await uni.request({ url: base + path, method, data: body as object, header, timeout: 10000 }) }
+    try { res = await uni.request({ url: base + path, method: method === 'PATCH' ? 'POST' : method, data: body as object, header, timeout: 10000 }) }
     catch { throw new Error('网络连接失败，请重试。') }
     const packet = res.data as {data:T, code?:string}
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -59,7 +63,7 @@ export function miniapp(audience: Audience) {
       throw error
     }
     onHeaders?.(res.header || {})
-    return packet.data
+    return packet?.data
   }
   async function appointmentDetail<T>(path:string, serviceBase:string){
     const ids:string[]=[]
@@ -113,6 +117,18 @@ export function miniapp(audience: Audience) {
     catch(e){challenge='';phase.value='login';message.value=(e as Error).message}
     finally {authBusy=false}
   }
+  async function rebind(){
+    if(authBusy || phase.value!=='rebind' || !challenge)return
+    authBusy=true;message.value=''
+    const body={confirmed:true}
+    try {await accept(await call<Schema['Session']>('/auth/wechat/rebind','POST',body,rebindKey(challenge),challenge))}
+    catch(e){message.value=(e as Error).message}
+    finally{authBusy=false}
+  }
+  async function logout(){
+    await call('/auth/session','DELETE')
+    generation++;challenge='';uni.removeStorageSync(storage);context.value=null;phase.value='login'
+  }
   async function all<T>(path:string):Promise<T[]> {
     const result:T[]=[]
     let cursor:string|null=null
@@ -123,7 +139,7 @@ export function miniapp(audience: Audience) {
     }while(cursor)
     return result
   }
-  return {phase,context,message,call,appointmentDetail,all,boot,login,phone}
+  return {phase,context,message,call,appointmentDetail,all,boot,login,phone,rebind,logout}
 }
 
 export function actionKey() {

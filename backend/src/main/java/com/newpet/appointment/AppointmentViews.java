@@ -126,7 +126,22 @@ FROM appointment_revision WHERE store_id=? AND customer_id=? AND appointment_id=
                 proposal.put(
                         "items",
                         items(store, customer, proposal.get("reschedule_proposal_id"), "summary"));
-                proposal.put("store_response_reason", null);
+                proposal.put(
+                        "store_response_reason",
+                        db
+                                .rows(
+                                        """
+SELECT audit_reason FROM audit_log WHERE store_id=? AND object_type='appointment' AND object_id=?
+  AND action_key='appointment.propose' AND new_state->>'$.active_proposal.reschedule_proposal_id'=?
+ORDER BY audit_log_id DESC LIMIT 1
+""",
+                                        store,
+                                        id,
+                                        proposal.get("reschedule_proposal_id"))
+                                .stream()
+                                .findFirst()
+                                .map(r -> r.get("audit_reason"))
+                                .orElse(null));
                 row.put("active_proposal", proposal);
                 row.put(
                         "appointment_status",
@@ -143,6 +158,21 @@ AND action_key='appointment.mark_no_show' LIMIT 1
                                 store,
                                 id)
                         .isEmpty()) row.put("appointment_cancel_reason", "no_show");
+        if ("rejected".equals(status))
+            row.put(
+                    "store_response_reason",
+                    db
+                            .rows(
+                                    """
+SELECT audit_reason FROM audit_log WHERE store_id=? AND object_type='appointment' AND object_id=?
+  AND action_key='appointment.reject' ORDER BY audit_log_id DESC LIMIT 1
+""",
+                                    store,
+                                    id)
+                            .stream()
+                            .findFirst()
+                            .map(r -> r.get("audit_reason"))
+                            .orElse(null));
         if (!projection.equals("staffDetail")) {
             row.remove("customer_id");
             row.remove("customer_contact_mobile");
@@ -268,10 +298,52 @@ AND action_key='appointment.mark_no_show' LIMIT 1
                             .toList();
             expiry.closePage(actor.store(), due);
         }
-        return map("items", listSummaries(actor.store(), visible), "next_cursor", next);
+        return map("items", listSummaries(actor.store(), visible, true), "next_cursor", next);
     }
 
-    private List<Map<String, Object>> listSummaries(String store, List<Map<String, Object>> page) {
+    public Map<String, Object> ownList(String user, String store, String cursor, int limit) {
+        db.one("SELECT store_id FROM store WHERE store_id=?", store);
+        String scope = "customer-appointments:" + user + ":" + store;
+        var args = new ArrayList<Object>(List.of(store, user));
+        String condition = "";
+        if (cursor != null) {
+            String[] position = pages.verifiedPosition(cursor, scope).split("~", -1);
+            if (position.length != 2) throw Fault.bad();
+            condition = " AND (a.created_at,a.appointment_id)<(?,CAST(? AS UNSIGNED))";
+            args.add(utc(instant(position[0])));
+            args.add(id(position[1]));
+        }
+        args.add(limit + 1);
+        var rows =
+                db.rows(
+                        """
+SELECT CAST(a.appointment_id AS CHAR) appointment_id,a.created_at,a.appointment_status,a.requested_start_at
+FROM appointment a JOIN store_customer c ON c.store_id=a.store_id AND c.customer_id=a.customer_id
+WHERE a.store_id=? AND c.platform_user_id=? AND c.binding_state='bound'
+"""
+                                + condition
+                                + " ORDER BY a.created_at DESC,a.appointment_id DESC LIMIT ?",
+                        args.toArray());
+        if (rows.isEmpty()) return map("items", List.of(), "next_cursor", null);
+        var visible = rows.stream().limit(limit).toList();
+        expiry.closePage(
+                store,
+                visible.stream()
+                        .filter(row -> row.get("appointment_status").equals("pending"))
+                        .map(row -> row.get("appointment_id"))
+                        .toList());
+        var anchor = visible.getLast();
+        String next =
+                rows.size() > limit
+                        ? pages.cursor(
+                                anchor.get("created_at") + "~" + anchor.get("appointment_id"),
+                                scope)
+                        : null;
+        return map("items", listSummaries(store, visible, false), "next_cursor", next);
+    }
+
+    private List<Map<String, Object>> listSummaries(
+            String store, List<Map<String, Object>> page, boolean staff) {
         var args = new ArrayList<Object>();
         args.add(store);
         page.forEach(row -> args.add(row.get("appointment_id")));
@@ -286,6 +358,12 @@ SELECT CAST(a.appointment_id AS CHAR) appointment_id,CAST(a.store_id AS CHAR) st
     AND r.appointment_id=a.appointment_id AND (r.revision_kind='initial' OR r.revision_status='accepted')) revision_id,
   CAST(p.appointment_revision_id AS CHAR) proposal_id,p.initiated_by_type initiator,p.change_deadline_at deadline,
   p.proposed_start_at proposed_start,p.proposed_checkout_at proposed_checkout,
+  (SELECT l.audit_reason FROM audit_log l WHERE l.store_id=a.store_id AND l.object_type='appointment'
+    AND l.object_id=a.appointment_id AND l.action_key='appointment.reject' ORDER BY l.audit_log_id DESC LIMIT 1) store_response_reason,
+  (SELECT l.audit_reason FROM audit_log l WHERE l.store_id=a.store_id AND l.object_type='appointment'
+    AND l.object_id=a.appointment_id AND l.action_key='appointment.propose'
+    AND l.new_state->>'$.active_proposal.reschedule_proposal_id'=CAST(p.appointment_revision_id AS CHAR)
+    ORDER BY l.audit_log_id DESC LIMIT 1) proposal_reason,
   CASE WHEN a.appointment_status='cancelled' AND EXISTS(SELECT 1 FROM audit_log l WHERE l.store_id=a.store_id
     AND l.object_type='appointment' AND l.object_id=a.appointment_id AND l.action_key='appointment.mark_no_show')
     THEN 'no_show' END appointment_cancel_reason
@@ -323,6 +401,7 @@ FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p
             var category = (String) line.remove("category");
             if (category != null) categories.putIfAbsent(rev, category);
             if (line.get("service_item_id") == null) line.remove("service_item_id");
+            if (!staff) line.remove("pet_name");
             byRevision.computeIfAbsent(rev, k -> new ArrayList<>()).add(line);
         }
         var byId = new HashMap<String, Map<String, Object>>();
@@ -349,7 +428,7 @@ FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p
                             "boarding_checkout_at",
                             row.remove("proposed_checkout"),
                             "store_response_reason",
-                            null);
+                            row.remove("proposal_reason"));
             if (proposal != null) {
                 detail.put(
                         "items",
@@ -368,7 +447,7 @@ FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p
                                 : "awaiting_store");
             }
             row.put("active_proposal", proposal == null ? null : detail);
-            row.put("store_response_reason", null);
+            if (!staff) row.remove("customer_name");
             byId.put((String) row.get("appointment_id"), row);
         }
         return page.stream().map(row -> byId.get(row.get("appointment_id").toString())).toList();

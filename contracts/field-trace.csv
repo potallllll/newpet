@@ -237,7 +237,7 @@ returned_principal,,,candidate_binding,RechargeRefund | RechargeRefundInput,阶�
 returned_qty,,,candidate_binding,ProductReturnInput | ProductReturnResult,阶段 08/09 核对映射并登记后发布。
 review_status,,,candidate_binding,StockIntakeSuggestion,AI 入库识别行的待补/已匹配/候选状态，区别平台审核和正式入库状态，发布前登记。
 role_key,F-CORE-007,S,registry,Member | RoleContext,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-row_version,F-REV-003,C,registry,BoardingCare | BoardingCareEdit | BoardingRate | Cart | CartInput | CheckoutTime | CouponTemplate | CouponTemplateEdit | InventoryAdjust | Member | MemberChange | MemberName | OwnerPet | OwnerPetEdit | ProductEdit | ProductRequestInput | ProductReturnResult | ProductStaff | RechargeInput | RechargeRefundInput | StaffWallet | StoreBoarding | StoreCustomer,按 API 对应 V001 的资源版本，属于工程并发字段；避免套用平台审核版本语义。
+row_version,F-REV-003,C,registry,BoardingCare | BoardingCareEdit | BoardingRate | Cart | CartInput | CheckoutTime | CouponTemplate | CouponTemplateEdit | InventoryAdjust | Member | MemberChange | MemberName | OwnerPet | OwnerPetEdit | ProductEdit | ProductRequestInput | ProductReturnResult | ProductStaff | RechargeInput | RechargeRefundInput | RoleContext | StaffDirectoryEntry | StaffWallet | StoreBoarding | StoreCustomer,按 API 对应 V001 的资源版本，属于工程并发字段；避免套用平台审核版本语义。
 sale_price,F-PROD-006,C,registry,ProductEdit | ProductInput | ProductPublic | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 service_category,F-APPT-007,S,registry,PublicServiceItem,F-APPT-007，与 F-SITEM-005/F-SVC-002 共三分类。
 service_completed_at,F-SVC-006,S,registry,StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -270,7 +270,7 @@ sku_spec_values,F-PROD-011,S,registry,ProductEdit | ProductInput | ProductPublic
 special_care,F-PET-025,C,registry,BoardingPetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 special_request,F-APPT-012,C,registry,AppointmentInput | CustomerAppointmentDetail | StaffAppointmentDetail,原预约申请及获授权详情，顾客仅本人；门店仅当前本店有权记录。
 staff_context,,,transport_or_projection,UserContext,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-staff_display_name,F-STAFF-015,C,registry,InviteAccept | Member | MemberName | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+staff_display_name,F-STAFF-015,C,registry,InviteAccept | Member | MemberName | RoleContext | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_id,F-CORE-005,C,registry,Member | RoleContext | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_invitation_expires_at,F-STAFF-006,C,registry,InvitePreview | StaffInvite,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_invitation_id,F-STAFF-005,S,registry,StaffInvite,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

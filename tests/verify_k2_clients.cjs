@@ -26,7 +26,7 @@ global.uni = {
     if (offlineSession && route.pathname.endsWith('/auth/session')) throw new Error('offline')
     const response = await fetch(url, {method,headers:{...header,'Content-Type':'application/json'},
       body: method==='GET' ? undefined : JSON.stringify(data)})
-    return {statusCode:response.status,data:await response.json(),header:{[header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link')}}
+    return {statusCode:response.status,data:response.status===204?undefined:await response.json(),header:{[header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link')}}
   }
 }
 global.captureK2Show = fn => { show=fn }
@@ -46,7 +46,7 @@ async function mount(role,options={}) {
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
-        ? 'export const onShow=globalThis.captureK2Show;export const onLoad=globalThis.captureK3Load' : 'export default {}'}))
+        ? 'export const onShow=globalThis.captureK2Show;export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=()=>{}' : 'export default {}'}))
     }}]
   })
   const mod=new Module(file,module)
