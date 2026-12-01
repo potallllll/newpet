@@ -23,10 +23,9 @@ SPEC = json.loads((ROOT / "contracts/openapi.batch-a.json").read_bytes())
 OPS = {o["operationId"]: o for path in SPEC["paths"].values() for o in path.values() if "operationId" in o}
 
 
-def exercise(base, sql):
-    seen = set()
+def http_client(base, seen):
 
-    def api(op, method, path, *, audience="customer", token=None, body=None, key=None, want=200, error=None):
+    def api(op, method, path, *, audience="customer", token=None, body=None, key=None, want=200, error=None, inspect_headers=None):
         headers = {"X-Miniapp-Client": audience, "Content-Type": "application/json"}
         if token:
             headers["Authorization"] = "Bearer " + token
@@ -43,6 +42,8 @@ def exercise(base, sql):
             assert status == want, (op, status, packet.get("code"), want)
             assert result.headers["X-Request-ID"] == packet["request_id"]
             assert "no-store" in result.headers["Cache-Control"]
+            if inspect_headers:
+                inspect_headers(result.headers)
             if error:
                 assert packet["code"] == error and result.headers.get_content_type() == "application/problem+json", (op,packet)
                 return packet
@@ -51,6 +52,13 @@ def exercise(base, sql):
                                  format_checker=FormatChecker()).validate(packet)
             seen.add(op)
             return packet["data"]
+
+    return api
+
+
+def exercise(base, sql):
+    seen = set()
+    api = http_client(base, seen)
 
     def exchange(who, audience="customer"):
         return api("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=audience, body={"wx_login_code": "local-"+who})
@@ -225,7 +233,7 @@ def port():
         return sock.getsockname()[1]
 
 
-def main():
+def main(scenario=exercise, client_probe='verify_k2_clients.cjs'):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java",default="java")
     args=parser.parse_args()
@@ -250,9 +258,14 @@ def main():
         cli=["docker","compose","--env-file","infra/.env.dev","-f","infra/docker-compose.dev.yml"]
         def run(cmd,**kw):
             return subprocess.run(cmd,cwd=work,env=env,check=True,timeout=150,**kw)
-        def sql(stmt):
+        def sql(stmt, *, admin=False):
             cmd=cli+["exec","-T","mysql","sh","-c",'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql -h127.0.0.1 -unewpet_dev -N -B newpet_dev']
-            return run(cmd,input=stmt.encode(),capture_output=True).stdout.decode().strip()
+            if admin:
+                cmd[-1]='export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysql -uroot -N -B newpet_dev'
+            result = subprocess.run(cmd,cwd=work,env=env,input=stmt.encode(),capture_output=True,timeout=30)
+            if result.returncode:
+                raise RuntimeError(result.stderr.decode(errors="replace"))
+            return result.stdout.decode().strip()
         process=None
         try:
             run(cli+["up","-d","--wait"])
@@ -268,8 +281,8 @@ def main():
                     time.sleep(.5)
                 else: raise RuntimeError("backend readiness timeout")
                 run([sys.executable,"scripts/seed_local.py"])
-                exercise(endpoint+"/api/v1",sql)
-                run(["node",str(ROOT/"tests/verify_k2_clients.cjs"),endpoint+"/api/v1"])
+                scenario(endpoint+"/api/v1",sql)
+                run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
         finally:
             if process and process.poll() is None:
                 process.terminate()

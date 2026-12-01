@@ -26,20 +26,74 @@
         <view v-if="detail.special_request">本次要求　{{ detail.special_request }}</view>
         <view v-if="detail.appointment_status==='pending'">共享提醒暂不可用，可继续。</view>
         <button v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
+        <button v-if="detail.appointment_status==='confirmed' && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
+        <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
+      </view>
+      <view v-if="detail && service" class="card">
+        <view class="heading">{{service.service_type==='groom'?'美容':'洗护'}} · {{serviceStatus[service.service_internal_status]}}</view>
+        <view v-for="part in parts" :key="part.key" class="row">
+          <picker v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
+            {{part.label}}　{{checkLabel(part.key)}}
+          </picker>
+          <text v-else>{{part.label}}　{{checkLabel(part.key)}}</text>
+          <input v-if="service.service_internal_status==='not_started' && checks[part.key]" v-model="checks[part.key].note" maxlength="500" :placeholder="checks[part.key].result==='no_obvious_issue'?'说明（选填）':'检查情况（必填）'"/>
+          <text v-else-if="checks[part.key]?.note">{{checks[part.key].note}}</text>
+        </view>
+        <view v-if="hasFlags">主人决定　{{decision==='continue'?'同意继续':decision==='stop'?'停止':'请选择'}}</view>
+        <picker v-if="hasFlags && service.service_internal_status==='not_started'" :range="['同意继续','停止']" @change="decision=Number($event.detail.value)===0?'continue':'stop'">选择主人决定</picker>
+        <button v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="work.change(true)">开始服务</button>
+        <template v-if="service.service_internal_status==='in_progress'">
+          <picker :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">复检　{{abnormal===null?'请选择':abnormal?'有新增异常':'无新增异常'}}</picker>
+          <textarea v-if="abnormal" v-model="postNote" maxlength="500" placeholder="新增异常说明"/>
+          <textarea v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
+          <button :disabled="serviceBusy" @click="work.change(false)">完成服务</button>
+        </template>
+        <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
+        <view class="heading">洗护前后照片（选填）</view>
+        <view v-for="part in photoParts" :key="part.key" class="row">
+          <text>{{part.label}}</text>
+          <view v-for="side in stages" :key="side">
+            <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
+            <template v-if="service.service_internal_status==='not_started' || service.service_internal_status==='in_progress'">
+              <button class="secondary" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
+              <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
+            </template>
+          </view>
+        </view>
       </view>
     </template>
     <view class="card" v-else-if="phase==='ready'">当前账号没有有效门店身份。</view>
+    <text v-if="serviceError" class="notice">{{ serviceError }}</text>
     <text v-if="error" class="notice">{{ error }}</text>
   </view>
 </template>
 <script setup lang="ts">
-import {ref,watch} from 'vue'
+import {ref,watch,computed} from 'vue'
 import {onShow} from '@dcloudio/uni-app'
 import K2Login from '../../components/K2Login.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 import type {components} from '../../api-types'
+import {serviceWork,parts,photoParts} from './service'
 type S=components['schemas']
 const api=miniapp('staff')
+const work=serviceWork(api)
+const stages=['before','after'] as const
+const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
+const hasFlags=computed(()=>Object.values(checks.value).some(c=>c.result!=='no_obvious_issue'))
+const serviceStatus={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
+function checkLabel(part:string){return checks.value[part]?.tags?.join('、') || ({no_obvious_issue:'未见明显异常',abnormal:'异常',unable_to_check:'无法检查'} as Record<string,string>)[checks.value[part]?.result] || '请选择'}
+function photoSlot(part:string,side:string){if(service.value && photoDrafts.value[service.value.service_record_id]?.[part+':'+side])return '已选，待提交';return service.value?.media.some(p=>p.comparison_group===part && p.media_stage===side)?'已记录':'暂无'}
+async function convertVisit(){
+  const visit=detail.value
+  if(!visit)return
+  await work.convert(visit)
+  const failure=serviceError.value
+  if(failure && detail.value?.appointment_id===visit.appointment_id){
+    await open(visit.appointment_id)
+    if(!serviceIds.value.length)serviceError.value=failure
+  }
+}
+async function selectService(id:string){try{await work.openService(id)}catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
 const error=ref(''),busy=ref(false),loading=ref(true),view=ref('pending'),serviceNames=ref<Record<string,string>>({})
@@ -66,12 +120,18 @@ async function load(){
 async function open(id:string){
   const seq=++detailRequest
   try{
-    error.value='';detail.value=null
-    const row=await api.call<S['StaffAppointmentDetail']>('/staff/appointments/'+id)
-    if(seq===detailRequest && context.value?.staff_context)detail.value=row
+    error.value='';detail.value=null;work.reset()
+    const {data:row,ids}=await api.appointmentDetail<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
+    if(seq===detailRequest && context.value?.staff_context){detail.value=row;await work.appointment(id,ids)}
   }catch(e){error.value=(e as Error).message}
 }
-async function refresh(){error.value='';await api.boot();await load()}
+async function refresh(){
+  const previous=context.value?.staff_context
+  error.value='';await api.boot()
+  const current=context.value?.staff_context
+  if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate()
+  await load()
+}
 async function login(){await api.login();await load()}
 async function phone(code:string){await api.phone(code);await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}
@@ -90,7 +150,8 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-watch(phase,p=>{if(p!=='ready'){revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}})
+function clearPrivate(){work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
+watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>
 <style src="../../../../shared/k2.css"></style>

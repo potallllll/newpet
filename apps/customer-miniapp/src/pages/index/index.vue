@@ -46,7 +46,14 @@
         <view class="heading">我的预约</view>
         <view>{{ statusLabel(appointment.appointment_status) }} · {{ types[appointment.appointment_type] }}</view>
         <view>到店时间　{{ displayTime(appointment.confirmed_start_at || appointment.requested_start_at) }}</view>
+        <button class="secondary" v-for="(id,index) in linkedServices" :key="id" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
         <button class="secondary" @click="readBack">查看最新状态</button>
+      </view>
+      <view v-if="ownResult" class="card">
+        <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
+        <view>{{resultStatus[ownResult.service_customer_status]}}</view>
+        <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
+        <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
       </view>
     </template>
     <text class="notice" v-if="error">{{ error }}</text>
@@ -54,7 +61,7 @@
 </template>
 <script setup lang="ts">
 import {ref,computed,watch} from 'vue'
-import {onShow} from '@dcloudio/uni-app'
+import {onShow,onLoad} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import K2Login from '../../components/K2Login.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
@@ -64,6 +71,26 @@ const {context,phase,message}=api
 const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
 const pets=ref<S['OwnerPet'][] >([]),services=ref<S['PublicServiceItem'][] >([])
 const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
+const linkedServices=ref<string[]>([])
+const ownResult=ref<S['CustomerService']|null>(null)
+const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
+const partNames={skin:'皮肤',ears:'耳朵',eyes:'眼睛',mouth:'口腔',nails:'趾甲',coat:'被毛',full_body:'全身'}
+let target:{store:string,id:string}|null=null
+onLoad((options:any)=>{
+  if(options && /^[1-9][0-9]{0,19}$/.test(options.store_id) && /^[1-9][0-9]{0,19}$/.test(options.service_record_id))
+    target={store:options.store_id,id:options.service_record_id}
+})
+let serviceRead=0
+async function readService(store:string,id:string){
+  const seq=++serviceRead
+  const user=context.value?.platform_user_id
+  if(!user)return
+  ownResult.value=null
+  try{
+    const row=await api.call<S['CustomerService']>('/customer/stores/'+store+'/service-records/'+id)
+    if(seq===serviceRead && context.value?.platform_user_id===user)ownResult.value=row
+  }catch(e){error.value=(e as Error).message}
+}
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
 const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref('wash'),adding=ref(false),busy=ref(false),error=ref('')
 const selected=ref<string[]>([]),choices=ref<Record<string,string>>({})
@@ -91,8 +118,8 @@ async function readBack(){
   const user=context.value.platform_user_id, refId=uni.getStorageSync(receipt())
   if(!refId?.store || !refId?.id)return
   try{
-    const current=await api.call<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id)
-    if(context.value?.platform_user_id===user) appointment.value=current
+    const {data:current,ids}=await api.appointmentDetail<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
+    if(context.value?.platform_user_id===user){appointment.value=current;linkedServices.value=ids}
   }catch(e){error.value=(e as Error).message}
 }
 async function loadPrivate(){
@@ -103,7 +130,7 @@ async function loadPrivate(){
   }
   const rows=await api.all<S['OwnerPet']>('/customer/pets')
   if(id!==context.value?.platform_user_id)return
-  pets.value=rows;await readBack()
+  pets.value=rows;await readBack();if(target)await readService(target.store,target.id)
 }
 async function safe(task:()=>Promise<void>){
   if(busy.value)return
@@ -122,7 +149,7 @@ async function refresh(){
 }
 async function login(){await safe(async()=>{await api.login();await loadPrivate()})}
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
-watch(phase,p=>{if(p!=='ready'){pets.value=[];appointment.value=null}})
+watch(phase,p=>{if(p!=='ready'){pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')

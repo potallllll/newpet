@@ -115,6 +115,16 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
     public Actor require(String header, String audienceHint, String required) {
         secrets.ready();
         byte[] digest = Secrets.digest(bearer(header));
+        // Choose the lock before reading the authoritative session. Readers never upgrade a shared
+        // lock.
+        var timing =
+                db.rows(
+                        """
+SELECT token_digest FROM auth_miniapp_session WHERE token_digest=? AND idle_expires_at<hard_expires_at
+  AND idle_expires_at<=UTC_TIMESTAMP(3)+INTERVAL 90 MINUTE
+""",
+                        digest);
+        boolean renewalDue = !timing.isEmpty();
         var current =
                 db.rows(
                         """
@@ -124,8 +134,10 @@ FROM auth_miniapp_session t JOIN platform_user u ON u.platform_user_id=t.platfor
 JOIN auth_wechat_app app ON app.appid=t.appid AND app.enabled
 WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.account_status='active'
   AND t.auth_version=u.auth_version AND UTC_TIMESTAMP(3)<LEAST(t.idle_expires_at,t.hard_expires_at)
-  FOR UPDATE OF t FOR SHARE OF u,app
-""",
+"""
+                                + (renewalDue
+                                        ? " FOR UPDATE OF t FOR SHARE OF u,app"
+                                        : " FOR SHARE"),
                         digest,
                         secrets.epoch);
         if (current.isEmpty()) throw new Fault(401, "SESSION_REVOKED");
@@ -141,14 +153,14 @@ WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.acco
                     throw new Fault(401, "SESSION_REVOKED");
         } else if (aud.equals("staff")) member = Map.of();
         if ("staff".equals(required) && member.isEmpty()) throw new Fault(403, "ACTION_FORBIDDEN");
-        int refreshed =
-                db.write(
-                        """
+        if (renewalDue) {
+            db.write(
+                    """
 UPDATE auth_miniapp_session SET idle_expires_at=LEAST(hard_expires_at,UTC_TIMESTAMP(3)+INTERVAL 2 HOUR)
-WHERE token_digest=? AND UTC_TIMESTAMP(3)<LEAST(idle_expires_at,hard_expires_at)
+WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UTC_TIMESTAMP(3)+INTERVAL 90 MINUTE
 """,
-                        digest);
-        if (refreshed == 0) throw new Fault(401, "SESSION_REVOKED");
+                    digest);
+        }
         return actor(user, aud, member);
     }
 }

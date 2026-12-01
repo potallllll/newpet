@@ -70,6 +70,18 @@ public class Data {
         }
     }
 
+    public String requestJson(JsonNode node) {
+        try {
+            return json.writer()
+                    .with(
+                            com.fasterxml.jackson.databind.cfg.JsonNodeFeature
+                                    .WRITE_PROPERTIES_SORTED)
+                    .writeValueAsString(node);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public JsonNode decode(Object value) {
         try {
             return json.readTree(value.toString());

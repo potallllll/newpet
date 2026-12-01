@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..')
 const endpoint = new URL(process.argv[2])
 assert.equal(endpoint.hostname, '127.0.0.1')
 const storage = new Map()
-let audience, show, offlineSession = false
+let audience, show, load, offlineSession = false
 const calls = []
 
 global.uni = {
@@ -26,13 +26,15 @@ global.uni = {
     if (offlineSession && route.pathname.endsWith('/auth/session')) throw new Error('offline')
     const response = await fetch(url, {method,headers:{...header,'Content-Type':'application/json'},
       body: method==='GET' ? undefined : JSON.stringify(data)})
-    return {statusCode:response.status,data:await response.json()}
+    return {statusCode:response.status,data:await response.json(),header:{[header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link')}}
   }
 }
 global.captureK2Show = fn => { show=fn }
 
-async function mount(role) {
-  audience=role
+global.captureK3Load=fn=>{load=fn}
+
+async function mount(role,options={}) {
+  load=undefined;audience=role
   const file=path.join(root,'apps',role+'-miniapp','src','pages','index','index.vue')
   const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
   const source=compileScript(descriptor,{id:role}).content
@@ -44,13 +46,14 @@ async function mount(role) {
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
-        ? 'export const onShow=globalThis.captureK2Show' : 'export default {}'}))
+        ? 'export const onShow=globalThis.captureK2Show;export const onLoad=globalThis.captureK3Load' : 'export default {}'}))
     }}]
   })
   const mod=new Module(file,module)
   mod.paths=Module._nodeModulePaths(root)
   mod._compile(compiled.outputFiles[0].text,file+'.cjs')
   const page=mod.exports.default.setup({},{expose(){}})
+  if(load)load(options)
   const onShow=show
   await onShow()
   return {page,onShow}
@@ -103,4 +106,5 @@ async function main() {
   assert.equal(retry.page.context.value,null)
   console.log('PASS both Vue pages: login, add pet, book, staff list/detail/confirm, customer cold readback, offline retry, expired credential')
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1})
+module.exports={mount,storage,calls}
+if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

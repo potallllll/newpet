@@ -11,6 +11,9 @@ import com.newpet.auth.Traffic;
 import com.newpet.catalog.Directory;
 import com.newpet.core.Fault;
 import com.newpet.core.Pages;
+import com.newpet.service.AppointmentConversion;
+import com.newpet.service.ServiceRecords;
+import org.springframework.transaction.annotation.Isolation;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -21,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1")
 class K2Controller {
+    private final AppointmentConversion conversions;
+    private final ServiceRecords services;
     private final Authentication auth;
     private final Sessions sessions;
     private final Directory directory;
@@ -31,6 +36,8 @@ class K2Controller {
     private final HttpServletRequest request;
 
     K2Controller(
+            AppointmentConversion conversions,
+            ServiceRecords services,
             Authentication auth,
             Sessions sessions,
             Directory directory,
@@ -39,6 +46,8 @@ class K2Controller {
             Pages pages,
             Traffic traffic,
             HttpServletRequest request) {
+        this.conversions = conversions;
+        this.services = services;
         this.auth = auth;
         this.sessions = sessions;
         this.directory = directory;
@@ -161,8 +170,15 @@ class K2Controller {
     @GetMapping("/customer/stores/{store}/appointments/{id}")
     @Transactional
     ResponseEntity<?> own(@PathVariable String store, @PathVariable String id) {
-        return result(
-                200, views.detail(id(store), id(id), actor("customer").user(), "customerDetail"));
+        return appointmentDetail(id(store), id(id), actor("customer").user());
+    }
+
+    private ResponseEntity<?> appointmentDetail(String store, String id, String owner) {
+        var data = views.detail(store, id, owner, owner == null ? "staffDetail" : "customerDetail");
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        var links = services.appointmentLinks(store, id, owner);
+        if (!links.isEmpty()) response.header(HttpHeaders.LINK, String.join(", ", links));
+        return response.body(map("data", data, "request_id", requestId()));
     }
 
     @GetMapping("/staff/appointments")
@@ -187,7 +203,7 @@ class K2Controller {
     @GetMapping("/staff/appointments/{id}")
     @Transactional
     ResponseEntity<?> detail(@PathVariable String id) {
-        return result(200, views.detail(actor("staff").store(), id(id), null, "staffDetail"));
+        return appointmentDetail(actor("staff").store(), id(id), null);
     }
 
     @PostMapping("/staff/appointments/{id}/confirm")
@@ -197,5 +213,46 @@ class K2Controller {
             @RequestBody JsonNode body,
             @RequestHeader("Idempotency-Key") String key) {
         return result(200, appointments.confirm(writer("staff"), id(id), body, key, requestId()));
+    }
+
+    @PostMapping("/staff/appointments/{id}/convert")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    ResponseEntity<?> convert(
+            @PathVariable String id,
+            @RequestBody JsonNode body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return result(201, conversions.convert(writer("staff"), id(id), body, key, requestId()));
+    }
+
+    @GetMapping("/staff/service-records/{id}")
+    @Transactional
+    ResponseEntity<?> service(@PathVariable String id) {
+        return result(200, services.staff(actor("staff").store(), id(id)));
+    }
+
+    @GetMapping("/customer/stores/{store}/service-records/{id}")
+    @Transactional
+    ResponseEntity<?> ownService(@PathVariable String store, @PathVariable String id) {
+        return result(200, services.own(actor("customer").user(), id(store), id(id)));
+    }
+
+    @PostMapping("/staff/service-records/{id}/start")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    ResponseEntity<?> start(
+            @PathVariable String id,
+            @RequestBody JsonNode body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return result(
+                200, services.transition(writer("staff"), id(id), body, key, requestId(), true));
+    }
+
+    @PostMapping("/staff/service-records/{id}/complete")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    ResponseEntity<?> complete(
+            @PathVariable String id,
+            @RequestBody JsonNode body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return result(
+                200, services.transition(writer("staff"), id(id), body, key, requestId(), false));
     }
 }
