@@ -1,7 +1,55 @@
 <template>
   <view class="screen">
-    <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh"/>
+    <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
     <template v-if="phase==='ready' && context?.staff_context">
+      <view class="card">
+        <view class="heading">工作台</view>
+        <button class="secondary" @click="manage.run(manage.loadDesk)">查看门店待办</button>
+        <template v-if="desk">
+          <view v-for="entry in desk.pending_appointment" :key="entry.resource_id" class="row" @click="open(entry.resource_id)">待确认预约 · {{displayTime(entry.occurred_at)}}</view>
+          <view v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row" @click="openTask(entry)">
+            {{entry.kind==='appointment'?'预约待处理':'服务待结算'}} · {{displayTime(entry.occurred_at)}}
+          </view>
+          <view v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
+        </template>
+      </view>
+      <view class="card">
+        <view class="heading">快捷入口</view>
+        <button class="secondary" @click="showCustomers=!showCustomers">客户查询</button>
+        <template v-if="showCustomers">
+          <input v-model="query" placeholder="姓名、电话、微信或宠物名"/>
+          <button class="secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
+          <button v-for="row in people" :key="row.customer_id" class="secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
+            {{row.customer_name}} · {{row.pets.map(p=>p.pet_name).join('、')}}
+          </button>
+          <button class="secondary" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
+          <view v-if="addingCustomer">
+            <input v-model="newCustomer" placeholder="顾客称呼"/>
+            <input v-model="newPhone" placeholder="手机号"/>
+            <input v-model="newWechat" placeholder="微信号"/>
+            <button :disabled="manageBusy" @click="manage.run(manage.saveCustomer)">保存顾客</button>
+          </view>
+          <view v-if="person">
+            <view class="heading">{{person.customer_name}}</view>
+            <view>{{person.customer_contact_mobile || ''}}　{{person.customer_contact_wechat || ''}}</view>
+            <checkbox-group @change="selectedPets=$event.detail.value">
+              <label v-for="p in person.pets" :key="p.pet_id" class="row"><checkbox :value="p.pet_id"/>{{p.pet_name}} · {{p.pet_breed || '不详'}}</label>
+            </checkbox-group>
+            <button class="secondary" @click="addingPet=!addingPet">{{addingPet?'收起':'新增宠物'}}</button>
+            <view v-if="addingPet">
+              <input v-model="newPet" placeholder="宠物昵称"/>
+              <picker :range="['狗','猫','其他']" @change="newPetType=Number($event.detail.value)">{{['狗','猫','其他'][newPetType]}}</picker>
+              <input v-model="newBreed" placeholder="品种（不明确可填不详）"/>
+              <button :disabled="manageBusy" @click="manage.run(manage.savePet)">保存宠物</button>
+            </view>
+            <picker mode="date" :value="arrivalDay" @change="arrivalDay=$event.detail.value">到店日期　{{arrivalDay}}</picker>
+            <picker mode="time" :value="arrivalTime" @change="arrivalTime=$event.detail.value">到店时间　{{arrivalTime}}</picker>
+            <button class="secondary" @click="manage.run(manage.lookupAppointment)">查同次到店预约</button>
+            <button class="secondary" v-for="match in matches" :key="match.appointment_id" @click="open(match.appointment_id)">打开原预约 · {{displayTime(match.confirmed_start_at || match.requested_start_at)}}</button>
+            <view v-if="matchReady && !matches.length">未找到对应的已确认预约</view>
+          </view>
+        </template>
+      </view>
       <view class="card">
         <view class="heading">预约管理</view>
         <picker :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
@@ -25,6 +73,34 @@
         <view v-if="detail.customer_contact_wechat">微信　{{ detail.customer_contact_wechat }}</view>
         <view v-if="detail.special_request">本次要求　{{ detail.special_request }}</view>
         <view v-if="detail.appointment_status==='pending'">共享提醒暂不可用，可继续。</view>
+        <view v-if="detail.store_response_reason">门店说明　{{detail.store_response_reason}}</view>
+        <view v-if="detail.appointment_cancel_reason==='no_show'">未到店</view>
+        <view v-if="detail.active_proposal">
+          <view>建议到店　{{displayTime(detail.active_proposal.requested_start_at)}}</view>
+          <view>回应截止　{{displayTime(detail.active_proposal.reschedule_proposal_expires_at)}}</view>
+          <template v-if="detail.active_proposal.reschedule_proposed_by_actor_type==='customer'">
+            <button :disabled="changeBusy" @click="appointmentAction('accept')">同意改期</button>
+            <button class="secondary" :disabled="changeBusy" @click="appointmentAction('decline')">拒绝改期</button>
+          </template>
+          <button v-else class="secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回建议</button>
+        </view>
+        <view v-if="appointmentEditable">
+          <input v-model="changeNote" placeholder="说明（选填）" maxlength="255"/>
+          <button v-if="detail.appointment_status==='pending'" class="secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-else class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
+          <button v-if="canMarkNoShow" class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
+          <button v-if="!detail.active_proposal" class="secondary" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
+          <template v-if="showReschedule">
+            <picker mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
+            <picker mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
+            <template v-if="detail.appointment_type==='boarding'">
+              <picker mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
+              <picker mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
+            </template>
+            <button :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button>
+          </template>
+        </view>
+        <text v-if="changeError" class="notice">{{changeError}}</text>
         <button v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
         <button v-if="detail.appointment_status==='confirmed' && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
@@ -50,7 +126,19 @@
         </template>
         <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
         <button v-if="service.service_internal_status==='completed'" class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
-        <view v-if="bill && settlement && bill.order.order_id===service.order_id">
+        <view class="heading">洗护前后照片（选填）</view>
+        <view v-for="part in photoParts" :key="part.key" class="row">
+          <text>{{part.label}}</text>
+          <view v-for="side in stages" :key="side">
+            <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
+            <template v-if="service.service_internal_status==='not_started' || service.service_internal_status==='in_progress'">
+              <button class="secondary" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
+              <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
+            </template>
+          </view>
+        </view>
+      </view>
+        <view v-if="bill && settlement" class="card">
           <view class="heading">订单 {{bill.order.order_id}}</view>
           <view>应收 ¥{{settlement.final_receivable_amount}}　实收 ¥{{settlement.paid_amount}}</view>
           <template v-if="settlement.settlement_status==='pending' && bill.order.customer_visible_status==='pending_settlement'">
@@ -65,34 +153,128 @@
           <view v-else>待本单服务完成后收款</view>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
-        <view class="heading">洗护前后照片（选填）</view>
-        <view v-for="part in photoParts" :key="part.key" class="row">
-          <text>{{part.label}}</text>
-          <view v-for="side in stages" :key="side">
-            <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
-            <template v-if="service.service_internal_status==='not_started' || service.service_internal_status==='in_progress'">
-              <button class="secondary" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
-              <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
+      <view class="card">
+        <view class="heading">我的称呼</view>
+        <input v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
+        <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
+        <button class="secondary" @click="signOut">退出登录</button>
+      </view>
+      <view v-if="context.staff_context.role_key==='merchant_owner'" class="card">
+        <view class="heading">老板管理</view>
+        <button class="secondary" @click="ownerMenu('team',manage.loadTeam)">员工管理</button>
+        <button class="secondary" @click="ownerMenu('hours',manage.loadHours)">营业与预约设置</button>
+        <button class="secondary" @click="ownerMenu('items',manage.loadItems)">服务项目</button>
+        <view v-if="panel==='team'">
+          <button :disabled="manageBusy" @click="manage.run(manage.createInvite)">邀请员工</button>
+          <view v-if="invitation">
+            <view>有效至 {{displayTime(invitation.staff_invitation_expires_at)}}，每份邀请限一人使用</view>
+            <button open-type="share">微信分享入职邀请</button>
+            <button class="secondary" @click="copyInvite">复制邀请码</button>
+          </view>
+          <view v-for="row in team" :key="row.staff_id" class="row">
+            <view>{{row.staff_display_name}}　{{row.verified_mobile}}　{{row.staff_status==='active'?'在职':'已停用'}}</view>
+            <template v-if="row.staff_id!==context.staff_context.staff_id">
+              <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.changeMember(row,row.staff_status==='active'?'disable':'restore'))">{{row.staff_status==='active'?'停用':'恢复'}}</button>
+              <button class="secondary" size="mini" :disabled="manageBusy" @click="removeEmployee(row)">移出</button>
             </template>
           </view>
         </view>
+        <view v-if="panel==='hours' && hours">
+          <view class="heading">营业时间</view>
+          <view v-for="(row,index) in hours.store_business_hours" :key="row.weekday+row.local_start">
+            {{weekdays[row.weekday-1]}}　{{row.local_start}}–{{row.local_end}}
+            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,false))">移除</button>
+          </view>
+          <picker :range="weekdays" @change="weekday=Number($event.detail.value)+1">{{weekdays[weekday-1]}}</picker>
+          <picker mode="time" :value="from" @change="from=$event.detail.value">开始　{{from}}</picker>
+          <picker mode="time" :value="to" @change="to=$event.detail.value">结束　{{to}}</picker>
+          <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.addWindow)">添加营业时段</button>
+          <view class="heading">临时关闭</view>
+          <view v-for="(closure,index) in hours.store_temporary_closures" :key="closure.starts_at">
+            {{displayTime(closure.starts_at)}} 至 {{displayTime(closure.ends_at)}}
+            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,true))">移除</button>
+          </view>
+          <picker mode="date" :value="closedDay" @change="closedDay=$event.detail.value">临休日期　{{closedDay || '请选择'}}</picker>
+          <picker mode="time" :value="closedFrom" @change="closedFrom=$event.detail.value">开始　{{closedFrom}}</picker>
+          <picker mode="date" :value="closedEndDay || closedDay" @change="closedEndDay=$event.detail.value">结束日期　{{closedEndDay || closedDay || '同一天'}}</picker>
+          <picker mode="time" :value="closedTo" @change="closedTo=$event.detail.value">结束　{{closedTo}}</picker>
+          <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.addClosure)">添加临休</button>
+        </view>
+        <view v-if="panel==='items'">
+          <view v-for="row in catalog" :key="row.service_item_id" class="row">
+            {{row.service_item_name}} · ¥{{row.reference_price}} · {{row.service_item_enabled?'启用':'停用'}}
+            <button class="secondary" size="mini" @click="manage.edit(row)">编辑</button>
+            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
+          </view>
+          <view class="heading">{{selectedItem?'修改服务项目':'新增服务项目'}}</view>
+          <picker :range="categoryLabels" @change="category=Number($event.detail.value)">{{categoryLabels[category]}}</picker>
+          <input v-model="itemName" placeholder="项目名称"/>
+          <input v-model="itemPrice" type="digit" placeholder="参考价"/>
+          <input v-model="itemDescription" placeholder="服务说明（选填）"/>
+          <button :disabled="manageBusy" @click="manage.run(manage.saveItem)">保存项目</button>
+          <button v-if="selectedItem" class="secondary" @click="manage.edit(null)">取消编辑</button>
+        </view>
       </view>
     </template>
-    <view class="card" v-else-if="phase==='ready'">当前账号没有有效门店身份。</view>
+    <view class="card" v-else-if="phase==='ready'">
+      <view class="heading">加入门店</view>
+      <input v-model="inviteToken" placeholder="填写入职邀请码"/>
+      <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.readInvite)">查看邀请</button>
+      <view v-if="preview">
+        <view>{{preview.store_name}}　{{preview.store_address}}</view>
+        <view>本人认证手机号　{{preview.verified_mobile}}</view>
+        <input v-model="inviteName" placeholder="填写本人在店称呼"/>
+        <button :disabled="manageBusy" @click="manage.run(manage.join)">确认加入</button>
+      </view>
+      <view class="heading">开设门店</view>
+      <input v-model="storeName" placeholder="门店名称"/>
+      <input v-model="storeAddress" placeholder="门店地址"/>
+      <button :disabled="manageBusy" @click="manage.run(manage.register)">创建门店</button>
+      <button class="secondary" @click="signOut">退出登录</button>
+    </view>
+    <text v-if="manageError" class="notice">{{manageError}}</text>
     <text v-if="serviceError" class="notice">{{ serviceError }}</text>
     <text v-if="error" class="notice">{{ error }}</text>
   </view>
 </template>
 <script setup lang="ts">
 import {ref,watch,computed} from 'vue'
-import {onShow} from '@dcloudio/uni-app'
+import {onShow,onLoad,onShareAppMessage} from '@dcloudio/uni-app'
 import K2Login from '../../components/K2Login.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 import type {components} from '../../api-types'
+import {management,categoryLabels} from './management'
+import {appointmentActions} from '../../../../shared/appointment-actions'
 import {settlementWork,methodLabels} from './settlement'
 import {serviceWork,parts,photoParts} from './service'
 type S=components['schemas']
 const api=miniapp('staff')
+const manage=management(api)
+const {error:manageError,busy:manageBusy,inviteToken,inviteName,storeName,storeAddress,invitation,preview,
+  team,newName,hours,weekday,from,to,closedDay,closedEndDay,closedFrom,closedTo,
+  items:catalog,item:selectedItem,itemName,itemPrice,itemDescription,category,
+  query,customers:people,customer:person,customerName:newCustomer,phone:newPhone,wechat:newWechat,
+  petName:newPet,petBreed:newBreed,petType:newPetType,arrivalDay,arrivalTime,selectedPets,matches,matchReady,desk}=manage
+const showCustomers=ref(false),addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
+const weekdays=['周一','周二','周三','周四','周五','周六','周日']
+const change=appointmentActions(api,'staff')
+const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:changeEndDay,endTime:changeEndTime,note:changeNote}=change
+const showReschedule=ref(false)
+let inviteRoute=''
+onLoad(options=>{if(/^[A-Za-z0-9_-]{43}$/.test(options?.invite_token || ''))inviteRoute=options!.invite_token!})
+onShareAppMessage(()=>invitation.value
+  ? {title:'门店入职邀请',path:'/pages/index/index?invite_token='+invitation.value.invite_token}
+  : {title:'NewPet 店员端',path:'/pages/index/index'})
+function copyInvite(){if(invitation.value)uni.setClipboardData({data:invitation.value.invite_token})}
+function ownerMenu(menu:string,fn:()=>Promise<void>){panel.value=panel.value===menu?'':menu;if(panel.value)manage.run(fn)}
+async function removeEmployee(row:S['StaffDirectoryEntry']){
+  if((await uni.showModal({title:'移出店员',content:'该员工将无法使用本店功能，原业务记录保留。'})).confirm)
+    await manage.run(()=>manage.changeMember(row,'remove'))
+}
+async function openTask(entry:S['WorkflowEntry']){
+  if(entry.kind==='appointment')return open(entry.resource_id)
+  if(entry.order_id)await cashier.open(entry.order_id)
+}
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const work=serviceWork(api)
@@ -115,6 +297,21 @@ async function convertVisit(){
 async function selectService(id:string){try{await work.openService(id)}catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
+const appointmentEditable=computed(()=>!!detail.value && ['pending','confirmed','awaiting_customer','awaiting_store'].includes(detail.value.appointment_status))
+const canMarkNoShow=computed(()=>!!detail.value?.confirmed_start_at && Date.parse(detail.value.confirmed_start_at)<=Date.now() && !serviceIds.value.length)
+function beginReschedule(){
+  if(!detail.value)return
+  showReschedule.value=!showReschedule.value
+  if(showReschedule.value)change.setDates(detail.value)
+}
+function appointmentAction(action:string){
+  const row=detail.value
+  if(!row)return
+  return change.submit(row,row.store_id,action,async()=>{await open(row.appointment_id);await load();if(desk.value)await manage.loadDesk()})
+}
+async function confirmAppointmentAction(action:string,title:string){
+  if((await uni.showModal({title})).confirm)await appointmentAction(action)
+}
 const error=ref(''),busy=ref(false),loading=ref(true),view=ref('pending'),serviceNames=ref<Record<string,string>>({})
 const labels=['待处理','已确认','今日时段','历史预约'],views=['pending','confirmed','day_slots','history']
 const petTypes:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
@@ -139,7 +336,7 @@ async function load(){
 async function open(id:string){
   const seq=++detailRequest
   try{
-    error.value='';detail.value=null;work.reset();cashier.reset()
+    error.value='';detail.value=null;work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
     const {data:row,ids}=await api.appointmentDetail<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq===detailRequest && context.value?.staff_context){detail.value=row;await work.appointment(id,ids)}
   }catch(e){error.value=(e as Error).message}
@@ -149,9 +346,12 @@ async function refresh(){
   error.value='';await api.boot()
   const current=context.value?.staff_context
   if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate()
+  if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute
   await load()
 }
-async function login(){await api.login();await load()}
+async function login(){await api.login();if(inviteRoute)inviteToken.value=inviteRoute;await load()}
+async function rebind(){await api.rebind();await load()}
+async function signOut(){try{await api.logout()}catch(e){error.value=(e as Error).message}}
 async function phone(code:string){await api.phone(code);await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}
 function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];detailRequest++;detail.value=null;load()}
@@ -169,7 +369,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
+function clearPrivate(){manage.reset();panel.value='';showCustomers.value=false;cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

@@ -1,0 +1,117 @@
+package com.newpet.catalog;
+
+import static com.newpet.core.Data.*;
+
+import com.newpet.core.Data;
+
+import org.springframework.stereotype.Component;
+
+import java.time.*;
+import java.util.*;
+
+@Component
+public class Workbench {
+    private final Data db;
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+
+    Workbench(Data db) {
+        this.db = db;
+    }
+
+    public Map<String, Object> read(String store) {
+        String today = db.now().atZone(BUSINESS_ZONE).toLocalDate().toString();
+        var appointments =
+                db.rows(
+                        """
+SELECT CAST(a.appointment_id AS CHAR) resource_id,NULL order_id,
+       COALESCE(p.proposed_start_at,a.requested_start_at) occurred_at
+FROM appointment a LEFT JOIN appointment_revision p ON p.store_id=a.store_id AND p.appointment_id=a.appointment_id
+  AND p.revision_kind='change' AND p.revision_status='pending' AND p.change_deadline_at>UTC_TIMESTAMP(3)
+WHERE a.store_id=? AND ((a.appointment_status='pending' AND a.requested_start_at>UTC_TIMESTAMP(3)
+  AND p.appointment_revision_id IS NULL) OR (a.appointment_status IN ('pending','confirmed') AND p.initiated_by_type='customer'))
+ORDER BY occurred_at,a.created_at,a.appointment_id LIMIT 50
+""",
+                        store);
+        var products =
+                db.rows(
+                        """
+SELECT CAST(order_id AS CHAR) resource_id,CAST(order_id AS CHAR) order_id,created_at occurred_at
+FROM consumption_order WHERE store_id=? AND order_type='product' AND order_status='requested'
+ORDER BY created_at,order_id LIMIT 50
+""",
+                        store);
+        var services =
+                db.rows(
+                        """
+SELECT CAST(r.service_record_id AS CHAR) resource_id,CAST(o.order_id AS CHAR) order_id,
+       COALESCE(r.service_started_at,o.created_at) occurred_at FROM service_record r
+JOIN consumption_order o ON o.store_id=r.store_id AND o.order_id=r.order_id
+WHERE r.store_id=? AND o.order_status='open' AND r.service_internal_status IN ('not_started','in_progress')
+ORDER BY occurred_at,r.service_record_id LIMIT 50
+""",
+                        store);
+        var boarding =
+                db.rows(
+                        """
+SELECT CAST(boarding_id AS CHAR) resource_id,CAST(order_id AS CHAR) order_id,check_in_at occurred_at
+FROM boarding_stay WHERE store_id=? AND boarding_status='in_store' ORDER BY check_in_at,boarding_id LIMIT 50
+""",
+                        store);
+        var due =
+                db.rows(
+                        """
+SELECT CAST(s.settlement_id AS CHAR) resource_id,CAST(s.order_id AS CHAR) order_id,
+  COALESCE(s.order_held_at,s.created_at) occurred_at
+FROM order_settlement s JOIN consumption_order o ON o.store_id=s.store_id AND o.order_id=s.order_id
+WHERE s.store_id=? AND s.settlement_status='pending' AND o.order_status='open'
+  AND (s.is_on_hold OR (EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id
+    AND r.order_id=s.order_id AND r.service_internal_status='completed')
+    AND NOT EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id AND r.order_id=s.order_id
+       AND r.service_internal_status IN ('not_started','in_progress'))))
+ORDER BY occurred_at,s.settlement_id LIMIT 50
+""",
+                        store);
+        var exceptions = entries(due, "settlement");
+        var closureAffected =
+                db.rows(
+                        """
+SELECT CAST(a.appointment_id AS CHAR) resource_id,NULL order_id,a.confirmed_start_at occurred_at
+FROM appointment a JOIN store t ON t.store_id=a.store_id WHERE a.store_id=? AND a.appointment_status='confirmed'
+  AND NOT EXISTS(SELECT 1 FROM consumption_order o WHERE o.store_id=a.store_id AND o.appointment_id=a.appointment_id)
+  AND (a.confirmed_start_at<=UTC_TIMESTAMP(3) OR EXISTS(
+    SELECT 1 FROM outbox_event e WHERE e.store_id=a.store_id AND e.subject_id=a.appointment_id
+      AND e.event_type='appointment.business_hours_changed'
+      AND CAST(e.event_payload->>'$.store_business_settings_version' AS UNSIGNED)=t.site_config_version))
+ORDER BY occurred_at,a.appointment_id LIMIT 50
+""",
+                        store);
+        exceptions.addAll(entries(closureAffected, "appointment"));
+        exceptions.sort(Comparator.comparing(row -> row.get("occurred_at").toString()));
+        return map(
+                "business_date",
+                today,
+                "pending_appointment",
+                entries(appointments, "appointment"),
+                "pending_product",
+                entries(products, "product_order"),
+                "active_service",
+                entries(services, "service"),
+                "active_boarding",
+                entries(boarding, "boarding"),
+                "exception_and_due",
+                exceptions.stream().limit(50).toList());
+    }
+
+    private List<Map<String, Object>> entries(List<Map<String, Object>> rows, String kind) {
+        for (var row : rows) {
+            row.put("kind", kind);
+            row.put(
+                    "business_date",
+                    Instant.parse(row.get("occurred_at").toString())
+                            .atZone(BUSINESS_ZONE)
+                            .toLocalDate()
+                            .toString());
+        }
+        return rows;
+    }
+}

@@ -115,6 +115,28 @@ public class Data {
         return node.textValue();
     }
 
+    public static String version(JsonNode input, String property) {
+        return id(text(input, property, 20));
+    }
+
+    public static String reason(JsonNode input, String name) {
+        if (!input.hasNonNull(name)) return null;
+        var value = input.get(name);
+        if (!value.isTextual()
+                || value.textValue().codePointCount(0, value.textValue().length()) > 255)
+            throw Fault.bad();
+        String normalized = value.textValue().strip();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    public static java.math.BigDecimal positiveMoney(JsonNode input, String name) {
+        String value = text(input, name, 20);
+        if (!value.matches("(0|[1-9][0-9]{0,16})\\.[0-9]{2}")) throw Fault.bad();
+        var amount = new java.math.BigDecimal(value);
+        if (amount.signum() <= 0) throw Fault.bad();
+        return amount;
+    }
+
     public static String id(String id) {
         if (id == null
                 || !id.matches("[1-9][0-9]{0,19}")

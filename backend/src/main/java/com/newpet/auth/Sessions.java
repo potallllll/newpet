@@ -40,7 +40,21 @@ public class Sessions {
         return header.substring(7);
     }
 
-    private Map<String, Object> membership(String user) {
+    public enum Lock {
+        NONE,
+        USER,
+        SESSION,
+        STORE,
+        STAFF
+    }
+
+    private Map<String, Object> membership(String user, Lock lock) {
+        String clause =
+                switch (lock) {
+                    case STORE -> " FOR UPDATE OF t FOR SHARE OF m,s";
+                    case STAFF -> " FOR UPDATE OF s FOR SHARE OF m,t";
+                    default -> " FOR SHARE";
+                };
         return db
                 .rows(
                         """
@@ -48,8 +62,9 @@ SELECT CAST(m.staff_id AS CHAR) staff,CAST(m.store_id AS CHAR) store,m.staff_rol
        s.staff_session_generation staff_gen,t.store_staff_session_generation store_gen
 FROM active_staff_membership m JOIN staff s ON s.staff_id=m.staff_id
 JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
-    AND s.staff_status='active' AND t.store_status='active' FOR SHARE
-""",
+    AND s.staff_status='active' AND t.store_status='active'
+"""
+                                + clause,
                         user)
                 .stream()
                 .findFirst()
@@ -66,7 +81,7 @@ JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
                         .stream()
                         .findFirst()
                         .orElseThrow(() -> new Fault(403, "ACTION_FORBIDDEN"));
-        var member = membership(user);
+        var member = membership(user, Lock.NONE);
         var actor = actor(user, audience, member);
         boolean staff = "staff".equals(audience) && actor.staff() != null;
         String token = secrets.token();
@@ -113,6 +128,10 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
     }
 
     public Actor require(String header, String audienceHint, String required) {
+        return require(header, audienceHint, required, Lock.NONE);
+    }
+
+    public Actor require(String header, String audienceHint, String required, Lock lock) {
         secrets.ready();
         byte[] digest = Secrets.digest(bearer(header));
         // Choose the lock before reading the authoritative session. Readers never upgrade a shared
@@ -125,6 +144,13 @@ SELECT token_digest FROM auth_miniapp_session WHERE token_digest=? AND idle_expi
 """,
                         digest);
         boolean renewalDue = !timing.isEmpty();
+        boolean sessionWrite = renewalDue || lock == Lock.SESSION;
+        String clause =
+                lock == Lock.USER
+                        ? (sessionWrite
+                                ? " FOR UPDATE OF t,u FOR SHARE OF app"
+                                : " FOR UPDATE OF u FOR SHARE OF t,app")
+                        : (sessionWrite ? " FOR UPDATE OF t FOR SHARE OF u,app" : " FOR SHARE");
         var current =
                 db.rows(
                         """
@@ -135,9 +161,7 @@ JOIN auth_wechat_app app ON app.appid=t.appid AND app.enabled
 WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.account_status='active'
   AND t.auth_version=u.auth_version AND UTC_TIMESTAMP(3)<LEAST(t.idle_expires_at,t.hard_expires_at)
 """
-                                + (renewalDue
-                                        ? " FOR UPDATE OF t FOR SHARE OF u,app"
-                                        : " FOR SHARE"),
+                                + clause,
                         digest,
                         secrets.epoch);
         if (current.isEmpty()) throw new Fault(401, "SESSION_REVOKED");
@@ -146,7 +170,7 @@ WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.acco
         if ((audienceHint != null && !audienceHint.equals(aud))
                 || (required != null && !required.equals(aud)))
             throw new Fault(403, "APP_AUDIENCE_MISMATCH");
-        var member = membership(user);
+        var member = membership(user, lock);
         if (row.get("staff") != null) {
             for (String column : List.of("store", "staff", "staff_gen", "store_gen"))
                 if (!Objects.equals(row.get(column), member.get(column)))
@@ -162,5 +186,35 @@ WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UT
                     digest);
         }
         return actor(user, aud, member);
+    }
+
+    public Map<String, Object> currentContext(Actor actor) {
+        var context = actor.context();
+        if (actor.staff() != null && "staff".equals(actor.audience())) {
+            var staff =
+                    db.one(
+                            """
+SELECT staff_display_name,CAST(row_version AS CHAR) row_version FROM staff WHERE store_id=? AND staff_id=?
+""",
+                            actor.store(),
+                            actor.staff());
+            staff.putAll(
+                    map(
+                            "store_id",
+                            actor.store(),
+                            "staff_id",
+                            actor.staff(),
+                            "role_key",
+                            actor.role()));
+            context.put("staff_context", staff);
+        }
+        return context;
+    }
+
+    public void logout(String header) {
+        db.write(
+                "UPDATE auth_miniapp_session SET revoked_at=UTC_TIMESTAMP(3) WHERE token_digest=?"
+                    + " AND revoked_at IS NULL",
+                Secrets.digest(bearer(header)));
     }
 }

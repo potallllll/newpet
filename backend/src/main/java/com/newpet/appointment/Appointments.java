@@ -20,13 +20,16 @@ public class Appointments {
     private final AppointmentViews views;
     static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
-    Appointments(Data db, Writes writes, AppointmentViews views) {
+    private final AppointmentExpiry expiry;
+
+    Appointments(Data db, Writes writes, AppointmentViews views, AppointmentExpiry expiry) {
+        this.expiry = expiry;
         this.db = db;
         this.writes = writes;
         this.views = views;
     }
 
-    private Map<String, Object> shop(String store) {
+    Map<String, Object> shop(String store) {
         return db.one(
                 """
 SELECT store_business_hours hours,store_temporary_closures closures FROM store
@@ -35,7 +38,7 @@ WHERE store_id=? AND store_status='active' AND store_profile_activated_at IS NOT
                 store);
     }
 
-    private void bookable(Map<String, Object> shop, Instant start) {
+    void bookable(Map<String, Object> shop, Instant start) {
         if (!start.isAfter(db.now())) throw new Fault(422, "TIME_WINDOW_CLOSED");
         var local = start.atZone(SHANGHAI);
         boolean open = false;
@@ -105,7 +108,8 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         Instant start = instant(text(body, "requested_start_at", 64));
         Instant end = boarding ? instant(text(body, "boarding_checkout_at", 64)) : null;
         if (end != null && !end.isAfter(start)) throw new Fault(422, "CHECKOUT_TIME_INVALID");
-        String note = body.hasNonNull("special_request") ? text(body, "special_request", 500) : null;
+        String note =
+                body.hasNonNull("special_request") ? text(body, "special_request", 500) : null;
         var items = body.path("items");
         if (!items.isArray() || items.isEmpty() || items.size() > 20) throw Fault.bad();
         var lines = new ArrayList<Line>();
@@ -113,7 +117,8 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         for (var item : items) {
             fields(item, "pet_id", "service_item_id");
             String pet = id(text(item, "pet_id", 20));
-            if (!unique.add(pet) || boarding == item.hasNonNull("service_item_id")) throw Fault.bad();
+            if (!unique.add(pet) || boarding == item.hasNonNull("service_item_id"))
+                throw Fault.bad();
             lines.add(new Line(pet, boarding ? null : id(text(item, "service_item_id", 20))));
         }
         var shop = shop(store);
@@ -267,6 +272,7 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
                     if (!"pending".equals(row.get("appointment_status")))
                         throw new Fault(409, "STATE_CONFLICT");
                     bookable(shop, Instant.parse(row.get("requested_start_at").toString()));
+                    expiry.closeExpiredChange(store, appointment);
                     int revised =
                             db.write(
                                     """

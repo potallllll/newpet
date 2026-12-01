@@ -6,6 +6,7 @@
       <text>该手机号已绑定其他微信。换绑须单独确认，也可重新验证其他手机号。</text>
       <button @click="$emit('login')">更换手机号</button>
     </view>
+  <button v-if="phase==='rebind'" @click="$emit('rebind')">确认换绑</button>
     <button v-if="phase==='retry'" @click="$emit('retry')">重新连接</button>
     <text v-if="message">{{ message }}</text>
   </view>

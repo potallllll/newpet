@@ -121,7 +121,7 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
                             receipt.get("result_object_id"),
                             actorId,
                             action);
-            if (!staff && store != null)
+            if (!staff && store != null && objectType.equals("appointment"))
                 db.one(
                         """
 SELECT a.appointment_id FROM appointment a JOIN store_customer c ON c.store_id=a.store_id AND c.customer_id=a.customer_id
@@ -130,7 +130,7 @@ WHERE a.store_id=? AND a.appointment_id=? AND c.platform_user_id=? AND c.binding
                         store,
                         audit.get("object_id"),
                         actor.user());
-            if (store == null)
+            if (store == null && objectType.equals("owner_pet"))
                 db.one(
                         "SELECT owner_pet_id FROM owner_pet WHERE owner_pet_id=? AND"
                                 + " platform_user_id=? FOR SHARE",
