@@ -1,0 +1,19 @@
+{
+  "name": "NewPet 顾客端",
+  "appid": "",
+  "description": "",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "vueVersion": "3",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "YOUR_CUSTOMER_APPID",
+    "setting": {
+      "urlCheck": true
+    },
+    "usingComponents": true
+  },
+  "uniStatistics": {
+    "enable": false
+  }
+}

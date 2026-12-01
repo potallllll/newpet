@@ -15,6 +15,7 @@
 - 阶段 11 · [技术架构与运行设计](docs/11-technical-architecture-and-runtime.md) · [迁移与验证](docs/11-runtime-verification.md)
 - 阶段 12 · [验收清单](docs/12-v1-acceptance-and-freeze.md) · [单仓开工与上线路线图](docs/12-a1-core-monorepo-kickoff.md)
 - 阶段 13 · [V1.0 文档冻结记录](docs/13-v1-document-freeze.md)
+- K0～K1 · [单仓启动与验证](docs/execution/k1-local-development.md)
 
 具体业务规则只以 `docs/README.md` 指向的正式模块文档为准。本文件不复制当前阶段、业务结论或冲突处理规则，避免入口摘要与正式文档发生漂移。
 
