@@ -73,7 +73,8 @@ def check_release(mode, customer_artifact, staff_artifact, release_policy, backe
         not isinstance(value, str) or not APPID.fullmatch(value) for value in test_ids
     ):
         raise GateError("protected policy must list known real test AppIDs")
-    if set(official.values()) & set(test_ids):
+    registered = read_object(Path(__file__).resolve().parents[1] / "infra/wechat/development-appids.json")["known_test_appids"]
+    if set(official.values()) & (set(test_ids) | set(registered)):
         raise GateError("protected policy allows a known test AppID")
     if appid_pair(backend.get("appids"), "effective backend") != official:
         raise GateError("effective backend role mapping differs from the protected production policy")

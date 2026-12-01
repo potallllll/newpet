@@ -1,3 +1,149 @@
 <template>
-  <view>NewPet 顾客端</view>
+  <view class="screen">
+    <view class="card">
+      <view class="heading">预约门店</view>
+      <picker :range="stores" range-key="store_name" @change="chooseStore">
+        {{ shop?.store_name || '选择门店' }}
+      </picker>
+      <text v-if="shop">{{ shop.store_address }}</text>
+      <button class="secondary" @click="refresh">刷新</button>
+    </view>
+    <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh"/>
+    <template v-if="phase==='ready'">
+      <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
+      <view class="card">
+        <view class="heading">我的宠物</view>
+        <view v-for="pet in pets" :key="pet.pet_id" class="row">{{ pet.pet_name }} · {{ pet.pet_breed || speciesName[pet.pet_type] }}</view>
+        <button class="secondary" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
+        <view v-if="adding">
+          <input v-model="petName" placeholder="宠物昵称" maxlength="64"/>
+          <picker :range="['狗','猫','其他']" @change="petType=['dog','cat','other'][$event.detail.value]">{{ speciesName[petType] }}</picker>
+          <input v-model="breed" placeholder="品种（选填）" maxlength="64"/>
+          <button :disabled="busy" @click="savePet">保存宠物</button>
+        </view>
+      </view>
+      <view v-if="shop" class="card">
+        <view class="heading">提交预约</view>
+        <picker :range="['洗护','美容','寄养']" @change="setType">{{ types[kind] }}</picker>
+        <checkbox-group @change="selected=$event.detail.value">
+          <label v-for="pet in pets" :key="pet.pet_id" class="row"><checkbox :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/>{{ pet.pet_name }}</label>
+        </checkbox-group>
+        <template v-if="kind!=='boarding'">
+          <picker v-for="pet in chosen" :key="pet.pet_id" :range="options" range-key="service_item_name" @change="choices[pet.pet_id]=options[$event.detail.value]?.service_item_id">
+            {{ pet.pet_name }} · {{ serviceLabel(pet.pet_id) }}
+          </picker>
+        </template>
+        <picker mode="date" :value="day" @change="day=$event.detail.value">到店日期　{{ day || '请选择' }}</picker>
+        <picker mode="time" :value="time" @change="time=$event.detail.value">到店时间　{{ time || '请选择' }}</picker>
+        <template v-if="kind==='boarding'">
+          <picker mode="date" :value="endDay" @change="endDay=$event.detail.value">离店日期　{{ endDay || '请选择' }}</picker>
+          <picker mode="time" :value="endTime" @change="endTime=$event.detail.value">离店时间　{{ endTime || '请选择' }}</picker>
+        </template>
+        <textarea v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
+        <button :disabled="busy" @click="submit">提交给门店确认</button>
+      </view>
+      <view v-if="appointment" class="card">
+        <view class="heading">我的预约</view>
+        <view>{{ statusLabel(appointment.appointment_status) }} · {{ types[appointment.appointment_type] }}</view>
+        <view>到店时间　{{ displayTime(appointment.confirmed_start_at || appointment.requested_start_at) }}</view>
+        <button class="secondary" @click="readBack">查看最新状态</button>
+      </view>
+    </template>
+    <text class="notice" v-if="error">{{ error }}</text>
+  </view>
 </template>
+<script setup lang="ts">
+import {ref,computed,watch} from 'vue'
+import {onShow} from '@dcloudio/uni-app'
+import type {components} from '../../api-types'
+import K2Login from '../../components/K2Login.vue'
+import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
+type S=components['schemas']
+const api=miniapp('customer')
+const {context,phase,message}=api
+const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
+const pets=ref<S['OwnerPet'][] >([]),services=ref<S['PublicServiceItem'][] >([])
+const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
+const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
+const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref('wash'),adding=ref(false),busy=ref(false),error=ref('')
+const selected=ref<string[]>([]),choices=ref<Record<string,string>>({})
+const speciesName:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
+const types:Record<string,string>={wash:'洗护',groom:'美容',boarding:'寄养'}
+const options=computed(()=>services.value.filter(s=>s.service_category===kind.value))
+const chosen=computed(()=>pets.value.filter(p=>selected.value.includes(p.pet_id)))
+const petKey=actionKey(),bookingKey=actionKey()
+let shopLoad=0,loadedUser=''
+function serviceLabel(pet:string){
+  const item=options.value.find(s=>s.service_item_id===choices.value[pet])
+  return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
+}
+function setType(e:any){kind.value=['wash','groom','boarding'][Number(e.detail.value)];choices.value={}}
+async function loadShop(id:string){
+  const version=++shopLoad
+  shop.value=null;services.value=[];choices.value={}
+  const [store,items]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services')])
+  if(version===shopLoad){shop.value=store;services.value=items}
+}
+async function chooseStore(e:any){try{await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
+function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
+async function readBack(){
+  if(!context.value)return
+  const user=context.value.platform_user_id, refId=uni.getStorageSync(receipt())
+  if(!refId?.store || !refId?.id)return
+  try{
+    const current=await api.call<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id)
+    if(context.value?.platform_user_id===user) appointment.value=current
+  }catch(e){error.value=(e as Error).message}
+}
+async function loadPrivate(){
+  const id=context.value?.platform_user_id
+  if(!id)return
+  if(id!==loadedUser){
+    selected.value=[];petName.value='';breed.value='';note.value='';choices.value={};loadedUser=id
+  }
+  const rows=await api.all<S['OwnerPet']>('/customer/pets')
+  if(id!==context.value?.platform_user_id)return
+  pets.value=rows;await readBack()
+}
+async function safe(task:()=>Promise<void>){
+  if(busy.value)return
+  busy.value=true;error.value=''
+  try{await task()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
+}
+async function refresh(){
+  error.value=''
+  const catalog=async()=>{
+    const list=await api.all<S['StoreBrief']>('/stores')
+    stores.value=list
+    const id=list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
+    if(id)await loadShop(id);else {shop.value=null;services.value=[]}
+  }
+  try{await Promise.all([catalog(),api.boot().then(loadPrivate)])}catch(e){error.value=(e as Error).message}
+}
+async function login(){await safe(async()=>{await api.login();await loadPrivate()})}
+async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
+watch(phase,p=>{if(p!=='ready'){pets.value=[];appointment.value=null}})
+function savePet(){return safe(async()=>{
+  const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
+  if(!body.pet_name)throw new Error('请填写宠物昵称。')
+  const pet=await api.call<S['OwnerPet']>('/customer/pets','POST',body,petKey(body))
+  petKey(body,true);adding.value=false;petName.value='';breed.value=''
+  await loadPrivate();selected.value=[...new Set([...selected.value,pet.pet_id])]
+})}
+function submit(){return safe(async()=>{
+  if(!shop.value || !chosen.value.length || !day.value || !time.value)throw new Error('请选择宠物及到店时间。')
+  if(kind.value!=='boarding' && chosen.value.some(p=>!options.value.some(s=>s.service_item_id===choices.value[p.pet_id]))) throw new Error('请为每只宠物选择服务项目。')
+  if(kind.value==='boarding' && (!endDay.value || !endTime.value))throw new Error('请选择离店时间。')
+  const body={appointment_type:kind.value,requested_start_at:day.value+'T'+time.value+':00+08:00',
+    items:chosen.value.map(p=>({pet_id:p.pet_id,...(kind.value!=='boarding'?{service_item_id:choices.value[p.pet_id]}:{})})),
+    ...(kind.value==='boarding'?{boarding_checkout_at:endDay.value+'T'+endTime.value+':00+08:00'}:{}),
+    ...(note.value.trim()?{special_request:note.value.trim()}:{})}
+  const store=shop.value.store_id
+  const result=await api.call<S['AppointmentSummary']>('/customer/stores/'+store+'/appointments','POST',body,bookingKey({store,body}))
+  uni.setStorageSync(receipt(),{store,id:result.appointment_id});bookingKey({store,body},true)
+  selected.value=[];note.value='';await readBack()
+  uni.showToast({title:'已提交，等待门店确认',icon:'none'})
+})}
+onShow(refresh)
+</script>
+<style src="../../../../shared/k2.css"></style>

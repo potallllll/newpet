@@ -1,0 +1,236 @@
+"""K2 HTTP contract and transaction probes. The main entry creates its own disposable Compose project."""
+import argparse
+import concurrent.futures
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = json.loads((ROOT / "contracts/openapi.batch-a.json").read_bytes())
+OPS = {o["operationId"]: o for path in SPEC["paths"].values() for o in path.values() if "operationId" in o}
+
+
+def exercise(base, sql):
+    seen = set()
+
+    def api(op, method, path, *, audience="customer", token=None, body=None, key=None, want=200, error=None):
+        headers = {"X-Miniapp-Client": audience, "Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if key:
+            headers["Idempotency-Key"] = key
+        req = Request(base + path, method=method, headers=headers,
+                      data=json.dumps(body).encode() if body is not None else None)
+        try:
+            result = urlopen(req, timeout=15)
+        except HTTPError as exc:
+            result = exc
+        with result:
+            status, packet = result.status, json.load(result)
+            assert status == want, (op, status, packet.get("code"), want)
+            assert result.headers["X-Request-ID"] == packet["request_id"]
+            assert "no-store" in result.headers["Cache-Control"]
+            if error:
+                assert packet["code"] == error and result.headers.get_content_type() == "application/problem+json", (op,packet)
+                return packet
+            schema = OPS[op]["responses"][str(want)]["content"]["application/json"]["schema"]
+            Draft202012Validator({"components": SPEC["components"], **schema},
+                                 format_checker=FormatChecker()).validate(packet)
+            seen.add(op)
+            return packet["data"]
+
+    def exchange(who, audience="customer"):
+        return api("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=audience, body={"wx_login_code": "local-"+who})
+
+    def verify_phone(challenge, code, **extra):
+        return api("verifyWeChatPhone", "POST", "/auth/wechat/phone", token=challenge, body={"wx_phone_code":code}, **extra)
+
+    def session(token, aud="customer", **extra):
+        return api("getSessionContext", "GET", "/auth/session", token=token, audience=aud, **extra)
+
+    customer = exchange("customer")["access_token"]
+    staff = exchange("owner", "staff")["access_token"]
+    assert session(customer)["staff_context"] is None
+    assert session(staff, "staff")["staff_context"]["store_id"] == "910001"
+    session(staff, want=403, error="APP_AUDIENCE_MISMATCH")
+    phone_challenge = exchange("new")["challenge_token"]
+    newcomer = verify_phone(phone_challenge,"local-new-phone")["access_token"]
+    verify_phone(phone_challenge,"local-new-phone",want=401,error="INVALID_AUTH_PROOF")
+    assert session(newcomer)["platform_user_id"] != session(customer)["platform_user_id"]
+    conflict = verify_phone(exchange("conflict")["challenge_token"],"local-conflict-phone")
+    assert conflict["state"] == "rebind_required"
+    session(conflict["challenge_token"],want=401,error="SESSION_REVOKED")
+    print("PASS authentication, phone validation, single-use challenges, rebind prompt and cold session",flush=True)
+
+    store = "/stores/910001"
+    assert api("listPublicStores","GET","/stores")["items"][0]["store_id"] == "910001"
+    assert api("getPublicStore","GET",store)["store_name"]
+    service = api("listPublicAppointmentServices","GET",store+"/appointment-services?limit=1")
+    cursor = service["next_cursor"]
+    assert cursor and api("listPublicAppointmentServices","GET",store+"/appointment-services?limit=1&cursor="+cursor)["items"][0]["service_item_id"] != service["items"][0]["service_item_id"]
+    api("listOwnedPets","GET","/customer/pets?cursor="+cursor,token=customer,want=400,error="INVALID_REQUEST")
+    pet_body={"pet_name":"K2审核宠物","pet_type":"cat","pet_breed":"短毛猫"}
+    pet = api("createOwnedPet","POST","/customer/pets",token=customer,body=pet_body,key="k2-pet-test",want=201)
+    assert api("createOwnedPet","POST","/customer/pets",token=customer,body=pet_body,key="k2-pet-test",want=201)==pet
+    api("createOwnedPet","POST","/customer/pets",token=customer,body={**pet_body,"pet_name":"另一次"},key="k2-pet-test",want=409,error="IDEMPOTENCY_CONFLICT")
+    assert pet["pet_id"] in {p["pet_id"] for p in api("listOwnedPets","GET","/customer/pets",token=customer)["items"]}
+    assert not api("listOwnedPets","GET","/customer/pets",token=newcomer)["items"]
+    new_pet=api("createOwnedPet","POST","/customer/pets",token=newcomer,body=pet_body,key="k2-pet-test",want=201)
+    assert new_pet["pet_id"] != pet["pet_id"]
+    print("PASS directory whitelist, service pagination, own pets, deduplicated create",flush=True)
+
+    china=timezone(timedelta(hours=8))
+    start=(datetime.now(china)+timedelta(days=2)).replace(hour=10,minute=17,second=0,microsecond=0)
+    body={"appointment_type":"wash","requested_start_at":start.isoformat(),"special_request":"请留意左耳",
+          "items":[{"pet_id":"910001","service_item_id":"910001"},{"pet_id":pet["pet_id"],"service_item_id":"910002"}]}
+    def submit(key, data=body, who=customer, **extra):
+        return api("createAppointment","POST","/customer"+store+"/appointments",token=who,body=data,key=key,**extra)
+    original=submit("k2-order-test",want=201)
+    assert original["appointment_status"]=="pending" and len(original["items"])==2
+    assert original==submit("k2-order-test",want=201)
+    submit("k2-foreign-test",who=newcomer,want=404,error="NOT_FOUND")
+    submit("k2-items-test",{**body,"items":[body["items"][0],{"pet_id":"999999","service_item_id":"910001"}]},want=404,error="NOT_FOUND")
+    submit("k2-hours-test",{**body,"requested_start_at":start.replace(hour=3).isoformat()},want=422,error="STORE_NOT_OPEN")
+    assert sql("SELECT COUNT(*) FROM appointment")=="1"
+    own="/customer"+store+"/appointments/"+original["appointment_id"]
+    staff_path="/staff/appointments/"+original["appointment_id"]
+    api("getOwnAppointment","GET",own,token=newcomer,want=404,error="NOT_FOUND")
+    api("getOwnAppointment","GET",own.replace("stores/910001","stores/999999"),token=customer,want=404,error="NOT_FOUND")
+    api("listStaffAppointments","GET","/staff/appointments",token=customer,want=403,error="APP_AUDIENCE_MISMATCH")
+    params={"audience":"staff","token":staff}
+    assert api("getOwnAppointment","GET",own,token=customer)["special_request"]==body["special_request"]
+    summary=api("listStaffAppointments","GET","/staff/appointments?view=pending",**params)["items"][0]
+    detail=api("getStaffAppointment","GET",staff_path,**params)
+    assert "customer_contact_mobile" not in summary and detail["customer_contact_mobile"]
+    assert len(detail["items"])==2 and detail["special_request"]==body["special_request"]
+    def confirm(key,version="1",**extra):
+        return api("confirmAppointment","POST",staff_path+"/confirm",**params,key=key,body={"appointment_version":version},**extra)
+    confirm("k2-stale-test","9",want=409,error="VERSION_CONFLICT")
+    sql("UPDATE store SET store_temporary_closures=JSON_ARRAY(JSON_OBJECT('starts_at','%s','ends_at','%s')) WHERE store_id=910001"
+        % ((start-timedelta(minutes=5)).isoformat(),(start+timedelta(minutes=5)).isoformat()))
+    confirm("k2-closed-test",want=422,error="STORE_NOT_OPEN")
+    sql("UPDATE store SET store_temporary_closures=JSON_ARRAY() WHERE store_id=910001")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        replies=list(pool.map(confirm,["k2-confirm-test"]*2))
+    assert replies[0]==replies[1] and replies[0]["appointment_status"]=="confirmed"
+    assert submit("k2-order-test",want=201)==original
+    assert api("getOwnAppointment","GET",own,token=customer)["appointment_version"]=="2"
+    assert not api("listStaffAppointments","GET","/staff/appointments?view=pending",**params)["items"]
+    slots=api("listStaffAppointments","GET","/staff/appointments?view=day_slots&business_date="+start.date().isoformat(),**params)
+    assert slots["items"][0]["appointment_status"]=="confirmed"
+    confirm("k2-another-key",want=409,error="VERSION_CONFLICT")
+    assert sql("SELECT COUNT(*) FROM outbox_event WHERE event_type='appointment.confirm'")=="1"
+    assert sql("SELECT COUNT(*) FROM audit_log WHERE action_key='appointment.confirm'")=="1"
+    assert sql("SELECT COUNT(*) FROM consumption_order")=="0"
+    boarding={**body,"appointment_type":"boarding","boarding_checkout_at":(start+timedelta(days=1)).isoformat(),
+              "items":[{"pet_id":pet["pet_id"]}]}
+    assert submit("k2-boarding-test",boarding,want=201)["appointment_type"]=="boarding"
+    sql("""INSERT INTO store(merchant_id,store_name,store_address,registered_mobile,store_profile_activated_at,
+         store_business_hours,store_temporary_closures,created_at)
+         SELECT merchant_id+1,'Second test store',store_address,registered_mobile,created_at,store_business_hours,
+         JSON_ARRAY(),created_at FROM store WHERE store_id=910001""")
+    other_store=sql("SELECT store_id FROM store WHERE merchant_id=910002")
+    other_booking=api("createAppointment","POST",f"/customer/stores/{other_store}/appointments",token=newcomer,
+                      body={**boarding,"items":[{"pet_id":new_pet["pet_id"]}]},key="k2-another-store",want=201)
+    hidden="/staff/appointments/"+other_booking["appointment_id"]
+    api("getStaffAppointment","GET",hidden,**params,want=404,error="NOT_FOUND")
+    api("confirmAppointment","POST",hidden+"/confirm",**params,body={"appointment_version":"1"},key="k2-not-here",want=404,error="NOT_FOUND")
+    assert sql("SELECT COUNT(*) FROM store_customer WHERE store_id="+other_store)=="1"
+    sql("UPDATE appointment SET requested_start_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE WHERE appointment_id="+other_booking["appointment_id"])
+    expired=api("getOwnAppointment","GET",f"/customer/stores/{other_store}/appointments/"+other_booking["appointment_id"],token=newcomer)
+    assert expired["appointment_status"]=="expired" and expired["appointment_version"]=="2"
+    assert sql("SELECT revision_status FROM appointment_revision WHERE appointment_id="+other_booking["appointment_id"])=="expired"
+    print("PASS multi-pet reservation, tenant and owner scope, business hours, retry, concurrent confirmation and customer readback",flush=True)
+
+    sql("UPDATE staff SET staff_status='disabled',staff_session_generation=staff_session_generation+1 WHERE staff_id=910001")
+    session(staff,"staff",want=401,error="SESSION_REVOKED")
+    sql("UPDATE staff SET staff_status='active',staff_session_generation=staff_session_generation+1 WHERE staff_id=910001")
+    session(staff,"staff",want=401,error="SESSION_REVOKED")
+    restored=exchange("owner","staff")["access_token"]
+    assert session(restored,"staff")["staff_context"]
+    sql("UPDATE store SET store_status='deactivated',store_staff_session_generation=store_staff_session_generation+1 WHERE store_id=910001")
+    session(restored,"staff",want=401,error="SESSION_REVOKED")
+    sql("UPDATE store SET store_status='active',store_staff_session_generation=store_staff_session_generation+1 WHERE store_id=910001")
+    session(restored,"staff",want=401,error="SESSION_REVOKED")
+    # Preserve the migration's ordered cutoff constraints while placing the synthetic session in the past.
+    sql("UPDATE auth_miniapp_session SET issued_at=UTC_TIMESTAMP(3)-INTERVAL 13 HOUR,"
+        "idle_expires_at=UTC_TIMESTAMP(3)-INTERVAL 11 HOUR,hard_expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 HOUR "
+        "WHERE token_digest=UNHEX('%s')" % hashlib.sha256(customer.encode()).hexdigest())
+    session(customer,want=401,error="SESSION_REVOKED")
+    assert len(seen)==13, sorted(seen)
+    print("PASS disabled / restored staff, expired token; 13/13 operation responses validated",flush=True)
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        return sock.getsockname()[1]
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--java",default="java")
+    args=parser.parse_args()
+    jar=ROOT/"backend/target/newpet-backend-0.1.0-SNAPSHOT.jar"
+    if not jar.is_file(): parser.error("Build the backend JAR with Maven Wrapper first.")
+    with tempfile.TemporaryDirectory(prefix="newpet-k2-") as folder:
+        work=Path(folder)
+        (work/"infra/seed").mkdir(parents=True)
+        (work/"scripts").mkdir()
+        for name in ("infra/docker-compose.dev.yml","infra/seed/local-test.sql","scripts/seed_local.py"):
+            shutil.copy2(ROOT/name,work/name)
+        mysql,redis,server=port(),port(),port()
+        while len({mysql,redis,server})<3: mysql,redis,server=port(),port(),port()
+        password=secrets.token_hex(24)
+        (work/"infra/.env.dev").write_text(f"NEWPET_DB_PASSWORD={password}\nNEWPET_MYSQL_ROOT_PASSWORD={secrets.token_hex(24)}\n"
+                f"NEWPET_MYSQL_PORT={mysql}\nNEWPET_REDIS_PORT={redis}\n",encoding="ascii")
+        env={**os.environ,"COMPOSE_PROJECT_NAME":"newpet-k2-"+secrets.token_hex(6),"NEWPET_AUTH_ENVIRONMENT":"local",
+             "SPRING_PROFILES_ACTIVE":"local","NEWPET_MOCK_AUTH_ENABLED":"true","NEWPET_BACKEND_PORT":str(server),
+             "NEWPET_REDIS_PORT":str(redis),"NEWPET_DB_PASSWORD":password,"NEWPET_MYSQL_PORT":str(mysql),
+             "NEWPET_DB_URL":f"jdbc:mysql://127.0.0.1:{mysql}/newpet_dev?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"}
+        env.pop("NEWPET_MYSQL_ROOT_PASSWORD",None)
+        cli=["docker","compose","--env-file","infra/.env.dev","-f","infra/docker-compose.dev.yml"]
+        def run(cmd,**kw):
+            return subprocess.run(cmd,cwd=work,env=env,check=True,timeout=150,**kw)
+        def sql(stmt):
+            cmd=cli+["exec","-T","mysql","sh","-c",'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql -h127.0.0.1 -unewpet_dev -N -B newpet_dev']
+            return run(cmd,input=stmt.encode(),capture_output=True).stdout.decode().strip()
+        process=None
+        try:
+            run(cli+["up","-d","--wait"])
+            with (work/"server.log").open("wb") as log:
+                process=subprocess.Popen([args.java,"-jar",str(jar)],cwd=work,env=env,stdout=log,stderr=subprocess.STDOUT)
+                endpoint=f"http://127.0.0.1:{server}"
+                for _ in range(100):
+                    if process.poll() is not None: raise RuntimeError("backend exited at startup")
+                    try:
+                        with urlopen(endpoint+"/actuator/health/readiness",timeout=2) as r:
+                            if json.load(r)["status"]=="UP": break
+                    except (URLError,TimeoutError): pass
+                    time.sleep(.5)
+                else: raise RuntimeError("backend readiness timeout")
+                run([sys.executable,"scripts/seed_local.py"])
+                exercise(endpoint+"/api/v1",sql)
+                run(["node",str(ROOT/"tests/verify_k2_clients.cjs"),endpoint+"/api/v1"])
+        finally:
+            if process and process.poll() is None:
+                process.terminate()
+                process.wait(timeout=20)
+            run(cli+["down","--volumes"])
+
+
+if __name__=="__main__":
+    main()

@@ -28,6 +28,23 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
                 exception, problem(status, servletRequest), responseHeaders(headers), status, request);
     }
 
+    @ExceptionHandler(com.newpet.core.Fault.class)
+    public ResponseEntity<ApiProblem> handleBusiness(com.newpet.core.Fault fault, HttpServletRequest request) {
+        var status = HttpStatus.valueOf(fault.status);
+        var headers = responseHeaders(HttpHeaders.EMPTY);
+        if (fault.status == 429) headers.set("Retry-After", "60");
+        return new ResponseEntity<>(new ApiProblem("about:blank", status.getReasonPhrase(), fault.status,
+                fault.code, RequestIdFilter.requestId(request)), headers, status);
+    }
+
+    @ExceptionHandler({org.springframework.dao.TransientDataAccessException.class,
+            org.springframework.dao.DataAccessResourceFailureException.class,
+            org.springframework.transaction.CannotCreateTransactionException.class})
+    public ResponseEntity<ApiProblem> handleUnavailable(Exception exception, HttpServletRequest request) {
+        return new ResponseEntity<>(problem(HttpStatus.SERVICE_UNAVAILABLE, request),
+                responseHeaders(HttpHeaders.EMPTY), HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiProblem> handleUnexpected(Exception exception, HttpServletRequest request) {
         var status = HttpStatus.INTERNAL_SERVER_ERROR;
