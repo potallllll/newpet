@@ -59,4 +59,5 @@ python -B tests/verify_release_guard.py
 | 种子 | 使用 `scripts/seed_local.py --mysql-client <本机客户端>` 连续执行两次。双端 AppID、一家门店、一名有效老板、两个项目、一个顾客和一只宠物的计数及原创建时间保持一致。非本地模式在连接前拒绝。 |
 | 小程序 | Node.js 22.23.5 下 `npm ci` 和 `npm run build:miniapps` 成功，检查两个原生微信产物的独立占位 AppID 及生成的 TypeScript 类型。 |
 | 契约与 AppID 门禁 | `verify_contract.py` 校验 OpenAPI、固定 V001 和 308 个契约样例通过；`verify_release_guard.py` 的 19 项通过。 |
-| 容器与真机 | Compose v2.39.4 的 `config --quiet` 通过。本机缺 Docker Engine，服务运行验证使用隔离原生 MySQL／Redis 循环地址。Compose 容器启动及微信开发者工具／真机运行待取证。 |
+| Docker Compose | Docker Engine 29.10.1（Linux）／Compose 5.8.1 实测。`config --quiet` 通过，隔离项目的 MySQL 8.0.46 和 Redis 7.4.11 容器均为 `healthy`。宿主机运行 JAR，连接容器中的空库并成功应用 V001、V002。核对 MySQL 为 UTC、ROW binlog 已启用，Redis 返回 `PONG`，三个实际健康端点返回 `200 / UP`，不存在的路由返回 RFC 9457 `404`。通过默认 Compose 路径连续运行 `python scripts/seed_local.py` 两次，记录数和原创建时间均保持一致。 |
+| 微信运行 | 双端已完成编译，微信开发者工具及真机运行待验证。 |
