@@ -1,0 +1,123 @@
+import { ref } from 'vue'
+import type { components } from '../../contracts/generated/openapi'
+type Schema = components['schemas']
+type Audience = 'customer' | 'staff'
+type AuthResult = Schema['ExchangeResult'] | Schema['PhoneResult']
+
+const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
+const messages: Record<string, string> = {
+  SESSION_REVOKED: '登录已失效，请重新登录。', AUTH_REQUIRED: '请先登录。',
+  APP_AUDIENCE_MISMATCH: '请从对应的小程序重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
+  VERSION_CONFLICT: '预约已有变动，请刷新详情。', STATE_CONFLICT: '预约状态已更新，请刷新详情。',
+  STORE_NOT_OPEN: '这个时间门店休息，请另选到店时间。', TIME_WINDOW_CLOSED: '预约时间已过，请重新选择。',
+  CUSTOMER_LINK_REQUIRED: '这家店有待核对的顾客资料，请联系门店。',
+  NOT_FOUND: '记录不存在或当前账号无法查看。', INVALID_REQUEST: '请核对填写的资料。',
+  TOO_MANY_REQUESTS: '操作频繁，请稍后再试。', DEPENDENCY_UNAVAILABLE: '服务暂时不可用，请重试。',
+  INVALID_AUTH_PROOF: '微信凭证已失效，请重新登录。', CHECKOUT_TIME_INVALID: '离店时间须晚于入住时间。'
+}
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) { super(messages[code] || '请求未完成，请重试。') }
+}
+export function displayTime(value: string) {
+  const china = new Date(Date.parse(value) + 8 * 3600000)
+  return china.toISOString().slice(0,16).replace('T',' ')
+}
+export function statusLabel(status: string) {
+  const labels: Record<string,string> = { pending:'待门店确认', confirmed:'已确认', expired:'已过期',
+    cancelled:'已取消', completed:'已完成', rejected:'门店已拒绝', awaiting_customer:'待顾客确认', awaiting_store:'待门店确认新时间' }
+  return labels[status] || status
+}
+export function miniapp(audience: Audience) {
+  const storage = 'newpet:' + audience + ':token'
+  const context = ref<Schema['UserContext'] | null>(null)
+  const phase = ref<'checking'|'login'|'phone'|'rebind'|'ready'|'retry'>('checking')
+  const message = ref('')
+  let challenge = ''
+  let generation = 0
+  let authBusy = false
+
+  async function call<T>(path: string, method: 'GET'|'POST' = 'GET', body?: unknown, key?: string,
+                         credential: string = uni.getStorageSync(storage) || ''): Promise<T> {
+    const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
+    const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
+    if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
+      throw new Error('请配置本环境的 API 地址。')
+    const header: Record<string,string> = { 'X-Miniapp-Client': audience }
+    if (credential) header.Authorization = 'Bearer ' + credential
+    if (key) header['Idempotency-Key'] = key
+    let res
+    try { res = await uni.request({ url: base + path, method, data: body as object, header, timeout: 10000 }) }
+    catch { throw new Error('网络连接失败，请重试。') }
+    const packet = res.data as {data:T, code?:string}
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED')
+      if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) &&
+          credential && credential === uni.getStorageSync(storage)) {
+        generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'
+      }
+      throw error
+    }
+    return packet.data
+  }
+  async function boot() {
+    const current=++generation
+    context.value=null; message.value=''
+    if (!uni.getStorageSync(storage)) {
+      if (!challenge) phase.value='login'
+      return
+    }
+    phase.value='checking'
+    try {
+      const result = await call<Schema['UserContext']>('/auth/session')
+      if(current===generation){context.value=result; phase.value='ready'}
+    } catch(e) {
+      if(current===generation) phase.value=uni.getStorageSync(storage)?'retry':'login'
+      message.value=(e as Error).message
+    }
+  }
+  async function accept(result: AuthResult) {
+    if (result.state==='authenticated') {
+      challenge=''; uni.setStorageSync(storage,result.access_token); await boot()
+    } else { challenge=result.challenge_token; phase.value=result.state==='mobile_required'?'phone':'rebind' }
+  }
+  async function login() {
+    if(authBusy) return
+    authBusy=true; message.value=''; challenge=''
+    try {
+      const {code} = await uni.login({provider:'weixin'})
+      await accept(await call<AuthResult>('/auth/wechat/exchange','POST',{wx_login_code:code},undefined,''))
+    } catch(e){phase.value='login';message.value=(e as Error).message || '微信登录未完成。'}
+    finally {authBusy=false}
+  }
+  async function phone(code?:string) {
+    if(!code){message.value='需要授权微信验证手机号后才能继续。';return}
+    if(authBusy) return
+    authBusy=true;message.value=''
+    try {await accept(await call<AuthResult>('/auth/wechat/phone','POST',{wx_phone_code:code},undefined,challenge))}
+    catch(e){challenge='';phase.value='login';message.value=(e as Error).message}
+    finally {authBusy=false}
+  }
+  async function all<T>(path:string):Promise<T[]> {
+    const result:T[]=[]
+    let cursor:string|null=null
+    do {
+      const separator=path.includes('?')?'&':'?'
+      const page:{items:T[],next_cursor:string|null}=await call(path+separator+'limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):''))
+      result.push(...page.items);cursor=page.next_cursor
+    }while(cursor)
+    return result
+  }
+  return {phase,context,message,call,all,boot,login,phone}
+}
+
+export function actionKey() {
+  let previous='', key=''
+  return (body: unknown, reset=false) => {
+    const signature=JSON.stringify(body)
+    if(reset || !key || previous!==signature) {
+      previous=signature
+      key='k2-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2)
+    }
+    return key
+  }
+}

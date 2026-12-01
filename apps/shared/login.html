@@ -1,0 +1,11 @@
+  <view class="gate" v-if="phase!=='ready'">
+    <text v-if="phase==='checking'">正在核对登录状态…</text>
+    <button v-if="phase==='login'" @click="$emit('login')">微信登录</button>
+    <button v-if="phase==='phone'" open-type="getPhoneNumber" @getphonenumber="$emit('phone', $event.detail.code)">验证手机号</button>
+    <view v-if="phase==='rebind'">
+      <text>该手机号已绑定其他微信。换绑须单独确认，也可重新验证其他手机号。</text>
+      <button @click="$emit('login')">更换手机号</button>
+    </view>
+    <button v-if="phase==='retry'" @click="$emit('retry')">重新连接</button>
+    <text v-if="message">{{ message }}</text>
+  </view>

@@ -381,6 +381,22 @@ def check_standards(spec):
     appointment = {"appointment_type": "wash", "requested_start_at": date,
                    "items": [{"pet_id": "41", "service_item_id": "7"}]}
     case("customer appointment with selected service", "AppointmentInput", appointment, True)
+    case("pet date and sex may be explicitly null", "OwnerPetInput",
+         {"pet_name": "Milo", "pet_type": "cat", "pet_birth_date": None, "pet_sex": None}, True)
+    for kind in ("wash", "groom"):
+        case(f"{kind} accepts null note and checkout", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, special_request=None, boarding_checkout_at=None), True)
+        case(f"{kind} rejects null service ID", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, items=[{"pet_id": "41", "service_item_id": None}]), False)
+        case(f"{kind} rejects a boarding checkout", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, boarding_checkout_at=date), False)
+    boarding_input = with_field(appointment, appointment_type="boarding", boarding_checkout_at=date,
+                                items=[{"pet_id": "41", "service_item_id": None}])
+    case("boarding accepts null service ID", "AppointmentInput", boarding_input, True)
+    case("boarding rejects a selected service", "AppointmentInput",
+         with_field(boarding_input, items=appointment["items"]), False)
+    case("boarding rejects null checkout", "AppointmentInput",
+         with_field(boarding_input, boarding_checkout_at=None), False)
     case("service appointment requires project", "AppointmentInput", with_field(appointment, items=[{"pet_id":"41"}]), False)
     case("care cannot be booked by customer", "AppointmentInput", with_field(appointment, appointment_type="other"), False)
     case("boarding needs expected checkout", "AppointmentInput", with_field(appointment, appointment_type="boarding"), False)

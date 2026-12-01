@@ -33,4 +33,22 @@ public final class LocalSyntheticAuthentication {
                 .query(String.class)
                 .optional();
     }
+
+    public Optional<String> exchange(String audience, String appId, String code) {
+        if ("customer".equals(audience) && ("local-new".equals(code) || "local-conflict".equals(code))) {
+            return Optional.of("newpet-k2-" + code.substring("local-".length()));
+        }
+        String name = "staff".equals(audience) ? "owner" : "customer";
+        String openId = "newpet-k1-" + name;
+        if (!code.equals("local-" + name)) return Optional.empty();
+        return resolveFixtureUser(appId, openId).map(ignored -> openId);
+    }
+
+    public Optional<String> verifyPhone(String code) {
+        return switch (code) {
+            case "local-new-phone" -> Optional.of("+8619900000003");
+            case "local-conflict-phone" -> Optional.of("+8619900000001");
+            default -> Optional.empty();
+        };
+    }
 }

@@ -34,9 +34,14 @@ SET @seed_hours = (
 );
 
 INSERT INTO store(store_id, merchant_id, store_name, store_address, registered_mobile,
-                  store_business_hours, store_temporary_closures, created_at)
-VALUES (910001, 910001, 'NewPet K1 测试门店', '合成地址', '+8619900000002', @seed_hours, JSON_ARRAY(), @seed_now)
+                  store_business_hours, store_temporary_closures, store_profile_activated_at, created_at)
+VALUES (910001, 910001, 'NewPet K1 测试门店', '合成地址', '+8619900000002', @seed_hours, JSON_ARRAY(), @seed_now, @seed_now)
 ON DUPLICATE KEY UPDATE store_id = store.store_id;
+
+-- Upgrade the original K1 fixture to a published profile when replayed.
+UPDATE store SET store_profile_activated_at=created_at
+ WHERE store_id=910001 AND merchant_id=910001 AND store_name='NewPet K1 测试门店'
+   AND registered_mobile='+8619900000002' AND store_profile_activated_at IS NULL;
 
 INSERT INTO staff(staff_id, store_id, platform_user_id, staff_role, staff_status, staff_display_name, created_at)
 VALUES (910001, 910001, 910002, 'merchant_owner', 'active', 'K1 测试老板', @seed_now)

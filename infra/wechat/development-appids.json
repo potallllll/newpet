@@ -1,6 +1,7 @@
 {
   "auth_environment": "local",
   "real_wechat_enabled": false,
+  "known_test_appids": ["wx996b4e4167bd3809"],
   "appids": {
     "customer": "YOUR_CUSTOMER_APPID",
     "staff": "YOUR_STAFF_APPID"

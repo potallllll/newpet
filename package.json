@@ -13,6 +13,8 @@
     "build:miniapps": "npm run generate:api && tsc --noEmit --strict apps/customer-miniapp/src/api-types.ts apps/staff-miniapp/src/api-types.ts && npm run build --workspaces"
   },
   "devDependencies": {
+    "@vue/compiler-sfc": "3.4.21",
+    "esbuild": "0.20.2",
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3"
   }

@@ -78,6 +78,11 @@ def main():
         gate("staff placeholder rejected", False, staff_id="YOUR_STAFF_APPID")
         gate("tourist simulator AppID rejected", False, customer_id="touristappid")
         gate("compiled test AppID rejected", False, customer_id=TEST)
+        registered = json.loads((ROOT / "infra/wechat/development-appids.json").read_bytes())["known_test_appids"][0]
+        wrong_mapping = {"customer": registered, "staff": STAFF}
+        gate("registered integration AppID rejected even when the production policy omits it", False,
+             customer_id=registered, production_policy={**policy, "official_appids": wrong_mapping},
+             backend_config={**backend, "appids": wrong_mapping})
         gate("known test AppID rejected even if placed in production allowlist", False,
              production_policy={**policy, "official_appids": {"customer": TEST, "staff": STAFF}})
         gate("same compiled AppID in both artifacts rejected", False, staff_id=CUSTOMER)

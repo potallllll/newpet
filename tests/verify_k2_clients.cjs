@@ -1,0 +1,106 @@
+// Exercise the two actual Vue page setup functions with a synthetic uni/WeChat bridge and the live test server.
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const Module = require('node:module')
+const { parse, compileScript } = require('@vue/compiler-sfc')
+const { build } = require('esbuild')
+const root = path.resolve(__dirname, '..')
+const endpoint = new URL(process.argv[2])
+assert.equal(endpoint.hostname, '127.0.0.1')
+const storage = new Map()
+let audience, show, offlineSession = false
+const calls = []
+
+global.uni = {
+  getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
+  getStorageSync: key => storage.get(key),
+  setStorageSync: (key,value) => storage.set(key,value),
+  removeStorageSync: key => storage.delete(key),
+  login: async () => ({code: audience === 'customer' ? 'local-customer' : 'local-owner'}),
+  showToast: () => {},
+  async request({url,method,data,header}) {
+    const route = new URL(url)
+    assert.equal(route.origin, endpoint.origin)
+    calls.push([method,route.pathname,header['X-Miniapp-Client']])
+    if (offlineSession && route.pathname.endsWith('/auth/session')) throw new Error('offline')
+    const response = await fetch(url, {method,headers:{...header,'Content-Type':'application/json'},
+      body: method==='GET' ? undefined : JSON.stringify(data)})
+    return {statusCode:response.status,data:await response.json()}
+  }
+}
+global.captureK2Show = fn => { show=fn }
+
+async function mount(role) {
+  audience=role
+  const file=path.join(root,'apps',role+'-miniapp','src','pages','index','index.vue')
+  const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
+  const source=compileScript(descriptor,{id:role}).content
+  const compiled=await build({
+    stdin:{contents:source,sourcefile:file,loader:'ts',resolveDir:path.dirname(file)},absWorkingDir:root,
+    define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(endpoint.href.replace(/\/$/,''))},
+    bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
+    plugins:[{name:'wechat-page-harness', setup(ctx){
+      ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
+      ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
+      ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
+        ? 'export const onShow=globalThis.captureK2Show' : 'export default {}'}))
+    }}]
+  })
+  const mod=new Module(file,module)
+  mod.paths=Module._nodeModulePaths(root)
+  mod._compile(compiled.outputFiles[0].text,file+'.cjs')
+  const page=mod.exports.default.setup({},{expose(){}})
+  const onShow=show
+  await onShow()
+  return {page,onShow}
+}
+
+async function main() {
+  const customer=await mount('customer')
+  assert.equal(customer.page.phase.value,'login')
+  assert.equal(customer.page.shop.value.store_id,'910001')
+  await customer.page.login()
+  assert.equal(customer.page.phase.value,'ready')
+  customer.page.petName.value='页面联调宠物';customer.page.breed.value='短毛猫';customer.page.petType.value='cat'
+  await customer.page.savePet()
+  assert.equal(customer.page.error.value,'')
+  const pet=customer.page.pets.value.find(p=>p.pet_name==='页面联调宠物')
+  customer.page.selected.value=[pet.pet_id]
+  customer.page.choices.value[pet.pet_id]='910001'
+  customer.page.day.value=new Date(Date.now()+3*86400000).toISOString().slice(0,10)
+  customer.page.time.value='11:17'
+  await customer.page.submit()
+  assert.equal(customer.page.error.value,'')
+  assert.equal(customer.page.appointment.value.appointment_status,'pending')
+  const id=customer.page.appointment.value.appointment_id
+  const staff=await mount('staff')
+  assert.equal(staff.page.phase.value,'login')
+  await staff.page.login()
+  assert.ok(staff.page.appointments.value.some(a=>a.appointment_id===id))
+  await staff.page.open(id);await staff.page.confirm()
+  assert.equal(staff.page.error.value,'')
+  assert.equal(staff.page.detail.value.appointment_status,'confirmed')
+  const start=calls.length
+  const cold=await mount('customer')
+  assert.equal(cold.page.phase.value,'ready')
+  assert.equal(cold.page.appointment.value.appointment_status,'confirmed')
+  assert.ok(calls.slice(start).findIndex(x=>x[1].endsWith('/auth/session')) <
+    calls.slice(start).findIndex(x=>x[1].endsWith('/customer/pets')))
+  const token=storage.get('newpet:staff:token')
+  offlineSession=true
+  const retry=await mount('staff')
+  assert.equal(retry.page.phase.value,'retry')
+  assert.equal(retry.page.context.value,null)
+  assert.equal(storage.get('newpet:staff:token'),token)
+  offlineSession=false
+  await retry.onShow()
+  assert.equal(retry.page.phase.value,'ready')
+  storage.set('newpet:staff:token','A'.repeat(43))
+  await retry.onShow()
+  assert.equal(retry.page.phase.value,'login')
+  assert.equal(storage.has('newpet:staff:token'),false)
+  assert.equal(retry.page.context.value,null)
+  console.log('PASS both Vue pages: login, add pet, book, staff list/detail/confirm, customer cold readback, offline retry, expired credential')
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1})
