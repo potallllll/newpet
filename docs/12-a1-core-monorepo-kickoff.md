@@ -10,7 +10,7 @@
 
 ## 1. 首条交付与全程里程碑
 
-在 `potallllll/newpet` 单仓推进。第一条可运行链路是**顾客预约 → 门店确认 → 到店检查并开工 → 服务完成 → 登记线下实收 → 顾客回看原账单**。K0～K5 是 M1 的开工步骤；M2～M7 继续覆盖双端剩余功能、发布和后置的平台 Web。M2～M7 的具体日期、负责人和环境随各批次登记。开工分支建议为 `codex/a1-core-init`。本路线图引用现行业务规则和阶段 08 契约，阶段 13 整体冻结签收及 DEC-EXEC-01／02 的剩余事项按状态页执行。 [冻结清单](12-v1-acceptance-and-freeze.md) · [技术架构](11-technical-architecture-and-runtime.md) · [当前状态](REQUIREMENTS-STATUS.md)
+在 `potallllll/newpet` 单仓推进。第一条可运行链路是**顾客预约 → 门店确认 → 到店检查并开工 → 服务完成 → 登记线下实收 → 顾客回看原账单**。K0～K5 是 M1 的开工步骤；M2～M7 继续覆盖双端剩余功能、发布和后置的平台 Web。M2～M7 的具体日期、负责人和环境随各批次登记。开工分支建议为 `codex/a1-core-init`。本路线图引用现行业务规则和阶段 08 契约，已确认的 V1.0 文档见[阶段 13 冻结记录](13-v1-document-freeze.md)，DEC-EXEC-01／02 的剩余事项按状态页执行。 [冻结清单](12-v1-acceptance-and-freeze.md) · [技术架构](11-technical-architecture-and-runtime.md) · [当前状态](REQUIREMENTS-STATUS.md)
 
 | 里程碑 | 交付 | 进入下一步的证据 |
 |---|---|---|
