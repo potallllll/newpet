@@ -1,0 +1,10 @@
+page { background: #f5f7f4; color: #1c3029; font-size: 32rpx; }
+.screen { padding: 32rpx 28rpx 80rpx; }
+.card,.gate { background: #fff; padding: 26rpx; border-radius: 18rpx; margin-bottom: 22rpx; }
+.heading { font-size: 38rpx; font-weight: 650; margin-bottom: 18rpx; }
+.row { min-height: 88rpx; display: flex; align-items: center; border-bottom: 1rpx solid #e7ede9; }
+button { margin: 20rpx 0; background: #25614c; color: white; font-size: 32rpx; min-height: 88rpx; }
+input,textarea,picker { box-sizing: border-box; min-height: 88rpx; padding: 18rpx 12rpx; border-bottom: 1rpx solid #e2e8e3; }
+textarea { width: 100%; height: 140rpx; }
+.secondary { color: #245944; background: #e6eee9; }
+.notice { display: block; margin: 16rpx 0; color: #803d23; }

@@ -1,0 +1,88 @@
+package com.newpet.web;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+@RestControllerAdvice
+public final class ProblemAdvice extends ResponseEntityExceptionHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(ProblemAdvice.class);
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception exception, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        var servletRequest = ((ServletWebRequest) request).getRequest();
+        logServerFailure(exception, status, servletRequest);
+        return super.handleExceptionInternal(
+                exception, problem(status, servletRequest), responseHeaders(headers), status, request);
+    }
+
+    @ExceptionHandler(com.newpet.core.Fault.class)
+    public ResponseEntity<ApiProblem> handleBusiness(com.newpet.core.Fault fault, HttpServletRequest request) {
+        var status = HttpStatus.valueOf(fault.status);
+        var headers = responseHeaders(HttpHeaders.EMPTY);
+        if (fault.status == 429) headers.set("Retry-After", "60");
+        return new ResponseEntity<>(new ApiProblem("about:blank", status.getReasonPhrase(), fault.status,
+                fault.code, RequestIdFilter.requestId(request)), headers, status);
+    }
+
+    @ExceptionHandler({org.springframework.dao.TransientDataAccessException.class,
+            org.springframework.dao.DataAccessResourceFailureException.class,
+            org.springframework.transaction.CannotCreateTransactionException.class})
+    public ResponseEntity<ApiProblem> handleUnavailable(Exception exception, HttpServletRequest request) {
+        return new ResponseEntity<>(problem(HttpStatus.SERVICE_UNAVAILABLE, request),
+                responseHeaders(HttpHeaders.EMPTY), HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiProblem> handleUnexpected(Exception exception, HttpServletRequest request) {
+        var status = HttpStatus.INTERNAL_SERVER_ERROR;
+        logServerFailure(exception, status, request);
+        return new ResponseEntity<>(problem(status, request), responseHeaders(HttpHeaders.EMPTY), status);
+    }
+
+    private static ApiProblem problem(HttpStatusCode status, HttpServletRequest request) {
+        String code = switch (status.value()) {
+            case 401 -> "AUTH_REQUIRED";
+            case 403 -> "ACTION_FORBIDDEN";
+            case 404 -> "NOT_FOUND";
+            case 409 -> "STATE_CONFLICT";
+            case 422 -> "BUSINESS_RULE_VIOLATION";
+            case 429 -> "TOO_MANY_REQUESTS";
+            case 503 -> "DEPENDENCY_UNAVAILABLE";
+            default -> status.is5xxServerError() ? "INTERNAL_ERROR" : "INVALID_REQUEST";
+        };
+        HttpStatus knownStatus = HttpStatus.resolve(status.value());
+        String title = knownStatus == null ? "Request failed" : knownStatus.getReasonPhrase();
+        return new ApiProblem("about:blank", title, status.value(), code, RequestIdFilter.requestId(request));
+    }
+
+    private record ApiProblem(String type, String title, int status, String code,
+                              @JsonProperty("request_id") String requestId) {}
+
+    private static HttpHeaders responseHeaders(HttpHeaders original) {
+        var headers = new HttpHeaders();
+        headers.addAll(original);
+        headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        headers.setCacheControl("no-store");
+        return headers;
+    }
+
+    private static void logServerFailure(Exception exception, HttpStatusCode status, HttpServletRequest request) {
+        if (status.is5xxServerError()) {
+            LOG.error("Request failed: request_id={}, status={}, exception_type={}",
+                    RequestIdFilter.requestId(request), status.value(), exception.getClass().getSimpleName());
+        }
+    }
+}

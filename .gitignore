@@ -1,0 +1,7 @@
+node_modules/
+apps/*/dist/
+backend/target/
+contracts/generated/
+infra/.env.dev
+__pycache__/
+*.pyc

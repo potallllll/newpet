@@ -6753,6 +6753,12 @@
           "200": {
             "description": "成功",
             "headers": {
+              "Link": {
+                "description": "已转单且当前账号有权查看时，按服务行顺序返回 RFC 8288 related 链接。目标为本站 /api/v1 下的服务相对路径，多宠以逗号分隔；没有可访问服务时省略。",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Request-Id": {
                 "schema": {
                   "type": "string",
@@ -7159,6 +7165,12 @@
           "200": {
             "description": "成功",
             "headers": {
+              "Link": {
+                "description": "已转单且当前账号有权查看时，按服务行顺序返回 RFC 8288 related 链接。目标为本站 /api/v1 下的服务相对路径，多宠以逗号分隔；没有可访问服务时省略。",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Request-Id": {
                 "schema": {
                   "type": "string",
@@ -31431,11 +31443,17 @@
             ]
           },
           "pet_birth_date": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date"
           },
           "pet_sex": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 24
           }
@@ -31821,6 +31839,28 @@
           "pet_id"
         ]
       },
+      "AppointmentPetInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pet_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "service_item_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pet_id"
+        ]
+      },
       "AppointmentInput": {
         "type": "object",
         "additionalProperties": false,
@@ -31834,16 +31874,26 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AppointmentPet"
+              "$ref": "#/components/schemas/AppointmentPetInput"
             },
             "minItems": 1,
             "maxItems": 20
           },
           "boarding_checkout_at": {
-            "$ref": "#/components/schemas/Timestamp"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "special_request": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500
           }
@@ -31865,7 +31915,21 @@
             "then": {
               "required": [
                 "boarding_checkout_at"
-              ]
+              ],
+              "properties": {
+                "boarding_checkout_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "service_item_id": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "else": {
               "properties": {
@@ -31873,14 +31937,17 @@
                   "items": {
                     "required": [
                       "service_item_id"
-                    ]
+                    ],
+                    "properties": {
+                      "service_item_id": {
+                        "$ref": "#/components/schemas/Id"
+                      }
+                    }
                   }
+                },
+                "boarding_checkout_at": {
+                  "type": "null"
                 }
-              },
-              "not": {
-                "required": [
-                  "boarding_checkout_at"
-                ]
               }
             }
           }
@@ -31909,7 +31976,10 @@
             "$ref": "#/components/schemas/Version"
           },
           "boarded_pets": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/BoardingPetInput"
             },
@@ -32336,7 +32406,10 @@
             ]
           },
           "tags": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string",
               "minLength": 1,
@@ -32346,7 +32419,10 @@
             "maxItems": 12
           },
           "note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500,
             "pattern": "\\S"
@@ -32373,7 +32449,12 @@
             "then": {
               "required": [
                 "note"
-              ]
+              ],
+              "properties": {
+                "note": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32405,10 +32486,14 @@
             "$ref": "#/components/schemas/Inspection"
           },
           "owner_decision": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "continue",
-              "stop"
+              "stop",
+              null
             ]
           }
         },
@@ -32550,7 +32635,12 @@
             "then": {
               "required": [
                 "owner_decision"
-              ]
+              ],
+              "properties": {
+                "owner_decision": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32567,10 +32657,14 @@
             "$ref": "#/components/schemas/Inspection"
           },
           "owner_decision": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "continue",
-              "stop"
+              "stop",
+              null
             ]
           }
         },
@@ -32607,7 +32701,12 @@
             "then": {
               "required": [
                 "owner_decision"
-              ]
+              ],
+              "properties": {
+                "owner_decision": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32767,18 +32866,27 @@
             "type": "boolean"
           },
           "new_abnormality_note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500,
             "pattern": "\\S"
           },
           "service_summary": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 2500
           },
           "media": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/ServicePhoto"
             },
@@ -32802,7 +32910,12 @@
             "then": {
               "required": [
                 "new_abnormality_note"
-              ]
+              ],
+              "properties": {
+                "new_abnormality_note": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32933,6 +33046,30 @@
               "$ref": "#/components/schemas/ServicePhoto"
             },
             "minItems": 0
+          },
+          "pre_service_check_items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Precheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "post_service_has_new_abnormality": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "new_abnormality_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
           },
           "order_amount_version": {
             "$ref": "#/components/schemas/Version"
@@ -34366,7 +34503,10 @@
             "$ref": "#/components/schemas/PositiveMoney"
           },
           "external_collection_id": {
-            "$ref": "#/components/schemas/Id"
+            "anyOf": [
+              { "$ref": "#/components/schemas/Id" },
+              { "type": "null" }
+            ]
           }
         },
         "required": [
@@ -34486,7 +34626,7 @@
             "$ref": "#/components/schemas/Timestamp"
           },
           "coupon_lock_token": {
-            "type": "string",
+            "type": ["string", "null"],
             "minLength": 1,
             "maxLength": 512,
             "pattern": "^\\S+(?![\\s\\S])"
@@ -38675,7 +38815,10 @@
           {
             "properties": {
               "owner_decision": {
-                "const": "continue"
+                "enum": [
+                  "continue",
+                  null
+                ]
               }
             }
           }

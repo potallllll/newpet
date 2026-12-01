@@ -1,0 +1,21 @@
+{
+  "name": "newpet",
+  "private": true,
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "workspaces": [
+    "apps/customer-miniapp",
+    "apps/staff-miniapp"
+  ],
+  "scripts": {
+    "generate:api": "openapi-typescript contracts/openapi.batch-a.json -o contracts/generated/openapi.ts",
+    "build:miniapps": "npm run generate:api && tsc --noEmit --strict apps/customer-miniapp/src/api-types.ts apps/staff-miniapp/src/api-types.ts && npm run build --workspaces"
+  },
+  "devDependencies": {
+    "@vue/compiler-sfc": "3.4.21",
+    "esbuild": "0.20.2",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

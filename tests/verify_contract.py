@@ -381,6 +381,22 @@ def check_standards(spec):
     appointment = {"appointment_type": "wash", "requested_start_at": date,
                    "items": [{"pet_id": "41", "service_item_id": "7"}]}
     case("customer appointment with selected service", "AppointmentInput", appointment, True)
+    case("pet date and sex may be explicitly null", "OwnerPetInput",
+         {"pet_name": "Milo", "pet_type": "cat", "pet_birth_date": None, "pet_sex": None}, True)
+    for kind in ("wash", "groom"):
+        case(f"{kind} accepts null note and checkout", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, special_request=None, boarding_checkout_at=None), True)
+        case(f"{kind} rejects null service ID", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, items=[{"pet_id": "41", "service_item_id": None}]), False)
+        case(f"{kind} rejects a boarding checkout", "AppointmentInput",
+             with_field(appointment, appointment_type=kind, boarding_checkout_at=date), False)
+    boarding_input = with_field(appointment, appointment_type="boarding", boarding_checkout_at=date,
+                                items=[{"pet_id": "41", "service_item_id": None}])
+    case("boarding accepts null service ID", "AppointmentInput", boarding_input, True)
+    case("boarding rejects a selected service", "AppointmentInput",
+         with_field(boarding_input, items=appointment["items"]), False)
+    case("boarding rejects null checkout", "AppointmentInput",
+         with_field(boarding_input, boarding_checkout_at=None), False)
     case("service appointment requires project", "AppointmentInput", with_field(appointment, items=[{"pet_id":"41"}]), False)
     case("care cannot be booked by customer", "AppointmentInput", with_field(appointment, appointment_type="other"), False)
     case("boarding needs expected checkout", "AppointmentInput", with_field(appointment, appointment_type="boarding"), False)
@@ -692,6 +708,19 @@ def check_standards(spec):
                    "service_customer_status": "interrupted", "service_summary": None,
                    "service_result_version": None, "media": []}
     photo = {"comparison_group": "full_body", "media_stage": "before", "media_asset_ref": "photo-1"}
+    staff_service = {"service_record_id":"1","order_id":"2","order_item_id":"3","pet_id":"4","service_type":"wash",
+                     "service_internal_status":"completed","service_record_version":"3","service_started_at":date,
+                     "service_completed_at":date,"service_summary":None,"media":[],"order_amount_version":"1"}
+    before_check = {"check_kind":"wash_groom", **{part:{"result":"no_obvious_issue"}
+                    for part in ("skin","ears","eyes","mouth","nails","coat")}}
+    details = {"pre_service_check_items":before_check, "post_service_has_new_abnormality":True, "new_abnormality_note":"redness"}
+    case("staff can reopen the recorded inspections", "StaffService", {**staff_service, **details}, True)
+    case("outstanding checks are null", "StaffService", {**staff_service, **dict.fromkeys(details)}, True)
+    case("incomplete persisted wash checklist rejected", "StaffService",
+         {**staff_service, "pre_service_check_items":{"check_kind":"wash_groom"}}, False)
+    for name, value in details.items():
+        case("customer result excludes internal " + name, "CustomerService",
+             {**interrupted, "service_customer_status":"completed", name:value}, False)
     case("interrupted customer response has no result", "CustomerService", interrupted, True)
     for field, value in (("service_summary", "过程"), ("service_result_version", "1"), ("media", [photo])):
         case(f"interruption hides {field}", "CustomerService", with_field(interrupted, **{field: value}), False)
@@ -700,6 +729,9 @@ def check_standards(spec):
 
     operations = {operation["operationId"]: operation for methods in spec["paths"].values()
                   for operation in methods.values()}
+    for name in ("getOwnAppointment", "getStaffAppointment"):
+        link = operations[name]["responses"]["200"]["headers"]["Link"]
+        assert link["schema"]["type"] == "string" and not link.get("required", False)
     for name, status, code in BUSINESS_ERRORS:
         problem = operations[name]["responses"][str(status)]["content"]["application/problem+json"]
         case(f"{name} error {code} shape", "Problem", problem["examples"][code]["value"], True)

@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: newpet-backend
+  datasource:
+    url: "${NEWPET_DB_URL:jdbc:mysql://127.0.0.1:13306/newpet_dev?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}"
+    username: "${NEWPET_DB_USER:newpet_dev}"
+    password: "${NEWPET_DB_PASSWORD:}"
+  flyway:
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    clean-disabled: true
+  data:
+    redis:
+      host: "${NEWPET_REDIS_HOST:127.0.0.1}"
+      port: "${NEWPET_REDIS_PORT:16379}"
+      connect-timeout: 2s
+      timeout: 2s
+
+server:
+  address: "${NEWPET_BIND_ADDRESS:127.0.0.1}"
+  port: "${NEWPET_BACKEND_PORT:8080}"
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+
+newpet:
+  auth:
+    environment: "${NEWPET_AUTH_ENVIRONMENT:unconfigured}"
+    mock-auth-enabled: "${NEWPET_MOCK_AUTH_ENABLED:false}"
