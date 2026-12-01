@@ -31976,7 +31976,10 @@
             "$ref": "#/components/schemas/Version"
           },
           "boarded_pets": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/BoardingPetInput"
             },
@@ -32403,7 +32406,10 @@
             ]
           },
           "tags": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string",
               "minLength": 1,
@@ -32413,7 +32419,10 @@
             "maxItems": 12
           },
           "note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500,
             "pattern": "\\S"
@@ -32440,7 +32449,12 @@
             "then": {
               "required": [
                 "note"
-              ]
+              ],
+              "properties": {
+                "note": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32472,10 +32486,14 @@
             "$ref": "#/components/schemas/Inspection"
           },
           "owner_decision": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "continue",
-              "stop"
+              "stop",
+              null
             ]
           }
         },
@@ -32617,7 +32635,12 @@
             "then": {
               "required": [
                 "owner_decision"
-              ]
+              ],
+              "properties": {
+                "owner_decision": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32634,10 +32657,14 @@
             "$ref": "#/components/schemas/Inspection"
           },
           "owner_decision": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "continue",
-              "stop"
+              "stop",
+              null
             ]
           }
         },
@@ -32674,7 +32701,12 @@
             "then": {
               "required": [
                 "owner_decision"
-              ]
+              ],
+              "properties": {
+                "owner_decision": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -32834,18 +32866,27 @@
             "type": "boolean"
           },
           "new_abnormality_note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500,
             "pattern": "\\S"
           },
           "service_summary": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 2500
           },
           "media": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/ServicePhoto"
             },
@@ -32869,7 +32910,12 @@
             "then": {
               "required": [
                 "new_abnormality_note"
-              ]
+              ],
+              "properties": {
+                "new_abnormality_note": {
+                  "type": "string"
+                }
+              }
             }
           }
         ]
@@ -38766,7 +38812,10 @@
           {
             "properties": {
               "owner_decision": {
-                "const": "continue"
+                "enum": [
+                  "continue",
+                  null
+                ]
               }
             }
           }

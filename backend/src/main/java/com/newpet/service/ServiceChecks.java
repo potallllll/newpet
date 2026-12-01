@@ -37,8 +37,8 @@ final class ServiceChecks {
                 if (!entry.path("note").isTextual() || entry.get("note").asText().isBlank())
                     throw required();
             }
-            if (entry.has("note")) text(entry, "note", 500);
-            if (entry.has("tags")) {
+            if (entry.hasNonNull("note")) text(entry, "note", 500);
+            if (entry.hasNonNull("tags")) {
                 var tags = entry.get("tags");
                 if (!tags.isArray() || tags.size() > 12) throw Fault.bad();
                 for (var tag : tags) {
@@ -49,7 +49,7 @@ final class ServiceChecks {
                 }
             }
         }
-        if ((needsDecision || check.has("owner_decision"))
+        if ((needsDecision || check.hasNonNull("owner_decision"))
                 && !"continue".equals(check.path("owner_decision").asText())) throw required();
     }
 
@@ -58,7 +58,7 @@ final class ServiceChecks {
     }
 
     static List<Photo> photos(JsonNode media) {
-        if (media == null) return List.of();
+        if (media == null || media.isNull()) return List.of();
         if (!media.isArray() || media.size() > 14) throw Fault.bad();
         var slots = new HashSet<String>();
         var assets = new HashSet<String>();

@@ -210,7 +210,7 @@ WHERE line.store_id=? AND line.order_item_id=? AND i.appointment_revision_id=(
                                 }
                                 var checks = input.get("pre_service_check_items");
                                 ServiceChecks.before(checks, before.get("service_type").toString());
-                                if (parent != null) {
+                                if (parent != null && "confirmed".equals(parent.get("appointment_status"))) {
                                     db.write(
                                             "UPDATE appointment_revision SET"
                                                 + " revision_status='superseded' WHERE store_id=?"
@@ -241,11 +241,11 @@ UPDATE service_record SET service_internal_status='in_progress',service_record_v
                                         && !input.hasNonNull("new_abnormality_note"))
                                     throw ServiceChecks.required();
                                 var note =
-                                        input.has("new_abnormality_note")
+                                        input.hasNonNull("new_abnormality_note")
                                                 ? text(input, "new_abnormality_note", 500)
                                                 : null;
                                 var summary =
-                                        input.has("service_summary")
+                                        input.hasNonNull("service_summary")
                                                 ? text(input, "service_summary", 2500)
                                                 : null;
                                 for (var photo : ServiceChecks.photos(input.get("media")))

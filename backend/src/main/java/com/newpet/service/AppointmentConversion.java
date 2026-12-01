@@ -53,7 +53,7 @@ FROM appointment WHERE store_id=? AND appointment_id=? FOR UPDATE
                                     .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
                     if (!"wash_groom".equals(a.get("appointment_type")))
                         throw new Fault(422, "CHECK_REQUIRED");
-                    if (input.has("boarded_pets")) throw Fault.bad();
+                    if (input.hasNonNull("boarded_pets")) throw Fault.bad();
                     var customer = a.get("customer_id");
                     var lines =
                             db.rows(

@@ -23,7 +23,7 @@ def exercise(base, sql):
             "items":[{"pet_id":"910001","service_item_id":"910001"},{"pet_id":pet["pet_id"],"service_item_id":"910002"}]})["appointment_id"]
     def convert(appt,key,version,**want):
         return api("convertAppointment","POST",f"/staff/appointments/{appt}/convert",**auth,key=key,
-                   body={"appointment_version":version},**want)
+                   body={"appointment_version":version,"boarded_pets":None},**want)
     appt=book("k3-positive-appointment")
     cancelled=book("k3-cancelled-appointment")
     def links(expected):
@@ -74,6 +74,7 @@ def exercise(base, sql):
     def finish(k,body,**want):
         return api("completeService","POST",path+"/complete",**auth,key=k,body=body,**want)
     checks={k:{"result":"no_obvious_issue"} for k in ("skin","ears","eyes","mouth","nails","coat")}
+    checks["ears"].update(note=None,tags=None)
     checks.update(check_kind="wash_groom",eyes={"result":"abnormal","note":"pre-existing redness","tags":["eyes"]})
     payload={"service_record_version":"1","appointment_version":"3","pre_service_check_items":checks}
     assert detail()["service_internal_status"]=="not_started"
@@ -91,7 +92,7 @@ def exercise(base, sql):
     assert opened==begin("k3-real-start",dict(reversed(list(payload.items()))))
     assert opened["service_internal_status"]=="in_progress" and detail()["pre_service_check_items"]==checks
     assert sql(f"SELECT revision_status FROM appointment_revision WHERE appointment_id={appt} AND revision_kind='change'")=="superseded"
-    end={"service_record_version":"2","post_service_has_new_abnormality":False,"service_summary":"K3 completed", "media":[]}
+    end={"service_record_version":"2","post_service_has_new_abnormality":False,"service_summary":"K3 completed", "media":None,"new_abnormality_note":None}
     finish("k3-stale-version",{**end,"service_record_version":"1"},want=409,error="VERSION_CONFLICT")
     finish("k3-post-check",{"service_record_version":"2"},want=422,error="CHECK_REQUIRED")
     finish("k3-post-note",{**end,"post_service_has_new_abnormality":True},want=422,error="CHECK_REQUIRED")
@@ -128,9 +129,11 @@ def exercise(base, sql):
         object_key,media_state,declared_mime,declared_size,object_version,verified_sha256,issued_at,upload_expires_at,verified_at) VALUES """+values)
     ids=dict(row.split("\t") for row in sql("SELECT CAST(object_key AS CHAR),private_media_id FROM private_media").splitlines())
     photos=[{"comparison_group":part,"media_stage":side,"media_asset_ref":ids[f"k3-{part}-{side}"]} for part,side in slots]
-    api("startService","POST","/staff/service-records/"+other+"/start",**auth,key="k3-second-start",body={**payload,"appointment_version":"4"})
+    normal={**checks,"eyes":{"result":"no_obvious_issue"},"owner_decision":None}
+    api("startService","POST","/staff/service-records/"+other+"/start",**auth,key="k3-second-start",body={**payload,"appointment_version":"4","pre_service_check_items":normal})
+    assert sql(f"SELECT appointment_version FROM appointment WHERE appointment_id={appt}")=="4"
     api("completeService","POST","/staff/service-records/"+other+"/complete",**auth,key="k3-second-complete",
-        body={**end,"post_service_has_new_abnormality":True,"new_abnormality_note":"nail","media":photos})
+        body={**end,"post_service_has_new_abnormality":True,"new_abnormality_note":"nail","service_summary":None,"media":photos})
     canonical=lambda rows: sorted((r["comparison_group"],r["media_stage"],r["media_asset_ref"]) for r in rows)
     assert canonical(api("getStaffService","GET","/staff/service-records/"+other,**auth)["media"])==canonical(photos)
     assert canonical(api("getOwnService","GET",store+"/service-records/"+other,token=customer)["media"])==canonical(photos)
