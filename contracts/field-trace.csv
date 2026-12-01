@@ -146,7 +146,7 @@ minimum_spend,F-CPN-007,C,registry,CouponTemplateTerms | CouponTerms,按对象�
 mouth,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 nails,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 net_consumption,,,transport_or_projection,Performance,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-new_abnormality_note,F-SVC-011,C,registry,FinishService,完成检查中发现新增异常的说明，沿 F-SVC-011，不另造异常字段。
+new_abnormality_note,F-SVC-011,C,registry,FinishService | StaffService,完成检查中发现新增异常的说明，沿 F-SVC-011，不另造异常字段。
 new_product,,,transport_or_projection,IntakeLine,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 next_cursor,,,transport_or_projection,AppointmentList | CategoryList | CouponList | CouponTemplateList | CustomerBoardingList | CustomerOrderList | HoldList | MemberList | MessageList | OwnWalletLedgerPage | OwnerPetList | ProductPublicList | ProductStaffList | PublicServiceList | RechargeList | ServiceList | StaffAppointmentList | StaffOrderList | StaffServiceList | StatsOrders | StockIntakeList | StoreBoardingList | StoreBriefList | StoreCustomerList,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 note,,,transport_or_projection,Inspection,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -185,8 +185,8 @@ pet_sex,F-PET-006,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput,按对象�
 pet_type,F-PET-003,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput | Pet | StaffAppointmentPetDetail | StorePetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 pets,,,transport_or_projection,StoreCustomer,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 platform_user_id,F-CORE-001 | F-AD-002,S | S,registry,UserContext,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-post_service_has_new_abnormality,F-SVC-022,C,registry,FinishService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-pre_service_check_items,F-SVC-020,C,registry,FastOrderPet | ServiceCancelInput | StartService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+post_service_has_new_abnormality,F-SVC-022,C,registry,FinishService | StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+pre_service_check_items,F-SVC-020,C,registry,FastOrderPet | ServiceCancelInput | StaffService | StartService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 principal_balance,F-WAL-003,C,registry,CustomerWallet | StaffWallet,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 principal_delta,F-WAL-011,C,registry,OwnWalletLedgerRow,本人钱包流水投影；按对象选择正式字段。
 product_category_id,F-PROD-003,S,registry,Category | ProductEdit | ProductInput | ProductPublic | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

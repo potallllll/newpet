@@ -29,13 +29,63 @@ public class Writes {
             String requestId,
             String reason,
             Supplier<Map<String, Object>> mutation) {
+        boolean pet = action.equals("pet.create");
+        Object before =
+                action.equals("appointment.confirm")
+                        ? map(
+                                "appointment_status",
+                                "pending",
+                                "appointment_version",
+                                ((Map<?, ?>) input).get("appointment_version"))
+                        : null;
+        return recorded(
+                actor,
+                store,
+                action,
+                target,
+                key,
+                input,
+                requestId,
+                reason,
+                pet ? "owner_pet" : "appointment",
+                before,
+                result -> result.get(pet ? "pet_id" : "appointment_id").toString(),
+                mutation,
+                result -> {
+                    if (!pet)
+                        event(
+                                store,
+                                action,
+                                result.get("appointment_id").toString(),
+                                result.get("appointment_version").toString());
+                });
+    }
+
+    public Map<String, Object> recorded(
+            Sessions.Actor actor,
+            String store,
+            String action,
+            String target,
+            String key,
+            Object input,
+            String requestId,
+            String reason,
+            String objectType,
+            Object before,
+            java.util.function.Function<Map<String, Object>, String> objectId,
+            Supplier<Map<String, Object>> mutation,
+            java.util.function.Consumer<Map<String, Object>> onSuccess) {
         if (key == null || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
         boolean staff = actor.audience().equals("staff");
         Object actorId = staff ? actor.staff() : actor.user(),
                 scopeId = store == null ? actor.user() : store;
         String scope = store == null ? "user" : "store", kind = staff ? "staff" : "customer";
         String actionScope = target == null ? action : action + "." + target;
-        byte[] hash = Secrets.digest(db.encode(input));
+        byte[] hash =
+                Secrets.digest(
+                        input instanceof com.fasterxml.jackson.databind.JsonNode node
+                                ? db.requestJson(node)
+                                : db.encode(input));
         db.write(
                 """
 INSERT INTO idempotency_record(scope_kind,scope_id,actor_kind,actor_id,action_key,idempotency_key,
@@ -67,7 +117,7 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
             var audit =
                     db.one(
                             "SELECT object_id,new_state FROM audit_log WHERE audit_log_id=? AND"
-                                    + " actor_id=? AND action_key=?",
+                                    + " actor_id=? AND action_key=? FOR SHARE",
                             receipt.get("result_object_id"),
                             actorId,
                             action);
@@ -91,17 +141,7 @@ WHERE a.store_id=? AND a.appointment_id=? AND c.platform_user_id=? AND c.binding
                     new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
         }
         var result = mutation.get();
-        boolean pet = result.containsKey("pet_id");
-        String id = result.get(pet ? "pet_id" : "appointment_id").toString();
-        String before =
-                action.equals("appointment.confirm")
-                        ? db.encode(
-                                map(
-                                        "appointment_status",
-                                        "pending",
-                                        "appointment_version",
-                                        ((Map<?, ?>) input).get("appointment_version")))
-                        : null;
+        String id = objectId.apply(result);
         db.write(
                 """
 INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,old_state,new_state,
@@ -111,14 +151,14 @@ INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object
                 staff && "merchant_owner".equals(actor.role()) ? "owner" : kind,
                 actorId,
                 action,
-                pet ? "owner_pet" : "appointment",
+                objectType,
                 id,
-                before,
+                before == null ? null : db.encode(before),
                 db.encode(result),
                 requestId,
                 reason);
         String auditId = db.lastId();
-        if (!pet) event(store, action, id, result.get("appointment_version").toString());
+        onSuccess.accept(result);
         db.write(
                 """
 UPDATE idempotency_record SET record_state='completed',result_object_type='audit_log',result_object_id=?,

@@ -37,7 +37,7 @@ export function miniapp(audience: Audience) {
   let authBusy = false
 
   async function call<T>(path: string, method: 'GET'|'POST' = 'GET', body?: unknown, key?: string,
-                         credential: string = uni.getStorageSync(storage) || ''): Promise<T> {
+                         credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void): Promise<T> {
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
     const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
     if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
@@ -57,7 +57,22 @@ export function miniapp(audience: Audience) {
       }
       throw error
     }
+    onHeaders?.(res.header || {})
     return packet.data
+  }
+  async function appointmentDetail<T>(path:string, serviceBase:string){
+    const ids:string[]=[]
+    const data=await call<T>(path,'GET',undefined,undefined,undefined,headers=>{
+      const raw=Object.entries(headers).find(([name])=>name.toLowerCase()==='link')?.[1]
+      const prefix='/api/v1'+serviceBase+'/service-records/'
+      for(const entry of (Array.isArray(raw)?raw.join(','):String(raw || '')).split(',')){
+        const link=entry.trim().match(/^<([^>]+)>\s*;\s*rel="related"$/)
+        if(!link || !link[1].startsWith(prefix))continue
+        const id=link[1].slice(prefix.length)
+        if(/^[1-9][0-9]{0,19}$/.test(id) && !ids.includes(id))ids.push(id)
+      }
+    })
+    return {data,ids}
   }
   async function boot() {
     const current=++generation
@@ -107,7 +122,7 @@ export function miniapp(audience: Audience) {
     }while(cursor)
     return result
   }
-  return {phase,context,message,call,all,boot,login,phone}
+  return {phase,context,message,call,appointmentDetail,all,boot,login,phone}
 }
 
 export function actionKey() {
