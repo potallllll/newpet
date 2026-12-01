@@ -31,9 +31,15 @@ python -B tests/verify_k2.py
 - 后端单测包含微信官方交换、手机号接口的报文适配及 AppID 水印核验，使用模拟的上游响应。测试 AppID 和真实微信端到端验收分别登记。
 - 本地合成认证只在独占 `local` profile、`NEWPET_AUTH_ENVIRONMENT=local` 和显式 `NEWPET_MOCK_AUTH_ENABLED=true` 时可用。种子登录使用 `local-customer` 和 `local-owner`。首次顾客关系缺少称呼时使用“顾客 + 认证号码后四位”；遇到本店已有线下同号资料候选，返回 `CUSTOMER_LINK_REQUIRED`。
 
+### 后续性能事项
+
+- K3 评估会话空闲续期的写入频率，覆盖同一会话并发读取与过期边界。
+- K3 将预约列表的逐条详情查询改为批量读取，核对排序、门店范围和列表可见字段。
+- M5 上线前将微信 access token 缓存迁入 Redis，按 AppID 隔离，并验证多实例并发刷新。
+
 ### 微信联调配置
 
-本轮在 Windows、JDK 21、Node.js 22 和 Linux Docker Engine 上实测。后端构建通过 5 个单元测试，13 个 K2 接口均通过 HTTP 响应校验，双端编译成功。冻结契约的 308 个样例和 20 个发布门禁用例均通过。另一次测试构建临时将已登记测试号注入顾客端，检查店员端仍输出自己的占位符。正式受众归属待配置时确定。
+本轮在 Windows、JDK 21、Node.js 22 和 Linux Docker Engine 上实测。后端构建通过 5 个单元测试，13 个 K2 接口均通过 HTTP 响应校验，双端编译成功。冻结契约的 318 个样例和 20 个发布门禁用例均通过。另一次测试构建临时将已登记测试号注入顾客端，检查店员端仍输出自己的占位符。正式受众归属待配置时确定。
 
 - 两个小程序分别通过 `NEWPET_TEST_CUSTOMER_APPID`、`NEWPET_TEST_STAFF_APPID` 注入测试构建，只配置一端时另一端继续使用独立占位符。已提供的测试号登记在开发配置的 `known_test_appids`。发布门禁同时校验该登记与受保护的生产策略。[开发 AppID 配置](../../infra/wechat/development-appids.json)
 - 真实联调设置 `NEWPET_AUTH_ENVIRONMENT=integration`，关闭合成认证。后端使用对应的测试 AppID 和仅在服务端注入的 `NEWPET_CUSTOMER_APP_SECRET`、`NEWPET_STAFF_APP_SECRET`。按实际开放平台命名空间在 `auth_wechat_app` 登记启用的受众。生产配置单独使用 `NEWPET_CUSTOMER_APPID`、`NEWPET_STAFF_APPID`。

@@ -31431,11 +31431,17 @@
             ]
           },
           "pet_birth_date": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date"
           },
           "pet_sex": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 24
           }
@@ -31821,6 +31827,28 @@
           "pet_id"
         ]
       },
+      "AppointmentPetInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pet_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "service_item_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pet_id"
+        ]
+      },
       "AppointmentInput": {
         "type": "object",
         "additionalProperties": false,
@@ -31834,16 +31862,26 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AppointmentPet"
+              "$ref": "#/components/schemas/AppointmentPetInput"
             },
             "minItems": 1,
             "maxItems": 20
           },
           "boarding_checkout_at": {
-            "$ref": "#/components/schemas/Timestamp"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "special_request": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 500
           }
@@ -31865,7 +31903,21 @@
             "then": {
               "required": [
                 "boarding_checkout_at"
-              ]
+              ],
+              "properties": {
+                "boarding_checkout_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "service_item_id": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "else": {
               "properties": {
@@ -31873,14 +31925,17 @@
                   "items": {
                     "required": [
                       "service_item_id"
-                    ]
+                    ],
+                    "properties": {
+                      "service_item_id": {
+                        "$ref": "#/components/schemas/Id"
+                      }
+                    }
                   }
+                },
+                "boarding_checkout_at": {
+                  "type": "null"
                 }
-              },
-              "not": {
-                "required": [
-                  "boarding_checkout_at"
-                ]
               }
             }
           }

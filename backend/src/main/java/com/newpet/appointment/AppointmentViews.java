@@ -173,7 +173,6 @@ AND action_key='appointment.mark_no_show' LIMIT 1
                         + date
                         + ":"
                         + type;
-        String anchor = pages.after(cursor, scope);
         String filter =
                 switch (view) {
                     case "pending" ->
@@ -213,29 +212,52 @@ AND action_key='appointment.mark_no_show' LIMIT 1
             args.add(utc(date.atStartOfDay(Appointments.SHANGHAI).toInstant()));
             args.add(utc(date.plusDays(1).atStartOfDay(Appointments.SHANGHAI).toInstant()));
         }
+        boolean history = view.equals("history");
+        String seek = "";
+        if (cursor != null) {
+            String[] key = pages.verifiedPosition(cursor, scope).split("~", -1);
+            if (key.length != 3) throw Fault.bad();
+            LocalDateTime sortTime = utc(instant(key[0]));
+            seek =
+                    " WHERE sort_time "
+                            + (history ? "<" : ">")
+                            + " ? OR (sort_time = ? AND (created_at, appointment_id) > (?, CAST(?"
+                            + " AS UNSIGNED)))";
+            args.add(sortTime);
+            args.add(sortTime);
+            args.add(utc(instant(key[1])));
+            args.add(id(key[2]));
+        }
         String sql =
-                """
-                WITH ordered AS (SELECT a.appointment_id,ROW_NUMBER() OVER(ORDER BY
-                """
+                "WITH filtered AS (SELECT a.appointment_id, a.created_at, "
                         + sort
-                        + (view.equals("history") ? " DESC" : "")
                         + """
-,a.created_at,a.appointment_id) pos FROM appointment a LEFT JOIN appointment_revision p
-ON p.appointment_id=a.appointment_id AND p.revision_kind='change' AND p.revision_status='pending'
-   AND p.change_deadline_at>UTC_TIMESTAMP(3) WHERE a.store_id=? AND
-"""
+                         AS sort_time FROM appointment a LEFT JOIN appointment_revision p
+                           ON p.appointment_id=a.appointment_id AND p.revision_kind='change'
+                          AND p.revision_status='pending' AND p.change_deadline_at>UTC_TIMESTAMP(3)
+                        WHERE a.store_id=? AND
+                        """
                         + filter
-                        + """
-) SELECT CAST(appointment_id AS CHAR) appointment_id FROM ordered
-WHERE pos>IF(?='0',0,(SELECT pos FROM ordered WHERE appointment_id=?)) ORDER BY pos LIMIT ?
-""";
-        args.add(anchor);
-        args.add(anchor);
+                        + ") SELECT appointment_id, sort_time, created_at FROM filtered"
+                        + seek
+                        + " ORDER BY sort_time "
+                        + (history ? "DESC" : "ASC")
+                        + ", created_at ASC, appointment_id ASC LIMIT ?";
         args.add(limit + 1);
         var ids = db.rows(sql, args.toArray());
-        var page = pages.page(ids, "appointment_id", limit, scope);
-        page.put(
-                "items",
+        String next = null;
+        if (ids.size() > limit) {
+            var last = ids.get(limit - 1);
+            next =
+                    pages.cursor(
+                            last.get("sort_time")
+                                    + "~"
+                                    + last.get("created_at")
+                                    + "~"
+                                    + last.get("appointment_id"),
+                            scope);
+        }
+        var items =
                 ids.stream()
                         .limit(limit)
                         .map(
@@ -245,7 +267,7 @@ WHERE pos>IF(?='0',0,(SELECT pos FROM ordered WHERE appointment_id=?)) ORDER BY 
                                                 item.get("appointment_id").toString(),
                                                 null,
                                                 "staffList"))
-                        .toList());
-        return page;
+                        .toList();
+        return map("items", items, "next_cursor", next);
     }
 }

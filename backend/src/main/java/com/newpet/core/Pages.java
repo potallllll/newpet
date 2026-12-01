@@ -25,15 +25,24 @@ public class Pages {
     }
 
     public String after(String cursor, String scope) {
-        if (cursor == null) return "0";
+        return cursor == null ? "0" : id(verifiedPosition(cursor, scope));
+    }
+
+    public String verifiedPosition(String cursor, String scope) {
         if (cursor.length() > 2048) throw Fault.bad();
-        String[] parts = cursor.split("\\.", -1);
-        if (parts.length != 2) throw Fault.bad();
+        int separator = cursor.lastIndexOf('.');
+        if (separator < 1) throw Fault.bad();
+        String position = cursor.substring(0, separator);
         byte[] expected =
-                secrets.tag("page:" + scope, parts[0]).getBytes(StandardCharsets.US_ASCII);
-        if (!MessageDigest.isEqual(expected, parts[1].getBytes(StandardCharsets.US_ASCII)))
+                secrets.tag("page:" + scope, position).getBytes(StandardCharsets.US_ASCII);
+        if (!MessageDigest.isEqual(
+                expected, cursor.substring(separator + 1).getBytes(StandardCharsets.US_ASCII)))
             throw Fault.bad();
-        return id(parts[0]);
+        return position;
+    }
+
+    public String cursor(String position, String scope) {
+        return position + "." + secrets.tag("page:" + scope, position);
     }
 
     public Map<String, Object> page(
@@ -42,7 +51,7 @@ public class Pages {
         if (rows.size() > size) {
             rows = new ArrayList<>(rows.subList(0, size));
             String last = rows.getLast().get(column).toString();
-            next = last + "." + secrets.tag("page:" + scope, last);
+            next = cursor(last, scope);
         }
         return map("items", rows, "next_cursor", next);
     }

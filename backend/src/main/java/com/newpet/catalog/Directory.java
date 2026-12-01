@@ -100,9 +100,9 @@ SELECT CAST(owner_pet_id AS CHAR) pet_id,pet_name,species pet_type,breed pet_bre
         if (!Set.of("dog", "cat", "other").contains(type)) throw Fault.bad();
         String breed = input.hasNonNull("pet_breed") ? text(input, "pet_breed", 64) : null;
         Map<String, Object> profile = new TreeMap<>();
-        if (input.has("pet_birth_date"))
+        if (input.hasNonNull("pet_birth_date"))
             profile.put("pet_birth_date", date(text(input, "pet_birth_date", 10)).toString());
-        if (input.has("pet_sex")) profile.put("pet_sex", text(input, "pet_sex", 24));
+        if (input.hasNonNull("pet_sex")) profile.put("pet_sex", text(input, "pet_sex", 24));
         String avatar = input.hasNonNull("pet_avatar") ? id(text(input, "pet_avatar", 191)) : null;
         if (avatar != null) {
             db.one(

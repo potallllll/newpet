@@ -101,11 +101,11 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         String type = text(body, "appointment_type", 16);
         if (!Set.of("wash", "groom", "boarding").contains(type)) throw Fault.bad();
         boolean boarding = type.equals("boarding");
-        if (boarding != body.has("boarding_checkout_at")) throw Fault.bad();
+        if (boarding != body.hasNonNull("boarding_checkout_at")) throw Fault.bad();
         Instant start = instant(text(body, "requested_start_at", 64));
         Instant end = boarding ? instant(text(body, "boarding_checkout_at", 64)) : null;
         if (end != null && !end.isAfter(start)) throw new Fault(422, "CHECKOUT_TIME_INVALID");
-        String note = body.has("special_request") ? text(body, "special_request", 500) : null;
+        String note = body.hasNonNull("special_request") ? text(body, "special_request", 500) : null;
         var items = body.path("items");
         if (!items.isArray() || items.isEmpty() || items.size() > 20) throw Fault.bad();
         var lines = new ArrayList<Line>();
@@ -113,7 +113,7 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         for (var item : items) {
             fields(item, "pet_id", "service_item_id");
             String pet = id(text(item, "pet_id", 20));
-            if (!unique.add(pet) || boarding == item.has("service_item_id")) throw Fault.bad();
+            if (!unique.add(pet) || boarding == item.hasNonNull("service_item_id")) throw Fault.bad();
             lines.add(new Line(pet, boarding ? null : id(text(item, "service_item_id", 20))));
         }
         var shop = shop(store);

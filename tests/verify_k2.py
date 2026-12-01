@@ -83,7 +83,8 @@ def exercise(base, sql):
     assert cursor and api("listPublicAppointmentServices","GET",store+"/appointment-services?limit=1&cursor="+cursor)["items"][0]["service_item_id"] != service["items"][0]["service_item_id"]
     api("listOwnedPets","GET","/customer/pets?cursor="+cursor,token=customer,want=400,error="INVALID_REQUEST")
     pet_body={"pet_name":"K2审核宠物","pet_type":"cat","pet_breed":"短毛猫"}
-    pet = api("createOwnedPet","POST","/customer/pets",token=customer,body=pet_body,key="k2-pet-test",want=201)
+    pet = api("createOwnedPet","POST","/customer/pets",token=customer,
+              body={**pet_body,"pet_birth_date":None,"pet_sex":None},key="k2-pet-test",want=201)
     assert api("createOwnedPet","POST","/customer/pets",token=customer,body=pet_body,key="k2-pet-test",want=201)==pet
     api("createOwnedPet","POST","/customer/pets",token=customer,body={**pet_body,"pet_name":"另一次"},key="k2-pet-test",want=409,error="IDEMPOTENCY_CONFLICT")
     assert pet["pet_id"] in {p["pet_id"] for p in api("listOwnedPets","GET","/customer/pets",token=customer)["items"]}
@@ -137,7 +138,51 @@ def exercise(base, sql):
     assert sql("SELECT COUNT(*) FROM consumption_order")=="0"
     boarding={**body,"appointment_type":"boarding","boarding_checkout_at":(start+timedelta(days=1)).isoformat(),
               "items":[{"pet_id":pet["pet_id"]}]}
-    assert submit("k2-boarding-test",boarding,want=201)["appointment_type"]=="boarding"
+    boarded = submit("k2-boarding-test", {**boarding, "special_request": None,
+                     "items": [{"pet_id": pet["pet_id"], "service_item_id": None}]}, want=201)
+    assert boarded["appointment_type"] == "boarding"
+    nullable_wash = {**body, "special_request": None, "boarding_checkout_at": None}
+    wash = submit("k2-wash-nulls", nullable_wash, want=201)
+    assert wash["boarding_checkout_at"] is None
+    wash_detail = api("getOwnAppointment", "GET", "/customer" + store + "/appointments/" + wash["appointment_id"], token=customer)
+    assert wash_detail["special_request"] is None
+    submit("k2-wash-null-id", {**body, "items": [{"pet_id": pet["pet_id"], "service_item_id": None}]},
+           want=400, error="INVALID_REQUEST")
+    submit("k2-boarding-null-end", {**boarding, "boarding_checkout_at": None}, want=400, error="INVALID_REQUEST")
+    print("PASS explicit null on all five optional fields (HTTP 201); required checkout and service ID still reject null", flush=True)
+
+    # Same start and creation millisecond: numeric appointment ID breaks the tie.
+    third = submit("k2-paging-third", nullable_wash, want=201)
+    later = submit("k2-paging-later", {**body, "requested_start_at": (start + timedelta(hours=1)).isoformat()}, want=201)
+    ordered_ids = [booking["appointment_id"] for booking in (boarded, wash, third, later)]
+    sql("UPDATE appointment SET created_at=TIMESTAMP(UTC_DATE()-INTERVAL 2 DAY, '00:00:00.123') WHERE appointment_id IN ("
+        + ",".join(ordered_ids) + ")")
+
+    def page(view, size, cursor=None):
+        path = f"/staff/appointments?view={view}&limit={size}"
+        if cursor:
+            path += "&cursor=" + cursor
+        return api("listStaffAppointments", "GET", path, **params)
+
+    first = page("pending", 1)
+    assert [row["appointment_id"] for row in first["items"]] == ordered_ids[:1] and first["next_cursor"]
+    api("confirmAppointment", "POST", "/staff/appointments/" + ordered_ids[0] + "/confirm", **params,
+        key="k2-paging-confirm", body={"appointment_version": boarded["appointment_version"]})
+    remaining = page("pending", 3, first["next_cursor"])
+    assert [row["appointment_id"] for row in remaining["items"]] == ordered_ids[1:]
+    assert remaining["next_cursor"] is None
+    # History reverses the primary time only: later first, ties still ascend by ID.
+    sql("UPDATE appointment SET requested_start_at=TIMESTAMPADD(HOUR, IF(appointment_id=" + ordered_ids[-1]
+        + ", 1, 0), TIMESTAMP(UTC_DATE()-INTERVAL 1 DAY, '10:00:00.123')) WHERE appointment_id IN ("
+        + ",".join(ordered_ids[1:]) + ")")
+    history = page("history", 1)
+    for index, expected in enumerate((ordered_ids[3], ordered_ids[1], ordered_ids[2])):
+        assert [row["appointment_id"] for row in history["items"]] == [expected]
+        if index < 2:
+            assert history["next_cursor"]
+            history = page("history", 1, history["next_cursor"])
+    assert history["next_cursor"] is None
+    print("PASS page 2 survives confirmed anchor; mixed-direction history pagination preserves millisecond ties", flush=True)
     sql("""INSERT INTO store(merchant_id,store_name,store_address,registered_mobile,store_profile_activated_at,
          store_business_hours,store_temporary_closures,created_at)
          SELECT merchant_id+1,'Second test store',store_address,registered_mobile,created_at,store_business_hours,
