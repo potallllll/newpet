@@ -4,6 +4,7 @@ import static com.newpet.core.Data.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newpet.auth.Sessions;
+import com.newpet.catalog.BusinessHours;
 import com.newpet.core.Data;
 import com.newpet.core.Fault;
 import com.newpet.core.Writes;
@@ -18,38 +19,31 @@ public class Appointments {
     private final Data db;
     private final Writes writes;
     private final AppointmentViews views;
-    static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+    static final ZoneId SHANGHAI = BusinessHours.ZONE;
 
-    Appointments(Data db, Writes writes, AppointmentViews views) {
+    private final AppointmentExpiry expiry;
+
+    Appointments(Data db, Writes writes, AppointmentViews views, AppointmentExpiry expiry) {
+        this.expiry = expiry;
         this.db = db;
         this.writes = writes;
         this.views = views;
     }
 
-    private Map<String, Object> shop(String store) {
+    Map<String, Object> shop(String store) {
         return db.one(
                 """
 SELECT store_business_hours hours,store_temporary_closures closures FROM store
-WHERE store_id=? AND store_status='active' AND store_profile_activated_at IS NOT NULL FOR SHARE
+WHERE store_id=? AND store_status='active' FOR SHARE
 """,
                 store);
     }
 
-    private void bookable(Map<String, Object> shop, Instant start) {
+    void bookable(Map<String, Object> shop, Instant start) {
         if (!start.isAfter(db.now())) throw new Fault(422, "TIME_WINDOW_CLOSED");
-        var local = start.atZone(SHANGHAI);
-        boolean open = false;
-        for (var window : db.decode(shop.get("hours"))) {
-            LocalTime from = LocalTime.parse(window.path("local_start").asText());
-            LocalTime until = LocalTime.parse(window.path("local_end").asText());
-            if (window.path("weekday").asInt() == local.getDayOfWeek().getValue()
-                    && !local.toLocalTime().isBefore(from)
-                    && local.toLocalTime().isBefore(until)) open = true;
-        }
-        for (var closure : db.decode(shop.get("closures")))
-            if (!start.isBefore(instant(closure.path("starts_at").asText()))
-                    && start.isBefore(instant(closure.path("ends_at").asText()))) open = false;
-        if (!open) throw new Fault(422, "STORE_NOT_OPEN");
+        if (!BusinessHours.isOpen(
+                db.decode(shop.get("hours")), db.decode(shop.get("closures")), start))
+            throw new Fault(422, "STORE_NOT_OPEN");
     }
 
     private String customer(String store, String user) {
@@ -105,7 +99,8 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         Instant start = instant(text(body, "requested_start_at", 64));
         Instant end = boarding ? instant(text(body, "boarding_checkout_at", 64)) : null;
         if (end != null && !end.isAfter(start)) throw new Fault(422, "CHECKOUT_TIME_INVALID");
-        String note = body.hasNonNull("special_request") ? text(body, "special_request", 500) : null;
+        String note =
+                body.hasNonNull("special_request") ? text(body, "special_request", 500) : null;
         var items = body.path("items");
         if (!items.isArray() || items.isEmpty() || items.size() > 20) throw Fault.bad();
         var lines = new ArrayList<Line>();
@@ -113,7 +108,8 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
         for (var item : items) {
             fields(item, "pet_id", "service_item_id");
             String pet = id(text(item, "pet_id", 20));
-            if (!unique.add(pet) || boarding == item.hasNonNull("service_item_id")) throw Fault.bad();
+            if (!unique.add(pet) || boarding == item.hasNonNull("service_item_id"))
+                throw Fault.bad();
             lines.add(new Line(pet, boarding ? null : id(text(item, "service_item_id", 20))));
         }
         var shop = shop(store);
@@ -227,6 +223,7 @@ INSERT INTO appointment_revision_item(store_id,customer_id,appointment_revision_
                                 line.service(),
                                 snapshot);
                     }
+                    views.capturePets(actor, store, customer, revision, null, request);
                     return views.detail(store, appointment, actor.user(), "summary");
                 });
     }
@@ -267,6 +264,7 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
                     if (!"pending".equals(row.get("appointment_status")))
                         throw new Fault(409, "STATE_CONFLICT");
                     bookable(shop, Instant.parse(row.get("requested_start_at").toString()));
+                    expiry.closeExpiredChange(store, appointment);
                     int revised =
                             db.write(
                                     """
@@ -287,7 +285,7 @@ UPDATE appointment SET appointment_status='confirmed',confirmed_start_at=request
                                     appointment,
                                     version);
                     if (updated != 1) throw new Fault(409, "STATE_CONFLICT");
-                    return views.detail(store, appointment, null, "summary");
+                    return views.detail(store, appointment, null, "staffAction");
                 });
     }
 }

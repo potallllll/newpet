@@ -1,0 +1,179 @@
+import {ref} from 'vue'
+import type {components} from '../../api-types'
+import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
+
+type S=components['schemas']
+type Method='POST'|'PUT'|'PATCH'
+export const categories=['wash','groom','other'] as const
+export const categoryLabels=['洗护','美容','其他']
+
+export function management(api:ReturnType<typeof miniapp>){
+  const error=ref(''),busy=ref(false),key=actionKey()
+  const inviteToken=ref(''), inviteName=ref(''), storeName=ref(''), storeAddress=ref('')
+  const invitation=ref<S['StaffInvite']|null>(null), preview=ref<S['InvitePreview']|null>(null)
+  const team=ref<S['StaffDirectoryEntry'][] >([]), newName=ref('')
+  const hours=ref<S['BusinessSettings']|null>(null), weekday=ref(1), from=ref('09:00'), to=ref('20:00')
+  const closedDay=ref(''),closedEndDay=ref(''), closedFrom=ref('09:00'),closedTo=ref('20:00')
+  const items=ref<S['ServiceItem'][] >([]), item=ref<S['ServiceItem']|null>(null)
+  const itemName=ref(''), itemPrice=ref(''), itemDescription=ref(''), category=ref(0)
+  const query=ref(''), customers=ref<S['StoreCustomer'][] >([]), customer=ref<S['StoreCustomer']|null>(null)
+  const customerName=ref(''), phone=ref(''), wechat=ref(''), petName=ref(''), petBreed=ref(''), petType=ref(0)
+  const arrivalDay=ref(''),arrivalTime=ref(''),selectedPets=ref<string[]>([])
+  const matches=ref<S['AppointmentSummary'][] >([]),matchReady=ref(false)
+  const desk=ref<S['Workbench']|null>(null)
+  let generation=0
+  const scope=()=>[api.context.value?.platform_user_id,api.context.value?.staff_context?.store_id].join(':')
+  async function run(fn:()=>Promise<void>){
+    if(busy.value)return
+    const current=++generation
+    busy.value=true;error.value=''
+    try{await fn()}catch(e){if(current===generation)error.value=(e as Error).message}
+    finally{if(current===generation)busy.value=false}
+  }
+  async function change<T>(path:string,method:Method,body?:object){
+    const identity=[scope(),path,body]
+    const value=await api.call<T>(path,method,body,key(identity))
+    key(identity,true)
+    return value
+  }
+  async function readInvite(){
+    const owner=scope()
+    const current=await api.call<S['InvitePreview']>('/staff-invitations/preview','POST',{invite_token:inviteToken.value.trim()})
+    if(scope()===owner){
+      preview.value=current
+      if(!inviteName.value.trim() && current.staff_display_name)inviteName.value=current.staff_display_name
+    }
+  }
+  async function join(){
+    if(!preview.value || !inviteName.value.trim())throw new Error('请先查看邀请并填写本人称呼。')
+    await change('/staff-invitations/accept','POST',{invite_token:inviteToken.value.trim(),staff_display_name:inviteName.value.trim()})
+    inviteToken.value='';inviteName.value='';preview.value=null;await api.login()
+  }
+  async function register(){
+    await change('/owner/store','POST',{store_name:storeName.value.trim(),store_address:storeAddress.value.trim()})
+    storeName.value='';storeAddress.value='';await api.login()
+  }
+  async function createInvite(){
+    const owner=scope(),created=await change<S['StaffInvite']>('/owner/staff-invitations','POST')
+    if(scope()===owner)invitation.value=created
+  }
+  async function loadTeam(){
+    const owner=scope(),rows=await api.all<S['StaffDirectoryEntry']>('/owner/staff')
+    if(scope()===owner)team.value=rows
+  }
+  async function changeMember(row:S['StaffDirectoryEntry'],action:'disable'|'restore'|'remove'){
+    await change('/owner/staff/'+row.staff_id+'/'+action,'POST',{row_version:row.row_version})
+    await loadTeam()
+  }
+  async function rename(){
+    const member=api.context.value?.staff_context
+    if(!member?.row_version)return
+    const changed=await change<S['Member']>('/staff/me/display-name','PATCH',{row_version:member.row_version,staff_display_name:newName.value.trim()})
+    if(api.context.value?.staff_context?.staff_id===changed.staff_id){
+      Object.assign(api.context.value.staff_context,changed)
+      newName.value=''
+    }
+  }
+  async function loadHours(){
+    const owner=scope(),current=await api.call<S['BusinessSettings']>('/owner/business-settings')
+    if(scope()===owner)hours.value=current
+  }
+  async function saveHours(weekly:S['WeeklyWindow'][],closures:S['ClosureWindow'][]){
+    if(!hours.value)return
+    const owner=scope()
+    const current=await change<S['BusinessSettings']>('/owner/business-settings','PUT',{
+      store_business_settings_version:hours.value.store_business_settings_version,
+      store_business_hours:weekly,store_temporary_closures:closures
+    })
+    if(scope()===owner)hours.value=current
+  }
+  async function addWindow(){
+    if(!hours.value)return
+    await saveHours([...hours.value.store_business_hours,{weekday:weekday.value,local_start:from.value,local_end:to.value}],hours.value.store_temporary_closures)
+  }
+  async function addClosure(){
+    if(!hours.value || !closedDay.value)throw new Error('请选择临休日期。')
+    const day=closedDay.value
+    await saveHours(hours.value.store_business_hours,[...hours.value.store_temporary_closures,{
+      starts_at:day+'T'+closedFrom.value+':00+08:00',ends_at:(closedEndDay.value || day)+'T'+closedTo.value+':00+08:00'
+    }])
+  }
+  async function removeWindow(index:number,closure:boolean){
+    if(!hours.value)return
+    await saveHours(hours.value.store_business_hours.filter((_,i)=>closure||i!==index),
+      hours.value.store_temporary_closures.filter((_,i)=>!closure||i!==index))
+  }
+  async function loadItems(){
+    const owner=scope(),rows=await api.all<S['ServiceItem']>('/staff/service-items')
+    if(scope()===owner)items.value=rows
+  }
+  function edit(row:S['ServiceItem']|null){
+    item.value=row;itemName.value=row?.service_item_name || '';itemPrice.value=row?.reference_price || ''
+    category.value=row?categories.indexOf(row.business_item_category):0
+    itemDescription.value=row?.service_item_description || ''
+  }
+  async function saveItem(){
+    const [yuan,cents='']=itemPrice.value.trim().split('.')
+    if(!/^(0|[1-9][0-9]{0,16})(\.[0-9]{1,2})?$/.test(itemPrice.value.trim()))throw new Error('请填写正确的参考价格。')
+    const body={business_item_category:categories[category.value],service_item_name:itemName.value.trim(),
+      reference_price:yuan+'.'+cents.padEnd(2,'0'),...(itemDescription.value.trim()?{service_item_description:itemDescription.value.trim()}:{})}
+    if(item.value)await change('/owner/service-items/'+item.value.service_item_id,'PUT',{
+      ...body,service_item_description:itemDescription.value.trim() || null,service_item_version:item.value.service_item_version
+    })
+    else await change('/owner/service-items','POST',body)
+    edit(null);await loadItems()
+  }
+  async function toggleItem(row:S['ServiceItem']){
+    await change('/owner/service-items/'+row.service_item_id+(row.service_item_enabled?'/disable':'/restore'),
+      'POST',{service_item_version:row.service_item_version});edit(null);await loadItems()
+  }
+  async function findCustomers(){
+    const owner=scope()
+    const term=query.value.trim()
+    const rows=await api.all<S['StoreCustomer']>('/staff/customers'+(term?'?query='+encodeURIComponent(term):''))
+    if(scope()===owner)customers.value=rows
+  }
+  async function openCustomer(id:string){
+    const owner=scope(),current=await api.call<S['StoreCustomer']>('/staff/customers/'+id)
+    if(scope()!==owner)return
+    customer.value=current;selectedPets.value=[];matches.value=[];matchReady.value=false
+    const now=displayTime(new Date().toISOString())
+    arrivalDay.value=now.slice(0,10);arrivalTime.value=now.slice(11,16)
+  }
+  async function saveCustomer(){
+    const row=await change<S['StoreCustomer']>('/staff/customers','POST',{customer_name:customerName.value.trim(),
+      ...(phone.value.trim()?{customer_contact_mobile:phone.value.trim()}:{}),
+      ...(wechat.value.trim()?{customer_contact_wechat:wechat.value.trim()}:{})})
+    customerName.value='';phone.value='';wechat.value='';await openCustomer(row.customer_id);await findCustomers()
+  }
+  async function savePet(){
+    const current=customer.value
+    if(!current)return
+    await change('/staff/customers/'+current.customer_id+'/pets','POST',{
+      pet_name:petName.value.trim(),pet_type:['dog','cat','other'][petType.value],pet_breed:petBreed.value.trim()
+    })
+    petName.value='';petBreed.value='';await openCustomer(current.customer_id)
+  }
+  async function lookupAppointment(){
+    const current=customer.value, owner=scope()
+    if(!current || !selectedPets.value.length || !arrivalDay.value || !arrivalTime.value)
+      throw new Error('请选择本次到店的宠物和时间。')
+    const result=await api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',{customer_id:current.customer_id,
+      pet_ids:selectedPets.value,arrival_at:arrivalDay.value+'T'+arrivalTime.value+':00+08:00'})
+    if(scope()===owner && customer.value?.customer_id===current.customer_id){matches.value=result.items;matchReady.value=true}
+  }
+  async function loadDesk(){
+    const owner=scope(),snapshot=await api.call<S['Workbench']>('/staff/workbench')
+    if(scope()===owner)desk.value=snapshot
+  }
+  function reset(){
+    generation++;busy.value=false;error.value='';invitation.value=null;preview.value=null;team.value=[];hours.value=null
+    items.value=[];customers.value=[];customer.value=null;desk.value=null;inviteToken.value='';inviteName.value=''
+    selectedPets.value=[];matches.value=[];matchReady.value=false;edit(null);newName.value='';query.value=''
+  }
+  return {busy,error,run,reset,inviteToken,inviteName,storeName,storeAddress,invitation,preview,register,join,readInvite,
+    createInvite,team,loadTeam,changeMember,newName,rename,hours,loadHours,weekday,from,to,closedDay,closedEndDay,closedFrom,closedTo,
+    addWindow,addClosure,removeWindow,items,item,itemName,itemPrice,itemDescription,category,loadItems,edit,saveItem,toggleItem,
+    query,customers,customer,customerName,phone,wechat,petName,petBreed,petType,findCustomers,openCustomer,saveCustomer,savePet,
+    arrivalDay,arrivalTime,selectedPets,matches,matchReady,lookupAppointment,desk,loadDesk}
+}

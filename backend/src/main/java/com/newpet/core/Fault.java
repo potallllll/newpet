@@ -3,11 +3,17 @@ package com.newpet.core;
 public final class Fault extends RuntimeException {
     public final int status;
     public final String code;
+    public final String detail;
 
     public Fault(int status, String code) {
+        this(status, code, null);
+    }
+
+    public Fault(int status, String code, String detail) {
         super(code);
         this.status = status;
         this.code = code;
+        this.detail = detail;
     }
 
     public static Fault bad() {

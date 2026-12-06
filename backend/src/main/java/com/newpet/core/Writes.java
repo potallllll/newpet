@@ -13,6 +13,9 @@ import java.util.function.Supplier;
 
 @Component
 public class Writes {
+    public record CanonicalRequest(
+            Object value, com.fasterxml.jackson.databind.JsonNode original) {}
+
     private final Data db;
 
     Writes(Data db) {
@@ -75,17 +78,46 @@ public class Writes {
             java.util.function.Function<Map<String, Object>, String> objectId,
             Supplier<Map<String, Object>> mutation,
             java.util.function.Consumer<Map<String, Object>> onSuccess) {
+        return recorded(
+                actor,
+                store,
+                action,
+                target,
+                key,
+                input,
+                requestId,
+                reason,
+                objectType,
+                before,
+                objectId,
+                null,
+                mutation,
+                onSuccess);
+    }
+
+    public Map<String, Object> recorded(
+            Sessions.Actor actor,
+            String store,
+            String action,
+            String target,
+            String key,
+            Object input,
+            String requestId,
+            String reason,
+            String objectType,
+            Object before,
+            java.util.function.Function<Map<String, Object>, String> objectId,
+            Supplier<Map<String, Object>> unchangedResult,
+            Supplier<Map<String, Object>> mutation,
+            java.util.function.Consumer<Map<String, Object>> onSuccess) {
         if (key == null || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
         boolean staff = actor.audience().equals("staff");
         Object actorId = staff ? actor.staff() : actor.user(),
                 scopeId = store == null ? actor.user() : store;
         String scope = store == null ? "user" : "store", kind = staff ? "staff" : "customer";
         String actionScope = target == null ? action : action + "." + target;
-        byte[] hash =
-                Secrets.digest(
-                        input instanceof com.fasterxml.jackson.databind.JsonNode node
-                                ? db.requestJson(node)
-                                : db.encode(input));
+        Object canonical = input instanceof CanonicalRequest request ? request.value() : input;
+        byte[] hash = digest(canonical);
         db.write(
                 """
 INSERT INTO idempotency_record(scope_kind,scope_id,actor_kind,actor_id,action_key,idempotency_key,
@@ -111,9 +143,14 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
                         actorId,
                         actionScope,
                         key);
-        if (!MessageDigest.isEqual(hash, (byte[]) receipt.get("request_hash")))
+        byte[] recordedHash = (byte[]) receipt.get("request_hash");
+        if (!MessageDigest.isEqual(hash, recordedHash)
+                && !(input instanceof CanonicalRequest request
+                        && MessageDigest.isEqual(digest(request.original()), recordedHash)))
             throw new Fault(409, "IDEMPOTENCY_CONFLICT");
         if ("completed".equals(receipt.get("record_state"))) {
+            if (unchangedResult != null && "NOOP".equals(receipt.get("result_code")))
+                return unchangedResult.get();
             var audit =
                     db.one(
                             "SELECT object_id,new_state FROM audit_log WHERE audit_log_id=? AND"
@@ -121,7 +158,7 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
                             receipt.get("result_object_id"),
                             actorId,
                             action);
-            if (!staff && store != null)
+            if (!staff && store != null && objectType.equals("appointment"))
                 db.one(
                         """
 SELECT a.appointment_id FROM appointment a JOIN store_customer c ON c.store_id=a.store_id AND c.customer_id=a.customer_id
@@ -130,7 +167,7 @@ WHERE a.store_id=? AND a.appointment_id=? AND c.platform_user_id=? AND c.binding
                         store,
                         audit.get("object_id"),
                         actor.user());
-            if (store == null)
+            if (store == null && objectType.equals("owner_pet"))
                 db.one(
                         "SELECT owner_pet_id FROM owner_pet WHERE owner_pet_id=? AND"
                                 + " platform_user_id=? FOR SHARE",
@@ -142,6 +179,16 @@ WHERE a.store_id=? AND a.appointment_id=? AND c.platform_user_id=? AND c.binding
         }
         var result = mutation.get();
         String id = objectId.apply(result);
+        if (unchangedResult != null && Objects.equals(before, result)) {
+            db.write(
+                    "UPDATE idempotency_record SET record_state='completed',result_object_type=?,"
+                            + "result_object_id=?,result_code='NOOP',completed_at=UTC_TIMESTAMP(3)"
+                            + " WHERE idempotency_record_id=?",
+                    objectType,
+                    id,
+                    receipt.get("idempotency_record_id"));
+            return result;
+        }
         db.write(
                 """
 INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,old_state,new_state,
@@ -167,6 +214,13 @@ UPDATE idempotency_record SET record_state='completed',result_object_type='audit
                 auditId,
                 receipt.get("idempotency_record_id"));
         return result;
+    }
+
+    private byte[] digest(Object input) {
+        return Secrets.digest(
+                input instanceof com.fasterxml.jackson.databind.JsonNode node
+                        ? db.requestJson(node)
+                        : db.encode(input));
     }
 
     public void event(String store, String action, String id, String version) {

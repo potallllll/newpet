@@ -327,7 +327,186 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
                                 requestId);
                     }
                     linkGroup(ns, proof, user, app, !exact);
+                    db.write(
+                            "UPDATE platform_user SET mobile_verified_at=UTC_TIMESTAMP(3) WHERE"
+                                + " platform_user_id=?",
+                            user);
                     return sessions.issue(app, aud, user);
+                });
+    }
+
+    public Map<String, Object> rebind(
+            String authorization,
+            String hint,
+            String ip,
+            JsonNode input,
+            String key,
+            String request) {
+        fields(input, "confirmed");
+        if (!input.path("confirmed").isBoolean()
+                || !input.path("confirmed").booleanValue()
+                || key == null
+                || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
+        String token = Sessions.bearer(authorization);
+        traffic.limit("rebind-ip", ip, 15, 60, true);
+        var observed =
+                db.rows(
+                        """
+SELECT ch.appid,app.app_audience FROM auth_wechat_challenge ch
+  JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled
+WHERE ch.challenge_token_digest=? AND ch.challenge_kind='rebind' AND ch.consumed_at IS NULL
+  AND ch.session_epoch=? AND ch.expires_at>UTC_TIMESTAMP(3)
+""",
+                        Secrets.digest(token),
+                        secrets.epoch);
+        if (observed.isEmpty()) throw Fault.invalidProof();
+        String app = observed.getFirst().get("appid").toString(),
+                aud = observed.getFirst().get("app_audience").toString();
+        if ((hint != null && !hint.equals(aud)) || !app.equals(wx.app(aud)))
+            throw Fault.invalidProof();
+        return tx.execute(
+                status -> {
+                    byte[] issuer = appNamespace(app, aud);
+                    var pending =
+                            db.rows(
+                                    """
+SELECT wechat_challenge_id,target_platform_user_id,expected_auth_version,expires_at,sealed_context
+FROM auth_wechat_challenge WHERE challenge_token_digest=? AND appid=? AND session_epoch=?
+  AND challenge_kind='rebind' AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3) FOR UPDATE
+""",
+                                    Secrets.digest(token),
+                                    app,
+                                    secrets.epoch);
+                    if (pending.isEmpty()) throw Fault.invalidProof();
+                    var row = pending.getFirst();
+                    String user = row.get("target_platform_user_id").toString();
+                    var account =
+                            db.one(
+                                    "SELECT auth_version,account_status FROM platform_user WHERE"
+                                            + " platform_user_id=? FOR UPDATE",
+                                    user);
+                    if (!"active".equals(account.get("account_status"))
+                            || !Objects.equals(
+                                    account.get("auth_version"), row.get("expected_auth_version")))
+                        throw Fault.invalidProof();
+                    Instant expires = Instant.parse(row.get("expires_at").toString());
+                    String plain =
+                            new String(
+                                    secrets.crypt(
+                                            false,
+                                            (byte[]) row.get("sealed_context"),
+                                            aad(token, app, "rebind", expires)),
+                                    StandardCharsets.UTF_8);
+                    JsonNode ctx = db.decode(plain);
+                    if (!ctx.path("proof_digest").isTextual() || !ctx.path("openid").isTextual())
+                        throw Fault.invalidProof();
+                    var proof =
+                            new WeChat.Identity(
+                                    ctx.path("openid").asText(), ctx.path("unionid").asText(null));
+                    var bindings =
+                            db.rows(
+                                    """
+SELECT b.appid,b.openid,g.open_platform_namespace,g.wechat_group_id
+FROM wechat_binding b LEFT JOIN auth_wechat_binding_group g ON g.appid=b.appid AND g.openid=b.openid
+WHERE b.platform_user_id=? ORDER BY b.appid FOR UPDATE
+""",
+                                    user);
+                    if (bindings.isEmpty()
+                            || !db.rows(
+                                            "SELECT platform_user_id FROM wechat_binding WHERE"
+                                                    + " appid=? AND openid=? FOR UPDATE",
+                                            app,
+                                            proof.openid())
+                                    .isEmpty()) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
+                    boolean crossesApps =
+                            bindings.stream().anyMatch(b -> !app.equals(b.get("appid")));
+                    if (crossesApps
+                            && (proof.unionid() == null
+                                    || bindings.stream()
+                                            .anyMatch(
+                                                    b ->
+                                                            !Arrays.equals(
+                                                                            issuer,
+                                                                            (byte[])
+                                                                                    b.get(
+                                                                                            "open_platform_namespace"))
+                                                                    || b.get("wechat_group_id")
+                                                                            == null)
+                                    || bindings.stream()
+                                                    .map(b -> b.get("wechat_group_id"))
+                                                    .distinct()
+                                                    .count()
+                                            != 1)) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
+                    byte[] digest =
+                            proof.unionid() == null ? null : unionDigest(issuer, proof.unionid());
+                    if (digest != null
+                            && !db.rows(
+                                            """
+SELECT 1 FROM auth_wechat_group WHERE open_platform_namespace=? AND unionid_digest=? FOR UPDATE
+""",
+                                            issuer,
+                                            digest)
+                                    .isEmpty()) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
+                    db.write(
+                            "DELETE FROM auth_wechat_binding_group WHERE platform_user_id=?", user);
+                    db.write(
+                            """
+UPDATE auth_wechat_group SET group_state='revoked',revoked_at=UTC_TIMESTAMP(3)
+WHERE platform_user_id=? AND group_state='active'
+""",
+                            user);
+                    db.write("DELETE FROM wechat_binding WHERE platform_user_id=?", user);
+                    db.write(
+                            "INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at)"
+                                    + " VALUES(?,?,?,UTC_TIMESTAMP(3))",
+                            app,
+                            proof.openid(),
+                            user);
+                    linkGroup(issuer, proof, user, app, true);
+                    db.write(
+                            "UPDATE platform_user SET"
+                                + " auth_version=auth_version+1,mobile_verified_at=UTC_TIMESTAMP(3)"
+                                + " WHERE platform_user_id=?",
+                            user);
+                    if (db.write(
+                                    """
+UPDATE auth_wechat_challenge SET consumed_at=UTC_TIMESTAMP(3),seal_key_ref=NULL,sealed_context=NULL
+WHERE wechat_challenge_id=? AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3)
+""",
+                                    row.get("wechat_challenge_id"))
+                            != 1) throw Fault.invalidProof();
+                    db.write(
+                            """
+INSERT INTO audit_log(actor_type,actor_id,action_key,object_type,object_id,old_state,new_state,related_request_id,audit_created_at)
+VALUES('customer',?,'auth.rebind','platform_user',?,
+    JSON_OBJECT('auth_version',CAST(? AS CHAR)),JSON_OBJECT('auth_version',CAST(? + 1 AS CHAR)),?,UTC_TIMESTAMP(3))
+""",
+                            user,
+                            user,
+                            account.get("auth_version"),
+                            account.get("auth_version"),
+                            request);
+                    return sessions.issue(app, aud, user);
+                });
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60_000)
+    public void clearExpiredChallenges() {
+        tx.executeWithoutResult(
+                ignored -> {
+                    db.write(
+                            "DELETE FROM auth_wechat_challenge WHERE challenge_kind='rebind' AND"
+                                + " expires_at<=UTC_TIMESTAMP(3) ORDER BY expires_at LIMIT 500");
+                    db.write(
+                            """
+DELETE FROM auth_wechat_challenge WHERE wechat_challenge_id IN (
+  SELECT expired.wechat_challenge_id FROM (
+    SELECT parent.wechat_challenge_id FROM auth_wechat_challenge parent
+    LEFT JOIN auth_wechat_challenge child ON child.parent_challenge_id=parent.wechat_challenge_id
+    WHERE parent.challenge_kind='phone' AND parent.expires_at<=UTC_TIMESTAMP(3)
+      AND child.wechat_challenge_id IS NULL ORDER BY parent.expires_at LIMIT 500
+  ) expired)
+""");
                 });
     }
 }

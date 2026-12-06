@@ -28,7 +28,7 @@ public class Directory {
     private static final String STORE =
             """
 SELECT CAST(store_id AS CHAR) store_id,store_name,store_address,store_front_photo_ref FROM store
-WHERE store_status='active' AND store_profile_activated_at IS NOT NULL
+WHERE store_status='active'
 """;
 
     public Map<String, Object> store(String id) {
@@ -153,5 +153,123 @@ INSERT INTO private_media_attachment(private_media_id,scope_kind,scope_id,media_
                     }
                     return db.one(PET + " AND owner_pet_id=?", actor.user(), pet);
                 });
+    }
+
+    public Map<String, Object> editPet(
+            Sessions.Actor actor, String pet, JsonNode input, String key, String request) {
+        fields(
+                input,
+                "row_version",
+                "pet_name",
+                "pet_type",
+                "pet_breed",
+                "pet_avatar",
+                "pet_birth_date",
+                "pet_sex");
+        String user = actor.user(), version = version(input, "row_version");
+        var before = db.one(PET + " AND owner_pet_id=? FOR UPDATE", user, pet);
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        if (input.has("pet_name")) normalized.put("pet_name", text(input, "pet_name", 64).strip());
+        return writes.recorded(
+                actor,
+                null,
+                "pet.edit",
+                pet,
+                key,
+                new Writes.CanonicalRequest(normalized, input),
+                request,
+                null,
+                "owner_pet",
+                before,
+                row -> pet,
+                () -> {
+                    if (!version.equals(before.get("row_version")))
+                        throw new Fault(409, "VERSION_CONFLICT");
+                    String name =
+                            input.has("pet_name")
+                                    ? text(input, "pet_name", 64).strip()
+                                    : before.get("pet_name").toString();
+                    String type =
+                            input.has("pet_type")
+                                    ? text(input, "pet_type", 8)
+                                    : before.get("pet_type").toString();
+                    if (!Set.of("dog", "cat", "other").contains(type)) throw Fault.bad();
+                    Object breed =
+                            input.has("pet_breed")
+                                    ? (input.hasNonNull("pet_breed")
+                                            ? text(input, "pet_breed", 64)
+                                            : null)
+                                    : before.get("pet_breed");
+                    var profile =
+                            (com.fasterxml.jackson.databind.node.ObjectNode)
+                                    db.decode(
+                                            db.one(
+                                                            "SELECT profile_json FROM owner_pet"
+                                                                + " WHERE platform_user_id=? AND"
+                                                                + " owner_pet_id=?",
+                                                            user,
+                                                            pet)
+                                                    .get("profile_json"));
+                    for (String prop : List.of("pet_birth_date", "pet_sex", "pet_avatar")) {
+                        if (input.has(prop)) {
+                            String value = null;
+                            if (input.hasNonNull(prop))
+                                value =
+                                        switch (prop) {
+                                            case "pet_birth_date" ->
+                                                    date(text(input, prop, 10)).toString();
+                                            case "pet_avatar" -> id(text(input, prop, 191));
+                                            default -> text(input, prop, 24);
+                                        };
+                            if (value == null) profile.remove(prop);
+                            else profile.put(prop, value);
+                        }
+                    }
+                    String avatar = profile.path("pet_avatar").asText(null);
+                    if (!Objects.equals(avatar, before.get("pet_avatar"))) {
+                        if (avatar != null) {
+                            db.one(
+                                    """
+SELECT private_media_id FROM private_media WHERE private_media_id=? AND scope_kind='user'
+AND owner_user_id=? AND media_purpose='owner_pet' AND media_state='verified' FOR UPDATE
+""",
+                                    avatar,
+                                    user);
+                            if (!db.rows(
+                                            "SELECT 1 FROM private_media_attachment WHERE"
+                                                    + " private_media_id=? AND detached_at IS NULL",
+                                            avatar)
+                                    .isEmpty()) throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+                        }
+                        db.write(
+                                """
+UPDATE private_media_attachment SET detached_at=UTC_TIMESTAMP(3) WHERE scope_kind='user' AND scope_id=?
+  AND resource_kind='owner_pet' AND resource_id=? AND resource_slot='avatar' AND detached_at IS NULL
+""",
+                                user,
+                                pet);
+                        if (avatar != null)
+                            db.write(
+                                    """
+INSERT INTO private_media_attachment(private_media_id,scope_kind,scope_id,media_purpose,resource_kind,
+  resource_id,resource_slot,attached_at) VALUES(?,'user',?,'owner_pet','owner_pet',?,'avatar',UTC_TIMESTAMP(3))
+""",
+                                    avatar,
+                                    user,
+                                    pet);
+                    }
+                    db.write(
+                            "UPDATE owner_pet SET"
+                                + " pet_name=?,species=?,breed=?,profile_json=?,row_version=row_version+1"
+                                + " WHERE platform_user_id=? AND owner_pet_id=?",
+                            name,
+                            type,
+                            breed,
+                            db.encode(profile),
+                            user,
+                            pet);
+                    return db.one(PET + " AND owner_pet_id=?", user, pet);
+                },
+                ignored -> {});
     }
 }

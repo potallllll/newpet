@@ -164,6 +164,19 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
                 service);
         var before = staff(store, service);
         String action = start ? "service.start" : "service.complete";
+        var photos =
+                start ? List.<ServiceChecks.Photo>of() : ServiceChecks.photos(input.get("media"));
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        if (!start) {
+            for (String field : List.of("new_abnormality_note", "service_summary"))
+                if (!input.hasNonNull(field)) normalized.remove(field);
+            var media = normalized.putArray("media");
+            for (var photo : photos)
+                media.addObject()
+                        .put("comparison_group", photo.group())
+                        .put("media_stage", photo.stage())
+                        .put("media_asset_ref", photo.asset());
+        }
         var response =
                 writes.recorded(
                         actor,
@@ -171,7 +184,7 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
                         action,
                         service,
                         key,
-                        input,
+                        new Writes.CanonicalRequest(normalized, input),
                         request,
                         null,
                         "service_record",
@@ -210,7 +223,8 @@ WHERE line.store_id=? AND line.order_item_id=? AND i.appointment_revision_id=(
                                 }
                                 var checks = input.get("pre_service_check_items");
                                 ServiceChecks.before(checks, before.get("service_type").toString());
-                                if (parent != null && "confirmed".equals(parent.get("appointment_status"))) {
+                                if (parent != null
+                                        && "confirmed".equals(parent.get("appointment_status"))) {
                                     db.write(
                                             "UPDATE appointment_revision SET"
                                                 + " revision_status='superseded' WHERE store_id=?"
@@ -248,8 +262,7 @@ UPDATE service_record SET service_internal_status='in_progress',service_record_v
                                         input.hasNonNull("service_summary")
                                                 ? text(input, "service_summary", 2500)
                                                 : null;
-                                for (var photo : ServiceChecks.photos(input.get("media")))
-                                    attach(store, service, photo);
+                                for (var photo : photos) attach(store, service, photo);
                                 db.write(
                                         """
 UPDATE service_record SET service_internal_status='completed',service_record_version=service_record_version+1,

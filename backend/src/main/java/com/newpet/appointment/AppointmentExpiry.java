@@ -28,7 +28,7 @@ class AppointmentExpiry {
         var due =
                 db.rows(
                         "SELECT appointment_id FROM appointment WHERE store_id=? AND appointment_id"
-                            + " IN ("
+                                + " IN ("
                                 + String.join(",", Collections.nCopies(candidates.size(), "?"))
                                 + ") AND appointment_status='pending' AND"
                                 + " requested_start_at<=UTC_TIMESTAMP(3) ORDER BY appointment_id"
@@ -59,7 +59,7 @@ FROM appointment
                 args.toArray());
         db.write(
                 "UPDATE appointment SET"
-                    + " appointment_status='expired',appointment_version=appointment_version+1"
+                        + " appointment_status='expired',appointment_version=appointment_version+1"
                         + where,
                 args.toArray());
         db.write(
@@ -71,6 +71,35 @@ FROM appointment
 """
                         + where,
                 args.toArray());
+    }
+
+    void restoreInitial(String store, String appt) {
+        db.write(
+                """
+UPDATE appointment_revision SET revision_status='pending'
+WHERE store_id=? AND appointment_id=? AND revision_kind='initial' AND revision_status='superseded'
+ORDER BY appointment_revision_id DESC LIMIT 1
+""",
+                store,
+                appt);
+    }
+
+    void closeExpiredChange(String store, String appt) {
+        if (db.write(
+                                """
+UPDATE appointment_revision SET revision_status='expired' WHERE store_id=? AND appointment_id=?
+  AND revision_kind='change' AND revision_status='pending' AND change_deadline_at<=UTC_TIMESTAMP(3)
+""",
+                                store,
+                                appt)
+                        == 1
+                && db.one(
+                                "SELECT appointment_status FROM appointment WHERE store_id=? AND"
+                                    + " appointment_id=?",
+                                store,
+                                appt)
+                        .get("appointment_status")
+                        .equals("pending")) restoreInitial(store, appt);
     }
 
     @Scheduled(fixedDelay = 30000)
@@ -87,5 +116,15 @@ SELECT store_id,appointment_id FROM appointment WHERE appointment_status='pendin
             groups.computeIfAbsent(row.get("store_id").toString(), k -> new ArrayList<>())
                     .add(row.get("appointment_id"));
         groups.forEach(this::closePage);
+        for (var row :
+                db.rows(
+                        """
+SELECT a.store_id,a.appointment_id FROM appointment a JOIN appointment_revision r
+  ON r.store_id=a.store_id AND r.appointment_id=a.appointment_id WHERE a.appointment_status IN ('pending','confirmed')
+    AND r.revision_kind='change' AND r.revision_status='pending' AND r.change_deadline_at<=UTC_TIMESTAMP(3)
+ORDER BY a.appointment_id LIMIT 50 FOR UPDATE OF a SKIP LOCKED
+"""))
+            closeExpiredChange(
+                    row.get("store_id").toString(), row.get("appointment_id").toString());
     }
 }

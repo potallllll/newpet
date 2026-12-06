@@ -26,14 +26,6 @@ public class InitialPayments {
 
     private record Tender(String method, BigDecimal amount) {}
 
-    private BigDecimal positive(JsonNode input, String field) {
-        String value = text(input, field, 20);
-        if (!value.matches("(0|[1-9][0-9]{0,16})\\.[0-9]{2}")) throw Fault.bad();
-        var amount = new BigDecimal(value);
-        if (amount.signum() <= 0) throw Fault.bad();
-        return amount;
-    }
-
     public Map<String, Object> record(
             Actor actor,
             String order,
@@ -59,7 +51,7 @@ FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE
                         order);
         db.one(
                 "SELECT settlement_id FROM order_settlement WHERE store_id=? AND order_id=? AND"
-                    + " settlement_id=? FOR UPDATE",
+                        + " settlement_id=? FOR UPDATE",
                 store,
                 order,
                 settlement);
@@ -78,7 +70,7 @@ FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE
                 result -> settlement,
                 () -> {
                     String version = id(text(input, "order_amount_version", 20));
-                    var expected = positive(input, "final_receivable_amount");
+                    var expected = positiveMoney(input, "final_receivable_amount");
                     if (!version.equals(root.get("version")))
                         throw new Fault(409, "VERSION_CONFLICT");
                     if (!expected.toPlainString().equals(before.get("final_receivable_amount")))
@@ -128,7 +120,7 @@ LIMIT 1
                         String method = text(row, "payment_method", 16);
                         if (!Set.of("cash", "wechat", "alipay", "other", "wallet").contains(method)
                                 || !methods.add(method)) throw Fault.bad();
-                        var amount = positive(row, "payment_amount");
+                        var amount = positiveMoney(row, "payment_amount");
                         if (row.hasNonNull("external_collection_id")) {
                             id(text(row, "external_collection_id", 20));
                             throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
@@ -142,7 +134,7 @@ LIMIT 1
                     if (input.hasNonNull("coupon_lock_token")
                             || !db.rows(
                                             "SELECT coupon_instance_id FROM coupon_settlement_lock"
-                                                + " WHERE store_id=? AND order_id=? FOR UPDATE",
+                                                    + " WHERE store_id=? AND order_id=? FOR UPDATE",
                                             store,
                                             order)
                                     .isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");

@@ -2696,6 +2696,11 @@
     "/staff/me/display-name": {
       "patch": {
         "operationId": "changeOwnDisplayName",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "summary": "修改本人称呼",
         "tags": [
           "认证与任职"
@@ -5290,6 +5295,11 @@
     "/customer/pets/{pet_id}": {
       "patch": {
         "operationId": "editOwnedPet",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "summary": "更新用户本人宠物",
         "tags": [
           "门店与档案"
@@ -30544,6 +30554,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "row_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "staff_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "store_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -30773,6 +30791,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "staff_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "仅当前受邀者本人存在该店已移出员工身份时返回，用于预填原称呼。"
+          },
           "store_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -30864,6 +30888,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "row_version": {
+            "$ref": "#/components/schemas/Version"
+          },
           "staff_id": {
             "$ref": "#/components/schemas/Id"
           },

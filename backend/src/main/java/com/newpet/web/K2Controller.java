@@ -124,7 +124,7 @@ class K2Controller {
     @GetMapping("/auth/session")
     @Transactional
     ResponseEntity<?> session() {
-        return result(200, actor(null).context());
+        return result(200, sessions.currentContext(actor(null)));
     }
 
     @GetMapping("/stores")

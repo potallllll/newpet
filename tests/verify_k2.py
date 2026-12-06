@@ -38,7 +38,14 @@ def http_client(base, seen):
         except HTTPError as exc:
             result = exc
         with result:
-            status, packet = result.status, json.load(result)
+            status = result.status
+            if status==204 and want==204:
+                assert result.read()==b"" and result.headers["X-Request-ID"]
+                assert "no-store" in result.headers["Cache-Control"]
+                if inspect_headers: inspect_headers(result.headers)
+                seen.add(op)
+                return None
+            packet = json.load(result)
             assert status == want, (op, status, packet.get("code"), want)
             assert result.headers["X-Request-ID"] == packet["request_id"]
             assert "no-store" in result.headers["Cache-Control"]
@@ -46,6 +53,8 @@ def http_client(base, seen):
                 inspect_headers(result.headers)
             if error:
                 assert packet["code"] == error and result.headers.get_content_type() == "application/problem+json", (op,packet)
+                Draft202012Validator(SPEC["components"]["schemas"]["Problem"],
+                                     format_checker=FormatChecker()).validate(packet)
                 return packet
             schema = OPS[op]["responses"][str(want)]["content"]["application/json"]["schema"]
             Draft202012Validator({"components": SPEC["components"], **schema},
