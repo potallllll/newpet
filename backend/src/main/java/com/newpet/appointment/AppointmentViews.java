@@ -14,6 +14,16 @@ import java.util.*;
 
 @Component
 public class AppointmentViews {
+    private static final String PET_SNAPSHOT =
+            """
+ LEFT JOIN audit_log snap ON snap.store_id=i.store_id AND snap.object_type='appointment_revision'
+   AND snap.object_id=CAST(i.appointment_revision_id AS CHAR)
+   AND snap.action_key='appointment.pet_snapshot'
+ LEFT JOIN JSON_TABLE(COALESCE(snap.new_state, JSON_ARRAY()), '$[*]' COLUMNS(
+   pet_id BIGINT UNSIGNED PATH '$.store_pet_id', pet_name VARCHAR(64) PATH '$.pet_name',
+   pet_type VARCHAR(16) PATH '$.pet_type', pet_breed VARCHAR(100) PATH '$.pet_breed'))
+   AS versioned_pet ON versioned_pet.pet_id=i.store_pet_id
+""";
     private final Data db;
     private final Pages pages;
     private final AppointmentExpiry expiry;
@@ -24,20 +34,73 @@ public class AppointmentViews {
         this.expiry = expiry;
     }
 
+    void capturePets(
+            Sessions.Actor actor,
+            String store,
+            Object customer,
+            String revision,
+            Object previousRevision,
+            String request) {
+        boolean staff = "staff".equals(actor.audience());
+        var saved =
+                db.rows(
+                        """
+SELECT CAST(i.store_pet_id AS CHAR) store_pet_id,
+  COALESCE(owner.pet_name, versioned_pet.pet_name, p.pet_name) pet_name,
+  COALESCE(owner.species, versioned_pet.pet_type, p.species) pet_type,
+  CASE WHEN owner.owner_pet_id IS NOT NULL THEN COALESCE(owner.breed,p.breed)
+       WHEN versioned_pet.pet_id IS NOT NULL THEN versioned_pet.pet_breed ELSE p.breed END pet_breed
+FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p.customer_id=i.customer_id
+  AND p.store_pet_id=i.store_pet_id
+LEFT JOIN owner_pet owner ON owner.owner_pet_id=p.owner_pet_id
+  AND owner.platform_user_id=p.owner_platform_user_id AND owner.platform_user_id=?
+"""
+                                + PET_SNAPSHOT.replace(
+                                        "CAST(i.appointment_revision_id AS CHAR)", "?")
+                                + """
+WHERE i.store_id=? AND i.customer_id=? AND i.appointment_revision_id=? ORDER BY i.line_no
+""",
+                        staff ? null : actor.user(),
+                        previousRevision == null ? null : previousRevision.toString(),
+                        store,
+                        customer,
+                        revision);
+        db.write(
+                """
+INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,new_state,related_request_id,audit_created_at)
+VALUES(?,?,?,'appointment.pet_snapshot','appointment_revision',?,?,?,UTC_TIMESTAMP(3))
+""",
+                store,
+                staff ? ("merchant_owner".equals(actor.role()) ? "owner" : "staff") : "customer",
+                staff ? actor.staff() : actor.user(),
+                revision,
+                db.encode(saved),
+                request);
+    }
+
     private List<Map<String, Object>> items(
             Object store, Object customer, Object revision, String projection) {
         boolean staff = projection.startsWith("staff");
-        String extra = staff ? ",p.pet_name" : "";
-        if (projection.equals("staffDetail")) extra += ",p.species pet_type,p.breed pet_breed";
+        boolean labeled = Set.of("staffDetail", "staffSummary").contains(projection);
+        String id = staff ? "p.store_pet_id" : "p.owner_pet_id";
+        String extra = labeled ? ",COALESCE(versioned_pet.pet_name,p.pet_name) pet_name" : "";
+        if (projection.equals("staffDetail"))
+            extra +=
+                    ",COALESCE(versioned_pet.pet_type,p.species) pet_type,IF(versioned_pet.pet_id"
+                        + " IS NULL,p.breed,versioned_pet.pet_breed) pet_breed";
         var lines =
                 db.rows(
                         """
-SELECT CAST(p.owner_pet_id AS CHAR) pet_id,CAST(i.service_item_id AS CHAR) service_item_id
+SELECT CAST(%s AS CHAR) pet_id,CAST(i.service_item_id AS CHAR) service_item_id
 """
+                                        .formatted(id)
                                 + extra
                                 + """
  FROM appointment_revision_item i JOIN store_pet p ON p.store_pet_id=i.store_pet_id
   AND p.customer_id=i.customer_id AND p.store_id=i.store_id
+"""
+                                + (labeled ? PET_SNAPSHOT : "")
+                                + """
 WHERE i.store_id=? AND i.customer_id=? AND i.appointment_revision_id=? ORDER BY i.line_no
 """,
                         store,
@@ -125,7 +188,11 @@ FROM appointment_revision WHERE store_id=? AND customer_id=? AND appointment_id=
                 var proposal = proposals.getFirst();
                 proposal.put(
                         "items",
-                        items(store, customer, proposal.get("reschedule_proposal_id"), "summary"));
+                        items(
+                                store,
+                                customer,
+                                proposal.get("reschedule_proposal_id"),
+                                projection.startsWith("staff") ? "staffAction" : "summary"));
                 proposal.put(
                         "store_response_reason",
                         db
@@ -178,7 +245,8 @@ SELECT audit_reason FROM audit_log WHERE store_id=? AND object_type='appointment
             row.remove("customer_contact_mobile");
             row.remove("customer_contact_wechat");
         }
-        if (!projection.startsWith("staff")) row.remove("customer_name");
+        if (!Set.of("staffDetail", "staffSummary").contains(projection))
+            row.remove("customer_name");
         if (!Set.of("staffDetail", "customerDetail").contains(projection))
             row.remove("special_request");
         return row;
@@ -207,8 +275,7 @@ SELECT audit_reason FROM audit_log WHERE store_id=? AND object_type='appointment
                 switch (view) {
                     case "pending" ->
                             "(a.appointment_status='pending' AND"
-                                    + " a.requested_start_at>UTC_TIMESTAMP(3) AND"
-                                    + " COALESCE(p.initiated_by_type,'customer')='customer' OR"
+                                    + " a.requested_start_at>UTC_TIMESTAMP(3) OR"
                                     + " a.appointment_status='confirmed' AND"
                                     + " p.initiated_by_type='customer')";
                     case "confirmed", "day_slots" -> "a.appointment_status='confirmed'";
@@ -359,13 +426,13 @@ SELECT CAST(a.appointment_id AS CHAR) appointment_id,CAST(a.store_id AS CHAR) st
   CAST(p.appointment_revision_id AS CHAR) proposal_id,p.initiated_by_type initiator,p.change_deadline_at deadline,
   p.proposed_start_at proposed_start,p.proposed_checkout_at proposed_checkout,
   (SELECT l.audit_reason FROM audit_log l WHERE l.store_id=a.store_id AND l.object_type='appointment'
-    AND l.object_id=a.appointment_id AND l.action_key='appointment.reject' ORDER BY l.audit_log_id DESC LIMIT 1) store_response_reason,
+    AND l.object_id=CAST(a.appointment_id AS CHAR) AND l.action_key='appointment.reject' ORDER BY l.audit_log_id DESC LIMIT 1) store_response_reason,
   (SELECT l.audit_reason FROM audit_log l WHERE l.store_id=a.store_id AND l.object_type='appointment'
-    AND l.object_id=a.appointment_id AND l.action_key='appointment.propose'
+    AND l.object_id=CAST(a.appointment_id AS CHAR) AND l.action_key='appointment.propose'
     AND l.new_state->>'$.active_proposal.reschedule_proposal_id'=CAST(p.appointment_revision_id AS CHAR)
     ORDER BY l.audit_log_id DESC LIMIT 1) proposal_reason,
   CASE WHEN a.appointment_status='cancelled' AND EXISTS(SELECT 1 FROM audit_log l WHERE l.store_id=a.store_id
-    AND l.object_type='appointment' AND l.object_id=a.appointment_id AND l.action_key='appointment.mark_no_show')
+    AND l.object_type='appointment' AND l.object_id=CAST(a.appointment_id AS CHAR) AND l.action_key='appointment.mark_no_show')
     THEN 'no_show' END appointment_cancel_reason
 FROM appointment a JOIN store_customer c ON c.store_id=a.store_id AND c.customer_id=a.customer_id
 LEFT JOIN appointment_revision p ON p.store_id=a.store_id AND p.appointment_id=a.appointment_id
@@ -385,12 +452,20 @@ WHERE a.store_id=? AND a.appointment_id IN (
         var lines =
                 db.rows(
                         """
-SELECT CAST(i.appointment_revision_id AS CHAR) revision_id,CAST(p.owner_pet_id AS CHAR) pet_id,p.pet_name,
+SELECT CAST(i.appointment_revision_id AS CHAR) revision_id,CAST(%s AS CHAR) pet_id%s,
   CAST(i.service_item_id AS CHAR) service_item_id,
   COALESCE(i.service_item_snapshot->>'$.appointment_type',i.service_item_snapshot->>'$.business_item_category') category
 FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p.customer_id=i.customer_id
-  AND p.store_pet_id=i.store_pet_id WHERE i.store_id=? AND i.appointment_revision_id IN (
+  AND p.store_pet_id=i.store_pet_id
 """
+                                        .formatted(
+                                                staff ? "p.store_pet_id" : "p.owner_pet_id",
+                                                staff
+                                                        ? ",COALESCE(versioned_pet.pet_name,p.pet_name)"
+                                                              + " pet_name"
+                                                        : "")
+                                + (staff ? PET_SNAPSHOT : "")
+                                + " WHERE i.store_id=? AND i.appointment_revision_id IN ("
                                 + String.join(",", Collections.nCopies(revisions.size() - 1, "?"))
                                 + ") ORDER BY i.appointment_revision_id,i.line_no",
                         revisions.toArray());

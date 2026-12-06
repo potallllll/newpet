@@ -30791,6 +30791,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "staff_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "仅当前受邀者本人存在该店已移出员工身份时返回，用于预填原称呼。"
+          },
           "store_id": {
             "$ref": "#/components/schemas/Id"
           },

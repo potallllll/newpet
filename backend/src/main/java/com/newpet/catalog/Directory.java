@@ -28,7 +28,7 @@ public class Directory {
     private static final String STORE =
             """
 SELECT CAST(store_id AS CHAR) store_id,store_name,store_address,store_front_photo_ref FROM store
-WHERE store_status='active' AND store_profile_activated_at IS NOT NULL
+WHERE store_status='active'
 """;
 
     public Map<String, Object> store(String id) {
@@ -168,13 +168,15 @@ INSERT INTO private_media_attachment(private_media_id,scope_kind,scope_id,media_
                 "pet_sex");
         String user = actor.user(), version = version(input, "row_version");
         var before = db.one(PET + " AND owner_pet_id=? FOR UPDATE", user, pet);
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        if (input.has("pet_name")) normalized.put("pet_name", text(input, "pet_name", 64).strip());
         return writes.recorded(
                 actor,
                 null,
                 "pet.edit",
                 pet,
                 key,
-                input,
+                new Writes.CanonicalRequest(normalized, input),
                 request,
                 null,
                 "owner_pet",
@@ -235,7 +237,7 @@ AND owner_user_id=? AND media_purpose='owner_pet' AND media_state='verified' FOR
                                     user);
                             if (!db.rows(
                                             "SELECT 1 FROM private_media_attachment WHERE"
-                                                + " private_media_id=? AND detached_at IS NULL",
+                                                    + " private_media_id=? AND detached_at IS NULL",
                                             avatar)
                                     .isEmpty()) throw new Fault(409, "OBJECT_BINDING_CONFLICT");
                         }

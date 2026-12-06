@@ -79,14 +79,19 @@ WHERE a.store_id=? AND a.appointment_id=?
 
     private List<Map<String, Object>> orders(String store, String appt) {
         return db.rows(
-                "SELECT CAST(order_id AS CHAR) order_id,order_status FROM consumption_order WHERE"
-                    + " store_id=? AND appointment_id=? FOR UPDATE",
+                "SELECT CAST(order_id AS CHAR) order_id,order_status,CAST(order_amount_version AS"
+                    + " CHAR) order_amount_version FROM consumption_order WHERE store_id=? AND"
+                    + " appointment_id=? FOR UPDATE",
                 store,
                 appt);
     }
 
     private Map<String, Object> summary(Actor actor, String store, String appt) {
-        return views.detail(store, appt, customer(actor) ? actor.user() : null, "summary");
+        return views.detail(
+                store,
+                appt,
+                customer(actor) ? actor.user() : null,
+                customer(actor) ? "summary" : "staffAction");
     }
 
     public Map<String, Object> terminate(
@@ -105,11 +110,13 @@ WHERE a.store_id=? AND a.appointment_id=?
                             "appointment_version",
                             "audit_reason",
                             "declined_boarding_checks");
-            default -> fields(input, "appointment_version");
+            default -> fields(input, "appointment_version", "audit_reason");
         }
         String version = version(input, "appointment_version");
-        String reason =
-                reason(input, mode.equals("reject") ? "store_response_reason" : "audit_reason");
+        String reasonField = mode.equals("reject") ? "store_response_reason" : "audit_reason";
+        String reason = reason(input, reasonField);
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        normalized.put(reasonField, reason);
         String action = "appointment." + mode;
         var before = current(actor, store, appt);
         return writes.recorded(
@@ -118,7 +125,7 @@ WHERE a.store_id=? AND a.appointment_id=?
                 action,
                 appt,
                 key,
-                input,
+                new Writes.CanonicalRequest(normalized, input),
                 request,
                 reason,
                 "appointment",
@@ -138,14 +145,18 @@ WHERE a.store_id=? AND a.appointment_id=?
                         String order = linked.getFirst().get("order_id").toString();
                         var services =
                                 db.rows(
-                                        "SELECT service_internal_status FROM service_record WHERE"
-                                            + " store_id=? AND order_id=? FOR UPDATE",
+                                        "SELECT CAST(service_record_id AS CHAR)"
+                                            + " id,service_internal_status,CAST(service_record_version"
+                                            + " AS CHAR) service_record_version FROM service_record"
+                                            + " WHERE store_id=? AND order_id=? FOR UPDATE",
                                         store,
                                         order);
                         var settle =
                                 db.rows(
-                                        "SELECT settlement_status,is_on_hold FROM order_settlement"
-                                            + " WHERE store_id=? AND order_id=? FOR UPDATE",
+                                        "SELECT CAST(settlement_id AS CHAR)"
+                                            + " id,settlement_status,is_on_hold,order_hold_released_at"
+                                            + " FROM order_settlement WHERE store_id=? AND"
+                                            + " order_id=? FOR UPDATE",
                                         store,
                                         order);
                         if (!"open".equals(linked.getFirst().get("order_status"))
@@ -160,8 +171,19 @@ WHERE a.store_id=? AND a.appointment_id=?
                                 || settle.isEmpty()
                                 || settle.stream()
                                         .anyMatch(
-                                                s -> !"pending".equals(s.get("settlement_status"))))
-                            throw new Fault(409, "STATE_CONFLICT");
+                                                s -> !"pending".equals(s.get("settlement_status")))
+                                || !db.rows(
+                                                "SELECT 1 FROM payment_record WHERE store_id=? AND"
+                                                    + " order_id=? FOR UPDATE",
+                                                store,
+                                                order)
+                                        .isEmpty()
+                                || !db.rows(
+                                                "SELECT 1 FROM coupon_settlement_lock WHERE"
+                                                    + " store_id=? AND order_id=? FOR UPDATE",
+                                                store,
+                                                order)
+                                        .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
                         db.write(
                                 "UPDATE service_record SET"
                                     + " service_internal_status='cancelled',service_record_version=service_record_version+1"
@@ -181,6 +203,57 @@ UPDATE order_settlement SET settlement_status='cancelled',order_hold_released_at
                                     + " WHERE store_id=? AND order_id=?",
                                 store,
                                 order);
+                        auditCascade(
+                                actor,
+                                store,
+                                "consumption_order",
+                                order,
+                                linked.getFirst(),
+                                db.one(
+                                        "SELECT order_status,CAST(order_amount_version AS CHAR)"
+                                            + " order_amount_version FROM consumption_order WHERE"
+                                            + " store_id=? AND order_id=?",
+                                        store,
+                                        order),
+                                request,
+                                reason);
+                        for (var service : services) {
+                            Object id = service.get("id");
+                            auditCascade(
+                                    actor,
+                                    store,
+                                    "service_record",
+                                    id,
+                                    service,
+                                    db.one(
+                                            "SELECT"
+                                                + " service_internal_status,CAST(service_record_version"
+                                                + " AS CHAR) service_record_version FROM"
+                                                + " service_record WHERE store_id=? AND"
+                                                + " service_record_id=?",
+                                            store,
+                                            id),
+                                    request,
+                                    reason);
+                        }
+                        for (var settlement : settle) {
+                            Object id = settlement.get("id");
+                            auditCascade(
+                                    actor,
+                                    store,
+                                    "order_settlement",
+                                    id,
+                                    settlement,
+                                    db.one(
+                                            "SELECT"
+                                                + " settlement_status,is_on_hold,order_hold_released_at"
+                                                + " FROM order_settlement WHERE store_id=? AND"
+                                                + " settlement_id=?",
+                                            store,
+                                            id),
+                                    request,
+                                    reason);
+                        }
                     }
                     db.write(
                             "UPDATE appointment_revision SET revision_status='withdrawn' WHERE"
@@ -215,9 +288,39 @@ VALUES(?, 'staff',?, 'appointment.declined_boarding','appointment',?,?,?,UTC_TIM
                 row -> event(store, action, appt, row));
     }
 
+    private void auditCascade(
+            Actor actor,
+            String store,
+            String kind,
+            Object id,
+            Object before,
+            Object after,
+            String request,
+            String reason) {
+        String actorKind =
+                customer(actor)
+                        ? "customer"
+                        : ("merchant_owner".equals(actor.role()) ? "owner" : "staff");
+        db.write(
+                """
+INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,
+  old_state,new_state,related_request_id,audit_reason,audit_created_at)
+VALUES(?,?,?,'appointment.cancel_linked',?,?,?,?,?,?,UTC_TIMESTAMP(3))
+""",
+                store,
+                actorKind,
+                customer(actor) ? actor.user() : actor.staff(),
+                kind,
+                id,
+                db.encode(before),
+                db.encode(after),
+                request,
+                reason);
+    }
+
     private Map<String, Object> declined(
             JsonNode input, String store, String appt, Map<String, Object> current) {
-        if (!input.has("declined_boarding_checks")) return Map.of();
+        if (!input.hasNonNull("declined_boarding_checks")) return Map.of();
         var checks = input.path("declined_boarding_checks");
         if (!"boarding".equals(current.get("appointment_type"))
                 || !checks.isArray()
@@ -238,14 +341,14 @@ VALUES(?, 'staff',?, 'appointment.declined_boarding','appointment',?,?,?,UTC_TIM
                     || !"declined".equals(text(check, "boarding_admission_decision", 8))
                     || result.containsKey(pet)) throw Fault.bad();
             String note =
-                    check.has("boarding_admission_notes")
+                    check.hasNonNull("boarding_admission_notes")
                             ? text(check, "boarding_admission_notes", 500)
                             : null;
             if (note == null && !status.equals("no_obvious_issue")) throw Fault.bad();
             db.one(
                     """
-SELECT 1 FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p.store_pet_id=i.store_pet_id
-WHERE i.store_id=? AND i.appointment_revision_id=? AND p.owner_pet_id=?
+SELECT 1 FROM appointment_revision_item i
+WHERE i.store_id=? AND i.appointment_revision_id=? AND i.store_pet_id=?
 """,
                     store,
                     revision,
@@ -298,6 +401,15 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
         if (customer(actor) && input.hasNonNull("store_response_reason")) throw Fault.bad();
         String reason = reason(input, "store_response_reason");
         String version = version(input, "appointment_version"), action = "appointment.propose";
+        Instant requestedStart = instant(text(input, "requested_start_at", 64));
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        normalized.put("store_response_reason", reason);
+        normalized.put("requested_start_at", requestedStart.toString());
+        if (input.hasNonNull("boarding_checkout_at"))
+            normalized.put(
+                    "boarding_checkout_at",
+                    instant(text(input, "boarding_checkout_at", 64)).toString());
+        else normalized.remove("boarding_checkout_at");
         var shop = policy.shop(store);
         var before = current(actor, store, appt);
         return writes.recorded(
@@ -306,7 +418,7 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                 action,
                 appt,
                 key,
-                input,
+                new Writes.CanonicalRequest(normalized, input),
                 request,
                 reason,
                 "appointment",
@@ -322,7 +434,7 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                                     time(
                                             before,
                                             pending ? "requested_start_at" : "confirmed_start_at"),
-                            start = instant(text(input, "requested_start_at", 64)),
+                            start = requestedStart,
                             cutoff = deadline(original, start);
                     requireBeforeDeadline(db.now(), cutoff);
                     if (!boarding && input.hasNonNull("boarding_checkout_at")) throw Fault.bad();
@@ -335,12 +447,13 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                     expiry.closeExpiredChange(store, appt);
                     if (!db.rows(
                                     "SELECT 1 FROM appointment_revision WHERE store_id=? AND"
-                                        + " appointment_id=? AND revision_kind='change' AND"
-                                        + " revision_status='pending'",
+                                            + " appointment_id=? AND revision_kind='change' AND"
+                                            + " revision_status='pending'",
                                     store,
                                     appt)
                             .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
-                    var lines = lines(actor, store, appt, before, input);
+                    Object previousRevision = revision(store, appt);
+                    var lines = lines(actor, store, before, previousRevision, input);
                     if (pending
                             || !start.equals(original)
                             || lines.stream()
@@ -383,6 +496,7 @@ INSERT INTO appointment_revision_item(store_id,customer_id,appointment_revision_
                                 line.get("store_pet_id"),
                                 line.get("service_item_id"),
                                 line.get("service_item_snapshot"));
+                    views.capturePets(actor, store, person, proposal, previousRevision, request);
                     if (replaceApplication)
                         db.write(
                                 """
@@ -396,7 +510,7 @@ WHERE store_id=? AND appointment_id=?
                     else
                         db.write(
                                 "UPDATE appointment SET appointment_version=appointment_version+1"
-                                    + " WHERE store_id=? AND appointment_id=?",
+                                        + " WHERE store_id=? AND appointment_id=?",
                                 store,
                                 appt);
                     var result = summary(actor, store, appt);
@@ -411,13 +525,17 @@ WHERE store_id=? AND appointment_id=?
     }
 
     private List<Map<String, Object>> lines(
-            Actor actor, String store, String appt, Map<String, Object> current, JsonNode input) {
-        Object person = current.get("customer_id"), revision = revision(store, appt);
+            Actor actor,
+            String store,
+            Map<String, Object> current,
+            Object revision,
+            JsonNode input) {
+        Object person = current.get("customer_id");
         boolean boarding = "boarding".equals(current.get("appointment_type"));
         var saved =
                 db.rows(
                         """
-SELECT i.store_pet_id,CAST(i.service_item_id AS CHAR) service_item_id,i.service_item_snapshot,
+SELECT CAST(i.store_pet_id AS CHAR) store_pet_id,CAST(i.service_item_id AS CHAR) service_item_id,i.service_item_snapshot,
        CAST(p.owner_pet_id AS CHAR) owner_pet_id
 FROM appointment_revision_item i JOIN store_pet p ON p.store_id=i.store_id AND p.store_pet_id=i.store_pet_id
 WHERE i.store_id=? AND i.customer_id=? AND i.appointment_revision_id=? ORDER BY i.line_no
@@ -442,7 +560,15 @@ WHERE i.store_id=? AND i.customer_id=? AND i.appointment_revision_id=? ORDER BY 
             if (!owned.add(pet) || boarding == row.hasNonNull("service_item_id")) throw Fault.bad();
             String item = boarding ? null : version(row, "service_item_id");
             var existing =
-                    saved.stream().filter(line -> pet.equals(line.get("owner_pet_id"))).findFirst();
+                    saved.stream()
+                            .filter(
+                                    line ->
+                                            pet.equals(
+                                                    line.get(
+                                                            customer(actor)
+                                                                    ? "owner_pet_id"
+                                                                    : "store_pet_id")))
+                            .findFirst();
             if (existing.isPresent()
                     && Objects.equals(item, existing.get().get("service_item_id"))) {
                 next.add(existing.get());
@@ -468,8 +594,10 @@ WHERE platform_user_id=? AND owner_pet_id=? ON DUPLICATE KEY UPDATE store_pet_id
             var local =
                     db.one(
                             """
-SELECT store_pet_id FROM store_pet WHERE store_id=? AND customer_id=? AND owner_pet_id=? AND archived_at IS NULL FOR SHARE
-""",
+SELECT CAST(store_pet_id AS CHAR) store_pet_id FROM store_pet
+WHERE store_id=? AND customer_id=? AND %s=? AND archived_at IS NULL FOR SHARE
+"""
+                                    .formatted(customer(actor) ? "owner_pet_id" : "store_pet_id"),
                             store,
                             person,
                             pet);
@@ -544,6 +672,7 @@ FROM appointment_revision WHERE store_id=? AND appointment_id=? AND appointment_
                         throw new Fault(409, "STATE_CONFLICT");
                     if (decision.equals("withdraw") != who.equals(row.get("initiated_by_type")))
                         throw new Fault(403, "ACTION_FORBIDDEN");
+                    requireBeforeDeadline(db.now(), time(row, "change_deadline_at"));
                     boolean pending = "pending".equals(before.get("appointment_status"));
                     if (decision.equals("accept")) {
                         Instant start = time(row, "proposed_start_at"),
@@ -554,7 +683,6 @@ FROM appointment_revision WHERE store_id=? AND appointment_id=? AND appointment_
                                                 pending
                                                         ? "requested_start_at"
                                                         : "confirmed_start_at");
-                        requireBeforeDeadline(db.now(), time(row, "change_deadline_at"));
                         if (pending
                                 || !start.equals(original)
                                 || hasNewLines(store, appt, proposal)) policy.bookable(shop, start);
@@ -582,7 +710,7 @@ UPDATE appointment SET appointment_status='confirmed',confirmed_start_at=?,expec
                     } else {
                         db.write(
                                 "UPDATE appointment SET appointment_version=appointment_version+1"
-                                    + " WHERE store_id=? AND appointment_id=?",
+                                        + " WHERE store_id=? AND appointment_id=?",
                                 store,
                                 appt);
                     }
@@ -594,7 +722,7 @@ UPDATE appointment SET appointment_status='confirmed',confirmed_start_at=?,expec
                             };
                     db.write(
                             "UPDATE appointment_revision SET revision_status=? WHERE store_id=? AND"
-                                + " appointment_revision_id=?",
+                                    + " appointment_revision_id=?",
                             result,
                             store,
                             proposal);
@@ -643,23 +771,24 @@ SELECT 1 FROM appointment_revision_item n WHERE n.store_id=? AND n.appointment_r
                                 utc(
                                         date.plusDays(1)
                                                 .atStartOfDay(Appointments.SHANGHAI)
-                                                .toInstant()),
-                                unique.size()));
+                                                .toInstant())));
         args.addAll(unique);
+        args.add(utc(arrival));
         var rows =
                 db.rows(
                         """
 WITH eligible AS (
-  SELECT a.appointment_id,a.appointment_version,(SELECT MAX(r.appointment_revision_id) FROM appointment_revision r
+  SELECT a.appointment_id,a.appointment_version,a.confirmed_start_at,(SELECT MAX(r.appointment_revision_id) FROM appointment_revision r
     WHERE r.store_id=a.store_id AND r.appointment_id=a.appointment_id AND r.revision_status='accepted') rev
   FROM appointment a WHERE a.store_id=? AND a.customer_id=? AND a.appointment_status='confirmed'
     AND a.confirmed_start_at>=? AND a.confirmed_start_at<?)
 SELECT CAST(e.appointment_id AS CHAR) appointment_id,CAST(e.appointment_version AS CHAR) version FROM eligible e
-JOIN appointment_revision_item i ON i.appointment_revision_id=e.rev GROUP BY e.appointment_id,e.appointment_version
-HAVING COUNT(*)=? AND SUM(i.store_pet_id IN (
+WHERE EXISTS(SELECT 1 FROM appointment_revision_item i WHERE i.appointment_revision_id=e.rev AND i.store_pet_id IN (
 """
                                 + String.join(",", Collections.nCopies(unique.size(), "?"))
-                                + "))=COUNT(*) ORDER BY e.appointment_id LIMIT 20",
+                                + ")) ORDER BY"
+                                + " ABS(TIMESTAMPDIFF(MICROSECOND,?,e.confirmed_start_at)),e.appointment_id"
+                                + " LIMIT 20",
                         args.toArray());
         var items =
                 rows.stream()

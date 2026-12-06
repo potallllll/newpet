@@ -72,19 +72,38 @@ ORDER BY occurred_at,s.settlement_id LIMIT 50
 """,
                         store);
         var exceptions = entries(due, "settlement");
-        var closureAffected =
-                db.rows(
-                        """
-SELECT CAST(a.appointment_id AS CHAR) resource_id,NULL order_id,a.confirmed_start_at occurred_at
-FROM appointment a JOIN store t ON t.store_id=a.store_id WHERE a.store_id=? AND a.appointment_status='confirmed'
-  AND NOT EXISTS(SELECT 1 FROM consumption_order o WHERE o.store_id=a.store_id AND o.appointment_id=a.appointment_id)
-  AND (a.confirmed_start_at<=UTC_TIMESTAMP(3) OR EXISTS(
-    SELECT 1 FROM outbox_event e WHERE e.store_id=a.store_id AND e.subject_id=a.appointment_id
-      AND e.event_type='appointment.business_hours_changed'
-      AND CAST(e.event_payload->>'$.store_business_settings_version' AS UNSIGNED)=t.site_config_version))
-ORDER BY occurred_at,a.appointment_id LIMIT 50
-""",
+        var schedule =
+                db.one(
+                        "SELECT store_business_hours,store_temporary_closures FROM store WHERE"
+                            + " store_id=?",
                         store);
+        var hours = db.decode(schedule.get("store_business_hours"));
+        var closures = db.decode(schedule.get("store_temporary_closures"));
+        Instant now = db.now();
+        var closureAffected =
+                db
+                        .rows(
+                                """
+SELECT CAST(a.appointment_id AS CHAR) resource_id,CAST(o.order_id AS CHAR) order_id,
+    a.confirmed_start_at occurred_at
+FROM appointment a LEFT JOIN consumption_order o ON o.store_id=a.store_id AND o.appointment_id=a.appointment_id
+WHERE a.store_id=? AND a.appointment_status='confirmed'
+  AND (o.order_id IS NULL OR (o.order_status='open' AND EXISTS(
+    SELECT 1 FROM service_record r WHERE r.store_id=o.store_id AND r.order_id=o.order_id
+      AND r.service_internal_status='not_started')))
+ORDER BY occurred_at,a.appointment_id
+""",
+                                store)
+                        .stream()
+                        .filter(
+                                row -> {
+                                    Instant start =
+                                            Instant.parse(row.get("occurred_at").toString());
+                                    return (row.get("order_id") == null && !start.isAfter(now))
+                                            || !BusinessHours.isOpen(hours, closures, start);
+                                })
+                        .limit(50)
+                        .toList();
         exceptions.addAll(entries(closureAffected, "appointment"));
         exceptions.sort(Comparator.comparing(row -> row.get("occurred_at").toString()));
         return map(

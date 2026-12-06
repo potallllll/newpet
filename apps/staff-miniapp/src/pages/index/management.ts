@@ -39,7 +39,10 @@ export function management(api:ReturnType<typeof miniapp>){
   async function readInvite(){
     const owner=scope()
     const current=await api.call<S['InvitePreview']>('/staff-invitations/preview','POST',{invite_token:inviteToken.value.trim()})
-    if(scope()===owner)preview.value=current
+    if(scope()===owner){
+      preview.value=current
+      if(!inviteName.value.trim() && current.staff_display_name)inviteName.value=current.staff_display_name
+    }
   }
   async function join(){
     if(!preview.value || !inviteName.value.trim())throw new Error('请先查看邀请并填写本人称呼。')
@@ -126,7 +129,8 @@ export function management(api:ReturnType<typeof miniapp>){
   }
   async function findCustomers(){
     const owner=scope()
-    const rows=await api.all<S['StoreCustomer']>('/staff/customers?query='+encodeURIComponent(query.value.trim()))
+    const term=query.value.trim()
+    const rows=await api.all<S['StoreCustomer']>('/staff/customers'+(term?'?query='+encodeURIComponent(term):''))
     if(scope()===owner)customers.value=rows
   }
   async function openCustomer(id:string){

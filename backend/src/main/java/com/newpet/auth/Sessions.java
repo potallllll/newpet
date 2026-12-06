@@ -12,17 +12,30 @@ import java.util.*;
 
 @Component
 public class Sessions {
-    public record Actor(String user, String audience, String store, String staff, String role) {
+    public record Actor(
+            String user,
+            String audience,
+            String store,
+            String staff,
+            String role,
+            String staffDisplayName,
+            String staffVersion) {
         public Map<String, Object> context() {
+            var staffContext =
+                    staff == null
+                            ? null
+                            : map("store_id", store, "staff_id", staff, "role_key", role);
+            if (staffContext != null && "staff".equals(audience)) {
+                staffContext.put("staff_display_name", staffDisplayName);
+                staffContext.put("row_version", staffVersion);
+            }
             return map(
                     "platform_user_id",
                     user,
                     "entry_mode",
                     staff == null ? "customer" : "staff",
                     "staff_context",
-                    staff == null
-                            ? null
-                            : map("store_id", store, "staff_id", staff, "role_key", role));
+                    staffContext);
         }
     }
 
@@ -59,7 +72,8 @@ public class Sessions {
                 .rows(
                         """
 SELECT CAST(m.staff_id AS CHAR) staff,CAST(m.store_id AS CHAR) store,m.staff_role role,
-       s.staff_session_generation staff_gen,t.store_staff_session_generation store_gen
+       s.staff_session_generation staff_gen,t.store_staff_session_generation store_gen,
+       s.staff_display_name,CAST(s.row_version AS CHAR) row_version
 FROM active_staff_membership m JOIN staff s ON s.staff_id=m.staff_id
 JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
     AND s.staff_status='active' AND t.store_status='active'
@@ -124,7 +138,9 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
                 audience,
                 (String) member.get("store"),
                 (String) member.get("staff"),
-                (String) member.get("role"));
+                (String) member.get("role"),
+                (String) member.get("staff_display_name"),
+                (String) member.get("row_version"));
     }
 
     public Actor require(String header, String audienceHint, String required) {
@@ -189,26 +205,7 @@ WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UT
     }
 
     public Map<String, Object> currentContext(Actor actor) {
-        var context = actor.context();
-        if (actor.staff() != null && "staff".equals(actor.audience())) {
-            var staff =
-                    db.one(
-                            """
-SELECT staff_display_name,CAST(row_version AS CHAR) row_version FROM staff WHERE store_id=? AND staff_id=?
-""",
-                            actor.store(),
-                            actor.staff());
-            staff.putAll(
-                    map(
-                            "store_id",
-                            actor.store(),
-                            "staff_id",
-                            actor.staff(),
-                            "role_key",
-                            actor.role()));
-            context.put("staff_context", staff);
-        }
-        return context;
+        return actor.context();
     }
 
     public void logout(String header) {

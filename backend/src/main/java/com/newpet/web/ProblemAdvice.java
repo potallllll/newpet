@@ -33,8 +33,16 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
         var status = HttpStatus.valueOf(fault.status);
         var headers = responseHeaders(HttpHeaders.EMPTY);
         if (fault.status == 429) headers.set("Retry-After", "60");
-        return new ResponseEntity<>(new ApiProblem("about:blank", status.getReasonPhrase(), fault.status,
-                fault.code, RequestIdFilter.requestId(request)), headers, status);
+        return new ResponseEntity<>(
+                new ApiProblem(
+                        "about:blank",
+                        status.getReasonPhrase(),
+                        fault.status,
+                        fault.code,
+                        RequestIdFilter.requestId(request),
+                        fault.detail),
+                headers,
+                status);
     }
 
     @ExceptionHandler({org.springframework.dao.TransientDataAccessException.class,
@@ -65,11 +73,24 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
         };
         HttpStatus knownStatus = HttpStatus.resolve(status.value());
         String title = knownStatus == null ? "Request failed" : knownStatus.getReasonPhrase();
-        return new ApiProblem("about:blank", title, status.value(), code, RequestIdFilter.requestId(request));
+        return new ApiProblem(
+                "about:blank",
+                title,
+                status.value(),
+                code,
+                RequestIdFilter.requestId(request),
+                null);
     }
 
-    private record ApiProblem(String type, String title, int status, String code,
-                              @JsonProperty("request_id") String requestId) {}
+    private record ApiProblem(
+            String type,
+            String title,
+            int status,
+            String code,
+            @JsonProperty("request_id") String requestId,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    String detail) {}
 
     private static HttpHeaders responseHeaders(HttpHeaders original) {
         var headers = new HttpHeaders();

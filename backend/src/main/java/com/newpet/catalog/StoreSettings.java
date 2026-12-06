@@ -35,8 +35,7 @@ FROM service_item WHERE store_id=?
                         """
 SELECT CAST(site_config_version AS CHAR) store_business_settings_version,store_business_hours,store_temporary_closures
 FROM store WHERE store_id=? AND store_status='active'
-"""
-                                + (published ? " AND store_profile_activated_at IS NOT NULL" : ""),
+""",
                         store);
         for (String field : List.of("store_business_hours", "store_temporary_closures"))
             row.put(field, db.decode(row.get(field)));
@@ -58,9 +57,9 @@ FROM store WHERE store_id=? AND store_status='active'
         var weekly = input.path("store_business_hours");
         var exceptional = input.path("store_temporary_closures");
         if (!weekly.isArray()
-                || weekly.size() > 70
+                || weekly.size() > 21
                 || !exceptional.isArray()
-                || exceptional.size() > 365) throw Fault.bad();
+                || exceptional.size() > 100) throw Fault.bad();
         var windows = new ArrayList<Window>();
         for (var value : weekly) {
             fields(value, "weekday", "local_start", "local_end");
@@ -114,13 +113,24 @@ FROM store WHERE store_id=? AND store_status='active'
                         .toList();
         String store = actor.store();
         var before = hours(store, false);
+        String hoursJson = db.encode(nextHours), closuresJson = db.encode(nextClosures);
+        var updatedHours = db.decode(hoursJson);
+        var updatedClosures = db.decode(closuresJson);
         return writes.recorded(
                 actor,
                 store,
                 "store.business_settings",
                 store,
                 key,
-                input,
+                new Writes.CanonicalRequest(
+                        map(
+                                "store_business_settings_version",
+                                version,
+                                "store_business_hours",
+                                nextHours,
+                                "store_temporary_closures",
+                                nextClosures),
+                        input),
                 request,
                 null,
                 "store",
@@ -134,33 +144,23 @@ FROM store WHERE store_id=? AND store_status='active'
 UPDATE store SET store_business_hours=?,store_temporary_closures=?,site_config_version=site_config_version+1
 WHERE store_id=?
 """,
-                            db.encode(nextHours),
-                            db.encode(nextClosures),
+                            hoursJson,
+                            closuresJson,
                             store);
                     for (var row :
                             db.rows(
                                     """
-SELECT CAST(appointment_id AS CHAR) id,CAST(appointment_version AS CHAR) version,confirmed_start_at FROM appointment WHERE store_id=?
-  AND appointment_status='confirmed' AND confirmed_start_at>=UTC_TIMESTAMP(3) ORDER BY appointment_id
+SELECT CAST(appointment_id AS CHAR) id,CAST(appointment_version AS CHAR) version,confirmed_start_at
+FROM appointment WHERE store_id=? AND appointment_status='confirmed'
+  AND confirmed_start_at>=UTC_TIMESTAMP(3) ORDER BY appointment_id
 """,
                                     store)) {
                         Instant start = Instant.parse(row.get("confirmed_start_at").toString());
-                        var local = start.atZone(ZoneId.of("Asia/Shanghai"));
-                        String at = local.toLocalTime().toString();
-                        boolean open =
-                                windows.stream()
-                                        .anyMatch(
-                                                w ->
-                                                        w.day() == local.getDayOfWeek().getValue()
-                                                                && at.compareTo(w.from()) >= 0
-                                                                && at.compareTo(w.to()) < 0);
-                        boolean closed =
-                                closures.stream()
-                                        .anyMatch(
-                                                c ->
-                                                        !start.isBefore(c.from())
-                                                                && start.isBefore(c.to()));
-                        if (!open || closed) {
+                        if (BusinessHours.isOpen(
+                                        (JsonNode) before.get("store_business_hours"),
+                                        (JsonNode) before.get("store_temporary_closures"),
+                                        start)
+                                && !BusinessHours.isOpen(updatedHours, updatedClosures, start)) {
                             String configVersion =
                                     new java.math.BigInteger(version)
                                             .add(java.math.BigInteger.ONE)
@@ -278,6 +278,9 @@ VALUES(?,?,'appointment.business_hours_changed',?,?,UTC_TIMESTAMP(3),UTC_TIMESTA
                     String category = text(input, "business_item_category", 12),
                             name = text(input, "service_item_name", 100).strip();
                     category(category);
+                    if (item == null
+                            && input.has("service_item_description")
+                            && input.get("service_item_description").isNull()) throw Fault.bad();
                     String description =
                             input.hasNonNull("service_item_description")
                                     ? text(input, "service_item_description", 500)

@@ -18,7 +18,9 @@ const messages: Record<string, string> = {
   INVALID_AUTH_PROOF: '微信凭证已失效，请重新登录。', CHECKOUT_TIME_INVALID: '离店时间须晚于入住时间。'
 }
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) { super(messages[code] || '请求未完成，请重试。') }
+  constructor(public status: number, public code: string, detail?: string) {
+    super(detail || messages[code] || '请求未完成，请重试。')
+  }
 }
 export function displayTime(value: string) {
   const china = new Date(Date.parse(value) + 8 * 3600000)
@@ -53,9 +55,9 @@ export function miniapp(audience: Audience) {
     let res
     try { res = await uni.request({ url: base + path, method: method === 'PATCH' ? 'POST' : method, data: body as object, header, timeout: 10000 }) }
     catch { throw new Error('网络连接失败，请重试。') }
-    const packet = res.data as {data:T, code?:string}
+    const packet = res.data as {data:T, code?:string, detail?:string}
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED')
+      const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED', packet?.detail)
       if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) &&
           credential && credential === uni.getStorageSync(storage)) {
         generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'
@@ -122,7 +124,10 @@ export function miniapp(audience: Audience) {
     authBusy=true;message.value=''
     const body={confirmed:true}
     try {await accept(await call<Schema['Session']>('/auth/wechat/rebind','POST',body,rebindKey(challenge),challenge))}
-    catch(e){message.value=(e as Error).message}
+    catch(e){
+      if(e instanceof ApiError && e.code==='INVALID_AUTH_PROOF'){challenge='';phase.value='login'}
+      message.value=(e as Error).message
+    }
     finally{authBusy=false}
   }
   async function logout(){

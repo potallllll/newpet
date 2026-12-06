@@ -53,6 +53,8 @@ def http_client(base, seen):
                 inspect_headers(result.headers)
             if error:
                 assert packet["code"] == error and result.headers.get_content_type() == "application/problem+json", (op,packet)
+                Draft202012Validator(SPEC["components"]["schemas"]["Problem"],
+                                     format_checker=FormatChecker()).validate(packet)
                 return packet
             schema = OPS[op]["responses"][str(want)]["content"]["application/json"]["schema"]
             Draft202012Validator({"components": SPEC["components"], **schema},

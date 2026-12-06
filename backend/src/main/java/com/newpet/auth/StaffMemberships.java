@@ -7,6 +7,7 @@ import com.newpet.auth.Sessions.Actor;
 import com.newpet.core.*;
 
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +37,7 @@ SELECT CAST(staff_id AS CHAR) staff_id,staff_display_name,staff_role role_key,st
     }
 
     private Actor identity(Actor actor) {
-        return new Actor(actor.user(), "customer", null, null, null);
+        return new Actor(actor.user(), "customer", null, null, null, null, null);
     }
 
     private String mobile(String user) {
@@ -49,20 +50,30 @@ SELECT CAST(staff_id AS CHAR) staff_id,staff_display_name,staff_role role_key,st
     }
 
     private void ensureFree(String user) {
-        if (!db.rows(
-                                "SELECT platform_user_id FROM active_staff_membership WHERE"
-                                    + " platform_user_id=? FOR UPDATE",
-                                user)
-                        .isEmpty()
-                || !db.rows(
-                                "SELECT staff_id FROM staff WHERE platform_user_id=? AND"
-                                    + " staff_status='disabled' LIMIT 1 FOR UPDATE",
-                                user)
-                        .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+        // The caller holds the platform user row before replacing a stale occupation.
+        var occupations =
+                db.rows(
+                        """
+SELECT s.staff_status,t.store_status
+FROM active_staff_membership m
+JOIN staff s ON s.store_id=m.store_id AND s.staff_id=m.staff_id
+JOIN store t ON t.store_id=m.store_id
+WHERE m.platform_user_id=? FOR UPDATE OF m FOR SHARE OF s,t
+""",
+                        user);
+        if (occupations.isEmpty()) return;
+        var current = occupations.getFirst();
+        if ("active".equals(current.get("staff_status"))
+                && "active".equals(current.get("store_status")))
+            throw new Fault(409, "STATE_CONFLICT");
+        db.write("DELETE FROM active_staff_membership WHERE platform_user_id=?", user);
     }
 
-    private Map<String, Object> role(String store, String staff, String role) {
-        return map("store_id", store, "staff_id", staff, "role_key", role);
+    private Map<String, Object> role(String store, String staff) {
+        var member = db.one(MEMBER, store, staff);
+        member.remove("staff_status");
+        member.put("store_id", store);
+        return member;
     }
 
     private String add(String store, String user, String name, String role) {
@@ -86,6 +97,29 @@ VALUES(?,?,?,'active',?,UTC_TIMESTAMP(3))
                 store,
                 staff,
                 role);
+    }
+
+    private String insertStore(String user, String name, String address, String mobile) {
+        long slot = Long.parseUnsignedLong(user) ^ Long.MIN_VALUE;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                db.write(
+                        """
+INSERT INTO store(merchant_id,store_name,store_address,registered_mobile,store_business_hours,
+  store_temporary_closures,created_at)
+VALUES(?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3))
+""",
+                        Long.toUnsignedString(slot),
+                        name,
+                        address,
+                        mobile);
+                return db.lastId();
+            } catch (DuplicateKeyException conflict) {
+                // The unsigned ID domain is shared with existing durable merchants.
+                slot = java.util.concurrent.ThreadLocalRandom.current().nextLong() | Long.MIN_VALUE;
+            }
+        }
+        throw Fault.unavailable();
     }
 
     public Map<String, Object> register(Actor actor, JsonNode input, String key, String request) {
@@ -116,18 +150,8 @@ VALUES(?,?,?,'active',?,UTC_TIMESTAMP(3))
                     String license =
                             checkMedia(
                                     user, input, "store_business_license_ref", "business_license");
-                    // The unique zero slot exists only within this transaction. The generated store
-                    // ID becomes the merchant ID.
-                    db.write(
-                            """
-INSERT INTO store(merchant_id,store_name,store_address,registered_mobile,store_business_hours,
-    store_temporary_closures,store_profile_activated_at,created_at)
-VALUES(0,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
-""",
-                            name,
-                            address,
-                            mobile(user));
-                    String store = db.lastId(), staff = add(store, user, "老板", "merchant_owner");
+                    String store = insertStore(user, name, address, mobile(user));
+                    String staff = add(store, user, "老板", "merchant_owner");
                     db.write(
                             "UPDATE store SET"
                                 + " merchant_id=store_id,store_front_photo_ref=?,store_business_license_ref=?"
@@ -138,7 +162,7 @@ VALUES(0,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                     attachStoreMedia(front, store, staff, "store_front");
                     attachStoreMedia(license, store, staff, "business_license");
                     occupy(user, store, staff, "merchant_owner");
-                    return role(store, staff, "merchant_owner");
+                    return role(store, staff);
                 },
                 ignored -> {});
     }
@@ -193,10 +217,20 @@ FROM staff_invitation i JOIN store t ON t.store_id=i.store_id WHERE i.invite_tok
     }
 
     private void validInvite(Map<String, Object> row) {
-        if (!"active".equals(row.get("store_status"))
-                || row.get("staff_invitation_used_at") != null
-                || !Instant.parse(row.get("staff_invitation_expires_at").toString())
-                        .isAfter(db.now())) throw new Fault(409, "STATE_CONFLICT");
+        if (!"active".equals(row.get("store_status"))) throw new Fault(409, "STATE_CONFLICT");
+        if (row.get("staff_invitation_used_at") != null)
+            throw new Fault(409, "STATE_CONFLICT", "邀请已使用");
+        if (!Instant.parse(row.get("staff_invitation_expires_at").toString()).isAfter(db.now()))
+            throw new Fault(409, "STATE_CONFLICT", "邀请已过期");
+    }
+
+    private void rejectAlreadyJoined(String store, String user) {
+        if (!db.rows(
+                        "SELECT 1 FROM active_staff_membership WHERE store_id=? AND"
+                            + " platform_user_id=?",
+                        store,
+                        user)
+                .isEmpty()) throw new Fault(409, "INVITE_INELIGIBLE", "已加入");
     }
 
     private String token(JsonNode input) {
@@ -205,21 +239,45 @@ FROM staff_invitation i JOIN store t ON t.store_id=i.store_id WHERE i.invite_tok
         return token;
     }
 
+    private List<Map<String, Object>> previousMember(String store, String user) {
+        return db.rows(
+                """
+SELECT CAST(staff_id AS CHAR) staff_id,staff_role,staff_status,staff_display_name,
+       CAST(row_version AS CHAR) row_version
+FROM staff WHERE store_id=? AND platform_user_id=? FOR SHARE
+""",
+                store,
+                user);
+    }
+
     public Map<String, Object> preview(Actor actor, JsonNode input) {
         fields(input, "invite_token");
         var row = invite(token(input), false);
         validInvite(row);
-        return map(
-                "store_id",
-                row.get("store_id"),
-                "store_name",
-                row.get("store_name"),
-                "store_address",
-                row.get("store_address"),
-                "staff_invitation_expires_at",
-                row.get("staff_invitation_expires_at"),
-                "verified_mobile",
-                mobile(actor.user()));
+        if ("active".equals(row.get("store_status")))
+            rejectAlreadyJoined(row.get("store_id").toString(), actor.user());
+        var result =
+                map(
+                        "store_id",
+                        row.get("store_id"),
+                        "store_name",
+                        row.get("store_name"),
+                        "store_address",
+                        row.get("store_address"),
+                        "staff_invitation_expires_at",
+                        row.get("staff_invitation_expires_at"),
+                        "verified_mobile",
+                        mobile(actor.user()));
+        previousMember(row.get("store_id").toString(), actor.user()).stream()
+                .filter(
+                        member ->
+                                "removed".equals(member.get("staff_status"))
+                                        && "store_staff".equals(member.get("staff_role")))
+                .findFirst()
+                .ifPresent(
+                        member ->
+                                result.put("staff_display_name", member.get("staff_display_name")));
+        return result;
     }
 
     public Map<String, Object> accept(Actor actor, JsonNode input, String key, String request) {
@@ -230,32 +288,28 @@ FROM staff_invitation i JOIN store t ON t.store_id=i.store_id WHERE i.invite_tok
         var invitation = invite(token, true);
         String store = invitation.get("store_id").toString(),
                 invitationId = invitation.get("staff_invitation_id").toString();
+        var old = previousMember(store, user);
         return writes.recorded(
                 identity(actor),
                 store,
                 "staff_invite.accept",
                 invitationId,
                 key,
-                input,
+                new Writes.CanonicalRequest(
+                        map("invite_token", token, "staff_display_name", name), input),
                 request,
                 null,
                 "staff_invitation",
-                null,
+                old.isEmpty() ? null : old.getFirst(),
                 row -> invitationId,
                 () -> {
                     validInvite(invitation);
+                    rejectAlreadyJoined(store, user);
                     try {
                         ensureFree(user);
                     } catch (Fault fault) {
                         throw new Fault(409, "INVITE_INELIGIBLE");
                     }
-                    var old =
-                            db.rows(
-                                    "SELECT CAST(staff_id AS CHAR) staff_id,staff_role,staff_status"
-                                        + " FROM staff WHERE store_id=? AND platform_user_id=? FOR"
-                                        + " UPDATE",
-                                    store,
-                                    user);
                     String staff;
                     if (old.isEmpty()) staff = add(store, user, name, "store_staff");
                     else {
@@ -285,7 +339,7 @@ WHERE staff_invitation_id=? AND staff_invitation_expires_at>UTC_TIMESTAMP(3) AND
                     db.write(
                             "DELETE FROM invite_replay_secret WHERE staff_invitation_id=?",
                             invitationId);
-                    return role(store, staff, "store_staff");
+                    return role(store, staff);
                 },
                 ignored -> {});
     }
@@ -473,7 +527,8 @@ ORDER BY s.staff_id LIMIT ?
                 "staff." + change,
                 staff,
                 key,
-                input,
+                new Writes.CanonicalRequest(
+                        map("row_version", version, "audit_reason", reason), input),
                 request,
                 reason,
                 "staff",
@@ -505,16 +560,12 @@ ORDER BY s.staff_id LIMIT ?
                                 "SELECT platform_user_id FROM platform_user WHERE"
                                     + " platform_user_id=? AND account_status='active' FOR UPDATE",
                                 user);
-                        if (!db.rows(
-                                        "SELECT 1 FROM active_staff_membership WHERE"
-                                            + " platform_user_id=? FOR UPDATE",
-                                        user)
-                                .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+                        ensureFree(user.toString());
                         occupy(user.toString(), store, staff, "store_staff");
                     } else
                         db.write(
                                 "DELETE FROM active_staff_membership WHERE platform_user_id=? AND"
-                                    + " store_id=? AND staff_id=?",
+                                        + " store_id=? AND staff_id=?",
                                 user,
                                 store,
                                 staff);
@@ -536,28 +587,40 @@ ORDER BY s.staff_id LIMIT ?
                 staff = actor.staff(),
                 name = text(input, "staff_display_name", 64).strip();
         String version = version(input, "row_version"), reason = reason(input, "audit_reason");
-        if (key == null || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
-        var before = db.one(MEMBER, store, staff);
-        if (name.equals(before.get("staff_display_name"))
-                && version.equals(before.get("row_version"))) return before;
+        var before = db.one(MEMBER + " FOR UPDATE", store, staff);
+        var normalized =
+                map("row_version", version, "staff_display_name", name, "audit_reason", reason);
         return writes.recorded(
                 actor,
                 store,
                 "staff.own_name",
                 staff,
                 key,
-                input,
+                new Writes.CanonicalRequest(normalized, input),
                 request,
                 reason,
                 "staff",
                 before,
                 row -> staff,
+                () ->
+                        map(
+                                "staff_id",
+                                staff,
+                                "staff_display_name",
+                                name,
+                                "role_key",
+                                actor.role(),
+                                "staff_status",
+                                "active",
+                                "row_version",
+                                version),
                 () -> {
                     if (!version.equals(before.get("row_version")))
                         throw new Fault(409, "VERSION_CONFLICT");
+                    if (name.equals(before.get("staff_display_name"))) return before;
                     db.write(
                             "UPDATE staff SET staff_display_name=?,row_version=row_version+1 WHERE"
-                                + " store_id=? AND staff_id=?",
+                                    + " store_id=? AND staff_id=?",
                             name,
                             store,
                             staff);

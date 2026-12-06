@@ -8,7 +8,7 @@
         <template v-if="desk">
           <view v-for="entry in desk.pending_appointment" :key="entry.resource_id" class="row" @click="open(entry.resource_id)">待确认预约 · {{displayTime(entry.occurred_at)}}</view>
           <view v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row" @click="openTask(entry)">
-            {{entry.kind==='appointment'?'预约待处理':'服务待结算'}} · {{displayTime(entry.occurred_at)}}
+            {{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约待处理'):'服务待结算'}} · {{displayTime(entry.occurred_at)}}
           </view>
           <view v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
         </template>
@@ -64,7 +64,7 @@
       </view>
       <view v-if="detail" class="card">
         <view class="heading">{{ detail.customer_name }}的预约</view>
-        <view>{{ statusLabel(detail.appointment_status) }} · {{ displayTime(detail.requested_start_at) }}</view>
+        <view>{{ statusLabel(detail.appointment_status) }} · {{ displayTime(detail.confirmed_start_at || detail.requested_start_at) }}</view>
         <view v-if="detail.boarding_checkout_at">预计离店　{{ displayTime(detail.boarding_checkout_at) }}</view>
         <view v-for="pet in detail.items" :key="pet.pet_id" class="row">
           {{ pet.pet_name }} · {{ pet.pet_breed || petTypes[pet.pet_type] }} · {{ pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养' }}
@@ -78,6 +78,10 @@
         <view v-if="detail.active_proposal">
           <view>建议到店　{{displayTime(detail.active_proposal.requested_start_at)}}</view>
           <view>回应截止　{{displayTime(detail.active_proposal.reschedule_proposal_expires_at)}}</view>
+          <view v-if="detail.active_proposal.boarding_checkout_at">建议离店　{{displayTime(detail.active_proposal.boarding_checkout_at)}}</view>
+          <view v-for="pet in detail.active_proposal.items" :key="pet.pet_id" class="row">
+            {{proposalPetNames[pet.pet_id] || '宠物 '+pet.pet_id}} · {{pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养'}}
+          </view>
           <template v-if="detail.active_proposal.reschedule_proposed_by_actor_type==='customer'">
             <button :disabled="changeBusy" @click="appointmentAction('accept')">同意改期</button>
             <button class="secondary" :disabled="changeBusy" @click="appointmentAction('decline')">拒绝改期</button>
@@ -86,7 +90,7 @@
         </view>
         <view v-if="appointmentEditable">
           <input v-model="changeNote" placeholder="说明（选填）" maxlength="255"/>
-          <button v-if="detail.appointment_status==='pending'" class="secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-if="!detail.confirmed_start_at" class="secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
           <button v-else class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
           <button v-if="canMarkNoShow" class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
           <button v-if="!detail.active_proposal" class="secondary" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
@@ -102,7 +106,7 @@
         </view>
         <text v-if="changeError" class="notice">{{changeError}}</text>
         <button v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
-        <button v-if="detail.appointment_status==='confirmed' && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
+        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
       <view v-if="detail && service" class="card">
@@ -297,6 +301,7 @@ async function convertVisit(){
 async function selectService(id:string){try{await work.openService(id)}catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
+const proposalPetNames=ref<Record<string,string>>({})
 const appointmentEditable=computed(()=>!!detail.value && ['pending','confirmed','awaiting_customer','awaiting_store'].includes(detail.value.appointment_status))
 const canMarkNoShow=computed(()=>!!detail.value?.confirmed_start_at && Date.parse(detail.value.confirmed_start_at)<=Date.now() && !serviceIds.value.length)
 function beginReschedule(){
@@ -327,7 +332,7 @@ async function load(){
     const [rows,services]=await Promise.all([
       api.all<S['StaffAppointmentSummary']>('/staff/appointments?view='+view.value
         +(dateFilter.value?'&business_date='+dateFilter.value:'')+(typeFilter.value?'&appointment_type='+typeFilter.value:'')),
-      api.all<S['PublicServiceItem']>('/stores/'+member.store_id+'/appointment-services')])
+      api.all<S['ServiceItem']>('/staff/service-items')])
     if(version===revision && context.value?.staff_context?.staff_id===member.staff_id){
       appointments.value=rows;serviceNames.value=Object.fromEntries(services.map(item=>[item.service_item_id,item.service_item_name]))
     }
@@ -336,9 +341,17 @@ async function load(){
 async function open(id:string){
   const seq=++detailRequest
   try{
-    error.value='';detail.value=null;work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
+    error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
     const {data:row,ids}=await api.appointmentDetail<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
-    if(seq===detailRequest && context.value?.staff_context){detail.value=row;await work.appointment(id,ids)}
+    if(seq!==detailRequest || !context.value?.staff_context)return
+    detail.value=row
+    proposalPetNames.value=Object.fromEntries(row.items.map(pet=>[pet.pet_id,pet.pet_name]))
+    await work.appointment(id,ids)
+    if(row.active_proposal?.items.some(pet=>!proposalPetNames.value[pet.pet_id])){
+      const customer=await api.call<S['StoreCustomer']>('/staff/customers/'+row.customer_id)
+      if(seq===detailRequest && context.value?.staff_context)
+        proposalPetNames.value={...Object.fromEntries(customer.pets.map(pet=>[pet.pet_id,pet.pet_name])),...proposalPetNames.value}
+    }
   }catch(e){error.value=(e as Error).message}
 }
 async function refresh(){
@@ -349,10 +362,11 @@ async function refresh(){
   if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute
   await load()
 }
-async function login(){await api.login();if(inviteRoute)inviteToken.value=inviteRoute;await load()}
-async function rebind(){await api.rebind();await load()}
-async function signOut(){try{await api.logout()}catch(e){error.value=(e as Error).message}}
-async function phone(code:string){await api.phone(code);await load()}
+function resumeInvite(){if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute}
+async function login(){await api.login();resumeInvite();await load()}
+async function rebind(){await api.rebind();resumeInvite();await load()}
+async function signOut(){try{await api.logout();inviteRoute=''}catch(e){error.value=(e as Error).message}}
+async function phone(code:string){await api.phone(code);resumeInvite();await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}
 function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];detailRequest++;detail.value=null;load()}
 function filterDate(e:any){dateFilter.value=e.detail.value;detailRequest++;detail.value=null;load()}
@@ -369,7 +383,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){manage.reset();panel.value='';showCustomers.value=false;cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;serviceNames.value={}}
+function clearPrivate(){manage.reset();panel.value='';showCustomers.value=false;cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

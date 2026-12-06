@@ -270,7 +270,7 @@ sku_spec_values,F-PROD-011,S,registry,ProductEdit | ProductInput | ProductPublic
 special_care,F-PET-025,C,registry,BoardingPetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 special_request,F-APPT-012,C,registry,AppointmentInput | CustomerAppointmentDetail | StaffAppointmentDetail,原预约申请及获授权详情，顾客仅本人；门店仅当前本店有权记录。
 staff_context,,,transport_or_projection,UserContext,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-staff_display_name,F-STAFF-015,C,registry,InviteAccept | Member | MemberName | RoleContext | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+staff_display_name,F-STAFF-015,C,registry,InviteAccept | InvitePreview | Member | MemberName | RoleContext | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_id,F-CORE-005,C,registry,Member | RoleContext | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_invitation_expires_at,F-STAFF-006,C,registry,InvitePreview | StaffInvite,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_invitation_id,F-STAFF-005,S,registry,StaffInvite,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

@@ -327,6 +327,10 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
                                 requestId);
                     }
                     linkGroup(ns, proof, user, app, !exact);
+                    db.write(
+                            "UPDATE platform_user SET mobile_verified_at=UTC_TIMESTAMP(3) WHERE"
+                                + " platform_user_id=?",
+                            user);
                     return sessions.issue(app, aud, user);
                 });
     }
@@ -379,7 +383,7 @@ FROM auth_wechat_challenge WHERE challenge_token_digest=? AND appid=? AND sessio
                     var account =
                             db.one(
                                     "SELECT auth_version,account_status FROM platform_user WHERE"
-                                        + " platform_user_id=? FOR UPDATE",
+                                            + " platform_user_id=? FOR UPDATE",
                                     user);
                     if (!"active".equals(account.get("account_status"))
                             || !Objects.equals(
@@ -410,7 +414,7 @@ WHERE b.platform_user_id=? ORDER BY b.appid FOR UPDATE
                     if (bindings.isEmpty()
                             || !db.rows(
                                             "SELECT platform_user_id FROM wechat_binding WHERE"
-                                                + " appid=? AND openid=? FOR UPDATE",
+                                                    + " appid=? AND openid=? FOR UPDATE",
                                             app,
                                             proof.openid())
                                     .isEmpty()) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
@@ -454,14 +458,15 @@ WHERE platform_user_id=? AND group_state='active'
                     db.write("DELETE FROM wechat_binding WHERE platform_user_id=?", user);
                     db.write(
                             "INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at)"
-                                + " VALUES(?,?,?,UTC_TIMESTAMP(3))",
+                                    + " VALUES(?,?,?,UTC_TIMESTAMP(3))",
                             app,
                             proof.openid(),
                             user);
                     linkGroup(issuer, proof, user, app, true);
                     db.write(
-                            "UPDATE platform_user SET auth_version=auth_version+1 WHERE"
-                                + " platform_user_id=?",
+                            "UPDATE platform_user SET"
+                                + " auth_version=auth_version+1,mobile_verified_at=UTC_TIMESTAMP(3)"
+                                + " WHERE platform_user_id=?",
                             user);
                     if (db.write(
                                     """
@@ -482,6 +487,26 @@ VALUES('customer',?,'auth.rebind','platform_user',?,
                             account.get("auth_version"),
                             request);
                     return sessions.issue(app, aud, user);
+                });
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60_000)
+    public void clearExpiredChallenges() {
+        tx.executeWithoutResult(
+                ignored -> {
+                    db.write(
+                            "DELETE FROM auth_wechat_challenge WHERE challenge_kind='rebind' AND"
+                                + " expires_at<=UTC_TIMESTAMP(3) ORDER BY expires_at LIMIT 500");
+                    db.write(
+                            """
+DELETE FROM auth_wechat_challenge WHERE wechat_challenge_id IN (
+  SELECT expired.wechat_challenge_id FROM (
+    SELECT parent.wechat_challenge_id FROM auth_wechat_challenge parent
+    LEFT JOIN auth_wechat_challenge child ON child.parent_challenge_id=parent.wechat_challenge_id
+    WHERE parent.challenge_kind='phone' AND parent.expires_at<=UTC_TIMESTAMP(3)
+      AND child.wechat_challenge_id IS NULL ORDER BY parent.expires_at LIMIT 500
+  ) expired)
+""");
                 });
     }
 }

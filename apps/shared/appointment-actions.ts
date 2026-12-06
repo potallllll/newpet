@@ -38,7 +38,7 @@ export function appointmentActions(api:ReturnType<typeof miniapp>,role:'staff'|'
       }
       if(role==='staff' && note.value.trim()){
         if(action==='reject' || action==='reschedule-proposals')body.store_response_reason=note.value.trim()
-        if(action==='cancel')body.audit_reason=note.value.trim()
+        if(action==='cancel' || action==='mark-no-show')body.audit_reason=note.value.trim()
       }
       const path=root+'/'+row.appointment_id+'/'+suffix,identity=[path,body]
       await api.call(path,'POST',body,key(identity))

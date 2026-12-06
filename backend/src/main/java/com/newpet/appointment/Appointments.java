@@ -4,6 +4,7 @@ import static com.newpet.core.Data.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newpet.auth.Sessions;
+import com.newpet.catalog.BusinessHours;
 import com.newpet.core.Data;
 import com.newpet.core.Fault;
 import com.newpet.core.Writes;
@@ -18,7 +19,7 @@ public class Appointments {
     private final Data db;
     private final Writes writes;
     private final AppointmentViews views;
-    static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+    static final ZoneId SHANGHAI = BusinessHours.ZONE;
 
     private final AppointmentExpiry expiry;
 
@@ -33,26 +34,16 @@ public class Appointments {
         return db.one(
                 """
 SELECT store_business_hours hours,store_temporary_closures closures FROM store
-WHERE store_id=? AND store_status='active' AND store_profile_activated_at IS NOT NULL FOR SHARE
+WHERE store_id=? AND store_status='active' FOR SHARE
 """,
                 store);
     }
 
     void bookable(Map<String, Object> shop, Instant start) {
         if (!start.isAfter(db.now())) throw new Fault(422, "TIME_WINDOW_CLOSED");
-        var local = start.atZone(SHANGHAI);
-        boolean open = false;
-        for (var window : db.decode(shop.get("hours"))) {
-            LocalTime from = LocalTime.parse(window.path("local_start").asText());
-            LocalTime until = LocalTime.parse(window.path("local_end").asText());
-            if (window.path("weekday").asInt() == local.getDayOfWeek().getValue()
-                    && !local.toLocalTime().isBefore(from)
-                    && local.toLocalTime().isBefore(until)) open = true;
-        }
-        for (var closure : db.decode(shop.get("closures")))
-            if (!start.isBefore(instant(closure.path("starts_at").asText()))
-                    && start.isBefore(instant(closure.path("ends_at").asText()))) open = false;
-        if (!open) throw new Fault(422, "STORE_NOT_OPEN");
+        if (!BusinessHours.isOpen(
+                db.decode(shop.get("hours")), db.decode(shop.get("closures")), start))
+            throw new Fault(422, "STORE_NOT_OPEN");
     }
 
     private String customer(String store, String user) {
@@ -232,6 +223,7 @@ INSERT INTO appointment_revision_item(store_id,customer_id,appointment_revision_
                                 line.service(),
                                 snapshot);
                     }
+                    views.capturePets(actor, store, customer, revision, null, request);
                     return views.detail(store, appointment, actor.user(), "summary");
                 });
     }
@@ -293,7 +285,7 @@ UPDATE appointment SET appointment_status='confirmed',confirmed_start_at=request
                                     appointment,
                                     version);
                     if (updated != 1) throw new Fault(409, "STATE_CONFLICT");
-                    return views.detail(store, appointment, null, "summary");
+                    return views.detail(store, appointment, null, "staffAction");
                 });
     }
 }

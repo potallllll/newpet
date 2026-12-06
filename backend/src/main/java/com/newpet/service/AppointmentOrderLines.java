@@ -135,6 +135,19 @@ FROM appointment_revision_item WHERE store_id=? AND customer_id=? AND appointmen
         for (var old : existing) {
             var next = byPet.remove(old.get("store_pet_id"));
             if (next == null) {
+                Object service = old.get("service_id");
+                if (!db.rows(
+                                        "SELECT 1 FROM service_media WHERE store_id=? AND"
+                                            + " service_record_id=? FOR SHARE",
+                                        store,
+                                        service)
+                                .isEmpty()
+                        || !db.rows(
+                                        "SELECT 1 FROM pet_weight_record WHERE store_id=? AND"
+                                            + " service_record_id=? FOR SHARE",
+                                        store,
+                                        service)
+                                .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
                 db.write(
                         "DELETE FROM service_record WHERE store_id=? AND service_record_id=?",
                         store,

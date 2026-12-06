@@ -38,6 +38,8 @@ async function run(){
   assert.equal(customer.error.value,'')
   const id=customer.appointment.value.appointment_id
   await staff.open(id)
+  assert.equal(staff.detail.value.items[0].pet_name,'改过昵称的宠物')
+  assert.notEqual(staff.detail.value.items[0].pet_id,pet.pet_id)
   staff.beginReschedule()
   staff.changeTime.value='12:10'
   await staff.appointmentAction('reschedule-proposals')

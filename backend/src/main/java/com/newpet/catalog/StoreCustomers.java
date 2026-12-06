@@ -39,7 +39,8 @@ SELECT CAST(customer_id AS CHAR) customer_id,customer_name,customer_contact_mobi
     }
 
     public Map<String, Object> list(String store, String query, String cursor, int limit) {
-        if (query != null && query.length() > 100) throw Fault.bad();
+        if (query != null && (query.isEmpty() || query.codePointCount(0, query.length()) > 128))
+            throw Fault.bad();
         String search = query == null ? "" : query.strip(),
                 scope = "local-customers:" + store + ":" + search;
         String after = pages.after(cursor, scope);
@@ -114,8 +115,8 @@ FROM store_pet WHERE store_id=? AND archived_at IS NULL AND customer_id IN (
                     if (contact != null
                             && !db.rows(
                                             "SELECT customer_id FROM store_customer WHERE"
-                                                + " store_id=? AND customer_contact_mobile IN"
-                                                + " (?,?)",
+                                                    + " store_id=? AND customer_contact_mobile IN"
+                                                    + " (?,?)",
                                             store,
                                             contact,
                                             national)

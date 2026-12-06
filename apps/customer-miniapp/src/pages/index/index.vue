@@ -70,6 +70,10 @@
         <view v-if="appointment.active_proposal">
           <view>建议到店　{{displayTime(appointment.active_proposal.requested_start_at)}}</view>
           <view>回应截止　{{displayTime(appointment.active_proposal.reschedule_proposal_expires_at)}}</view>
+          <view v-if="appointment.active_proposal.boarding_checkout_at">建议离店　{{displayTime(appointment.active_proposal.boarding_checkout_at)}}</view>
+          <view v-for="pet in appointment.active_proposal.items" :key="pet.pet_id" class="row">
+            {{pets.find(row=>row.pet_id===pet.pet_id)?.pet_name || '宠物 '+pet.pet_id}} · {{pet.service_item_id ? services.find(row=>row.service_item_id===pet.service_item_id)?.service_item_name || '项目 '+pet.service_item_id : '寄养'}}
+          </view>
           <view v-if="appointment.active_proposal.store_response_reason">{{appointment.active_proposal.store_response_reason}}</view>
           <template v-if="appointment.active_proposal.reschedule_proposed_by_actor_type==='staff'">
             <button :disabled="changeBusy" @click="appointmentAction('accept')">接受新时间</button>
