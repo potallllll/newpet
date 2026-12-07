@@ -2,7 +2,7 @@
   <view class="screen">
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
     <template v-if="phase==='ready' && context?.staff_context">
-      <view class="card">
+      <view v-if="staffTab==='workbench'" class="card">
         <view class="heading">工作台</view>
         <button class="secondary" @click="manage.run(manage.loadDesk)">查看门店待办</button>
         <template v-if="desk">
@@ -13,10 +13,16 @@
           <view v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
         </template>
       </view>
-      <view class="card">
-        <view class="heading">快捷入口</view>
-        <button class="secondary" @click="showCustomers=!showCustomers">客户查询</button>
-        <template v-if="showCustomers">
+      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card">
+        <view class="heading">{{staffTab==='quick'?'快捷入口':'客户'}}</view>
+        <template v-if="staffTab==='quick'">
+          <button class="secondary" @click="toggleQuick('temporary')">临时开单</button>
+          <button class="secondary" @click="toggleQuick('member')">会员开单</button>
+          <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode"
+            @created="openQuickOrder" @appointment="leaveForAppointment"/>
+          <button class="secondary" @click="selectStaffTab('customers')">客户查询</button>
+        </template>
+        <template v-else>
           <input v-model="query" placeholder="姓名、电话、微信或宠物名"/>
           <button class="secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
           <button v-for="row in people" :key="row.customer_id" class="secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
@@ -50,7 +56,7 @@
           </view>
         </template>
       </view>
-      <view class="card">
+      <view v-if="staffTab==='business'" class="card">
         <view class="heading">预约管理</view>
         <picker :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
         <picker :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
@@ -109,9 +115,64 @@
         <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
-      <view v-if="detail && service" class="card">
-        <view class="heading">{{service.service_type==='groom'?'美容':'洗护'}} · {{serviceStatus[service.service_internal_status]}}</view>
-        <view v-for="part in parts" :key="part.key" class="row">
+      <view v-if="staffTab==='business'" class="card">
+        <view class="heading">业务</view>
+        <picker :range="businessLabels" @change="business.select(businessViews[Number($event.detail.value)])">
+          {{businessLabels[businessViews.indexOf(businessTab)]}}
+        </picker>
+        <template v-if="businessTab==='holds'">
+          <input v-model="businessPhone" placeholder="手机号、微信、宠物昵称或订单号"/>
+          <picker :range="['未解除','已解除']" @change="holdsState=Number($event.detail.value)?'released':'open';business.load()">
+            {{holdsState==='open'?'未解除':'已解除'}}
+          </picker>
+        </template>
+        <template v-else>
+          <input v-model="businessPhone" placeholder="顾客手机号（选填）"/>
+          <picker :range="['全部结算状态','未收款','已收款','已免单','部分退款','已退款']"
+            @change="businessPayment=paymentFilters[Number($event.detail.value)]">
+            结算状态　{{paymentLabel[businessPayment] || '全部'}}
+          </picker>
+          <picker mode="date" :value="businessFrom" @change="businessFrom=$event.detail.value">开始日期　{{businessFrom || '默认'}}</picker>
+          <picker mode="date" :value="businessTo" @change="businessTo=$event.detail.value">结束日期　{{businessTo || '默认'}}</picker>
+          <button v-if="businessFrom || businessTo" class="secondary" @click="businessFrom='';businessTo=''">清除日期</button>
+        </template>
+        <picker :range="businessTypes" @change="pickBusinessType(Number($event.detail.value))">
+          业务类型　{{businessTypes[businessTypeKeys.indexOf(businessType)] || '全部'}}
+        </picker>
+        <picker v-if="businessTab==='history'" :range="['全部服务状态','已完成','已取消','已中止']"
+          @change="businessStatus=['','completed','cancelled','interrupted'][Number($event.detail.value)]">
+          服务状态　{{serviceStatus[businessStatus] || '全部'}}
+        </picker>
+        <button :disabled="businessBusy" class="secondary" @click="business.load()">查询</button>
+        <template v-if="businessTab==='holds'">
+          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="cashier.open(row.order_id,row.settlement_id)">
+            {{displayTime(row.order_held_at)}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
+            · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
+          </button>
+        </template>
+        <template v-else-if="businessTab==='orders'">
+          <button v-for="row in businessOrders" :key="row.order.order_id" class="secondary" @click="openBusinessOrder(row)">
+            {{displayTime(row.order.created_at)}} · {{business.person(row)}} · {{row.items.map(item=>item.item_name).join('、')}}
+            · 应收 ¥{{row.order.final_receivable_amount ?? '待确认'}} · 实收 ¥{{row.order.paid_amount}}
+          </button>
+        </template>
+        <template v-else>
+          <button v-for="row in businessServices" :key="row.service_record_id" class="secondary" @click="openBusinessService(row)">
+            {{business.orderFor(row.order_id)?displayTime(business.orderFor(row.order_id).order.created_at):''}}
+            · {{business.person(business.orderFor(row.order_id))}} / {{business.pet(row)}} · {{itemLabel(row)}}
+            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status] || '待核对'}}
+            · 整单应收 ¥{{business.orderFor(row.order_id)?.order.final_receivable_amount ?? '待确认'}}
+          </button>
+        </template>
+        <button v-if="businessNext" :disabled="businessBusy" class="secondary" @click="business.load(true)">更多记录</button>
+        <text v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
+        <text v-if="businessError" class="notice">{{businessError}}</text>
+      </view>
+      <view v-if="service" class="card">
+        <view class="heading">{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
+        <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
+          class="secondary" @click="selectService(id)">宠物 {{index+1}} · 查看服务</button>
+        <view v-for="part in (service.service_type==='other'?careChecks:parts)" :key="part.key" class="row">
           <picker v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
             {{part.label}}　{{checkLabel(part.key)}}
           </picker>
@@ -121,21 +182,42 @@
         </view>
         <view v-if="hasFlags">主人决定　{{decision==='continue'?'同意继续':decision==='stop'?'停止':'请选择'}}</view>
         <picker v-if="hasFlags && service.service_internal_status==='not_started'" :range="['同意继续','停止']" @change="decision=Number($event.detail.value)===0?'continue':'stop'">选择主人决定</picker>
-        <button v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="work.change(true)">开始服务</button>
+        <button v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="startSelected">开始服务</button>
         <template v-if="service.service_internal_status==='in_progress'">
           <picker :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">复检　{{abnormal===null?'请选择':abnormal?'有新增异常':'无新增异常'}}</picker>
           <textarea v-if="abnormal" v-model="postNote" maxlength="500" placeholder="新增异常说明"/>
           <textarea v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
-          <button :disabled="serviceBusy" @click="work.change(false)">完成服务</button>
+          <button :disabled="serviceBusy" @click="completeSelected">完成服务</button>
         </template>
         <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
-        <button v-if="service.service_internal_status==='completed'" class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
+        <input v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
+          v-model="serviceReason" placeholder="操作原因（选填）" maxlength="255"/>
+        <button v-if="service.service_internal_status==='not_started'" class="secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
+        <button v-if="service.service_internal_status==='in_progress'" class="secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
+        <template v-if="service.service_internal_status==='completed'">
+          <textarea v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
+          <button class="secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button>
+          <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
+            class="secondary" :disabled="serviceBusy" @click="serviceEdit('reopen')">重新处理</button>
+        </template>
+        <template v-if="service.service_type!=='other' && ['not_started','in_progress','completed'].includes(service.service_internal_status)
+          && (!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending')">
+          <button class="secondary" :disabled="serviceBusy" @click="toggleCare">追加护理</button>
+          <template v-if="showCare && careFor===service.service_record_id">
+            <picker :range="careItems" range-key="service_item_name" @change="selectCare(Number($event.detail.value))">
+              护理项目　{{careItems.find(item=>item.service_item_id===careProject)?.service_item_name || '请选择'}}
+            </picker>
+            <input v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
+            <button :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button>
+          </template>
+        </template>
+        <button class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
         <view class="heading">洗护前后照片（选填）</view>
         <view v-for="part in photoParts" :key="part.key" class="row">
           <text>{{part.label}}</text>
           <view v-for="side in stages" :key="side">
             <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
-            <template v-if="service.service_internal_status==='not_started' || service.service_internal_status==='in_progress'">
+            <template v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)">
               <button class="secondary" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
               <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
             </template>
@@ -144,8 +226,24 @@
       </view>
         <view v-if="bill && settlement" class="card">
           <view class="heading">订单 {{bill.order.order_id}}</view>
-          <view>应收 ¥{{settlement.final_receivable_amount}}　实收 ¥{{settlement.paid_amount}}</view>
-          <template v-if="settlement.settlement_status==='pending' && bill.order.customer_visible_status==='pending_settlement'">
+          <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
+          <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
+          <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
+          <template v-if="settlement.settlement_status==='pending' && bill.order.order_type!=='product'">
+            <input type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
+            <input v-model="settlementReason" placeholder="改应收／挂单原因（选填）" maxlength="255"/>
+            <button class="secondary" :disabled="payBusy" @click="cashier.change('receivable')">保存应收</button>
+            <button v-if="!settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
+              class="secondary" :disabled="payBusy" @click="cashier.change('hold')">挂单</button>
+            <template v-if="settlement.order_on_hold">
+              <picker mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
+              <picker mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
+              <input v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
+              <button class="secondary" :disabled="payBusy" @click="cashier.change('hold-contact')">登记人工联系</button>
+              <button class="secondary" :disabled="payBusy" @click="cashier.change('release-hold')">解除挂单</button>
+            </template>
+          </template>
+          <template v-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'">
             <view>本单实收（元）</view>
             <input type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
             <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
@@ -154,16 +252,17 @@
             <button :disabled="payBusy" @click="cashier.record()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
           </template>
           <view v-else-if="settlement.settled_at">已结算　{{displayTime(settlement.settled_at)}}</view>
-          <view v-else>待本单服务完成后收款</view>
+          <view v-else-if="settlement.settlement_status==='pending' && settlement.final_receivable_amount==='0.00'">待结算 · 当前应收为 0 元</view>
+          <view v-else-if="settlement.settlement_status==='pending'">完成本单服务并确认应收后可收款</view>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
-      <view class="card">
+      <view v-if="staffTab==='me'" class="card">
         <view class="heading">我的称呼</view>
         <input v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
         <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
         <button class="secondary" @click="signOut">退出登录</button>
       </view>
-      <view v-if="context.staff_context.role_key==='merchant_owner'" class="card">
+      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card">
         <view class="heading">老板管理</view>
         <button class="secondary" @click="ownerMenu('team',manage.loadTeam)">员工管理</button>
         <button class="secondary" @click="ownerMenu('hours',manage.loadHours)">营业与预约设置</button>
@@ -219,6 +318,10 @@
           <button v-if="selectedItem" class="secondary" @click="manage.edit(null)">取消编辑</button>
         </view>
       </view>
+      <view class="staff-nav">
+        <button v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
+          @click="selectStaffTab(tab.id)">{{tab.label}}</button>
+      </view>
     </template>
     <view class="card" v-else-if="phase==='ready'">
       <view class="heading">加入门店</view>
@@ -249,17 +352,33 @@ import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 import type {components} from '../../api-types'
 import {management,categoryLabels} from './management'
 import {appointmentActions} from '../../../../shared/appointment-actions'
-import {settlementWork,methodLabels} from './settlement'
-import {serviceWork,parts,photoParts} from './service'
+import {settlementWork,methodLabels,moneyValue} from './settlement'
+import {serviceWork,parts,photoParts,careTags} from './service'
+import {businessWork,businessViews,businessLabels} from './business'
+import QuickServiceForm from './QuickServiceForm.vue'
 type S=components['schemas']
 const api=miniapp('staff')
+const business=businessWork(api)
+const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,
+  filterPhone:businessPhone,dateFrom:businessFrom,dateTo:businessTo,type:businessType,status:businessStatus,payment:businessPayment,
+  holdState:holdsState,next:businessNext,busy:businessBusy,error:businessError,loaded:businessLoaded}=business
+const paymentFilters=['','unpaid','paid','waived','partially_refunded','refunded']
+const paymentLabel:Record<string,string>={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
+const businessTypeKeys=computed(()=>businessTab.value==='orders'?['','wash_groom','independent_care','boarding','product']
+  :businessTab.value==='holds'?['','wash_groom','independent_care','boarding']:['','wash','groom'])
+const businessTypes=computed(()=>businessTypeKeys.value.map(key=>({wash:'洗护',groom:'美容',wash_groom:'洗美',
+  independent_care:'护理',boarding:'寄养',product:'商品'} as Record<string,string>)[key] || '全部'))
+function pickBusinessType(index:number){businessType.value=businessTypeKeys.value[index]}
 const manage=management(api)
 const {error:manageError,busy:manageBusy,inviteToken,inviteName,storeName,storeAddress,invitation,preview,
   team,newName,hours,weekday,from,to,closedDay,closedEndDay,closedFrom,closedTo,
   items:catalog,item:selectedItem,itemName,itemPrice,itemDescription,category,
   query,customers:people,customer:person,customerName:newCustomer,phone:newPhone,wechat:newWechat,
   petName:newPet,petBreed:newBreed,petType:newPetType,arrivalDay,arrivalTime,selectedPets,matches,matchReady,desk}=manage
-const showCustomers=ref(false),addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
+const addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
+const staffTabs=[{id:'workbench',label:'工作台'},{id:'business',label:'业务'},
+  {id:'quick',label:'快捷入口'},{id:'customers',label:'客户'},{id:'me',label:'我的'}] as const
+const staffTab=ref<typeof staffTabs[number]['id']>('workbench')
 const weekdays=['周一','周二','周三','周四','周五','周六','周日']
 const change=appointmentActions(api,'staff')
 const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:changeEndDay,endTime:changeEndTime,note:changeNote}=change
@@ -281,11 +400,135 @@ async function openTask(entry:S['WorkflowEntry']){
 }
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
+const {finalAmount:newReceivable,reason:settlementReason,contactDay,contactTime,contactNote}=cashier
+const dueForPayment=computed(()=>['pending_settlement','interrupted'].includes(bill.value?.order.customer_visible_status || ''))
 const work=serviceWork(api)
 const stages=['before','after'] as const
 const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
 const hasFlags=computed(()=>Object.values(checks.value).some(c=>c.result!=='no_obvious_issue'))
 const serviceStatus={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
+const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
+const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
+const quickMode=ref<'temporary'|'member'|''>('')
+const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
+const careItems=ref<S['ServiceItem'][] >([])
+let quickCache=''
+function closeQuick(){
+  if(quickCache)uni.removeStorageSync(quickCache)
+  quickCache='';quickMode.value=''
+}
+function selectStaffTab(tab:typeof staffTabs[number]['id']){
+  if(tab!==staffTab.value){
+    closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset()
+    staffTab.value=tab
+  }
+}
+function toggleQuick(mode:'temporary'|'member'){
+  if(quickMode.value===mode){closeQuick();return}
+  closeQuick()
+  const member=api.context.value?.staff_context
+  if(!member)return
+  quickCache='newpet:quick:'+member.store_id+':'+member.staff_id+':'+mode
+  quickMode.value=mode
+}
+async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}
+async function openQuickOrder(order:S['StaffOrder']){selectStaffTab('business');await openBusinessOrder(order)}
+function itemLabel(row:S['StaffService']){
+  return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
+}
+async function openBusinessOrder(order:S['StaffOrder'],id?:string){
+  detailRequest++;detail.value=null
+  try{
+    await work.order(order.service_record_ids,id)
+    const row=work.record.value
+    if(row?.service_internal_status==='not_started')await openLinkedAppointment(order,row)
+    await cashier.open(order.order.order_id)
+  }
+  catch(e){serviceError.value=(e as Error).message}
+}
+async function openBusinessService(row:S['StaffService']){
+  const order=business.orderFor(row.order_id)
+  if(order)await openBusinessOrder(order,row.service_record_id)
+}
+async function startSelected(){
+  const row=service.value
+  if(!row)return
+  if(detail.value){await work.change(true);return}
+  serviceError.value='请从原预约确认开工。'
+}
+async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']){
+  try{
+    for(const group of ['confirmed','history']){
+      const visits=await api.all<S['StaffAppointmentSummary']>('/staff/appointments?view='+group)
+      for(const visit of visits.filter(v=>v.customer_id===order.customer_id && v.items.some(item=>item.pet_id===row.pet_id))){
+        const {ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+visit.appointment_id,'/staff')
+        if(ids.includes(row.service_record_id)){
+          await open(visit.appointment_id)
+          await work.openService(row.service_record_id)
+          return
+        }
+      }
+    }
+    serviceError.value='未找到关联预约，请从预约管理打开原服务。'
+  }catch(e){serviceError.value=(e as Error).message}
+}
+async function completeSelected(){
+  const id=service.value?.order_id
+  await work.change(false)
+  if(id && !serviceError.value)await cashier.open(id)
+}
+async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
+  const row=service.value
+  if(!row)return
+  if(action==='reopen' && settlement.value?.order_id===row.order_id && settlement.value.order_on_hold){
+    serviceError.value='请先解除挂单，再重新处理服务。'
+    return
+  }
+  const reason=serviceReason.value.trim() || null
+  if(action!=='result'){
+    const titles={cancel:'取消这只宠物的服务？',interrupt:'中止这只宠物的服务？',reopen:'重新处理这只宠物的服务？'}
+    if(!(await uni.showModal({title:titles[action]})).confirm)return
+  }
+  if(service.value?.service_record_id!==row.service_record_id)return
+  if(await work.edit(action,{audit_reason:reason})){
+    serviceReason.value='';await cashier.open(row.order_id)
+    if(businessLoaded.value)await business.load()
+  }
+}
+function clearCare(){
+  showCare.value=false;careFor.value='';careProject.value='';carePrice.value='';careItems.value=[]
+}
+async function toggleCare(){
+  const id=service.value?.service_record_id
+  if(showCare.value || !id){clearCare();return}
+  careFor.value=id;showCare.value=true
+  try{
+    const items=await api.all<S['ServiceItem']>('/staff/service-items?business_item_category=other')
+    if(careFor.value===id && service.value?.service_record_id===id)
+      careItems.value=items.filter(row=>row.service_item_enabled)
+  }catch(e){
+    if(careFor.value===id)serviceError.value=(e as Error).message
+  }
+}
+function selectCare(index:number){
+  careProject.value=careItems.value[index]?.service_item_id || ''
+  carePrice.value=careItems.value[index]?.reference_price || ''
+}
+async function addCare(){
+  const row=service.value,price=moneyValue(carePrice.value)
+  if(!row || !showCare.value || careFor.value!==row.service_record_id || payBusy.value)return
+  if(!careProject.value || !price || price==='0.00'){serviceError.value='请选择护理项目并填写大于 0 元的价格。';return}
+  const currentSettlement=settlement.value
+  const version=currentSettlement?.order_id===row.order_id ? currentSettlement.order_amount_version : row.order_amount_version
+  if(await work.edit('care-items',{service_item_id:careProject.value,item_original_unit_price:price,order_amount_version:version})
+      && service.value?.service_record_id===row.service_record_id){
+    clearCare()
+    await cashier.open(row.order_id)
+  }
+}
+watch(()=>service.value?.service_record_id,()=>{
+  clearCare();serviceReason.value=''
+},{flush:'sync'})
 function checkLabel(part:string){return checks.value[part]?.tags?.join('、') || ({no_obvious_issue:'未见明显异常',abnormal:'异常',unable_to_check:'无法检查'} as Record<string,string>)[checks.value[part]?.result] || '请选择'}
 function photoSlot(part:string,side:string){if(service.value && photoDrafts.value[service.value.service_record_id]?.[part+':'+side])return '已选，待提交';return service.value?.media.some(p=>p.comparison_group===part && p.media_stage===side)?'已记录':'暂无'}
 async function convertVisit(){
@@ -342,7 +585,7 @@ async function open(id:string){
   const seq=++detailRequest
   try{
     error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
-    const {data:row,ids}=await api.appointmentDetail<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
+    const {data:row,ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq!==detailRequest || !context.value?.staff_context)return
     detail.value=row
     proposalPetNames.value=Object.fromEntries(row.items.map(pet=>[pet.pet_id,pet.pet_name]))
@@ -383,8 +626,17 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){manage.reset();panel.value='';showCustomers.value=false;cashier.reset();work.reset();revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(){manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>
 <style src="../../../../shared/k2.css"></style>
+<style scoped>
+.screen { padding-bottom: calc(124rpx + env(safe-area-inset-bottom)); }
+.staff-nav {
+  position: fixed; z-index: 5; left: 0; right: 0; bottom: 0;
+  display: flex; padding: 8rpx 12rpx calc(8rpx + env(safe-area-inset-bottom));
+  background: #fff; border-top: 1rpx solid #e2e8e3;
+}
+.staff-nav button { flex: 1; margin: 0 3rpx; padding: 0 4rpx; font-size: 28rpx; }
+</style>

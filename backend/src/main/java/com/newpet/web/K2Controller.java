@@ -17,6 +17,7 @@ import com.newpet.service.AppointmentConversion;
 import com.newpet.service.ServiceRecords;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 
 import org.springframework.http.*;
 import org.springframework.transaction.annotation.Isolation;
@@ -183,8 +184,11 @@ class K2Controller {
 
     private ResponseEntity<?> appointmentDetail(String store, String id, String owner) {
         var data = views.detail(store, id, owner, owner == null ? "staffDetail" : "customerDetail");
+        return linkedDetail(data, services.appointmentLinks(store, id, owner));
+    }
+
+    private ResponseEntity<?> linkedDetail(Object data, List<String> links) {
         var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
-        var links = services.appointmentLinks(store, id, owner);
         if (!links.isEmpty()) response.header(HttpHeaders.LINK, String.join(", ", links));
         return response.body(map("data", data, "request_id", requestId()));
     }
@@ -310,6 +314,8 @@ class K2Controller {
     @GetMapping("/customer/stores/{store}/orders/{order}")
     @Transactional
     ResponseEntity<?> ownOrder(@PathVariable String store, @PathVariable String order) {
-        return result(200, orders.detail(id(store), id(order), actor("customer").user()));
+        String storeId = id(store), orderId = id(order), owner = actor("customer").user();
+        var data = orders.detail(storeId, orderId, owner);
+        return linkedDetail(data, services.orderLinks(storeId, orderId, owner));
     }
 }

@@ -18,8 +18,16 @@ public class ServiceRecords {
     }
 
     public List<String> appointmentLinks(String store, String appointment, String user) {
+        return relatedLinks(store, appointment, user, "o.appointment_id");
+    }
+
+    public List<String> orderLinks(String store, String order, String user) {
+        return relatedLinks(store, order, user, "o.order_id");
+    }
+
+    private List<String> relatedLinks(String store, String target, String user, String key) {
         String path = user == null ? "/api/v1/staff" : "/api/v1/customer/stores/" + store;
-        var args = new ArrayList<Object>(List.of(store, appointment));
+        var args = new ArrayList<Object>(List.of(store, target));
         String owner = "";
         if (user != null) {
             owner =
@@ -33,8 +41,9 @@ public class ServiceRecords {
 SELECT r.service_record_id FROM consumption_order o JOIN service_record r ON r.store_id=o.store_id AND r.order_id=o.order_id
 JOIN store_customer c ON c.store_id=o.store_id AND c.customer_id=o.customer_id
 JOIN store_pet p ON p.store_id=o.store_id AND p.customer_id=o.customer_id AND p.store_pet_id=r.store_pet_id
-WHERE o.store_id=? AND o.appointment_id=?
+WHERE o.store_id=? AND %s=?
 """
+                                .formatted(key)
                                 + owner
                                 + " ORDER BY r.order_item_id",
                         args.toArray())
@@ -97,7 +106,8 @@ SELECT CAST(r.service_record_id AS CHAR) service_record_id,CAST(r.order_id AS CH
   CAST(p.owner_pet_id AS CHAR) pet_id,r.service_type,
   IF(r.service_internal_status='not_started','pending',r.service_internal_status) service_customer_status,
   IF(r.service_internal_status='completed',CAST(r.result_revision AS CHAR),NULL) service_result_version,
-  IF(r.service_internal_status='completed',r.service_summary,NULL) service_summary
+  IF(r.service_internal_status='completed',r.service_summary,NULL) service_summary,
+  r.result_revision
 FROM service_record r JOIN consumption_order o ON r.store_id=o.store_id AND r.order_id=o.order_id
 JOIN store_customer c ON o.store_id=c.store_id AND o.customer_id=c.customer_id
 JOIN store_pet p ON p.store_pet_id=r.store_pet_id AND p.store_id=c.store_id AND p.customer_id=c.customer_id
@@ -107,11 +117,13 @@ WHERE r.store_id=? AND r.service_record_id=? AND c.platform_user_id=? AND c.bind
                         store,
                         service,
                         user);
-        row.put(
-                "media",
-                Set.of("in_progress", "completed").contains(row.get("service_customer_status"))
-                        ? photos(store, service)
-                        : List.of());
+        boolean previouslyCompleted = ((Number) row.remove("result_revision")).longValue() > 0;
+        var status = row.get("service_customer_status");
+        var media = Set.of("in_progress", "completed").contains(status)
+                ? photos(store, service) : List.<Map<String, Object>>of();
+        if (previouslyCompleted && "in_progress".equals(status))
+            media = media.stream().filter(photo -> "before".equals(photo.get("media_stage"))).toList();
+        row.put("media", media);
         return row;
     }
 
@@ -141,7 +153,7 @@ WHERE r.store_id=? AND r.service_record_id=? AND c.platform_user_id=? AND c.bind
         var context =
                 db.one(
                         """
-SELECT o.appointment_id,CAST(o.customer_id AS CHAR) customer_id FROM service_record r JOIN consumption_order o
+SELECT o.appointment_id,CAST(o.order_id AS CHAR) order_id,CAST(o.customer_id AS CHAR) customer_id FROM service_record r JOIN consumption_order o
   ON o.store_id=r.store_id AND o.order_id=r.order_id WHERE r.store_id=? AND r.service_record_id=?
 """,
                         store,
@@ -157,11 +169,9 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
 """,
                                 store,
                                 appt);
-        db.one(
-                "SELECT service_record_id FROM service_record WHERE store_id=? AND"
-                    + " service_record_id=? FOR UPDATE",
-                store,
-                service);
+        db.one("SELECT order_id FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE",
+                store, context.get("order_id"));
+        lock(store, service);
         var before = staff(store, service);
         String action = start ? "service.start" : "service.complete";
         var photos =
@@ -262,7 +272,13 @@ UPDATE service_record SET service_internal_status='in_progress',service_record_v
                                         input.hasNonNull("service_summary")
                                                 ? text(input, "service_summary", 2500)
                                                 : null;
-                                for (var photo : photos) attach(store, service, photo);
+                                if (!photos.isEmpty()) {
+                                    var result = db.one("""
+SELECT result_revision FROM service_record WHERE store_id=? AND service_record_id=?
+""", store, service);
+                                    boolean replace = ((Number) result.get("result_revision")).longValue() > 0;
+                                    for (var photo : photos) attach(store, service, photo, replace);
+                                }
                                 db.write(
                                         """
 UPDATE service_record SET service_internal_status='completed',service_record_version=service_record_version+1,
@@ -320,6 +336,10 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                                     db.encode(payload));
                         });
         // Checks are available to staff on the detail route only.
+        return receipt(response);
+    }
+
+    static Map<String, Object> receipt(Map<String, Object> response) {
         var receipt = new LinkedHashMap<>(response);
         receipt.keySet()
                 .removeAll(
@@ -330,7 +350,12 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
         return receipt;
     }
 
-    private void attach(String store, String service, ServiceChecks.Photo photo) {
+    void lock(String store, String service) {
+        db.one("SELECT service_record_id FROM service_record WHERE store_id=? AND service_record_id=? FOR UPDATE",
+                store, service);
+    }
+
+    void attach(String store, String service, ServiceChecks.Photo photo, boolean replace) {
         db.one(
                 """
 SELECT private_media_id FROM private_media WHERE private_media_id=? AND scope_kind='store' AND scope_id=?
@@ -349,24 +374,21 @@ SELECT private_media_id,resource_kind,resource_id,CAST(resource_slot AS CHAR) sl
                         store,
                         service,
                         photo.slot());
-        if (!attached.isEmpty()) {
-            var row = attached.getFirst();
-            if (attached.size() == 1
-                    && photo.asset().equals(row.get("private_media_id").toString())
-                    && "service_record".equals(row.get("resource_kind"))
-                    && service.equals(row.get("resource_id").toString())
-                    && photo.slot().equals(row.get("slot"))
-                    && !db.rows(
-                                    "SELECT 1 FROM service_media WHERE store_id=? AND"
-                                        + " service_record_id=? AND comparison_group=? AND"
-                                        + " media_side=? AND media_ref=?",
-                                    store,
-                                    service,
-                                    photo.group(),
-                                    photo.stage(),
-                                    photo.asset())
-                            .isEmpty()) return;
-            throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+        for (var row : attached) {
+            boolean ownSlot = "service_record".equals(row.get("resource_kind"))
+                    && service.equals(row.get("resource_id").toString()) && photo.slot().equals(row.get("slot"));
+            if (photo.asset().equals(row.get("private_media_id").toString())) {
+                if (ownSlot && attached.size() == 1 && !db.rows("""
+SELECT 1 FROM service_media WHERE store_id=? AND service_record_id=? AND comparison_group=? AND media_side=? AND media_ref=?
+""", store, service, photo.group(), photo.stage(), photo.asset()).isEmpty()) return;
+                throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+            }
+            if (!replace || !ownSlot || attached.size() != 1) throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+            db.write("""
+UPDATE private_media_attachment SET detached_at=UTC_TIMESTAMP(3)
+WHERE private_media_id=? AND scope_kind='store' AND scope_id=? AND resource_kind='service_record'
+  AND resource_id=? AND media_purpose='service_photo' AND resource_slot=? AND detached_at IS NULL
+""", row.get("private_media_id"), store, service, photo.slot());
         }
         db.write(
                 """
@@ -377,6 +399,13 @@ VALUES(?,'store',?,'service_photo','service_record',?,?,UTC_TIMESTAMP(3))
                 store,
                 service,
                 photo.slot());
+        if (!attached.isEmpty()) {
+            db.write("""
+UPDATE service_media SET media_ref=?,recorded_at=UTC_TIMESTAMP(3)
+WHERE store_id=? AND service_record_id=? AND comparison_group=? AND media_side=?
+""", photo.asset(), store, service, photo.group(), photo.stage());
+            return;
+        }
         db.write(
                 """
 INSERT INTO service_media(store_id,service_record_id,comparison_group,media_side,media_ref,recorded_at)

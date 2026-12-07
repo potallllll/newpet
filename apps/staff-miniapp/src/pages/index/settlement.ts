@@ -5,27 +5,35 @@ import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
 type S=components['schemas']
 export const methods=['cash','wechat','alipay','other'] as const
 export const methodLabels=['现金','微信线下收款','支付宝线下收款','其他线下渠道']
+export function moneyValue(input:string){
+  if(!/^(0|[1-9][0-9]{0,16})(\.[0-9]{1,2})?$/.test(input))return null
+  const [yuan,cents='']=input.split('.')
+  return yuan+'.'+cents.padEnd(2,'0')
+}
 
 export function settlementWork(api:ReturnType<typeof miniapp>){
   const order=ref<S['StaffOrder']|null>(null), current=ref<S['Settlement']|null>(null)
   const day=ref(''), time=ref(''), amount=ref(''), method=ref(-1), busy=ref(false), error=ref('')
-  const key=actionKey()
+  const finalAmount=ref(''),reason=ref(''),contactNote=ref(''),contactDay=ref(''),contactTime=ref('')
+  const key=actionKey(),changeKey=actionKey()
   let generation=0
   function reset(){
     generation++;order.value=null;current.value=null;busy.value=false;error.value=''
     day.value='';time.value='';amount.value='';method.value=-1
+    finalAmount.value='';reason.value='';contactNote.value='';contactDay.value='';contactTime.value=''
   }
-  async function open(id:string){
+  async function open(id:string,settlementId?:string){
     reset()
     const seq=generation
     busy.value=true
     try{
       const row=await api.call<S['StaffOrder']>('/staff/orders/'+id)
-      const target=row.settlements.find(s=>s.settlement_scope==='whole_order')
-      if(!target)throw new Error('此订单没有整单结算记录。')
+      const target=row.settlements.find(s=>settlementId?s.settlement_id===settlementId:s.settlement_scope==='whole_order')
+      if(!target)throw new Error('此订单没有对应的结算记录。')
       const settlement=await api.call<S['Settlement']>('/staff/orders/'+id+'/settlements/'+target.settlement_id)
       if(seq!==generation)return
       order.value=row;current.value=settlement;amount.value=settlement.final_receivable_amount ?? ''
+      finalAmount.value=amount.value
       const local=displayTime(new Date().toISOString())
       day.value=local.slice(0,10);time.value=local.slice(11,16)
     }catch(e){if(seq===generation)error.value=(e as Error).message}
@@ -36,9 +44,8 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     if(!settlement || !original || busy.value || settlement.settlement_status!=='pending')return
     const expected=settlement.final_receivable_amount
     if(!methods[method.value]){error.value='请选择实际收款渠道。';return}
-    if(!/^(0|[1-9][0-9]{0,16})(\.[0-9]{1,2})?$/.test(amount.value)){error.value='请填写实际收到的金额，最多两位小数。';return}
-    const [yuan,cents='']=amount.value.split('.')
-    const received=yuan+'.'+cents.padEnd(2,'0')
+    const received=moneyValue(amount.value)
+    if(!received){error.value='请填写实际收到的金额，最多两位小数。';return}
     if(received==='0.00' || received!==expected){error.value='实收合计与应收不一致，请核对原单。';return}
     if(!expected || !day.value || !time.value){error.value='请核对应收及实际收款时间。';return}
     const draft={day:day.value,time:time.value,method:method.value,amount:amount.value}
@@ -56,7 +63,7 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     }catch(e){failure=(e as Error).message}
     if(previous!==generation)return
     // A lost POST response may have committed. Show the original settlement before another attempt.
-    await open(original.order.order_id)
+    await open(original.order.order_id,settlement.settlement_id)
     if(generation===previous+1 && failure && current.value?.settlement_status!=='paid'){
       if(current.value?.settlement_status==='pending'){
         day.value=draft.day;time.value=draft.time;method.value=draft.method;amount.value=draft.amount
@@ -64,5 +71,30 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
       error.value=[failure,error.value].filter(Boolean).join(' ')
     }
   }
-  return {order,current,day,time,amount,method,busy,error,reset,open,record}
+  async function change(action:'receivable'|'hold'|'release-hold'|'hold-contact'){
+    const row=current.value
+    if(!row || busy.value || row.settlement_status!=='pending')return
+    const path='/staff/orders/'+row.order_id+'/settlements/'+row.settlement_id+'/'+action
+    const body:Record<string,unknown>={order_amount_version:row.order_amount_version}
+    if(action==='receivable'){
+      const final=moneyValue(finalAmount.value)
+      if(!final){error.value='请填写新的应收金额，最多两位小数。';return}
+      body.final_receivable_amount=final
+      body.manual_adjustment_reason=reason.value.trim() || null
+    }else if(action==='hold-contact'){
+      if(!contactNote.value.trim() && !contactDay.value && !contactTime.value){error.value='请填写联系时间或沟通备注。';return}
+      if(!contactDay.value!==!contactTime.value){error.value='请同时填写联系日期和时间。';return}
+      if(contactDay.value)body.order_collection_contacted_at=contactDay.value+'T'+contactTime.value+':00+08:00'
+      if(contactNote.value.trim())body.order_collection_note=contactNote.value.trim()
+    }else body.audit_reason=reason.value.trim() || null
+    const seq=generation
+    busy.value=true;error.value=''
+    try{
+      await api.call<S['Settlement']>(path,action==='receivable'?'PATCH':'POST',body,changeKey([path,body]))
+      changeKey([path,body],true)
+      if(seq===generation)await open(row.order_id,row.settlement_id)
+    }catch(e){if(seq===generation)error.value=(e as Error).message}
+    finally{if(seq===generation)busy.value=false}
+  }
+  return {order,current,day,time,amount,method,busy,error,finalAmount,reason,contactDay,contactTime,contactNote,reset,open,record,change}
 }

@@ -177,7 +177,7 @@ pending_appointment,,,transport_or_projection,Workbench,DTO 容器／视图或�
 pending_product,,,transport_or_projection,Workbench,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 pet_avatar,F-PET-004,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 pet_birth_date,F-PET-007,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-pet_breed,F-PET-005,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput | Pet | StaffAppointmentPetDetail | StorePetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+pet_breed,F-PET-005,C,registry,FastOrderPet | OwnerPet | OwnerPetEdit | OwnerPetInput | Pet | StaffAppointmentPetDetail | StorePetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 pet_id,F-PET-001 | F-ORD-030,C | C,registry,AppointmentPet | AppointmentPetInput | BoardingPetInput | CustomerBoarding | CustomerService | DeclinedBoardingCheck | FastOrderPet | OrderItem | OwnerPet | Pet | StaffAppointmentPet | StaffAppointmentPetDetail | StaffService | StoreBoarding,F-PET-001。顾客路由指向 owner_pet，店员路由指向 store_pet；校验关联，不能互换。
 pet_ids,F-APPT-005 | F-FEED-004,C | C,registry,MatchAppointmentInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 pet_name,F-PET-002,C,registry,OwnerPet | OwnerPetEdit | OwnerPetInput | Pet | StaffAppointmentPet | StaffAppointmentPetDetail | StorePetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

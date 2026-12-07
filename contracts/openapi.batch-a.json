@@ -10778,6 +10778,11 @@
       "patch": {
         "operationId": "editServiceResult",
         "summary": "正常完成后补照片或改普通说明",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "tags": [
           "洗美与护理"
         ],
@@ -14363,6 +14368,12 @@
           "200": {
             "description": "成功",
             "headers": {
+              "Link": {
+                "description": "按服务行顺序返回本人有权查看的本站服务 RFC 8288 related 相对链接，多宠以逗号分隔。没有可访问服务时省略。",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Request-Id": {
                 "schema": {
                   "type": "string",
@@ -15371,6 +15382,11 @@
       "patch": {
         "operationId": "adjustSettlementReceivable",
         "summary": "未结算前调整最终应收",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "tags": [
           "账本与结算"
         ],
@@ -32755,11 +32771,18 @@
           "pet_id": {
             "$ref": "#/components/schemas/Id"
           },
+          "pet_breed": {
+            "description": "仅补齐本店原宠物缺失的品种，已有值保持不变。同值可重试，不同值拒绝。",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
           "service_item_id": {
             "$ref": "#/components/schemas/Id"
           },
           "item_original_unit_price": {
-            "$ref": "#/components/schemas/PositiveMoney"
+            "$ref": "#/components/schemas/Money"
           },
           "pre_service_check_items": {
             "$ref": "#/components/schemas/StartablePrecheck"

@@ -115,6 +115,7 @@
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
         <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
         <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
+        <button v-if="viewAckFailed" class="secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
       </view>
       <view v-if="shop" class="card">
@@ -132,6 +133,8 @@
         <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
         <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
         <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>
+        <button v-for="(id,index) in billServices" :key="id" class="secondary"
+          @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
       <button class="secondary" @click="signOut">退出登录</button>
@@ -140,7 +143,7 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,computed,watch} from 'vue'
+import {ref,computed,watch,nextTick} from 'vue'
 import {onShow,onLoad} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
@@ -164,12 +167,13 @@ const linkedServices=ref<string[]>([])
 const ownResult=ref<S['CustomerService']|null>(null)
 const resultStore=ref('')
 const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][]>([])
+const billServices=ref<string[]>([])
 const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
 let listRequest=0,billRequest=0
 function clearBills(){
-  listRequest++;billRequest++;ownBill.value=null;billRows.value=[];billCursor.value=null;billsLoaded.value=false
+  listRequest++;billRequest++;ownBill.value=null;billServices.value=[];billRows.value=[];billCursor.value=null;billsLoaded.value=false
 }
 async function loadBills(more=false){
   const store=shop.value?.store_id,user=context.value?.platform_user_id
@@ -185,13 +189,14 @@ async function loadBills(more=false){
 async function openBill(store:string,id:string){
   const seq=++billRequest,user=context.value?.platform_user_id
   if(!user || !store)return
-  ownBill.value=null
+  ownBill.value=null;billServices.value=[]
   try{
-    const data=await api.call<S['CustomerOrder']>('/customer/stores/'+store+'/orders/'+id)
-    if(seq===billRequest && context.value?.platform_user_id===user)ownBill.value=data
+    const prefix='/customer/stores/'+store
+    const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
+    if(seq===billRequest && context.value?.platform_user_id===user){ownBill.value=data;billServices.value=ids}
   }catch(e){if(seq===billRequest)error.value=(e as Error).message}
 }
-const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
+const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'服务异常，已终止',interrupted:'服务异常，已终止'}
 const partNames={skin:'皮肤',ears:'耳朵',eyes:'眼睛',mouth:'口腔',nails:'趾甲',coat:'被毛',full_body:'全身'}
 let target:{store:string,id:string}|null=null
 onLoad((options:any)=>{
@@ -199,14 +204,29 @@ onLoad((options:any)=>{
     target={store:options.store_id,id:options.service_record_id}
 })
 let serviceRead=0
+const viewAckFailed=ref(false),viewAckKey=actionKey()
+async function acknowledgeResult(){
+  const row=ownResult.value,store=resultStore.value, seq=serviceRead
+  if(!row || row.service_customer_status!=='completed' || !row.service_result_version || !store)return
+  const path='/customer/stores/'+store+'/service-records/'+row.service_record_id+'/viewed'
+  const body={service_result_version:row.service_result_version}
+  try{
+    await api.call<S['Ack']>(path,'POST',body,viewAckKey([path,body]))
+    if(seq===serviceRead)viewAckFailed.value=false
+  }catch(e){if(seq===serviceRead)viewAckFailed.value=true}
+}
 async function readService(store:string,id:string){
   const seq=++serviceRead
   const user=context.value?.platform_user_id
   if(!user)return
-  ownResult.value=null
+  ownResult.value=null;viewAckFailed.value=false
   try{
     const row=await api.call<S['CustomerService']>('/customer/stores/'+store+'/service-records/'+id)
-    if(seq===serviceRead && context.value?.platform_user_id===user){ownResult.value=row;resultStore.value=store}
+    if(seq===serviceRead && context.value?.platform_user_id===user){
+      ownResult.value=row;resultStore.value=store
+      await nextTick()
+      if(seq===serviceRead && context.value?.platform_user_id===user)await acknowledgeResult()
+    }
   }catch(e){error.value=(e as Error).message}
 }
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
@@ -286,7 +306,7 @@ async function readBack(apptId?:string){
   const refId=apptId?{store:shop.value?.store_id,id:apptId}:uni.getStorageSync(receipt())
   if(!refId?.store || !refId?.id)return
   try{
-    const {data:current,ids}=await api.appointmentDetail<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
+    const {data:current,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
     if(context.value?.platform_user_id===user){appointment.value=current;linkedServices.value=ids;showReschedule.value=false;uni.setStorageSync(receipt(),refId)}
   }catch(e){error.value=(e as Error).message}
 }

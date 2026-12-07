@@ -13,6 +13,7 @@ export const parts=[
   inspectionPart('nails','指甲',['偏长','断裂','脚垫异常']), inspectionPart('coat','毛发',['局部打结','严重打结','掉毛较多'])
 ]
 export const photoParts:{key:Group,label:string}[]=[...parts,{key:'full_body',label:'全身'}]
+export const careTags=['未见明显异常','发现异常','无法检查'] as const
 type Check=S['Inspection']
 
 export function serviceWork(api:StaffApi){
@@ -21,7 +22,7 @@ export function serviceWork(api:StaffApi){
   const decision=ref(''),abnormal=ref<boolean|null>(null),note=ref(''),summary=ref('')
   const services=ref<string[]>([]), error=ref(''),busy=ref(false)
   let epoch=0,appointmentId='',appointmentVersion=''
-  const startKey=actionKey(),finishKey=actionKey()
+  const startKey=actionKey(),finishKey=actionKey(),editKey=actionKey()
   function reset(){
     photos.drafts.value={}
     epoch++; appointmentId=''; services.value=[]; record.value=null; error.value=''
@@ -32,13 +33,16 @@ export function serviceWork(api:StaffApi){
     const n=++epoch
     record.value=null; checks.value={}; decision.value='';abnormal.value=null;note.value='';summary.value=''
     const [current,visit]=await Promise.all([api.call<S['StaffService']>('/staff/service-records/'+id),
-      api.call<S['StaffAppointmentDetail']>('/staff/appointments/'+appointmentId)])
+      appointmentId?api.call<S['StaffAppointmentDetail']>('/staff/appointments/'+appointmentId):Promise.resolve(null)])
     if(n!==epoch || !api.context.value?.staff_context)return
-    appointmentVersion=visit.appointment_version
+    appointmentVersion=visit?.appointment_version || ''
     record.value=current
     const pre=current.pre_service_check_items
     if(pre?.check_kind==='wash_groom'){
       checks.value=Object.fromEntries(Object.entries(pre).filter(([key])=>parts.some(p=>p.key===key))) as Record<string,Check>
+      decision.value=pre.owner_decision || ''
+    }else if(pre?.check_kind==='independent_care'){
+      checks.value={general:pre.general}
       decision.value=pre.owner_decision || ''
     }
     abnormal.value=current.post_service_has_new_abnormality ?? null
@@ -48,6 +52,11 @@ export function serviceWork(api:StaffApi){
     reset();appointmentId=id
     services.value=links
     if(services.value.length)await openService(services.value[0])
+  }
+  async function order(ids:string[], selected=ids[0]){
+    reset()
+    services.value=ids
+    if(selected)await openService(selected)
   }
   async function convert(a:S['StaffAppointmentDetail']){
     if(busy.value)return
@@ -68,10 +77,21 @@ export function serviceWork(api:StaffApi){
     }finally{busy.value=false}
   }
   function choose(key:string,index:number){
-    const part=parts.find(part=>part.key===key)
-    if(!part?.tags[index])return
-    checks.value[key]={result:index===0?'no_obvious_issue':index===part.tags.length-1?'unable_to_check':'abnormal',tags:[part.tags[index]]}
+    const tags=key==='general'?careTags:parts.find(part=>part.key===key)?.tags
+    if(!tags?.[index])return
+    checks.value[key]={result:index===0?'no_obvious_issue':index===tags.length-1?'unable_to_check':'abnormal',tags:[tags[index]]}
     decision.value=''
+  }
+  function precheck(type:S['ServiceCategory'], stopping=false){
+    const care=type==='other', keys=care?['general']:parts.map(p=>p.key)
+    if(keys.some(key=>!checks.value[key]))
+      throw new Error(care?'请完成护理前检查。':'请逐项完成六项洗前检查。')
+    const flags=keys.filter(key=>checks.value[key].result!=='no_obvious_issue')
+    if(flags.some(key=>!checks.value[key].note?.trim()) || (flags.length && !stopping && decision.value!=='continue'))
+      throw new Error('请记录异常或无法检查的说明，并确认主人同意继续。')
+    return {check_kind:care?'independent_care':'wash_groom',
+      ...Object.fromEntries(keys.map(key=>[key,{...checks.value[key],note:checks.value[key].note?.trim() || undefined}])),
+      ...(stopping?{owner_decision:'stop'}:flags.length?{owner_decision:'continue'}:{})}
   }
   async function change(start:boolean){
     const current=record.value
@@ -83,12 +103,8 @@ export function serviceWork(api:StaffApi){
     try{
       let body:Record<string,unknown>={service_record_version:current.service_record_version}
       if(start){
-        if(parts.some(p=>!checks.value[p.key]))throw new Error('请逐项完成六项洗前检查。')
-        const flags=parts.filter(p=>checks.value[p.key].result!=='no_obvious_issue')
-        if(flags.some(p=>!checks.value[p.key].note?.trim()) || (flags.length && decision.value!=='continue'))
-          throw new Error('请记录异常或无法检查的说明，并确认主人同意继续。')
-        body={...body,appointment_version:appointmentVersion,pre_service_check_items:{
-          check_kind:'wash_groom',...Object.fromEntries(parts.map(({key})=>[key,{...checks.value[key],note:checks.value[key].note?.trim() || undefined}])),...(flags.length?{owner_decision:decision.value}:{})}}
+        body={...body,...(appointmentVersion?{appointment_version:appointmentVersion}:{}),
+          pre_service_check_items:precheck(current.service_type)}
       }else{
         if(abnormal.value===null || (abnormal.value && !note.value.trim()))throw new Error('请确认复检结果，有新增异常时填写说明。')
         let media:S['ServicePhoto'][]
@@ -116,5 +132,31 @@ export function serviceWork(api:StaffApi){
   function removePhoto(group:Group,stage:Stage){
     if(record.value && !busy.value)delete photos.drafts.value[record.value.service_record_id]?.[group+':'+stage]
   }
-  return {record,photoDrafts:photos.drafts,choosePhoto,removePhoto,services,checks,decision,abnormal,note,summary,error,busy,appointment,convert,change,choose,reset,openService}
+  async function edit(action:'cancel'|'interrupt'|'reopen'|'result'|'care-items',input:Record<string,unknown>={}){
+    const row=record.value
+    if(!row || busy.value)return
+    const id=row.service_record_id
+    const isCurrent=()=>record.value?.service_record_id===id && !!api.context.value?.staff_context
+    busy.value=true;error.value=''
+    try{
+      const body:Record<string,unknown>=action==='care-items'
+        ? {order_amount_version:row.order_amount_version,...input}
+        : {service_record_version:row.service_record_version,...input}
+      if(action==='cancel' && decision.value==='stop')body.pre_service_check_items=precheck(row.service_type,true)
+      if(action==='result'){
+        const media=await photos.prepare(id,isCurrent)
+        body.service_summary=summary.value.trim() || null
+        if(media.length)body.media=media
+      }
+      if(!isCurrent())return
+      const signature=[id,action,body]
+      await api.call('/staff/service-records/'+id+'/'+action,action==='result'?'PATCH':'POST',body,editKey(signature))
+      editKey(signature,true)
+      if(action==='result')delete photos.drafts.value[id]
+      if(isCurrent())await openService(id)
+      return true
+    }catch(e){error.value=(e as Error).message}
+    finally{busy.value=false}
+  }
+  return {record,photoDrafts:photos.drafts,choosePhoto,removePhoto,services,checks,decision,abnormal,note,summary,error,busy,appointment,order,convert,change,edit,choose,reset,openService}
 }
