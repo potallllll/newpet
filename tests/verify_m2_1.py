@@ -1,6 +1,7 @@
 """M2.1 executable HTTP acceptance against an isolated MySQL/Redis/JAR stack."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,timezone
+from threading import Barrier
 from urllib.parse import quote
 
 from verify_k2 import http_client, main
@@ -105,9 +106,30 @@ def exercise(base,sql):
     other_preview=api("previewStaffInvitation","POST","/staff-invitations/preview",**unrelated,
                       body={"invite_token":fresh_invite["invite_token"]})
     assert "staff_display_name" not in other_preview
-    rejoined=post("acceptStaffInvitation",invites,disabled_login,"rejoin",
-                  {"invite_token":fresh_invite["invite_token"],"staff_display_name":"重返门店"})
+    rehire_body={"invite_token":fresh_invite["invite_token"],"staff_display_name":"重返门店"}
+    rehire_ready=Barrier(2)
+    def confirm_rehire():
+        rehire_ready.wait(timeout=10)
+        return post("acceptStaffInvitation",invites,disabled_login,"rejoin",rehire_body)
+    def preview_during_rehire():
+        rehire_ready.wait(timeout=10)
+        try:
+            return api("previewStaffInvitation","POST","/staff-invitations/preview",**disabled_login,
+                       body={"invite_token":fresh_invite["invite_token"]})
+        except AssertionError as error:
+            assert error.args[0]==("previewStaffInvitation",409,"STATE_CONFLICT",200),error
+            return None
+    with ThreadPoolExecutor(2) as pool:
+        joining=pool.submit(confirm_rehire)
+        previewing=pool.submit(preview_during_rehire)
+        rejoined=joining.result()
+        concurrent_preview=previewing.result()
     assert rejoined["staff_id"]==staff_id
+    if concurrent_preview is not None:
+        assert concurrent_preview["staff_display_name"]=="小方店员"
+    assert post("acceptStaffInvitation",invites,disabled_login,"rejoin",rehire_body)==rejoined
+    assert sql("SELECT COUNT(*) FROM audit_log WHERE action_key='staff_invite.accept'"
+               f" AND object_id='{fresh_invite['staff_invitation_id']}'")=="1"
     member=login("staff","join","join")
     assert read("getStaffWorkbench","/staff/workbench",member)["business_date"]
     expiring=post("createStaffInvitation","/owner/staff-invitations",owner,"expiring",want=201)
@@ -139,16 +161,22 @@ def exercise(base,sql):
     localpet=post("createLocalPet",cpath+"/pets",member,"create-local-pet",{"pet_name":"附近的小猫","pet_type":"cat","pet_breed":"不详"},want=201)
     assert read("getLocalCustomer",cpath,member)["pets"]==[localpet]
     assert read("listStoreCustomers","/staff/customers?query="+quote("附近的小猫"),member)["items"][0]["customer_id"]==local["customer_id"]
+    assert read("listStoreCustomers","/staff/customers",member)["items"]
+    assert read("listStoreCustomers","/staff/customers?query="+"x"*128,member)["items"]==[]
+    for invalid_query in ("", "x"*129):
+        read("listStoreCustomers","/staff/customers?query="+invalid_query,member,
+             want=400,error="INVALID_REQUEST")
     read("getLocalCustomer",cpath,founder,want=404,error="NOT_FOUND")
     post("createLocalCustomer","/staff/customers",member,"duplicate-mobile",
          {"customer_name":"相同手机号","customer_contact_mobile":"19900000001"},want=409,error="CUSTOMER_LINK_REQUIRED")
 
     slot=(datetime.now(CHINA)+timedelta(days=3)).replace(hour=10,minute=13,second=0,microsecond=0)
     booking={"appointment_type":"wash","requested_start_at":slot.isoformat(),"items":[{"pet_id":"910001","service_item_id":"910001"}]}
-    def book(tag): return post("createAppointment",appt_path,customer,tag,booking,want=201)
+    def book(tag,body=booking): return post("createAppointment",appt_path,customer,tag,body,want=201)
     def staff_path(row): return "/staff/appointments/"+row["appointment_id"]
-    def own_path(row): return appt_path+"/"+row["appointment_id"]
-    def confirm(row,tag): return post("confirmAppointment",staff_path(row)+"/confirm",owner,tag,{"appointment_version":row["appointment_version"]})
+    def own_path(row): return f"/customer/stores/{row['store_id']}/appointments/{row['appointment_id']}"
+    def confirm(row,tag,actor=owner):
+        return post("confirmAppointment",staff_path(row)+"/confirm",actor,tag,{"appointment_version":row["appointment_version"]})
     def propose(row,actor,tag,start,**kw):
         is_staff=actor["audience"]=="staff"
         path=(staff_path(row) if is_staff else own_path(row))+"/reschedule-proposals"
@@ -293,7 +321,6 @@ def exercise(base,sql):
     post("startService",service_path,owner,"old-time-start",{"appointment_version":fresh["appointment_version"],
          "service_record_version":"2","pre_service_check_items":precheck},want=409,error="VERSION_CONFLICT")
     awaiting=propose(changed,customer,"race-with-start",slot+timedelta(hours=2))
-    from threading import Barrier
     ready=Barrier(2)
     def race(action):
         ready.wait()
@@ -399,6 +426,123 @@ def exercise(base,sql):
     assert "ix_audit_object" in plan
     print("PASS distinct 64-bit appointment IDs recover their own reasons; EXPLAIN includes ix_audit_object",flush=True)
 
+    def write_state(row,actor=owner):
+        appointment_id=row["appointment_id"]
+        detail=read("getStaffAppointment",staff_path(row),actor)
+        current_store=detail["store_id"]
+        linked=sql(f"""SELECT o.order_id,o.order_status,o.order_amount_version,
+          r.service_record_id,r.service_internal_status,r.service_record_version,s.settlement_status
+        FROM consumption_order o LEFT JOIN service_record r ON r.store_id=o.store_id AND r.order_id=o.order_id
+        LEFT JOIN order_settlement s ON s.store_id=o.store_id AND s.order_id=o.order_id
+        WHERE o.store_id={current_store} AND o.appointment_id={appointment_id} ORDER BY r.service_record_id""")
+        counts=sql(f"""SELECT
+          (SELECT COUNT(*) FROM appointment_revision WHERE store_id={current_store} AND appointment_id={appointment_id}),
+          (SELECT COUNT(*) FROM audit_log WHERE store_id={current_store}),
+          (SELECT COUNT(*) FROM outbox_event WHERE store_id={current_store})""")
+        return detail,linked,counts
+
+    change_slot=slot+timedelta(minutes=45)
+    boarding=book("boarding-null-validation",{
+        "appointment_type":"boarding","requested_start_at":slot.isoformat(),
+        "boarding_checkout_at":(slot+timedelta(days=2)).isoformat(),
+        "items":[{"pet_id":"910001","service_item_id":None}],
+    })
+    refusal={"pet_id":local_id,"boarding_admission_check_status":"no_obvious_issue",
+             "boarding_admission_decision":"declined"}
+    before=write_state(boarding)
+    for key,checks in (("null-checks",None),("null-notes",[{**refusal,"boarding_admission_notes":None}])):
+        post("cancelStaffAppointment",staff_path(boarding)+"/cancel",owner,key,
+             {"appointment_version":boarding["appointment_version"],"declined_boarding_checks":checks},
+             want=400,error="INVALID_REQUEST")
+        assert write_state(boarding)==before
+    boarding=confirm(boarding,"confirm-null-validation")
+    before=write_state(boarding)
+    for key,fields in (("null-checkout",{"boarding_checkout_at":None}),
+                       ("null-service",{"items":[{"pet_id":local_id,"service_item_id":None}]})):
+        propose(boarding,owner,key,change_slot,fields=fields,want=400,error="INVALID_REQUEST")
+        assert write_state(boarding)==before
+    valid_boarding=propose(boarding,owner,"boarding-fields-omitted",change_slot,
+                           fields={"items":[{"pet_id":local_id}]})
+    assert valid_boarding["active_proposal"]["boarding_checkout_at"]==boarding["boarding_checkout_at"]
+    assert post("cancelStaffAppointment",staff_path(boarding)+"/cancel",owner,"notes-omitted",
+                {"appointment_version":valid_boarding["appointment_version"],"audit_reason":None,
+                 "declined_boarding_checks":[refusal]})["appointment_status"]=="cancelled"
+
+    linked=confirm(book("linked-null-validation"),"linked-null-confirm")
+    post("convertAppointment",staff_path(linked)+"/convert",owner,"linked-null-convert",
+         {"appointment_version":linked["appointment_version"]},want=201)
+    linked=read("getStaffAppointment",staff_path(linked),owner)
+    before=write_state(linked)
+    propose(linked,owner,"wash-null-checkout",change_slot,fields={"boarding_checkout_at":None},
+            want=400,error="INVALID_REQUEST")
+    assert write_state(linked)==before
+    propose(linked,owner,"wrong-pet-namespace",change_slot,
+            fields={"items":[{"pet_id":booking["items"][0]["pet_id"],
+                              "service_item_id":"910001"}]},want=404,error="NOT_FOUND")
+    assert write_state(linked)==before
+    print("PASS strict appointment nulls, legal omissions and staff pet ID isolation preserve the original records",flush=True)
+
+    # Keep the additional write scenarios on the second store's owner so the first
+    # store's owner has room in the rate window for the Vue page probe.
+    second_owner=other_owners[0]
+    second_appt_path=f"/customer/stores/{second_store}/appointments"
+    second_slot=slot+timedelta(hours=3)
+    second_change_slot=second_slot+timedelta(minutes=30)
+    keep_pet={"pet_id":"910001","service_item_id":second_item["service_item_id"]}
+    for decision,actor in (("reject",customer),("withdraw",second_owner)):
+        for attempt in range(2):
+            tag=f"{decision}-{attempt}"
+            active=post("createAppointment",second_appt_path,customer,"cutoff-book-"+tag,
+                        {"appointment_type":"wash","requested_start_at":second_slot.isoformat(),
+                         "items":[keep_pet]},want=201)
+            active=confirm(active,"cutoff-confirm-"+tag,second_owner)
+            offered=propose(active,second_owner,"cutoff-propose-"+tag,second_change_slot)
+            proposal_id=offered["active_proposal"]["reschedule_proposal_id"]
+            sql(f"UPDATE appointment_revision SET change_deadline_at=UTC_TIMESTAMP(3) WHERE appointment_revision_id={proposal_id}")
+            try:
+                decide(offered,actor,"cutoff-decide-"+tag,decision,want=422,error="TIME_WINDOW_CLOSED")
+                break
+            except AssertionError as error:
+                # The reaper can close the proposal between setting the deadline and sending the request.
+                assert error.args[0][1:3]==(409,"STATE_CONFLICT"),error
+                assert sql(f"SELECT revision_status FROM appointment_revision WHERE appointment_revision_id={proposal_id}")=="expired"
+        else:
+            raise AssertionError(f"Could not observe the overdue but pending proposal for {decision}")
+        sql(f"UPDATE appointment_revision SET revision_status='expired' WHERE appointment_revision_id={proposal_id}")
+        decide(offered,actor,"closed-decide-"+decision,decision,want=409,error="STATE_CONFLICT")
+    print("PASS reject and withdraw after deadline, both before and after cleanup",flush=True)
+
+    other_pet=post("createOwnedPet","/customer/pets",customer,"retained-service-pet",
+                   {"pet_name":"关联服务的宠物","pet_type":"dog"},want=201)
+    remove_pet={"pet_id":other_pet["pet_id"],"service_item_id":second_item["service_item_id"]}
+    kept_store_pet=read("getStaffAppointment",staff_path(second_visit),second_owner)["items"][0]["pet_id"]
+    for attachment in ("media","weight"):
+        row=post("createAppointment",second_appt_path,customer,"retained-service-"+attachment,
+                 {"appointment_type":"wash","requested_start_at":second_slot.isoformat(),
+                  "items":[keep_pet,remove_pet]},want=201)
+        row=confirm(row,"retained-confirm-"+attachment,second_owner)
+        order=post("convertAppointment",staff_path(row)+"/convert",second_owner,"retained-convert-"+attachment,
+                   {"appointment_version":row["appointment_version"]},want=201)["order"]["order_id"]
+        service_id,pet_id=sql(f"""SELECT service_record_id,store_pet_id FROM service_record
+        WHERE store_id={second_store} AND order_id={order} AND store_pet_id<>{kept_store_pet}""").split()
+        if attachment=="media":
+            table="service_media"
+            sql(f"""INSERT INTO service_media(store_id,service_record_id,comparison_group,media_side,media_ref,recorded_at)
+            VALUES({second_store},{service_id},'skin','before','synthetic-fixture',UTC_TIMESTAMP(3))""")
+        else:
+            table="pet_weight_record"
+            sql(f"""INSERT INTO pet_weight_record(store_id,store_pet_id,service_record_id,weight_value,
+              weight_measured_at,weight_source_type,created_at)
+            VALUES({second_store},{pet_id},{service_id},5.000,UTC_TIMESTAMP(3),'service',UTC_TIMESTAMP(3))""")
+        current=read("getStaffAppointment",staff_path(row),second_owner)
+        removal=propose(current,customer,"retained-propose-"+attachment,second_change_slot,
+                        fields={"items":[keep_pet]})
+        before=write_state(current,second_owner)
+        decide(removal,second_owner,"retained-accept-"+attachment,"accept",want=409,error="STATE_CONFLICT")
+        assert write_state(current,second_owner)==before
+        assert sql(f"SELECT COUNT(*) FROM {table} WHERE store_id={second_store} AND service_record_id={service_id}")=="1"
+    print("PASS removing pets with service photos or weight records preserves the original order and service",flush=True)
+
     conflict=exchange("customer","conflict")
     proof=api("verifyWeChatPhone","POST","/auth/wechat/phone",token=conflict["challenge_token"],
               body={"wx_phone_code":"local-conflict-phone"})
@@ -414,7 +558,7 @@ def exercise(base,sql):
     read("getSessionContext","/auth/session",live,want=401,error="SESSION_REVOKED")
     # The existing M1 page probe runs after this scenario in the same isolated database.
     sql("UPDATE wechat_binding SET openid='newpet-k1-customer' WHERE platform_user_id=910001 AND appid='YOUR_CUSTOMER_APPID'")
-    overlaps={"exchangeWeChat","verifyWeChatPhone","getSessionContext","getOwnAppointment","confirmAppointment","createAppointment",
+    overlaps={"exchangeWeChat","verifyWeChatPhone","getSessionContext","getOwnAppointment","confirmAppointment","createAppointment","createOwnedPet",
               "getStaffAppointment","getStaffOrder","convertAppointment","startService","listStaffAppointments","listPublicStores"}
     assert len(seen-overlaps)==35,(len(seen-overlaps),sorted(seen-overlaps))
     print("PASS M2.1 35/35 successful operation schemas; same-account rebind and logout revocation",flush=True)

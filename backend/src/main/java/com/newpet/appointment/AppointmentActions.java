@@ -320,7 +320,7 @@ VALUES(?,?,?,'appointment.cancel_linked',?,?,?,?,?,?,UTC_TIMESTAMP(3))
 
     private Map<String, Object> declined(
             JsonNode input, String store, String appt, Map<String, Object> current) {
-        if (!input.hasNonNull("declined_boarding_checks")) return Map.of();
+        if (!input.has("declined_boarding_checks")) return Map.of();
         var checks = input.path("declined_boarding_checks");
         if (!"boarding".equals(current.get("appointment_type"))
                 || !checks.isArray()
@@ -341,7 +341,7 @@ VALUES(?,?,?,'appointment.cancel_linked',?,?,?,?,?,?,UTC_TIMESTAMP(3))
                     || !"declined".equals(text(check, "boarding_admission_decision", 8))
                     || result.containsKey(pet)) throw Fault.bad();
             String note =
-                    check.hasNonNull("boarding_admission_notes")
+                    check.has("boarding_admission_notes")
                             ? text(check, "boarding_admission_notes", 500)
                             : null;
             if (note == null && !status.equals("no_obvious_issue")) throw Fault.bad();
@@ -402,14 +402,15 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
         String reason = reason(input, "store_response_reason");
         String version = version(input, "appointment_version"), action = "appointment.propose";
         Instant requestedStart = instant(text(input, "requested_start_at", 64));
+        Instant requestedCheckout =
+                input.has("boarding_checkout_at")
+                        ? instant(text(input, "boarding_checkout_at", 64))
+                        : null;
         com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
         normalized.put("store_response_reason", reason);
         normalized.put("requested_start_at", requestedStart.toString());
-        if (input.hasNonNull("boarding_checkout_at"))
-            normalized.put(
-                    "boarding_checkout_at",
-                    instant(text(input, "boarding_checkout_at", 64)).toString());
-        else normalized.remove("boarding_checkout_at");
+        if (requestedCheckout != null)
+            normalized.put("boarding_checkout_at", requestedCheckout.toString());
         var shop = policy.shop(store);
         var before = current(actor, store, appt);
         return writes.recorded(
@@ -437,10 +438,10 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                             start = requestedStart,
                             cutoff = deadline(original, start);
                     requireBeforeDeadline(db.now(), cutoff);
-                    if (!boarding && input.hasNonNull("boarding_checkout_at")) throw Fault.bad();
+                    if (!boarding && requestedCheckout != null) throw Fault.bad();
                     Instant checkout =
-                            input.hasNonNull("boarding_checkout_at")
-                                    ? instant(text(input, "boarding_checkout_at", 64))
+                            requestedCheckout != null
+                                    ? requestedCheckout
                                     : time(before, "expected_checkout_at");
                     if (boarding && (checkout == null || !checkout.isAfter(start)))
                         throw new Fault(422, "CHECKOUT_TIME_INVALID");
@@ -557,7 +558,7 @@ WHERE i.store_id=? AND i.customer_id=? AND i.appointment_revision_id=? ORDER BY 
         for (var row : requested) {
             fields(row, "pet_id", "service_item_id");
             String pet = version(row, "pet_id");
-            if (!owned.add(pet) || boarding == row.hasNonNull("service_item_id")) throw Fault.bad();
+            if (!owned.add(pet) || boarding == row.has("service_item_id")) throw Fault.bad();
             String item = boarding ? null : version(row, "service_item_id");
             var existing =
                     saved.stream()
