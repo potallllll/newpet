@@ -295,7 +295,8 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs'):
                 else: raise RuntimeError("backend readiness timeout")
                 run([sys.executable,"scripts/seed_local.py"])
                 scenario(endpoint+"/api/v1",sql)
-                run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
+                if client_probe is not None:
+                    run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
         finally:
             if process and process.poll() is None:
                 process.terminate()

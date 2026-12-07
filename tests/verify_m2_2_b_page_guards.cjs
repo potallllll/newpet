@@ -1,0 +1,100 @@
+// Fast, deterministic tests of the production Vue state/composables. Fake transport ONLY here;
+// the actual HTTP + DB + Vue flow is verify_m2_2_b.py / verify_m2_2_b_clients.cjs.
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const Module=require('node:module')
+const {buildSync}=require('esbuild')
+const {ref}=require('vue')
+const root=path.resolve(__dirname,'..')
+function source(relative){
+  const file=path.join(root,relative)
+  const code=buildSync({entryPoints:[file],bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
+    define:{'import.meta.env.VITE_NEWPET_API_BASE':'"http://127.0.0.1"'}}).outputFiles[0].text
+  const m=new Module(file,module);m.paths=Module._nodeModulePaths(root);m._compile(code,file+'.test.cjs')
+  return m.exports
+}
+async function run(){
+  const {localClock,toInstant,nights,baseFee}=source('apps/shared/boarding-clock.ts')
+  const a='2026-01-01 ',b='2026-01-02 '
+  assert.equal(nights(a+'02:59:59.999',a+'03:00:00'),1)
+  assert.equal(nights(a+'03:00:00',a+'23:59:59'),0)
+  assert.equal(nights(a+'03:00:00',b+'02:59:59.999'),0)
+  assert.equal(nights(a+'03:00:00',b+'03:00:00'),1)
+  assert.equal(nights('2025-12-31 03:00:00',a+'03:00:00'),1)
+  assert.equal(nights('2024-02-28 02:59:59','2024-03-01 03:00:00'),3)
+  assert.equal(nights(a+'03:00:00',a+'03:00:00'),0)
+  assert.throws(()=>nights(b+'03:00:00',a+'03:00:00'))
+  assert.throws(()=>toInstant('2026-02-30 10:00:00'))
+  assert.equal(localClock('2025-12-31T19:00:00Z'),a+'03:00:00')
+  assert.equal(Date.parse(toInstant(a+'03:00:00')),Date.parse('2025-12-31T19:00:00Z'))
+  assert.equal(baseFee('31.25',3),'93.75')
+  assert.equal(baseFee('9007199254740993.99',2),'18014398509481987.98')
+  assert.equal(baseFee('2.01',0),'0.00')
+  const {ownBoarding}=source('apps/customer-miniapp/src/pages/index/boarding.ts')
+  const {boardingWork}=source('apps/staff-miniapp/src/pages/index/boarding.ts')
+  let selected='10',done,called=[]
+  const api={context:ref({entry_mode:'customer',platform_user_id:'1'}),
+             call:async(p)=>{called.push(p);return await new Promise(ok=>{done=ok})}}
+  const customer=ownBoarding(api,()=>selected)
+  const old=customer.open('21')
+  assert.equal(called[0],'/customer/stores/10/boardings/21')
+  selected='11';customer.reset();done({boarding_id:'21',care_timeline:[]})
+  assert.equal(await old,false);assert.equal(customer.row.value,null,'late old-store detail may not repopulate')
+  const staffApi={context:ref({platform_user_id:'8',staff_context:{store_id:'10',staff_id:'8'}}),
+                  call:async()=>{throw Error('frontend guard submitted a request')}}
+  const staff=boardingWork(staffApi,()=>{throw Error('opened cashier')},()=>{throw Error('admitted')},()=>{})
+  staff.prepareVisit({appointment_id:'15',appointment_version:'2',appointment_type:'boarding',appointment_status:'confirmed',
+    confirmed_start_at:'2026-01-01T02:00:00Z',boarding_checkout_at:'2026-01-03T03:00:00Z',customer_id:'1',
+    items:[{pet_id:'2',pet_name:'甲'}]})
+  const pet=staff.admission.value.pets[0]
+  assert.equal(pet.check,'');assert.equal(pet.accepted,false)
+  pet.rate='2.00';pet.checkIn=a+'03:00:00';pet.expected=b+'03:00:00'
+  await staff.admit();assert.match(staff.error.value,/检查/)
+  pet.check='abnormal';pet.accepted=true
+  await staff.admit();assert.match(staff.error.value,/说明/)
+  pet.check='no_obvious_issue';pet.rate='0.00'
+  await staff.admit();assert.match(staff.error.value,/日价/)
+  assert.equal(staff.row.value,null)
+  const r={boarding_id:'17',order_id:'12',customer_id:'1',pet_id:'2',boarding_status:'in_store',row_version:'1',
+    order_amount_version:'1',item_original_unit_price:'20.00',check_in_at:'2026-01-01T00:00:00Z',care_timeline:[]}
+  const writes=[]
+  const retryApi={context:staffApi.context,call:async(p,method,body,key)=>{
+    if(p.endsWith('/care-events')){
+      writes.push({p,method,body:JSON.parse(JSON.stringify(body)),key})
+      if(writes.length===1)throw Error('已提交但回包丢失')
+      return {}
+    }
+    if(p==='/staff/boardings/17')return r
+    if(p==='/staff/orders/12')return {boarding_ids:['17']}
+    if(p==='/staff/customers/1')return {pets:[{pet_id:'2',pet_name:'甲'}]}
+    throw Error('Unexpected call '+p)
+  }}
+  const flow=boardingWork(retryApi,async()=>{},()=>{},()=>{})
+  assert.ok(await flow.open('17'));flow.beginCare()
+  Object.assign(flow.care.value,{type:'walking',at:'2026-01-01 13:00:00',content:'一次遛狗',visibility:'customer_visible'})
+  await flow.saveCare();assert.match(flow.error.value,/回包丢失/)
+  await flow.saveCare();assert.equal(flow.error.value,'')
+  assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.ok(writes[0].key?.length>=8)
+  const {messageInbox}=source('apps/shared/messages.ts')
+  const mail={message_id:'27',read_status:false,jump_target:{kind:'boarding',store_id:'10',boarding_id:'17'}}
+  let finish,allowTarget=false,requests=[]
+  const mailApi={context:api.context,call:async(p,m='GET')=>{
+    requests.push([m,p])
+    if(m==='GET')return await new Promise(resolve=>{finish=resolve})
+    if(m==='POST')return {acknowledged:true}
+    throw Error(m)
+  }}
+  selected='10';const inbox=messageInbox(mailApi,()=>selected,async()=>allowTarget)
+  let listing=inbox.list();finish({items:[mail],next_cursor:null});await listing
+  assert.equal(await inbox.open(mail),false)
+  assert.equal(requests.filter(([m])=>m==='POST').length,0,'failed target read must not mark its notice')
+  allowTarget=true;assert.ok(await inbox.open(mail))
+  assert.deepEqual(requests.filter(([m])=>m==='POST'),[['POST','/messages/27/read?store_id=10']])
+  assert.equal(inbox.rows.value[0].read_status,true)
+  listing=inbox.list();selected='11';inbox.reset();finish({items:[mail],next_cursor:null});await listing
+  assert.deepEqual(inbox.rows.value,[],'late previous-store mailbox must not render on a new store')
+  selected='';listing=inbox.list();finish({items:[],next_cursor:null});await listing
+  assert.ok(!requests.at(-1)[1].includes('store_id='))
+  console.log('PASS production Vue state: Beijing cutoff incl. milliseconds/leap-day, exact fen arithmetic, stale store response dropped, mandatory intake and positive daily rate.')
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

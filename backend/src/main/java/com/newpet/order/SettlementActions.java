@@ -167,11 +167,13 @@ ORDER BY audit_log_id DESC LIMIT 1
                             if (before.get("original_receivable_amount") == null)
                                 throw new Fault(409, "STATE_CONFLICT");
                             checkNoCouponLock(store, settlement);
+                            if ("boarding".equals(root.get("order_type"))) requireDue(store, order, root, before);
                             setFinal(store, order, settlement, amount);
                         }
                         case HOLD -> {
                             if (held) throw new Fault(409, "STATE_CONFLICT");
                             requireDue(store, order, root, before);
+                            if ("boarding".equals(root.get("order_type"))) checkNoCouponLock(store, settlement);
                             db.write(
                                     """
 UPDATE order_settlement SET is_on_hold=TRUE,order_held_at=UTC_TIMESTAMP(3),order_hold_released_at=NULL

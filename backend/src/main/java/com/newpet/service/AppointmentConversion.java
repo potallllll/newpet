@@ -5,6 +5,7 @@ import static com.newpet.core.Data.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newpet.auth.Sessions.Actor;
 import com.newpet.core.*;
+import com.newpet.boarding.BoardingAdmission;
 import com.newpet.order.OrderViews;
 
 import org.springframework.stereotype.Component;
@@ -19,9 +20,11 @@ public class AppointmentConversion {
     private final OrderViews orders;
 
     private final AppointmentOrderLines orderLines;
+    private final BoardingAdmission boardings;
 
     AppointmentConversion(
-            Data db, Writes writes, OrderViews orders, AppointmentOrderLines orderLines) {
+            Data db, Writes writes, OrderViews orders, AppointmentOrderLines orderLines, BoardingAdmission boardings) {
+        this.boardings = boardings;
         this.orderLines = orderLines;
         this.orders = orders;
         this.db = db;
@@ -58,10 +61,12 @@ FROM appointment WHERE store_id=? AND appointment_id=? FOR UPDATE
                     if (!"confirmed".equals(a.get("appointment_status"))
                             || !db.rows(
                                             "SELECT 1 FROM consumption_order WHERE store_id=? AND"
-                                                    + " appointment_id=?",
+                                                    + " appointment_id=? FOR UPDATE",
                                             store,
                                             appt)
                                     .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+                    if ("boarding".equals(a.get("appointment_type")))
+                        return boardings.admit(actor, a.get("customer_id").toString(), appt, input.get("boarded_pets"));
                     if (!"wash_groom".equals(a.get("appointment_type")))
                         throw new Fault(422, "CHECK_REQUIRED");
                     if (input.hasNonNull("boarded_pets")) throw Fault.bad();

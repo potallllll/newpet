@@ -16,6 +16,7 @@
     </view>
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
     <template v-if="phase==='ready'">
+      <MessageCenter :inbox="inbox"/>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
         <view class="heading">我的宠物</view>
@@ -61,7 +62,7 @@
         </button>
         <button class="secondary" v-if="apptCursor" @click="loadOwnAppointments(true)">更多预约</button>
       </view>
-      <view v-if="appointment" class="card">
+      <view id="own-appointment" v-if="appointment" class="card">
         <view class="heading">预约详情</view>
         <view>{{ statusLabel(appointment.appointment_status) }} · {{ types[appointment.appointment_type] }}</view>
         <view>到店时间　{{ displayTime(appointment.confirmed_start_at || appointment.requested_start_at) }}</view>
@@ -110,13 +111,37 @@
         <button class="secondary" v-for="(id,index) in linkedServices" :key="id" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
         <button class="secondary" @click="readBack()">查看最新状态</button>
       </view>
-      <view v-if="ownResult" class="card">
+      <view id="own-service" v-if="ownResult" class="card">
         <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
         <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
         <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
         <button v-if="viewAckFailed" class="secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
+      </view>
+      <view v-if="shop" class="card">
+        <view class="heading">我的寄养 · {{shop.store_name}}</view>
+        <button class="secondary" @click="boarding.list()">查看本店寄养记录</button>
+        <button v-for="r in boardingRows" :key="r.boarding_id" class="secondary" @click="boarding.open(r.boarding_id)">
+          {{petLabel(r.pet_id)}} · {{stayStatus[r.boarding_status]}} · 入住 {{displayTime(r.check_in_at)}}
+        </button>
+        <text v-if="boardingLoaded && !boardingLoading && !boardingRows.length">本店暂无寄养记录</text>
+        <button v-if="boardingNext" class="secondary" @click="boarding.list(true)">更多寄养</button>
+        <template v-if="ownStay">
+          <view id="own-stay" class="heading">{{petLabel(ownStay.pet_id)}} · {{stayStatus[ownStay.boarding_status]}}</view>
+          <view>实际入住　{{localClock(ownStay.check_in_at)}}</view>
+          <view>预计离店　{{localClock(ownStay.expected_checkout_at)}}</view>
+          <view v-if="ownStay.actual_checkout_at">实际离店　{{localClock(ownStay.actual_checkout_at)}} · {{ownStay.boarding_billable_nights}} 晚</view>
+          <view class="heading">照护时间轴</view>
+          <view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="row">
+            {{localClock(event.occurred_at)}} · {{careNames[event.boarding_event_type]}}
+            <view v-if="event.boarding_event_content">{{event.boarding_event_content}}</view>
+            <button v-for="(img,i) in event.boarding_event_media_refs" :key="img" class="secondary" size="mini" @click="boarding.preview(img)">查看照护图片 {{i+1}}</button>
+          </view>
+          <text v-if="!ownStay.care_timeline.length">暂无可见照护动态</text>
+          <button class="secondary" @click="openBill(shop.store_id,ownStay.order_id)">查看寄养原单及各批收款</button>
+        </template>
+        <text v-if="boardingError" class="notice">{{boardingError}}</text>
       </view>
       <view v-if="shop" class="card">
         <view class="heading">我的订单</view>
@@ -127,11 +152,16 @@
         </button>
         <button v-if="billCursor" class="secondary" @click="loadBills(true)">更多订单</button>
       </view>
-      <view v-if="ownBill" class="card">
+      <view id="own-bill" v-if="ownBill" class="card">
         <view class="heading">订单 {{ownBill.order.order_id}}</view>
         <view>{{orderLabels[ownBill.order.customer_visible_status]}}</view>
         <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
         <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
+        <view v-if="ownBill.order.order_type==='boarding'">
+          <view v-for="b in ownBill.settlements" :key="b.settlement_id" class="row">
+            离店批次 {{b.settlement_id}} · {{payLabels[b.payment_status]}} · 应收 ¥{{b.final_receivable_amount ?? '待确认'}} · 实收 ¥{{b.paid_amount}}
+          </view>
+        </view>
         <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>
         <button v-for="(id,index) in billServices" :key="id" class="secondary"
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
@@ -148,6 +178,10 @@ import {onShow,onLoad} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import K2Login from '../../components/K2Login.vue'
+import {ownBoarding} from './boarding'
+import {careNames,localClock} from '../../../../shared/boarding-clock'
+import {focusOpened,messageInbox} from '../../../../shared/messages'
+import MessageCenter from '../../components/MessageCenter.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
 const api=miniapp('customer')
@@ -169,6 +203,18 @@ const resultStore=ref('')
 const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][]>([])
 const billServices=ref<string[]>([])
 const billCursor=ref<string|null>(null),billsLoaded=ref(false)
+const currentStore=()=>shop.value?.store_id || ''
+const boarding=ownBoarding(api,currentStore)
+const {rows:boardingRows,row:ownStay,next:boardingNext,error:boardingError,loaded:boardingLoaded,loading:boardingLoading}=boarding
+const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',completed:'已结算',cancelled:'已取消'}
+const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
+const inbox=messageInbox(api,currentStore,async (t,current)=>{
+  if(t.store_id!==currentStore())return false
+  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id),'own-stay',current)
+  if(t.kind==='order'){await openBill(t.store_id,t.order_id);return focusOpened(ownBill.value?.order.order_id===t.order_id && ownBill.value.order.store_id===t.store_id,'own-bill',current)}
+  if(t.kind==='service'){await readService(t.store_id,t.service_record_id);return focusOpened(ownResult.value?.service_record_id===t.service_record_id && resultStore.value===t.store_id,'own-service',current)}
+  return focusOpened(!!await readBack(t.appointment_id),'own-appointment',current)
+})
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
 let listRequest=0,billRequest=0
@@ -284,14 +330,19 @@ function resetPetForm(){
   editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
 }
 const petKey=actionKey(),bookingKey=actionKey()
-let shopLoad=0,loadedUser=''
+let shopLoad=0,loadedUser='',requestedShop=''
 function serviceLabel(pet:string){
   const item=options.value.find(s=>s.service_item_id===choices.value[pet])
   return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
 }
 function setType(e:any){kind.value=['wash','groom','boarding'][Number(e.detail.value)];choices.value={}}
 async function loadShop(id:string){
-  if(shop.value?.store_id!==id){clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]}
+  const previous=shop.value?.store_id || requestedShop
+  requestedShop=id
+  if(previous!==id){
+    boarding.reset();inbox.reset();clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]
+    if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
+  }
   const version=++shopLoad
   shop.value=null;services.value=[];choices.value={}
   const [store,items,hours]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),
@@ -300,15 +351,20 @@ async function loadShop(id:string){
 }
 async function chooseStore(e:any){try{await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
+let readBackSeq=0
 async function readBack(apptId?:string){
-  if(!context.value)return
+  const seq=++readBackSeq
+  if(!context.value)return false
   const user=context.value.platform_user_id
   const refId=apptId?{store:shop.value?.store_id,id:apptId}:uni.getStorageSync(receipt())
   if(!refId?.store || !refId?.id)return
   try{
     const {data:current,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
-    if(context.value?.platform_user_id===user){appointment.value=current;linkedServices.value=ids;showReschedule.value=false;uni.setStorageSync(receipt(),refId)}
-  }catch(e){error.value=(e as Error).message}
+    if(seq===readBackSeq && context.value?.platform_user_id===user && (!requestedShop || requestedShop===refId.store)){
+      appointment.value=current;linkedServices.value=ids;showReschedule.value=false;uni.setStorageSync(receipt(),refId);return true
+    }
+  }catch(e){if(seq===readBackSeq)error.value=(e as Error).message}
+  return false
 }
 async function loadPrivate(){
   const id=context.value?.platform_user_id
@@ -339,7 +395,7 @@ async function login(){await safe(async()=>{await api.login();await loadPrivate(
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate()})}
 async function signOut(){await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
+watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')

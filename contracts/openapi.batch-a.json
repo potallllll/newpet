@@ -12666,6 +12666,11 @@
       "patch": {
         "operationId": "correctBoardingRate",
         "summary": "首次确认离店前更正本次日价",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "tags": [
           "寄养"
         ],
@@ -13520,6 +13525,11 @@
       "patch": {
         "operationId": "correctBoardingCheckoutTimes",
         "summary": "未收款的原离店批次更正实际时间",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "tags": [
           "寄养"
         ],
@@ -27259,6 +27269,9 @@
           },
           {
             "$ref": "#/components/parameters/listOwnMessages_query_message_priority"
+          },
+          {
+            "$ref": "#/components/parameters/inbox_query_store_id"
           }
         ],
         "responses": {
@@ -27460,6 +27473,9 @@
           },
           {
             "$ref": "#/components/parameters/header_Idempotency_Key"
+          },
+          {
+            "$ref": "#/components/parameters/inbox_query_store_id"
           }
         ],
         "responses": {
@@ -30385,6 +30401,15 @@
           "$ref": "#/components/schemas/Id"
         },
         "description": "仅本店老板可传，按同店当前有效业绩归属筛选，已停用/离职原身份仍可核账，历史无归属按本店老板。"
+      },
+      "inbox_query_store_id": {
+        "name": "store_id",
+        "in": "query",
+        "required": false,
+        "description": "顾客当前选中的门店。省略时顾客仅查看平台个人消息，店员使用当前有效任职门店。",
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        }
       }
     },
     "schemas": {
@@ -33441,6 +33466,16 @@
           },
           "occurred_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "notify_customer": {
+            "type": "boolean",
+            "description": "是否主动提醒。内部照护即使为 true 也不通知顾客。"
+          },
+          "boarding_abnormal_handling_status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
           }
         },
         "required": [
@@ -33487,6 +33522,23 @@
           },
           "row_version": {
             "$ref": "#/components/schemas/Version"
+          },
+          "notify_customer": {
+            "type": "boolean",
+            "description": "是否主动提醒。内部照护即使为 true 也不通知顾客。"
+          },
+          "boarding_abnormal_handling_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "handled"
+            ]
+          },
+          "boarding_abnormal_handling_result": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
           }
         },
         "required": [
@@ -33539,6 +33591,23 @@
           },
           "row_version": {
             "$ref": "#/components/schemas/Version"
+          },
+          "notify_customer": {
+            "type": "boolean",
+            "description": "是否主动提醒。内部照护即使为 true 也不通知顾客。"
+          },
+          "boarding_abnormal_handling_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "handled"
+            ]
+          },
+          "boarding_abnormal_handling_result": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
           }
         },
         "required": [
@@ -33786,6 +33855,22 @@
               "$ref": "#/components/schemas/BoardingCare"
             },
             "minItems": 0
+          },
+          "boarding_belongings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "food",
+                "bowl",
+                "bed",
+                "leash",
+                "toy",
+                "medicine"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 6
           }
         },
         "required": [

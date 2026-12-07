@@ -28,6 +28,22 @@ public class InitialPayments {
 
     private record Tender(String method, BigDecimal amount) {}
 
+    private void completeBoardingOrderIfClosed(String store, String order) {
+        db.write("""
+UPDATE consumption_order o
+SET order_status=IF(
+  NOT EXISTS(SELECT 1 FROM boarding_stay b
+    LEFT JOIN boarding_settlement_item i ON i.store_id=b.store_id AND i.order_id=b.order_id
+      AND i.boarding_id=b.boarding_id
+    WHERE b.store_id=o.store_id AND b.order_id=o.order_id
+      AND (b.boarding_status<>'checked_out' OR i.boarding_id IS NULL))
+  AND NOT EXISTS(SELECT 1 FROM order_settlement s WHERE s.store_id=o.store_id AND s.order_id=o.order_id
+      AND s.settlement_scope='boarding_batch' AND s.settlement_status NOT IN ('paid','waived')),
+  'completed','open'), order_amount_version=order_amount_version+1
+WHERE o.store_id=? AND o.order_id=?
+""", store, order);
+    }
+
     public Map<String, Object> record(
             Actor actor,
             String order,
@@ -68,13 +84,15 @@ public class InitialPayments {
                     if (!"pending".equals(before.get("settlement_status"))
                             || !"open".equals(root.get("order_status")))
                         throw new Fault(409, "STATE_CONFLICT");
-                    // Later batches must post inventory, wallet and coupon facts atomically.
-                    if (!SettlementActions.serviceOrder(root.get("order_type"))
-                            || !"whole_order".equals(before.get("settlement_scope")))
-                        throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
+                    boolean boarding = "boarding".equals(root.get("order_type"))
+                            && "boarding_batch".equals(before.get("settlement_scope"));
+                    boolean service = SettlementActions.serviceOrder(root.get("order_type"))
+                            && "whole_order".equals(before.get("settlement_scope"));
+                    // Product inventory, wallet and coupon posting remain gated in later batches.
+                    if (!boarding && !service) throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
                     settlements.requireDue(store, order, root, before);
 
-                    if (!db.rows(
+                    if (service && !db.rows(
                                     """
 SELECT i.order_item_id FROM consumption_order_item i
 LEFT JOIN service_record r ON r.store_id=i.store_id AND r.order_id=i.order_id AND r.store_pet_id=i.store_pet_id
@@ -109,9 +127,9 @@ LIMIT 1
                     if (input.hasNonNull("coupon_lock_token")
                             || !db.rows(
                                             "SELECT coupon_instance_id FROM coupon_settlement_lock"
-                                                    + " WHERE store_id=? AND order_id=? FOR UPDATE",
+                                                    + " WHERE store_id=? AND settlement_id=? FOR UPDATE",
                                             store,
-                                            order)
+                                            settlement)
                                     .isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");
                     Instant occurred = instant(text(input, "payment_occurred_at", 64)),
                             confirmed = db.now();
@@ -158,7 +176,10 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                             store,
                             order,
                             settlement);
-                    db.write(
+                    // The original order lock serializes all boarding batches. Paying one batch
+                    // must not close the order or mutate pets/batches that were not paid here.
+                    if (boarding) completeBoardingOrderIfClosed(store, order);
+                    else db.write(
                             "UPDATE consumption_order SET"
                                 + " order_status='completed',order_amount_version=order_amount_version+1"
                                 + " WHERE store_id=? AND order_id=?",

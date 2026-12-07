@@ -36,7 +36,8 @@ SELECT CAST(o.order_id AS CHAR) order_id, CAST(o.store_id AS CHAR) store_id, o.o
        WHEN (f.finished=f.n AND f.n>0) OR b.departed>0 THEN 'pending_settlement'
        ELSE 'pending' END customer_visible_status,
   s.original_receivable_amount,s.final_receivable_amount,p.paid_amount,r.refund_amount,
-  s.waived,s.pending,o.created_at
+  s.waived,(COALESCE(s.pending,0)+IF(o.order_type='boarding',COALESCE(b.in_store,0),0)) pending,
+  o.created_at
 FROM selected o
 LEFT JOIN LATERAL (SELECT COUNT(*) n, SUM(service_internal_status='interrupted') interrupted,
   SUM(service_internal_status IN ('completed','interrupted','cancelled')) finished,
@@ -220,7 +221,9 @@ FROM consumption_order WHERE store_id=? AND order_id=?
       WHERE store_id=o.store_id AND order_id=o.order_id AND customer_scope_id=o.customer_scope_id) p
  JOIN LATERAL (SELECT COALESCE(SUM(refund_requested_amount),0) amount FROM refund_record
       WHERE store_id=o.store_id AND order_id=o.order_id) r ON TRUE
- JOIN LATERAL (SELECT COALESCE(SUM(settlement_status='pending'),0) pending,
+ JOIN LATERAL (SELECT COALESCE(SUM(settlement_status='pending'),0)
+      + IF(o.order_type='boarding',(SELECT COUNT(*) FROM boarding_stay b WHERE b.store_id=o.store_id
+          AND b.order_id=o.order_id AND b.boarding_status='in_store'),0) pending,
       COALESCE(SUM(settlement_status='waived'),0) waived FROM order_settlement
       WHERE store_id=o.store_id AND order_id=o.order_id) s ON TRUE)=?
 """);

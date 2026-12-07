@@ -26,10 +26,12 @@ balance_change_type,F-WAL-007,C,registry,OwnWalletLedgerRow,本人钱包流水�
 balance_delta,F-WAL-009,C,registry,OwnWalletLedgerRow,本人钱包流水投影；按对象选择正式字段。
 balance_ledger_id,F-WAL-006,S,registry,OwnWalletLedgerRow,本人钱包流水投影；按对象选择正式字段。
 boarded_pets,,,transport_or_projection,VisitConversionInput,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+boarding_abnormal_handling_result,F-BOARD-027,S,registry,BoardingCare | BoardingCareEdit,按已登记寄养规则处理。
+boarding_abnormal_handling_status,F-BOARD-026,S,registry,BoardingCare | BoardingCareEdit | BoardingCareInput,按已登记寄养规则处理。
 boarding_admission_check_status,F-BOARD-022,S,registry,BoardingPetInput | DeclinedBoardingCheck,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 boarding_admission_decision,F-BOARD-024,S,registry,BoardingPetInput | DeclinedBoardingCheck,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 boarding_admission_notes,F-BOARD-023,S,registry,BoardingPetInput | DeclinedBoardingCheck,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-boarding_belongings,F-BOARD-021,S,registry,BoardingPetInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+boarding_belongings,F-BOARD-021,S,registry,BoardingPetInput | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 boarding_billable_nights,F-BOARD-029,S,registry,CustomerBoarding | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 boarding_checkout_at,F-APPT-010,S,registry,ActiveProposal | AppointmentInput | AppointmentReschedule | AppointmentSummary | CustomerAppointmentDetail | StaffAppointmentDetail | StaffAppointmentSummary,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 boarding_checkout_confirmed_at,F-BOARD-030,S,registry,StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -150,6 +152,7 @@ new_abnormality_note,F-SVC-011,C,registry,FinishService | StaffService,完成检
 new_product,,,transport_or_projection,IntakeLine,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 next_cursor,,,transport_or_projection,AppointmentList | CategoryList | CouponList | CouponTemplateList | CustomerBoardingList | CustomerOrderList | HoldList | MemberList | MessageList | OwnWalletLedgerPage | OwnerPetList | ProductPublicList | ProductStaffList | PublicServiceList | RechargeList | ServiceList | StaffAppointmentList | StaffOrderList | StaffServiceList | StatsOrders | StockIntakeList | StoreBoardingList | StoreBriefList | StoreCustomerList,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 note,,,transport_or_projection,Inspection,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+notify_customer,F-BOARD-014,C,registry,BoardingCare | BoardingCareEdit | BoardingCareInput,按已登记寄养规则处理。
 occurred_at,F-BOARD-009,C,registry,BoardingCare | BoardingCareEdit | BoardingCareInput | CustomerCare | ExternalReceipt | ExternalReceiptResult | OwnWalletLedgerRow | Recharge | RechargeInput | RechargeRefund | RechargeRefundInput | WorkflowEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 on_hand_inventory_qty,F-PROD-026,S,registry,InventoryAdjust | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order,,,transport_or_projection,CustomerOrder | StaffOrder,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
