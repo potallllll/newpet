@@ -7,6 +7,7 @@ import com.newpet.auth.Sessions.Actor;
 import com.newpet.core.Data;
 import com.newpet.core.Fault;
 import com.newpet.core.Writes;
+import com.newpet.inventory.SaleInventory;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
@@ -18,16 +19,19 @@ public class SettlementActions {
     private final OrderViews views;
     private final Writes writes;
 
-    SettlementActions(Data db, OrderViews views, Writes writes) {
+    private final SaleInventory sales;
+
+    SettlementActions(Data db, OrderViews views, Writes writes, SaleInventory sales) {
         this.db = db;
         this.views = views;
         this.writes = writes;
+        this.sales = sales;
     }
 
     public Map<String, Object> lockOrder(String store, String order) {
         return db.one(
                 """
-SELECT CAST(order_amount_version AS CHAR) version,customer_id,order_type,order_status
+SELECT CAST(order_amount_version AS CHAR) version,customer_id,order_type,order_status,order_hold_expires_at,business_scenario
 FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE
 """,
                 store, order);
@@ -71,26 +75,53 @@ WHERE store_id=? AND order_id=? ORDER BY service_record_id FOR UPDATE
                 store, order);
     }
 
-    public void requireDue(String store, String order, Map<String, Object> root, Map<String, Object> settlement) {
-        if (settlement.get("final_receivable_amount") == null)
+    /** Both collection paths use the same business eligibility and lock order. A zero price
+     * makes no service complete and does not prove that an actual checkout or SKU hold exists. */
+    public SaleInventory.Locked requireDue(String store, String order, Map<String, Object> root, Map<String, Object> settlement) {
+        if (settlement.get("original_receivable_amount") == null || settlement.get("final_receivable_amount") == null)
             throw new Fault(409, "STATE_CONFLICT");
         if (serviceOrder(root.get("order_type")) && "whole_order".equals(settlement.get("settlement_scope"))) {
             var services = lockServices(store, order);
             if (services.stream().noneMatch(row -> Set.of("completed", "interrupted").contains(row.get("service_internal_status")))
                     || services.stream().anyMatch(row -> Set.of("not_started", "in_progress").contains(row.get("service_internal_status"))))
                 throw new Fault(409, "STATE_CONFLICT");
+            // Every charge must be linked to a real pet service, even on a partially cancelled order.
+            if (!db.rows("""
+SELECT i.order_item_id FROM consumption_order_item i
+LEFT JOIN service_record r ON r.store_id=i.store_id AND r.order_id=i.order_id AND r.store_pet_id=i.store_pet_id
+WHERE i.store_id=? AND i.order_id=? AND (i.item_kind<>'service' OR r.service_record_id IS NULL)
+LIMIT 1
+""", store, order).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
         } else if ("boarding".equals(root.get("order_type"))
                 && "boarding_batch".equals(settlement.get("settlement_scope"))) {
             var stays = db.rows(
                     """
 SELECT b.boarding_status FROM boarding_settlement_item i JOIN boarding_stay b
  ON b.store_id=i.store_id AND b.order_id=i.order_id AND b.boarding_id=i.boarding_id
-WHERE i.store_id=? AND i.order_id=? AND i.settlement_id=? ORDER BY b.boarding_id FOR UPDATE OF b
+WHERE i.store_id=? AND i.order_id=? AND i.settlement_id=? ORDER BY b.boarding_id FOR UPDATE OF i,b
 """,
                     store, order, settlement.get("settlement_id"));
             if (stays.isEmpty() || stays.stream().anyMatch(row -> !"checked_out".equals(row.get("boarding_status"))))
                 throw new Fault(409, "STATE_CONFLICT");
+        } else if ("product".equals(root.get("order_type")) && "normal".equals(root.get("business_scenario"))
+                && "whole_order".equals(settlement.get("settlement_scope"))) {
+            var held = sales.lock(store, order);
+            sales.requireDue(held, root.get("order_hold_expires_at"));
+            return held;
         } else throw new Fault(409, "STATE_CONFLICT");
+        return null;
+    }
+
+    /** Called only while the order, settlement and product facts are still exclusively
+     * locked. The coupon guard may have waited, so recheck the actual server time. */
+    void sellIfProduct(SaleInventory.Locked held, Map<String,Object> root, boolean waiver) {
+        if (held != null) {
+            sales.requireDue(held, root.get("order_hold_expires_at"));
+            // 03e §13 explicitly disallows waiving an unsellable SKU. By §15.3, delisting
+            // alone does not cancel an earlier valid hold or invalidate actual cash collected.
+            if (waiver) sales.requireSellable(held);
+            sales.sell(held);
+        }
     }
 
     public void advance(String store, String order) {
@@ -161,13 +192,19 @@ ORDER BY audit_log_id DESC LIMIT 1
                 action == Action.CONTACT && contacted == null && note == null ? () -> before : null, () -> {
                     checkVersion(root, version);
                     checkPending(root, before);
+                    // Product orders have expiring reservations, not the manual service/boarding hold queue.
+                    if ("product".equals(root.get("order_type")) && action != Action.ADJUST)
+                        throw new Fault(409, "STATE_CONFLICT");
                     boolean held = Boolean.TRUE.equals(before.get("order_on_hold"));
                     switch (action) {
                         case ADJUST -> {
                             if (before.get("original_receivable_amount") == null)
                                 throw new Fault(409, "STATE_CONFLICT");
+                            SaleInventory.Locked stock = null;
+                            if ("boarding".equals(root.get("order_type")) || "product".equals(root.get("order_type")))
+                                stock = requireDue(store, order, root, before);
                             checkNoCouponLock(store, settlement);
-                            if ("boarding".equals(root.get("order_type"))) requireDue(store, order, root, before);
+                            if (stock != null) sales.requireDue(stock, root.get("order_hold_expires_at"));
                             setFinal(store, order, settlement, amount);
                         }
                         case HOLD -> {

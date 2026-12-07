@@ -294,6 +294,16 @@ class K2Controller {
                         writer("staff"), id(order), id(settlement), body, key, requestId()));
     }
 
+    @PostMapping("/staff/orders/{order}/settlements/{settlement}/waive")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    ResponseEntity<?> waive(
+            @PathVariable String order,
+            @PathVariable String settlement,
+            @RequestBody JsonNode body,
+            @RequestHeader("Idempotency-Key") String key) {
+        return result(200, payments.waive(writer("staff"), id(order), id(settlement), body, key, requestId()));
+    }
+
     @GetMapping("/customer/stores/{store}/orders")
     @Transactional
     ResponseEntity<?> ownOrders(

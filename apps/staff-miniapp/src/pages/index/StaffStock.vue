@@ -47,7 +47,16 @@
         <view>{{p.sku_spec_values?.label || '无规格'}} · {{p.product_enabled?'已上架':'已下架'}} · {{p.inventory_status==='out_of_stock'?'缺货':'有货'}}</view>
         <view>总库存 {{p.on_hand_inventory_qty}}　预占 {{p.reserved_inventory_qty}}　可用 {{p.available_inventory_qty}}</view>
         <view class="actions"><button class="secondary" :disabled="busy" @click="w.editProduct(p)">编辑／上下架</button>
+          <button class="secondary" :disabled="busy" @click="w.beginAdjust(p)">修改库存</button>
           <button class="secondary" :disabled="busy" @click="w.removeProduct(p)">删除误建商品</button></view>
+        <view v-if="adjustment?.row.sku_id===p.sku_id" class="stock-form">
+          <view class="stock-title">盘点纠错 · {{p.product_name}}</view>
+          <text class="muted">只填正确的当前总库存，不改预占或原入库单。当前预占 {{adjustment.row.reserved_inventory_qty}}。</text>
+          <input v-model="adjustment.quantity" :disabled="busy" type="number" placeholder="正确的当前总库存"/>
+          <input v-model="adjustment.reason" maxlength="255" :disabled="busy" placeholder="纠错说明（选填）"/>
+          <button :disabled="busy" @click="w.adjustInventory()">保存库存纠错</button>
+          <button class="secondary" :disabled="busy" @click="adjustment=null">收起</button>
+        </view>
       </view>
     </template>
     <template v-if="view==='intake'">
@@ -99,7 +108,7 @@ import StockProductFields from './StockProductFields.vue'
 const props=defineProps<{work:StockWork}>(),emit=defineEmits<{(e:'close'):void}>()
 const w=props.work
 const {view,busy,error,note,categories,visible,query,enabled,byCategory,editing,editingCategory,
-  productForm,categoryForm,choices,draft,activeId,lines,history,detail}=w
+  productForm,categoryForm,choices,draft,activeId,lines,history,detail,adjustment}=w
 const lookup=ref(''),statusValues=['true','false',''] as const,statusLabels=['已上架','已下架','全部']
 const statusIndex=computed(()=>statusValues.indexOf(enabled.value))
 const groupNames=computed(()=>['全部分类',...categories.value.map(c=>c.product_category_name)])

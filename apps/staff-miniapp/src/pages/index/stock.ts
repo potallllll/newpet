@@ -2,6 +2,8 @@ import {computed,ref,watch} from 'vue'
 import {actionKey,ApiError,miniapp} from '../../../../shared/k2'
 import {blankLine,blankProduct,lineBody,productBody,productFormOf,localDraftNotice} from './stock-form'
 import type {Category,Product,Intake,Line} from './stock-form'
+import {integer} from '../../../../shared/product-sales'
+import type {components} from '../../api-types'
 type Api=ReturnType<typeof miniapp>
 type View='products'|'categories'|'intake'|'history'
 type Page<T>={items:T[],next_cursor:string|null}
@@ -19,12 +21,13 @@ export function stockWork(api:Api){
   const categoryForm=ref(catEmpty()),productForm=ref(blankProduct()),editing=ref(false),editingCategory=ref(false)
   const history=ref<Intake[]>([]),detail=ref<Intake|null>(null),draft=ref<Intake|null>(null),lines=ref<Line[]>([])
   const activeId=ref(''),remembering=ref(false)
+  const adjustment=ref<{row:Product,quantity:string,reason:string}|null>(null)
   const scope=()=>{const ctx=api.context.value, m=ctx?.staff_context
     return ctx?.platform_user_id && m?.store_id && m.staff_id ? [ctx.platform_user_id,m.store_id,m.staff_id].join(':') : ''}
   const visible=computed(()=>products.value.filter(p=>!byCategory.value || p.product_category_id===byCategory.value))
   const fallback=()=>categories.value.find(c=>c.product_category_is_fallback)?.product_category_id??''
   let epoch=0
-  function unbind(){remembering.value=false;draft.value=null;lines.value=[]}
+  function unbind(){remembering.value=false;draft.value=null;lines.value=[];adjustment.value=null}
   function reset(){
     ++epoch;busy.value=false;error.value='';note.value='';view.value='products';products.value=[];categories.value=[];choices.value=[]
     query.value='';enabled.value='true';byCategory.value='';categoryForm.value=catEmpty();productForm.value=blankProduct()
@@ -102,6 +105,20 @@ export function stockWork(api:Api){
     await write<Product>(s,goods+(f.id?'/'+f.id:''),f.id?'PUT':'POST',f.id?{...body,row_version:f.version}:body)
     editing.value=false;await loadProducts(s);note.value='商品已保存'
   })}
+  function beginAdjust(row:Product){
+    if(busy.value)return
+    error.value='';note.value='';editing.value=false
+    adjustment.value={row,quantity:String(row.on_hand_inventory_qty),reason:''}
+  }
+  async function adjustInventory(){await run(async s=>{
+    const f=adjustment.value;if(!f)return
+    const body:components['schemas']['InventoryAdjust']={row_version:f.row.row_version,
+      on_hand_inventory_qty:integer(f.quantity,0),audit_reason:f.reason.trim()||null}
+    const row=await write<Product>(s,goods+'/'+f.row.sku_id+'/inventory-adjustments','POST',body)
+    adjustment.value=null
+    products.value=products.value.map(p=>p.sku_id===row.sku_id?row:p)
+    note.value='库存已核对，总库存 '+row.on_hand_inventory_qty+'、预占 '+row.reserved_inventory_qty+'、可用 '+row.available_inventory_qty+'。'
+  })}
   async function removeProduct(p:Product){await run(async s=>{
     if(p.on_hand_inventory_qty||p.reserved_inventory_qty)throw new Error('有库存或预占的商品不能删除，可改为下架。')
     if(!(await uni.showModal({title:'删除「'+p.product_name+'」？',content:'仅无流水、无业务引用且库存为零的误建商品可删除，删除后不能恢复。',confirmText:'删除商品'})).confirm)return
@@ -176,6 +193,6 @@ export function stockWork(api:Api){
   async function openHistory(id:string){go('history');await run(async s=>{detail.value=await read(s,intakes+'/'+id)})}
   return {view,busy,error,note,query,enabled,byCategory,visible,categories,products,choices,editing,editingCategory,productForm,categoryForm,
     draft,activeId,lines,history,detail,localDraftNotice,open:showProducts,showProducts,showCategories,editCategory,saveCategory,removeCategory,
-    editProduct,saveProduct,removeProduct,start,resume,post,addExisting,addNew,dropLine,showHistory,openHistory,reset}
+    editProduct,saveProduct,removeProduct,adjustment,beginAdjust,adjustInventory,start,resume,post,addExisting,addNew,dropLine,showHistory,openHistory,reset}
 }
 export type StockWork=ReturnType<typeof stockWork>

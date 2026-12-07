@@ -5,7 +5,7 @@ import static com.newpet.core.Data.map;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** Only events whose M2 business transition authorizes a customer notification. */
+/** Only known business transitions with an authorized, actual customer fact may be projected. */
 final class NoticeCatalog {
     private NoticeCatalog() {}
 
@@ -32,6 +32,21 @@ final class NoticeCatalog {
                 JOIN store_pet p ON p.store_id=b.store_id AND p.customer_id=b.customer_id AND p.store_pet_id=b.store_pet_id
                 """, "x", "b.customer_id", "p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL",
                 "x.boarding_event_visibility='customer_visible'"),
+        PRODUCT("order", "order_id", "o.order_id", "consumption_order o", "o", "o.customer_id", "TRUE",
+                """
+                o.order_type='product' AND o.business_scenario='normal'
+                AND CAST(o.order_id AS CHAR) = (e.event_payload->>'$.order_id')
+                """),
+        WAIVER("order", "order_id", "o.order_id",
+                """
+                consumption_order o JOIN order_settlement s ON s.store_id=o.store_id AND s.order_id=o.order_id
+                """, "o", "o.customer_id", "TRUE",
+                """
+                s.settlement_status='waived' AND s.final_receivable_amount=0 AND s.settled_at IS NOT NULL
+                AND CAST(s.settlement_id AS CHAR) = (e.event_payload->>'$.settlement_id')
+                AND NOT EXISTS (SELECT 1 FROM payment_record pay WHERE pay.store_id=s.store_id
+                  AND pay.order_id=s.order_id AND pay.settlement_id=s.settlement_id)
+                """),
         PAYMENT("order", "order_id", "o.order_id",
                 """
                 consumption_order o
@@ -111,6 +126,12 @@ final class NoticeCatalog {
             Map.entry("boarding.checked_in", normal(Source.BOARDING, "宠物已办理入住", "门店已核实实际入住，可在寄养详情查看。")),
             Map.entry("boarding.checked_out", normal(Source.BOARDING, "宠物已办理离店", "该宠物已停止寄养计费。收款状态请以原单为准。")),
             Map.entry("boarding.care", normal(Source.PUBLIC_CARE, "有新的寄养动态", "可在寄养时间轴查看顾客可见的照护更新。")),
+            Map.entry("product.request", normal(Source.PRODUCT, "购买需求已提交", "可在原单查看申请明细，此时尚未成交。")),
+            Map.entry("product.confirm", important(Source.PRODUCT, "门店已确认商品需求", "请打开原单核对本次明细、保留时间与结算状态。")),
+            Map.entry("product.edit", normal(Source.PRODUCT, "门店已调整商品数量", "可在原单核对申请数量及调整后的明细。")),
+            Map.entry("product.cancel", normal(Source.PRODUCT, "商品需求已取消", "本次购买需求已取消，可查看原单记录。")),
+            Map.entry("product.expire", normal(Source.PRODUCT, "商品保留时间已到", "未结算的商品需求已超时取消，可查看原单记录。")),
+            Map.entry("settlement.waived", normal(Source.WAIVER, "已免单，实付0元", "本次结算已确认免单，未产生实际收款。可在原单核对。")),
             Map.entry("payment.initial", normal(Source.PAYMENT, "门店已登记收款", "本批次的实际收款已登记，可在原单核对。")));
 
     static final String STAFF_APPOINTMENT_TYPE = "staff.appointment.create";

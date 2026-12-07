@@ -69,6 +69,10 @@ WHERE a.scope_kind='store' AND a.scope_id=? AND a.media_purpose='product_image' 
         for(var row:rows) view(store,row);
         return map("items",rows,"next_cursor",next);
     }
+    /** Staff whitelist used for an inventory adjustment and its immutable receipt. */
+    Map<String,Object> staffProduct(String store,String sku,boolean lock) {
+        return view(store,raw(store,sku,lock));
+    }
     private Map<String,Object> raw(String store,String sku,boolean lock) {
         return db.one(SKU+" AND p.sku_id=?"+(lock?" FOR UPDATE":""),store,sku);
     }
