@@ -151,6 +151,10 @@ VALUES(?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3))
                             checkMedia(
                                     user, input, "store_business_license_ref", "business_license");
                     String store = insertStore(user, name, address, mobile(user));
+                    db.write("""
+INSERT INTO product_category(store_id,product_category_name,product_category_sort_order,product_category_is_fallback)
+VALUES(?,'其他',0,TRUE)
+""", store);
                     String staff = add(store, user, "老板", "merchant_owner");
                     db.write(
                             "UPDATE store SET"

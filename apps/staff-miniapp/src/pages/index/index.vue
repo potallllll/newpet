@@ -59,7 +59,12 @@
           </view>
         </template>
       </view>
-      <view v-if="staffTab==='business'" class="card">
+      <view v-if="staffTab==='business' && !stockPanel" class="card">
+        <view class="heading">商品处理</view>
+        <button class="secondary" @click="showStock">商品管理 · 分类与人工入库</button>
+      </view>
+      <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
+      <view v-if="staffTab==='business' && !stockPanel" class="card">
         <view class="heading">预约管理</view>
         <picker :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
         <picker :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
@@ -119,7 +124,7 @@
         <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
-      <view v-if="staffTab==='business'" class="card">
+      <view v-if="staffTab==='business' && !stockPanel" class="card">
         <view class="heading">业务</view>
         <button class="secondary" @click="showBoardings('in_store')">寄养管理</button>
         <button class="secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
@@ -374,12 +379,15 @@ import {settlementWork,methodLabels,moneyValue} from './settlement'
 import {serviceWork,parts,photoParts,careTags} from './service'
 import {businessWork,businessViews,businessLabels} from './business'
 import QuickServiceForm from './QuickServiceForm.vue'
+import StaffStock from './StaffStock.vue'
+import {stockWork} from './stock'
 import StaffBoarding from './StaffBoarding.vue'
 import {boardingWork} from './boarding'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 type S=components['schemas']
 const api=miniapp('staff')
+const stock=stockWork(api),stockPanel=ref(false)
 const business=businessWork(api)
 const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,
   filterPhone:businessPhone,dateFrom:businessFrom,dateTo:businessTo,type:businessType,status:businessStatus,payment:businessPayment,
@@ -475,9 +483,14 @@ function closeQuick(){
   if(quickCache)uni.removeStorageSync(quickCache)
   quickCache='';quickMode.value=''
 }
+async function showStock(){
+  selectStaffTab('business');detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
+  stockPanel.value=true;await stock.open()
+}
+function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
-    closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
+    closeStock();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab
   }
 }
@@ -665,9 +678,16 @@ async function open(id:string){
 }
 async function refresh(){
   const previous=context.value?.staff_context
+  const stockView=stockPanel.value?stock.view.value:null
   error.value='';await api.boot()
   const current=context.value?.staff_context
   if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate()
+  else if(stockPanel.value && stockView){
+    if(stockView==='intake') {await stock.open(); if(stock.activeId.value)await stock.resume()}
+    else if(stockView==='categories')await stock.showCategories()
+    else if(stockView==='history')await stock.showHistory()
+    else await stock.showProducts()
+  }
   if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute
   await load()
 }
@@ -692,7 +712,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(){closeStock();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>
