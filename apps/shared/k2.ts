@@ -43,7 +43,8 @@ export function miniapp(audience: Audience) {
   const rebindKey = actionKey()
 
   async function call<T>(path: string, method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE' = 'GET', body?: unknown, key?: string,
-                         credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void): Promise<T> {
+                         credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void,
+                         ifMatchVersion?: string): Promise<T> {
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
     const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
     if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
@@ -51,6 +52,10 @@ export function miniapp(audience: Audience) {
     const header: Record<string,string> = { 'X-Miniapp-Client': audience }
     if (credential) header.Authorization = 'Bearer ' + credential
     if (key) header['Idempotency-Key'] = key
+    if (ifMatchVersion!==undefined) {
+      if(method!=='DELETE' || !/^[1-9]\d{0,19}$/.test(ifMatchVersion)) throw new Error('商品版本无效，请刷新后重试。')
+      header['If-Match']='"'+ifMatchVersion+'"'
+    }
     // WeChat's request API supports POST but does not expose PATCH.
     if (method === 'PATCH') header['X-HTTP-Method-Override'] = 'PATCH'
     let res
