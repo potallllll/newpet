@@ -203,12 +203,12 @@
         <template v-if="service.service_type!=='other' && ['not_started','in_progress','completed'].includes(service.service_internal_status)
           && (!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending')">
           <button class="secondary" :disabled="serviceBusy" @click="toggleCare">追加护理</button>
-          <template v-if="showCare">
+          <template v-if="showCare && careFor===service.service_record_id">
             <picker :range="careItems" range-key="service_item_name" @change="selectCare(Number($event.detail.value))">
               护理项目　{{careItems.find(item=>item.service_item_id===careProject)?.service_item_name || '请选择'}}
             </picker>
             <input v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
-            <button :disabled="serviceBusy" @click="addCare">加入原单</button>
+            <button :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button>
           </template>
         </template>
         <button class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
@@ -410,7 +410,7 @@ const serviceStatus={not_started:'待开始',in_progress:'服务中',completed:'
 const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
 const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
-const serviceReason=ref(''),showCare=ref(false),careProject=ref(''),carePrice=ref('')
+const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
 const careItems=ref<S['ServiceItem'][] >([])
 let quickCache=''
 function closeQuick(){
@@ -480,21 +480,35 @@ async function completeSelected(){
 async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
   const row=service.value
   if(!row)return
+  if(action==='reopen' && settlement.value?.order_id===row.order_id && settlement.value.order_on_hold){
+    serviceError.value='请先解除挂单，再重新处理服务。'
+    return
+  }
+  const reason=serviceReason.value.trim() || null
   if(action!=='result'){
     const titles={cancel:'取消这只宠物的服务？',interrupt:'中止这只宠物的服务？',reopen:'重新处理这只宠物的服务？'}
     if(!(await uni.showModal({title:titles[action]})).confirm)return
   }
-  if(await work.edit(action,{audit_reason:serviceReason.value.trim() || null})){
+  if(service.value?.service_record_id!==row.service_record_id)return
+  if(await work.edit(action,{audit_reason:reason})){
     serviceReason.value='';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
   }
 }
+function clearCare(){
+  showCare.value=false;careFor.value='';careProject.value='';carePrice.value='';careItems.value=[]
+}
 async function toggleCare(){
-  showCare.value=!showCare.value
-  if(!showCare.value)return
-  try{careItems.value=(await api.all<S['ServiceItem']>('/staff/service-items?business_item_category=other'))
-    .filter(row=>row.service_item_enabled)}
-  catch(e){serviceError.value=(e as Error).message}
+  const id=service.value?.service_record_id
+  if(showCare.value || !id){clearCare();return}
+  careFor.value=id;showCare.value=true
+  try{
+    const items=await api.all<S['ServiceItem']>('/staff/service-items?business_item_category=other')
+    if(careFor.value===id && service.value?.service_record_id===id)
+      careItems.value=items.filter(row=>row.service_item_enabled)
+  }catch(e){
+    if(careFor.value===id)serviceError.value=(e as Error).message
+  }
 }
 function selectCare(index:number){
   careProject.value=careItems.value[index]?.service_item_id || ''
@@ -502,14 +516,19 @@ function selectCare(index:number){
 }
 async function addCare(){
   const row=service.value,price=moneyValue(carePrice.value)
-  if(!row || !careProject.value || !price || price==='0.00'){serviceError.value='请选择护理项目并填写大于 0 元的价格。';return}
-  if(await work.edit('care-items',{service_item_id:careProject.value,item_original_unit_price:price})){
-    showCare.value=false;careProject.value='';carePrice.value='';await cashier.open(row.order_id)
+  if(!row || !showCare.value || careFor.value!==row.service_record_id || payBusy.value)return
+  if(!careProject.value || !price || price==='0.00'){serviceError.value='请选择护理项目并填写大于 0 元的价格。';return}
+  const currentSettlement=settlement.value
+  const version=currentSettlement?.order_id===row.order_id ? currentSettlement.order_amount_version : row.order_amount_version
+  if(await work.edit('care-items',{service_item_id:careProject.value,item_original_unit_price:price,order_amount_version:version})
+      && service.value?.service_record_id===row.service_record_id){
+    clearCare()
+    await cashier.open(row.order_id)
   }
 }
-watch(()=>service.value?.service_record_id,(now,prior)=>{
-  if(now && prior && now!==prior){showCare.value=false;careProject.value='';carePrice.value='';serviceReason.value=''}
-})
+watch(()=>service.value?.service_record_id,()=>{
+  clearCare();serviceReason.value=''
+},{flush:'sync'})
 function checkLabel(part:string){return checks.value[part]?.tags?.join('、') || ({no_obvious_issue:'未见明显异常',abnormal:'异常',unable_to_check:'无法检查'} as Record<string,string>)[checks.value[part]?.result] || '请选择'}
 function photoSlot(part:string,side:string){if(service.value && photoDrafts.value[service.value.service_record_id]?.[part+':'+side])return '已选，待提交';return service.value?.media.some(p=>p.comparison_group===part && p.media_stage===side)?'已记录':'暂无'}
 async function convertVisit(){

@@ -61,10 +61,12 @@ FROM service_item WHERE store_id=? AND service_item_id=? FOR UPDATE
         if (!rows.isArray() || rows.isEmpty() || rows.size() > 20) throw Fault.bad();
         var pets = new TreeSet<String>();
         var selected = new ArrayList<Line>();
+        var breeds = new HashMap<String, String>();
         for (var row : rows) {
-            fields(row, "pet_id", "service_item_id", "item_original_unit_price", "pre_service_check_items");
+            fields(row, "pet_id", "service_item_id", "item_original_unit_price", "pre_service_check_items", "pet_breed");
             String pet = version(row, "pet_id"), service = version(row, "service_item_id");
             if (!pets.add(pet) || row.path("pre_service_check_items").isNull()) throw Fault.bad();
+            if (row.has("pet_breed")) breeds.put(pet, text(row, "pet_breed", 64).strip());
             selected.add(new Line(pet, service, money(row, "item_original_unit_price"),
                     row.get("pre_service_check_items")));
         }
@@ -77,13 +79,7 @@ WHERE store_id=? AND customer_id=? FOR UPDATE
                 () -> {
                     if (profile.values().stream().allMatch(value -> value == null || value.toString().isBlank()))
                         throw Fault.bad();
-                    for (String pet : pets) {
-                        var petRow = db.one("""
-SELECT breed FROM store_pet WHERE store_id=? AND customer_id=? AND store_pet_id=? AND archived_at IS NULL FOR UPDATE
-""", store, customer, pet);
-                        if (petRow.get("breed") == null || petRow.get("breed").toString().isBlank())
-                            throw Fault.bad();
-                    }
+                    for (String pet : pets) ensureBreed(actor, store, customer, pet, breeds.get(pet), request);
                     var items = new HashMap<String, Map<String, Object>>();
                     selected.stream().map(Line::service).distinct().sorted()
                             .forEach(id -> items.put(id, item(store, id)));
@@ -128,5 +124,26 @@ VALUES(?,?,'whole_order','pending',?,?,UTC_TIMESTAMP(3))
 """, store, order, total, total);
                     return orders.detail(store, order, null);
                 }, ignored -> {});
+    }
+
+    private void ensureBreed(Actor actor, String store, String customer, String pet, String supplied, String request) {
+        var row = db.one("""
+SELECT breed FROM store_pet WHERE store_id=? AND customer_id=? AND store_pet_id=? AND archived_at IS NULL FOR UPDATE
+""", store, customer, pet);
+        String old = (String) row.get("breed");
+        if (old != null && !old.isBlank()) {
+            if (supplied != null && !old.strip().equals(supplied)) throw new Fault(409, "STATE_CONFLICT");
+            return;
+        }
+        if (supplied == null) throw Fault.bad();
+        db.write("""
+UPDATE store_pet SET breed=? WHERE store_id=? AND customer_id=? AND store_pet_id=?
+""", supplied, store, customer, pet);
+        db.write("""
+INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,
+  old_state,new_state,related_request_id,audit_created_at)
+VALUES(?,?,?,'store_pet.complete_breed','store_pet',?,?,?,?,UTC_TIMESTAMP(3))
+""", store, "merchant_owner".equals(actor.role()) ? "owner" : "staff", actor.staff(), pet,
+                db.encode(map("pet_breed", old)), db.encode(map("pet_breed", supplied)), request);
     }
 }

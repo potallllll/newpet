@@ -35,16 +35,26 @@ public class ServiceActions {
     }
 
     private record LockedService(String store, String order, String settlement, Map<String, Object> root,
-                                 Map<String, Object> amounts, Map<String, Object> current) {}
+                                 Map<String, Object> amounts, Map<String, Object> current,
+                                 Object appointment, Map<String, Object> appointmentBefore) {}
 
     private LockedService lock(String store, String service) {
-        String order = db.one("SELECT CAST(order_id AS CHAR) id FROM service_record WHERE store_id=? AND service_record_id=?",
-                store, service).get("id").toString();
+        var link = db.one("""
+SELECT CAST(o.order_id AS CHAR) id,CAST(o.appointment_id AS CHAR) appointment_id
+FROM service_record r JOIN consumption_order o ON o.store_id=r.store_id AND o.order_id=r.order_id
+WHERE r.store_id=? AND r.service_record_id=?
+""", store, service);
+        String order = link.get("id").toString();
+        Object appointment = link.get("appointment_id");
+        var parent = appointment == null ? Map.<String, Object>of() : db.one("""
+SELECT appointment_status,CAST(appointment_version AS CHAR) appointment_version
+FROM appointment WHERE store_id=? AND appointment_id=? FOR UPDATE
+""", store, appointment);
         var root = settlements.lockOrder(store, order);
         String settlement = settlements.lockWholeSettlement(store, order);
         records.lock(store, service);
         return new LockedService(store, order, settlement, root, orders.staffSettlement(store, order, settlement),
-                records.staff(store, service));
+                records.staff(store, service), appointment, parent);
     }
 
     private static void versionMatches(Map<String, Object> service, String version) {
@@ -92,6 +102,9 @@ public class ServiceActions {
                     versionMatches(state.current(), version);
                     SettlementActions.checkPending(state.root(), state.amounts());
                     if (amountVersion != null) SettlementActions.checkVersion(state.root(), amountVersion);
+                    if (action == Transition.REOPEN && Boolean.TRUE.equals(state.amounts().get("order_on_hold")))
+                        throw new Fault(409, "STATE_CONFLICT");
+                    settlements.checkNoCouponLock(state.store(), state.settlement());
                     if (!action.from.equals(state.current().get("service_internal_status")))
                         throw new Fault(409, "STATE_CONFLICT");
                     if (check != null) ServiceChecks.before(check, state.current().get("service_type").toString(), true);
@@ -114,6 +127,7 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                             db.write("""
 UPDATE consumption_order SET order_status='cancelled' WHERE store_id=? AND order_id=?
 """, state.store(), state.order());
+                            cancelLinkedAppointment(actor, state, request, reason);
                         } else {
                             // Terminal exceptions require the store to confirm this whole order's actual amount.
                             settlements.setFinal(state.store(), state.order(), state.settlement(), amount);
@@ -126,6 +140,37 @@ UPDATE consumption_order SET order_status='cancelled' WHERE store_id=? AND order
                 }, ignored -> {});
         receipt.keySet().removeAll(Set.of("order_status", "settlement"));
         return ServiceRecords.receipt(receipt);
+    }
+
+    private void cancelLinkedAppointment(Actor actor, LockedService state, String request, String reason) {
+        if (!"confirmed".equals(state.appointmentBefore().get("appointment_status"))) return;
+        String store = state.store();
+        Object id = state.appointment();
+        var pending = db.rows("""
+SELECT CAST(appointment_revision_id AS CHAR) id FROM appointment_revision
+WHERE store_id=? AND appointment_id=? AND revision_status='pending' ORDER BY appointment_revision_id FOR UPDATE
+""", store, id).stream().map(row -> row.get("id")).toList();
+        db.write("""
+UPDATE appointment_revision SET revision_status='withdrawn' WHERE store_id=? AND appointment_id=? AND revision_status='pending'
+""", store, id);
+        db.write("""
+UPDATE appointment SET appointment_status='cancelled',appointment_version=appointment_version+1
+WHERE store_id=? AND appointment_id=?
+""", store, id);
+        var versions = db.one("""
+SELECT appointment_status,CAST(appointment_version AS CHAR) appointment_version
+FROM appointment WHERE store_id=? AND appointment_id=?
+""", store, id);
+        var before = new LinkedHashMap<>(state.appointmentBefore());
+        before.put("pending_revision_ids", pending);
+        var after = new LinkedHashMap<>(versions);
+        after.put("withdrawn_revision_ids", pending);
+        db.write("""
+INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,
+  old_state,new_state,related_request_id,audit_reason,audit_created_at)
+VALUES(?,?,?,'appointment.cancel_after_service','appointment',?,?,?,?,?,UTC_TIMESTAMP(3))
+""", store, "merchant_owner".equals(actor.role()) ? "owner" : "staff", actor.staff(), id,
+                db.encode(before), db.encode(after), request, reason);
     }
 
     private static Map<String, Object> transitionAudit(Map<String, Object> row, Map<String, Object> order,
@@ -151,8 +196,7 @@ UPDATE consumption_order SET order_status='cancelled' WHERE store_id=? AND order
                         throw new Fault(409, "STATE_CONFLICT");
                     var item = quickOrders.item(state.store(), itemId);
                     if (!"other".equals(item.get("business_item_category"))) throw Fault.bad();
-                    if (!db.rows("SELECT 1 FROM coupon_settlement_lock WHERE store_id=? AND settlement_id=? FOR UPDATE",
-                            state.store(), state.settlement()).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+                    settlements.checkNoCouponLock(state.store(), state.settlement());
                     quickOrders.insertLine(state.store(), state.root().get("customer_id"), state.order(),
                             state.current().get("pet_id"), price, item);
                     var original = (BigDecimal) db.one("""
@@ -212,12 +256,12 @@ WHERE r.store_id=? AND r.service_record_id=? AND c.platform_user_id=? AND c.bind
 """, store, service, actor.user());
         fields(input, "service_result_version");
         String version = version(input, "service_result_version");
-        if (!"completed".equals(row.get("service_internal_status"))) throw new Fault(409, "STATE_CONFLICT");
-        if (!version.equals(row.get("result_revision"))) throw new Fault(409, "VERSION_CONFLICT");
         var before = map("acknowledged", true, "viewed_result_revision", row.get("viewed_result_revision"));
         var after = map("acknowledged", true, "viewed_result_revision", version);
         writes.recorded(actor, store, "service.viewed", service, key, input, request, null, "service_record",
                 before, result -> service, () -> after, () -> {
+                    if (!"completed".equals(row.get("service_internal_status"))) throw new Fault(409, "STATE_CONFLICT");
+                    if (!version.equals(row.get("result_revision"))) throw new Fault(409, "VERSION_CONFLICT");
                     if (!Objects.equals(before, after))
                         db.write("UPDATE service_record SET viewed_result_revision=? WHERE store_id=? AND service_record_id=?",
                                 version, store, service);
@@ -240,8 +284,6 @@ WHERE r.store_id=? AND r.service_record_id=? AND c.platform_user_id=? AND c.bind
  AND r.service_internal_status IN ('completed','interrupted') AND o.order_status='open'
  AND EXISTS(SELECT 1 FROM order_settlement s WHERE s.store_id=o.store_id AND s.order_id=o.order_id
       AND s.settlement_status='pending')
- AND NOT EXISTS(SELECT 1 FROM service_record p WHERE p.store_id=r.store_id AND p.order_id=r.order_id
-      AND p.service_internal_status IN ('not_started','in_progress'))
 """;
             case "history" -> " AND r.service_internal_status IN ('completed','cancelled','interrupted')";
             default -> throw Fault.bad();

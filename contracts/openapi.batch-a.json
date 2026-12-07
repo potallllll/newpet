@@ -32771,6 +32771,13 @@
           "pet_id": {
             "$ref": "#/components/schemas/Id"
           },
+          "pet_breed": {
+            "description": "仅补齐本店原宠物缺失的品种，已有值保持不变。同值可重试，不同值拒绝。",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
           "service_item_id": {
             "$ref": "#/components/schemas/Id"
           },

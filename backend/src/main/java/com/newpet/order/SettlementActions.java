@@ -99,6 +99,11 @@ WHERE i.store_id=? AND i.order_id=? AND i.settlement_id=? ORDER BY b.boarding_id
                 store, order);
     }
 
+    public void checkNoCouponLock(String store, String settlement) {
+        if (!db.rows("SELECT 1 FROM coupon_settlement_lock WHERE store_id=? AND settlement_id=? FOR UPDATE",
+                store, settlement).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+    }
+
     public void setFinal(String store, String order, String settlement, BigDecimal amount) {
         db.write(
                 "UPDATE order_settlement SET final_receivable_amount=? WHERE store_id=? AND order_id=? AND settlement_id=?",
@@ -161,8 +166,7 @@ ORDER BY audit_log_id DESC LIMIT 1
                         case ADJUST -> {
                             if (before.get("original_receivable_amount") == null)
                                 throw new Fault(409, "STATE_CONFLICT");
-                            if (!db.rows("SELECT 1 FROM coupon_settlement_lock WHERE store_id=? AND settlement_id=? FOR UPDATE",
-                                    store, settlement).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+                            checkNoCouponLock(store, settlement);
                             setFinal(store, order, settlement, amount);
                         }
                         case HOLD -> {

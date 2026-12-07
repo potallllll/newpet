@@ -115,6 +115,7 @@ public class Writes {
         Object actorId = staff ? actor.staff() : actor.user(),
                 scopeId = store == null ? actor.user() : store;
         String scope = store == null ? "user" : "store", kind = staff ? "staff" : "customer";
+        String auditActor = staff && "merchant_owner".equals(actor.role()) ? "owner" : kind;
         String actionScope = target == null ? action : action + "." + target;
         Object canonical = input instanceof CanonicalRequest request ? request.value() : input;
         byte[] hash = digest(canonical);
@@ -149,15 +150,15 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
                         && MessageDigest.isEqual(digest(request.original()), recordedHash)))
             throw new Fault(409, "IDEMPOTENCY_CONFLICT");
         if ("completed".equals(receipt.get("record_state"))) {
-            if (unchangedResult != null && "NOOP".equals(receipt.get("result_code")))
+            boolean noop = "NOOP".equals(receipt.get("result_code"));
+            if (noop && !"audit_log".equals(receipt.get("result_object_type")) && unchangedResult != null)
                 return unchangedResult.get();
             var audit =
                     db.one(
-                            "SELECT object_id,new_state FROM audit_log WHERE audit_log_id=? AND"
-                                    + " actor_id=? AND action_key=? FOR SHARE",
-                            receipt.get("result_object_id"),
-                            actorId,
-                            action);
+                            """
+SELECT object_id,new_state FROM audit_log
+WHERE audit_log_id=? AND actor_id=? AND store_id <=> ? AND action_key=? FOR SHARE
+""", receipt.get("result_object_id"), actorId, store, noop ? "idempotency.noop_receipt" : action);
             if (!staff && store != null && objectType.equals("appointment"))
                 db.one(
                         """
@@ -179,39 +180,31 @@ WHERE a.store_id=? AND a.appointment_id=? AND c.platform_user_id=? AND c.binding
         }
         var result = mutation.get();
         String id = objectId.apply(result);
-        if (unchangedResult != null && Objects.equals(before, result)) {
-            db.write(
-                    "UPDATE idempotency_record SET record_state='completed',result_object_type=?,"
-                            + "result_object_id=?,result_code='NOOP',completed_at=UTC_TIMESTAMP(3)"
-                            + " WHERE idempotency_record_id=?",
-                    objectType,
-                    id,
-                    receipt.get("idempotency_record_id"));
-            return result;
-        }
+        boolean noop = unchangedResult != null && Objects.equals(before, result);
         db.write(
                 """
 INSERT INTO audit_log(store_id,actor_type,actor_id,action_key,object_type,object_id,old_state,new_state,
     related_request_id,audit_reason,audit_created_at) VALUES(?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))
 """,
                 store,
-                staff && "merchant_owner".equals(actor.role()) ? "owner" : kind,
+                auditActor,
                 actorId,
-                action,
+                noop ? "idempotency.noop_receipt" : action,
                 objectType,
                 id,
-                before == null ? null : db.encode(before),
+                noop || before == null ? null : db.encode(before),
                 db.encode(result),
                 requestId,
                 reason);
         String auditId = db.lastId();
-        onSuccess.accept(result);
+        if (!noop) onSuccess.accept(result);
         db.write(
                 """
 UPDATE idempotency_record SET record_state='completed',result_object_type='audit_log',result_object_id=?,
-    result_code='OK',completed_at=UTC_TIMESTAMP(3) WHERE idempotency_record_id=?
+    result_code=?,completed_at=UTC_TIMESTAMP(3) WHERE idempotency_record_id=?
 """,
                 auditId,
+                noop ? "NOOP" : "OK",
                 receipt.get("idempotency_record_id"));
         return result;
     }

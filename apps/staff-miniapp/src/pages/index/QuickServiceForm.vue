@@ -17,7 +17,9 @@
           {{draft.pets[pet.pet_id]?'移出本单':'加入本单'}} · {{pet.pet_name}}
         </button>
         <template v-if="draft.pets[pet.pet_id]">
-          <view>{{pet.pet_name}} · {{pet.pet_breed || '品种待补齐'}}</view>
+          <view>{{pet.pet_name}} · {{pet.pet_breed?.trim() || '品种待补齐'}}</view>
+          <input v-if="!pet.pet_breed?.trim()" v-model="draft.pets[pet.pet_id].breed"
+            placeholder="补齐品种（不明确可填不详）" maxlength="64"/>
           <picker :range="categories" @change="chooseCategory(pet.pet_id,$event.detail.value)">
             服务类型　{{labels[draft.pets[pet.pet_id].category]}}
           </picker>
@@ -64,7 +66,7 @@ import {careTags, parts} from './service'
 import {moneyValue} from './settlement'
 
 type S=components['schemas']
-type PetDraft={category:S['ServiceCategory'],item:string,price:string,checks:Record<string,S['Inspection']>,decision:string}
+type PetDraft={category:S['ServiceCategory'],item:string,price:string,checks:Record<string,S['Inspection']>,decision:string,breed?:string}
 type Draft={customer:string,pets:Record<string,PetDraft>,name:string,mobile:string,wechat:string,petName:string,petType:number,petBreed:string}
 type Pending={signature:string,key:string,body:S['QuickOrder']}
 const props=defineProps<{api:ReturnType<typeof miniapp>,mode:'temporary'|'member'}>()
@@ -121,11 +123,11 @@ async function createPet(){
 }
 function togglePet(id:string){
   if(draft.value.pets[id])delete draft.value.pets[id]
-  else draft.value.pets[id]={category:'wash',item:'',price:'',checks:{},decision:''}
+  else draft.value.pets[id]={category:'wash',item:'',price:'',checks:{},decision:'',breed:''}
   matches.value=[]
 }
 function chooseCategory(id:string,index:string){
-  draft.value.pets[id]={category:kinds[Number(index)],item:'',price:'',checks:{},decision:''}
+  draft.value.pets[id]={category:kinds[Number(index)],item:'',price:'',checks:{},decision:'',breed:draft.value.pets[id].breed}
 }
 function options(id:string){return catalog.value.filter(row=>row.business_item_category===draft.value.pets[id].category)}
 function chooseItem(id:string,index:string){
@@ -143,7 +145,12 @@ function orderBody():S['QuickOrder']{
   const person=selected.value
   if(!person || !Object.keys(draft.value.pets).length)throw new Error('请选择顾客和至少一只宠物。')
   const items=Object.entries(draft.value.pets).map(([id,row])=>{
-    if(!person.pets.find(p=>p.pet_id===id)?.pet_breed)throw new Error('请在顾客资料中补齐宠物品种。')
+    const pet=person.pets.find(p=>p.pet_id===id)
+    if(!pet)throw new Error('该宠物已不在顾客档案中，请重新选择。')
+    const existing=pet.pet_breed?.trim(), entered=row.breed?.trim()
+    if(!existing && !entered)throw new Error('请在本单补齐所选宠物的品种。')
+    // Keep the original payload available for retry after the breed was saved by this request.
+    const breed=(!existing || existing===entered) ? entered : undefined
     const price=moneyValue(row.price)
     if(!row.item || !price)throw new Error('请选择服务项目并填写开单价。')
     const keys=inspections(id).map(part=>part.key)
@@ -154,7 +161,8 @@ function orderBody():S['QuickOrder']{
     const checks=Object.fromEntries(keys.map(key=>[key,{...row.checks[key],note:row.checks[key].note?.trim() || undefined}]))
     const pre={check_kind:row.category==='other'?'independent_care':'wash_groom',...checks,
       ...(hasFinding(id)?{owner_decision:'continue'}:{})} as S['StartablePrecheck']
-    return {pet_id:id,service_item_id:row.item,item_original_unit_price:price,pre_service_check_items:pre}
+    return {pet_id:id,service_item_id:row.item,item_original_unit_price:price,pre_service_check_items:pre,
+      ...(breed ? {pet_breed:breed} : {})}
   })
   return {customer_id:person.customer_id,entry_kind:props.mode,items}
 }
