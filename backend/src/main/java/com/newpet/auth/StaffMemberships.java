@@ -239,13 +239,14 @@ FROM staff_invitation i JOIN store t ON t.store_id=i.store_id WHERE i.invite_tok
         return token;
     }
 
-    private List<Map<String, Object>> previousMember(String store, String user) {
+    private List<Map<String, Object>> previousMember(String store, String user, boolean forUpdate) {
         return db.rows(
                 """
 SELECT CAST(staff_id AS CHAR) staff_id,staff_role,staff_status,staff_display_name,
        CAST(row_version AS CHAR) row_version
-FROM staff WHERE store_id=? AND platform_user_id=? FOR SHARE
-""",
+FROM staff WHERE store_id=? AND platform_user_id=?
+"""
+                        + (forUpdate ? " FOR UPDATE" : " FOR SHARE"),
                 store,
                 user);
     }
@@ -268,7 +269,7 @@ FROM staff WHERE store_id=? AND platform_user_id=? FOR SHARE
                         row.get("staff_invitation_expires_at"),
                         "verified_mobile",
                         mobile(actor.user()));
-        previousMember(row.get("store_id").toString(), actor.user()).stream()
+        previousMember(row.get("store_id").toString(), actor.user(), false).stream()
                 .filter(
                         member ->
                                 "removed".equals(member.get("staff_status"))
@@ -288,7 +289,7 @@ FROM staff WHERE store_id=? AND platform_user_id=? FOR SHARE
         var invitation = invite(token, true);
         String store = invitation.get("store_id").toString(),
                 invitationId = invitation.get("staff_invitation_id").toString();
-        var old = previousMember(store, user);
+        var old = previousMember(store, user, true);
         return writes.recorded(
                 identity(actor),
                 store,
