@@ -24,6 +24,7 @@ query,recommended,,listPublicProducts,公开商品是否推荐的筛选。
 query,service_internal_status,F-SVC-004,listStaffServices,使用对应路由的查询条件及授权范围。
 query,service_type,F-SVC-002,listStaffServices,使用对应路由的查询条件及授权范围。
 query,staff_id,F-CORE-005,getStorePerformance,使用对应路由的查询条件及授权范围。
+query,store_id,F-CORE-003,listOwnMessages | readOwnMessage,消息入口的当前门店选择，服务端仍逐条校验当前权限。
 query,template_state,,listGrantableTemplates,模板读视图枚举；disabled/all 仅老板。
 query,unread_only,,listOwnMessages,只显示本人未读消息。
 query,view,,listStaffAppointments | listStaffBoarding | listStaffServices,按当前路由选择办理视图或历史；每种值仍核验业务权限。

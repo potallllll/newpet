@@ -36,7 +36,7 @@ SELECT CAST(o.order_id AS CHAR) order_id, CAST(o.store_id AS CHAR) store_id, o.o
        WHEN (f.finished=f.n AND f.n>0) OR b.departed>0 THEN 'pending_settlement'
        ELSE 'pending' END customer_visible_status,
   s.original_receivable_amount,s.final_receivable_amount,p.paid_amount,r.refund_amount,
-  s.waived,s.pending,o.created_at
+  s.waived,COALESCE(s.pending,0)+COALESCE(b.in_store,0) pending,o.created_at
 FROM selected o
 LEFT JOIN LATERAL (SELECT COUNT(*) n, SUM(service_internal_status='interrupted') interrupted,
   SUM(service_internal_status IN ('completed','interrupted','cancelled')) finished,
@@ -214,6 +214,7 @@ FROM consumption_order WHERE store_id=? AND order_id=?
         filter.append("""
  AND (SELECT CASE
    WHEN r.amount>0 THEN IF(r.amount>=p.amount,'refunded','partially_refunded')
+   WHEN NOT s.pending AND o.order_type='boarding' AND o.order_status='open' THEN 'unpaid'
    WHEN NOT s.pending AND p.amount>0 THEN 'paid'
    WHEN NOT s.pending AND s.waived THEN 'waived' ELSE 'unpaid' END
  FROM LATERAL (SELECT COALESCE(SUM(total_payment_amount),0) amount FROM payment_record

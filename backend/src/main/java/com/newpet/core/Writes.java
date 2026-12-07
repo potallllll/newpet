@@ -217,6 +217,10 @@ UPDATE idempotency_record SET record_state='completed',result_object_type='audit
     }
 
     public void event(String store, String action, String id, String version) {
+        event(store, action, id, version, map("appointment_id", id, "appointment_version", version));
+    }
+
+    public void event(String store, String action, String id, String version, Object payload) {
         db.write(
                 """
 INSERT INTO outbox_event(store_id,stable_event_key,event_type,subject_id,event_payload,next_attempt_at,created_at)
@@ -226,6 +230,6 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                 action + ":" + id + ":" + version,
                 action,
                 id,
-                db.encode(map("appointment_id", id, "appointment_version", version)));
+                db.encode(payload));
     }
 }

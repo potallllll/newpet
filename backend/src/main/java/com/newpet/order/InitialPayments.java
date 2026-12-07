@@ -69,12 +69,14 @@ public class InitialPayments {
                             || !"open".equals(root.get("order_status")))
                         throw new Fault(409, "STATE_CONFLICT");
                     // Later batches must post inventory, wallet and coupon facts atomically.
-                    if (!SettlementActions.serviceOrder(root.get("order_type"))
-                            || !"whole_order".equals(before.get("settlement_scope")))
+                    boolean boarding = "boarding".equals(root.get("order_type"))
+                            && "boarding_batch".equals(before.get("settlement_scope"));
+                    if (!boarding && (!SettlementActions.serviceOrder(root.get("order_type"))
+                            || !"whole_order".equals(before.get("settlement_scope"))))
                         throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
                     settlements.requireDue(store, order, root, before);
 
-                    if (!db.rows(
+                    if (!boarding && !db.rows(
                                     """
 SELECT i.order_item_id FROM consumption_order_item i
 LEFT JOIN service_record r ON r.store_id=i.store_id AND r.order_id=i.order_id AND r.store_pet_id=i.store_pet_id
@@ -109,9 +111,10 @@ LIMIT 1
                     if (input.hasNonNull("coupon_lock_token")
                             || !db.rows(
                                             "SELECT coupon_instance_id FROM coupon_settlement_lock"
-                                                    + " WHERE store_id=? AND order_id=? FOR UPDATE",
+                                                    + " WHERE store_id=? AND order_id=? AND settlement_id=? FOR UPDATE",
                                             store,
-                                            order)
+                                            order,
+                                            settlement)
                                     .isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");
                     Instant occurred = instant(text(input, "payment_occurred_at", 64)),
                             confirmed = db.now();
@@ -158,12 +161,15 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                             store,
                             order,
                             settlement);
-                    db.write(
-                            "UPDATE consumption_order SET"
-                                + " order_status='completed',order_amount_version=order_amount_version+1"
-                                + " WHERE store_id=? AND order_id=?",
-                            store,
-                            order);
+                    db.write("""
+UPDATE consumption_order o SET order_amount_version=order_amount_version+1,
+  order_status=CASE WHEN o.order_type<>'boarding' OR (
+    NOT EXISTS(SELECT 1 FROM boarding_stay b WHERE b.store_id=o.store_id AND b.order_id=o.order_id AND b.boarding_status='in_store')
+    AND NOT EXISTS(SELECT 1 FROM order_settlement s WHERE s.store_id=o.store_id AND s.order_id=o.order_id
+      AND s.settlement_scope='boarding_batch' AND s.settlement_status NOT IN ('paid','waived'))
+  ) THEN 'completed' ELSE order_status END
+WHERE o.store_id=? AND o.order_id=?
+""", store, order);
                     return map(
                             "payment_record_id",
                             payment,

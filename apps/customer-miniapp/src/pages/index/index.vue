@@ -13,9 +13,26 @@
         <view v-for="row in openHours.store_temporary_closures" :key="row.starts_at">临休　{{displayTime(row.starts_at)}} 至 {{displayTime(row.ends_at)}}</view>
       </view>
       <button class="secondary" @click="refresh">刷新</button>
+      <button v-if="phase==='ready'" class="secondary" @click="inbox.load()">消息</button>
     </view>
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
     <template v-if="phase==='ready'">
+
+      <view class="card" v-if="inboxVisible">
+        <view class="heading">消息</view>
+        <label class="row">仅看重要通知 <switch :checked="inboxImportant" @change="inboxImportant=$event.detail.value;inbox.load()"/></label>
+        <button v-for="row in inboxRows" :key="row.message_id" class="secondary" :disabled="inboxBusy" @click="inbox.open(row)">
+          {{row.read_status?'已读':'未读'}} · {{row.message_priority==='important'?'重要通知':'普通通知'}} · {{row.message_title}}
+        </button>
+        <view v-if="inboxSelected" class="row">
+          <view>{{inboxSelected.message_title}}</view>
+          <text>{{inboxSelected.message_summary}}</text>
+          <button class="secondary" v-if="inboxSelected.jump_target" @click="jumpCustomerMessage(inboxSelected.jump_target)">查看关联记录</button>
+        </view>
+        <button class="secondary" v-if="inboxCursor" :disabled="inboxBusy" @click="inbox.load(true)">更多消息</button>
+        <view v-if="!inboxBusy && !inboxRows.length">暂无消息</view>
+        <text class="notice" v-if="inboxProblem">{{inboxProblem}}</text>
+      </view>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
         <view class="heading">我的宠物</view>
@@ -110,6 +127,30 @@
         <button class="secondary" v-for="(id,index) in linkedServices" :key="id" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
         <button class="secondary" @click="readBack()">查看最新状态</button>
       </view>
+      <view v-if="shop" class="card">
+        <view class="heading">我的寄养</view>
+        <button class="secondary" @click="loadBoardings()">查看本店寄养</button>
+        <button class="secondary" v-for="row in boardingRows" :key="row.boarding_id" @click="readBoarding(row.boarding_id)">
+          {{boardingName(row.pet_id)}} · {{boardingStatus[row.boarding_status]}} · {{displayTime(row.check_in_at)}}
+        </button>
+        <button class="secondary" v-if="boardingCursor" @click="loadBoardings(true)">更多记录</button>
+        <view v-if="boardingLoaded && !boardingRows.length">暂无本店寄养</view>
+      </view>
+      <view v-if="ownBoarding" class="card">
+        <view class="heading">{{boardingName(ownBoarding.pet_id)}} · {{boardingStatus[ownBoarding.boarding_status]}}</view>
+        <view>入住　{{displayTime(ownBoarding.check_in_at)}}</view>
+        <view>预计离店　{{displayTime(ownBoarding.expected_checkout_at)}}</view>
+        <view v-if="ownBoarding.actual_checkout_at">实际离店　{{displayTime(ownBoarding.actual_checkout_at)}} · {{ownBoarding.boarding_billable_nights}} 晚</view>
+        <button class="secondary" v-if="shop" @click="openBill(shop.store_id,ownBoarding.order_id)">查看寄养原单</button>
+        <view class="heading">寄养动态</view>
+        <view v-for="event in ownBoarding.care_timeline" :key="event.boarding_event_id" class="row">
+          {{displayTime(event.occurred_at)}} · {{boardingCareLabels[event.boarding_event_type]}}
+          <view v-if="event.boarding_event_content">{{event.boarding_event_content}}</view>
+          <view v-if="event.boarding_event_media_refs.length">{{event.boarding_event_media_refs.length}} 张照护照片</view>
+        </view>
+        <view v-if="!ownBoarding.care_timeline.length">暂无照护动态</view>
+      </view>
+
       <view v-if="ownResult" class="card">
         <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
@@ -133,10 +174,17 @@
         <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
         <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
         <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>
+        <view v-if="ownBill.order.order_type==='boarding'">
+          <view v-for="batch in ownBill.settlements" :key="batch.settlement_id" class="row">
+            批次 {{batch.settlement_id}} · {{payLabels[batch.payment_status]}} · 应收 ¥{{batch.final_receivable_amount ?? '待确认'}} · 实收 ¥{{batch.paid_amount}}
+          </view>
+          <button class="secondary" @click="loadBoardings()">查看寄养记录</button>
+        </view>
         <button v-for="(id,index) in billServices" :key="id" class="secondary"
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
+      <button class="secondary" @click="inbox.load()">我的消息</button>
       <button class="secondary" @click="signOut">退出登录</button>
     </template>
     <text class="notice" v-if="error">{{ error }}</text>
@@ -148,6 +196,7 @@ import {onShow,onLoad} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import K2Login from '../../components/K2Login.vue'
+import {messageInbox} from '../../../../shared/inbox'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
 const api=miniapp('customer')
@@ -161,6 +210,49 @@ const editing=ref<S['OwnerPet']|null>(null)
 let apptSeq=0
 
 const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
+
+const inbox=messageInbox(api,()=>shop.value?.store_id)
+const {visible:inboxVisible,busy:inboxBusy,important:inboxImportant,messages:inboxRows,
+  selected:inboxSelected,cursor:inboxCursor,problem:inboxProblem}=inbox
+const boardingRows=ref<S['CustomerBoarding'][] >([]), boardingCursor=ref<string|null>(null),boardingLoaded=ref(false)
+const ownBoarding=ref<S['CustomerBoarding']|null>(null)
+const boardingStatus={boarding:'寄养中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消'}
+const boardingCareLabels={feeding:'喂食',walking:'遛狗',cage_cleaning:'清扫笼子',other:'其他'}
+let boardingPage=0, boardingRead=0
+const boardingName=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name||'我的宠物'
+function clearBoardings(){
+  boardingPage++;boardingRead++;boardingRows.value=[];boardingCursor.value=null;boardingLoaded.value=false;ownBoarding.value=null
+  inbox.reset()
+}
+async function loadBoardings(more=false){
+  const store=shop.value?.store_id,user=context.value?.platform_user_id,seq=++boardingPage
+  if(!store || !user || (more && !boardingCursor.value))return
+  try{
+    const query=more?'?cursor='+encodeURIComponent(boardingCursor.value!):''
+    const data=await api.call<S['CustomerBoardingList']>('/customer/stores/'+store+'/boardings'+query)
+    if(seq!==boardingPage || shop.value?.store_id!==store || context.value?.platform_user_id!==user)return
+    boardingRows.value=more?[...boardingRows.value,...data.items]:data.items
+    boardingCursor.value=data.next_cursor;boardingLoaded.value=true
+  }catch(e){if(seq===boardingPage)error.value=(e as Error).message}
+}
+async function readBoarding(id:string){
+  const store=shop.value?.store_id,user=context.value?.platform_user_id,seq=++boardingRead
+  if(!store || !user)return
+  ownBoarding.value=null
+  try{
+    const row=await api.call<S['CustomerBoarding']>('/customer/stores/'+store+'/boardings/'+id)
+    if(seq===boardingRead && shop.value?.store_id===store && context.value?.platform_user_id===user)ownBoarding.value=row
+  }catch(e){if(seq===boardingRead)error.value=(e as Error).message}
+}
+async function jumpCustomerMessage(target:S['MessageTarget']){
+  if(target.store_id!==shop.value?.store_id){error.value='请切换到关联门店查看。';return}
+  switch(target.kind){
+    case 'appointment': return readBack(target.appointment_id)
+    case 'service': return readService(target.store_id,target.service_record_id)
+    case 'boarding': return readBoarding(target.boarding_id)
+    case 'order': return openBill(target.store_id,target.order_id)
+  }
+}
 const pets=ref<S['OwnerPet'][] >([]),services=ref<S['PublicServiceItem'][] >([])
 const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
 const linkedServices=ref<string[]>([])
@@ -291,7 +383,7 @@ function serviceLabel(pet:string){
 }
 function setType(e:any){kind.value=['wash','groom','boarding'][Number(e.detail.value)];choices.value={}}
 async function loadShop(id:string){
-  if(shop.value?.store_id!==id){clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]}
+  if(shop.value?.store_id!==id){clearBoardings();clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]}
   const version=++shopLoad
   shop.value=null;services.value=[];choices.value={}
   const [store,items,hours]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),
@@ -339,7 +431,7 @@ async function login(){await safe(async()=>{await api.login();await loadPrivate(
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate()})}
 async function signOut(){await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
+watch(phase,p=>{if(p!=='ready'){clearBoardings();clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')

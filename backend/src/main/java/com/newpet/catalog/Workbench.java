@@ -64,7 +64,7 @@ SELECT CAST(s.settlement_id AS CHAR) resource_id,CAST(s.order_id AS CHAR) order_
   COALESCE(s.order_held_at,s.created_at) occurred_at
 FROM order_settlement s JOIN consumption_order o ON o.store_id=s.store_id AND o.order_id=s.order_id
 WHERE s.store_id=? AND s.settlement_status='pending' AND o.order_status='open'
-  AND ((s.is_on_hold AND o.order_type='boarding') OR (EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id
+  AND ((s.settlement_scope='boarding_batch' AND o.order_type='boarding') OR (EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id
     AND r.order_id=s.order_id AND r.service_internal_status IN ('completed','interrupted'))
     AND NOT EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id AND r.order_id=s.order_id
        AND r.service_internal_status IN ('not_started','in_progress'))))
@@ -72,6 +72,19 @@ ORDER BY occurred_at,s.settlement_id LIMIT 50
 """,
                         store);
         var exceptions = entries(due, "settlement");
+        var boardingDue = db.rows("""
+SELECT CAST(b.boarding_id AS CHAR) resource_id,CAST(b.order_id AS CHAR) order_id,
+  IF(b.expected_checkout_at<=UTC_TIMESTAMP(3),b.expected_checkout_at,UTC_TIMESTAMP(3)) occurred_at
+FROM boarding_stay b WHERE b.store_id=? AND (
+  (b.boarding_status='in_store' AND b.expected_checkout_at<=UTC_TIMESTAMP(3))
+  OR EXISTS(SELECT 1 FROM boarding_care_event e WHERE e.store_id=b.store_id AND e.boarding_id=b.boarding_id
+    AND (SELECT l.new_state->>'$.boarding_abnormal_handling_status' FROM audit_log l
+      WHERE l.store_id=e.store_id AND l.object_type='boarding_care_event'
+      AND l.object_id=CAST(e.boarding_event_id AS CHAR) AND l.action_key IN ('boarding.care_record','boarding.care_edit')
+      ORDER BY l.audit_log_id DESC LIMIT 1)='pending'))
+ORDER BY occurred_at,b.boarding_id LIMIT 50
+""", store);
+        exceptions.addAll(entries(boardingDue, "boarding"));
         var schedule =
                 db.one(
                         "SELECT store_business_hours,store_temporary_closures FROM store WHERE"
