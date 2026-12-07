@@ -44,6 +44,77 @@ WHERE o.store_id=? AND o.order_id=?
 """, store, order);
     }
 
+    private void completeOrder(String store, String order, Map<String,Object> root) {
+        // Every batch transition already owns the order root. Paying/waiving A must
+        // not close the order while B is still boarding or another batch is unsettled.
+        if ("boarding".equals(root.get("order_type"))) completeBoardingOrderIfClosed(store, order);
+        else db.write("""
+UPDATE consumption_order SET order_status='completed',order_amount_version=order_amount_version+1
+WHERE store_id=? AND order_id=?
+""", store, order);
+    }
+
+    private void requireNoPayment(String store, String order, String settlement) {
+        if (!db.rows("""
+SELECT payment_record_id FROM payment_record WHERE store_id=? AND order_id=? AND settlement_id=?
+LIMIT 1 FOR UPDATE
+""",store,order,settlement).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+    }
+
+    private void checkCoupon(String store, String settlement, JsonNode input, boolean waiver) {
+        // PaymentConfirm (but not WaiveConfirm) allows an explicit null token.
+        boolean hasToken = input.hasNonNull("coupon_lock_token");
+        if (hasToken) {
+            String token = text(input, "coupon_lock_token", 512);
+            if (token.codePoints().anyMatch(cp -> Character.isWhitespace(cp) || Character.isSpaceChar(cp)))
+                throw Fault.bad();
+        } else if (waiver && input.has("coupon_lock_token")) throw Fault.bad();
+        // Keep the initial-payment safeguard on any unresolved coupon record; a waiver
+        // may not take an active lock or redeem a coupon. Coupon posting is outside M3.
+        var locks = db.rows("SELECT coupon_instance_id FROM coupon_settlement_lock WHERE store_id=? AND settlement_id=?"
+                + (waiver ? " AND lock_expires_at>UTC_TIMESTAMP(3)" : "") + " FOR UPDATE", store, settlement);
+        if (hasToken || !locks.isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");
+    }
+
+    public Map<String,Object> waive(Actor actor, String order, String settlement,
+                                    JsonNode input, String key, String request) {
+        fields(input, "order_amount_version", "waiver_reason", "coupon_lock_token");
+        String store = actor.store(), expected = version(input, "order_amount_version");
+        String why = text(input, "waiver_reason", 255).replaceAll("(?U)^[\\s\\uFEFF]+|[\\s\\uFEFF]+$", "");
+        if (why.isEmpty()) throw Fault.bad();
+        var normalized = (com.fasterxml.jackson.databind.node.ObjectNode) input.deepCopy();
+        normalized.put("waiver_reason", why);
+        var root = settlements.lockOrder(store, order);
+        settlements.lockSettlement(store, order, settlement);
+        var before = views.staffSettlement(store, order, settlement);
+        // Replay is checked with the original object still authorized, ahead of any
+        // current version/state/deadline check; replays never post a second sale.
+        return writes.recorded(actor, store, "settlement.waived", settlement, key,
+                new Writes.CanonicalRequest(normalized, input), request, why, "order_settlement", before,
+                result -> settlement, () -> {
+                    SettlementActions.checkVersion(root, expected);
+                    SettlementActions.checkPending(root, before);
+                    var stock = settlements.requireDue(store, order, root, before);
+                    if (new BigDecimal(before.get("final_receivable_amount").toString()).signum() != 0)
+                        throw new Fault(409, "STATE_CONFLICT");
+                    requireNoPayment(store, order, settlement);
+                    checkCoupon(store, settlement, input, true);
+                    settlements.sellIfProduct(stock, root, true);
+                    var now = utc(db.now());
+                    db.write("""
+UPDATE order_settlement SET settlement_status='waived',waiver_reason=?,settled_at=?,
+  order_hold_released_at=IF(is_on_hold,?,order_hold_released_at),is_on_hold=FALSE
+WHERE store_id=? AND order_id=? AND settlement_id=?
+""", why, now, now, store, order, settlement);
+                    completeOrder(store, order, root);
+                    return views.staffSettlement(store, order, settlement);
+                }, result -> db.write("""
+INSERT INTO outbox_event(store_id,stable_event_key,event_type,subject_id,event_payload,next_attempt_at,created_at)
+VALUES(?,?,'settlement.waived',?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+""", store, "settlement.waived:"+settlement, order,
+                        db.encode(map("store_id",store,"order_id",order,"settlement_id",settlement))));
+    }
+
     public Map<String, Object> record(
             Actor actor,
             String order,
@@ -84,24 +155,7 @@ WHERE o.store_id=? AND o.order_id=?
                     if (!"pending".equals(before.get("settlement_status"))
                             || !"open".equals(root.get("order_status")))
                         throw new Fault(409, "STATE_CONFLICT");
-                    boolean boarding = "boarding".equals(root.get("order_type"))
-                            && "boarding_batch".equals(before.get("settlement_scope"));
-                    boolean service = SettlementActions.serviceOrder(root.get("order_type"))
-                            && "whole_order".equals(before.get("settlement_scope"));
-                    // Product inventory, wallet and coupon posting remain gated in later batches.
-                    if (!boarding && !service) throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
-                    settlements.requireDue(store, order, root, before);
-
-                    if (service && !db.rows(
-                                    """
-SELECT i.order_item_id FROM consumption_order_item i
-LEFT JOIN service_record r ON r.store_id=i.store_id AND r.order_id=i.order_id AND r.store_pet_id=i.store_pet_id
-WHERE i.store_id=? AND i.order_id=? AND (i.item_kind<>'service' OR r.service_record_id IS NULL)
-LIMIT 1
-""",
-                                    store,
-                                    order)
-                            .isEmpty()) throw new Fault(409, "STATE_CONFLICT");
+                    var stock = settlements.requireDue(store, order, root, before);
 
                     var rows = input.path("payment_splits");
                     if (!rows.isArray() || rows.isEmpty() || rows.size() > 2) throw Fault.bad();
@@ -124,17 +178,13 @@ LIMIT 1
                     if (total.compareTo(expected) != 0)
                         throw new Fault(422, "PAYMENT_TOTAL_MISMATCH");
                     if (methods.contains("wallet")) throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
-                    if (input.hasNonNull("coupon_lock_token")
-                            || !db.rows(
-                                            "SELECT coupon_instance_id FROM coupon_settlement_lock"
-                                                    + " WHERE store_id=? AND settlement_id=? FOR UPDATE",
-                                            store,
-                                            settlement)
-                                    .isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");
+                    requireNoPayment(store, order, settlement);
+                    checkCoupon(store, settlement, input, false);
                     Instant occurred = instant(text(input, "payment_occurred_at", 64)),
                             confirmed = db.now();
                     if (occurred.isAfter(confirmed) || utc(occurred).getYear() < 1000)
                         throw Fault.bad();
+                    settlements.sellIfProduct(stock, root, false);
                     Object customer = root.get("customer_id");
                     db.write(
                             """
@@ -176,15 +226,7 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                             store,
                             order,
                             settlement);
-                    // The original order lock serializes all boarding batches. Paying one batch
-                    // must not close the order or mutate pets/batches that were not paid here.
-                    if (boarding) completeBoardingOrderIfClosed(store, order);
-                    else db.write(
-                            "UPDATE consumption_order SET"
-                                + " order_status='completed',order_amount_version=order_amount_version+1"
-                                + " WHERE store_id=? AND order_id=?",
-                            store,
-                            order);
+                    completeOrder(store, order, root);
                     return map(
                             "payment_record_id",
                             payment,

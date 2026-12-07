@@ -33,7 +33,8 @@ SELECT CAST(o.order_id AS CHAR) order_id, CAST(o.store_id AS CHAR) store_id, o.o
        WHEN f.interrupted > 0 AND f.finished=f.n THEN 'interrupted'
        WHEN o.order_status='completed' THEN 'completed'
        WHEN f.started > 0 OR (f.finished>0 AND f.finished<f.n) OR b.in_store > 0 THEN 'in_progress'
-       WHEN (f.finished=f.n AND f.n>0) OR b.departed>0 THEN 'pending_settlement'
+       WHEN (f.finished=f.n AND f.n>0) OR b.departed>0
+         OR (o.order_type='product' AND o.order_status='open') THEN 'pending_settlement'
        ELSE 'pending' END customer_visible_status,
   s.original_receivable_amount,s.final_receivable_amount,p.paid_amount,r.refund_amount,
   s.waived,(COALESCE(s.pending,0)+IF(o.order_type='boarding',COALESCE(b.in_store,0),0)) pending,

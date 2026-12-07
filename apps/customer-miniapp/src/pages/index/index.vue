@@ -15,7 +15,15 @@
       <button class="secondary" @click="refresh">刷新</button>
     </view>
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
-    <template v-if="phase==='ready'">
+    <view v-if="shop && !productPanel" class="card">
+      <view class="heading">本店推荐</view>
+      <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary" @click="showProducts(p.product_id)">
+        {{p.product_name}} · ¥{{p.sale_price}} · {{p.inventory_status==='available'?'有货':'暂时无货'}}
+      </button>
+      <button class="secondary" @click="showProducts()">查看本店商品</button>
+    </view>
+    <CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/>
+    <template v-if="phase==='ready' && !productPanel">
       <MessageCenter :inbox="inbox"/>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
@@ -167,8 +175,8 @@
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
-      <button class="secondary" @click="signOut">退出登录</button>
     </template>
+    <button v-if="phase==='ready'" class="secondary" @click="signOut">退出登录</button>
     <text class="notice" v-if="error">{{ error }}</text>
   </view>
 </template>
@@ -179,6 +187,8 @@ import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import K2Login from '../../components/K2Login.vue'
 import {ownBoarding} from './boarding'
+import CustomerProducts from './CustomerProducts.vue'
+import {customerProducts} from './products'
 import {careNames,localClock} from '../../../../shared/boarding-clock'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
@@ -204,6 +214,26 @@ const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][
 const billServices=ref<string[]>([])
 const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const currentStore=()=>shop.value?.store_id || ''
+const products=customerProducts(api,currentStore),productPanel=ref(false)
+const shopRecommendations=ref<S['ProductPublic'][] >([])
+let recommendationsSeq=0
+async function recommend(id:string){
+  const seq=++recommendationsSeq
+  shopRecommendations.value=[]
+  if(!id)return
+  try{
+    const row=await api.call<S['ProductPublicList']>('/stores/'+id+'/products?recommended=true&limit=6','GET',undefined,undefined,'')
+    if(seq===recommendationsSeq && currentStore()===id)shopRecommendations.value=row.items
+  }catch{/* Optional recommendations must not prevent opening the catalogue. */}
+}
+async function showProducts(productId?:string){
+  if(!currentStore())return
+  productPanel.value=true
+  if(productId)await products.openProduct(productId)
+  else await products.showProducts()
+}
+function closeProducts(){productPanel.value=false;products.close()}
+watch(currentStore,id=>{void recommend(id)},{flush:'sync'})
 const boarding=ownBoarding(api,currentStore)
 const {rows:boardingRows,row:ownStay,next:boardingNext,error:boardingError,loaded:boardingLoaded,loading:boardingLoading}=boarding
 const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',completed:'已结算',cancelled:'已取消'}
@@ -340,7 +370,7 @@ async function loadShop(id:string){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
-    boarding.reset();inbox.reset();clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]
+    closeProducts();boarding.reset();inbox.reset();clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
   const version=++shopLoad
@@ -389,12 +419,15 @@ async function refresh(){
     const id=list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
     if(id)await loadShop(id);else {shop.value=null;services.value=[]}
   }
-  try{await Promise.all([catalog(),api.boot().then(loadPrivate)])}catch(e){error.value=(e as Error).message}
+  try{
+    await Promise.all([catalog(),api.boot().then(loadPrivate)])
+    if(productPanel.value && currentStore())await products.showProducts()
+  }catch(e){error.value=(e as Error).message}
 }
-async function login(){await safe(async()=>{await api.login();await loadPrivate()})}
-async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate()})}
-async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate()})}
-async function signOut(){await safe(api.logout)}
+async function login(){await safe(async()=>{await api.login();await loadPrivate();if(productPanel.value)await products.showProducts()})}
+async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()})}
+async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()})}
+async function signOut(){closeProducts();await safe(api.logout)}
 watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}

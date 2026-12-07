@@ -1,5 +1,6 @@
-import {ref} from 'vue'
+import {ref,watch} from 'vue'
 import type {components} from '../../api-types'
+import {staffScope} from '../../../../shared/product-sales'
 import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
 
 type S=components['schemas']
@@ -17,17 +18,21 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
   const finalAmount=ref(''),reason=ref(''),contactNote=ref(''),contactDay=ref(''),contactTime=ref('')
   const key=actionKey(),changeKey=actionKey()
   let generation=0
+  const waiverReason=ref(''),waiveKey=actionKey()
   function reset(){
     generation++;order.value=null;current.value=null;busy.value=false;error.value=''
     day.value='';time.value='';amount.value='';method.value=-1
-    finalAmount.value='';reason.value='';contactNote.value='';contactDay.value='';contactTime.value=''
+    finalAmount.value='';reason.value='';waiverReason.value='';contactNote.value='';contactDay.value='';contactTime.value=''
   }
+  watch(()=>staffScope(api),reset,{flush:'sync'})
   async function open(id:string,settlementId?:string){
     reset()
+    if(!staffScope(api))return
     const seq=generation
     busy.value=true
     try{
       const row=await api.call<S['StaffOrder']>('/staff/orders/'+id)
+      if(seq!==generation)return
       const target=row.settlements.find(s=>settlementId?s.settlement_id===settlementId:s.settlement_scope==='whole_order')
       if(!target){
         if(!settlementId && row.order.order_type==='boarding'){if(seq===generation)order.value=row;return}
@@ -74,6 +79,30 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
       error.value=[failure,error.value].filter(Boolean).join(' ')
     }
   }
+  async function waive(){
+    const row=current.value,original=order.value
+    if(!row||!original||busy.value||row.settlement_status!=='pending')return
+    const explanation=waiverReason.value.trim()
+    if(!explanation||[...explanation].length>255){error.value='请填写免单原因（最多 255 字）。';return}
+    if(row.final_receivable_amount!=='0.00'){error.value='请先把最终应收调整为 0，再确认免单。';return}
+    if(row.coupon_instance_id){error.value='本批已锁券，不能绕过券锁免单。';return}
+    const seq=generation,path='/staff/orders/'+row.order_id+'/settlements/'+row.settlement_id+'/waive'
+    const body:S['WaiveConfirm']={order_amount_version:row.order_amount_version,waiver_reason:explanation}
+    const identity=[staffScope(api),path,body]
+    busy.value=true;error.value=''
+    let failure=''
+    try{
+      await api.call<S['Settlement']>(path,'POST',body,waiveKey(identity))
+      if(seq===generation)waiveKey(identity,true)
+    }catch(e){failure=(e as Error).message}
+    if(seq!==generation)return
+    // If the acknowledgement was lost, inspect the same settlement before allowing any retry.
+    await open(row.order_id,row.settlement_id)
+    if(seq+1===generation && failure && current.value?.settlement_status!=='waived'){
+      if(current.value?.settlement_status==='pending')waiverReason.value=explanation
+      error.value=[failure,error.value].filter(Boolean).join(' ')
+    }
+  }
   async function change(action:'receivable'|'hold'|'release-hold'|'hold-contact'){
     const row=current.value
     if(!row || busy.value || row.settlement_status!=='pending')return
@@ -100,5 +129,5 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     }catch(e){if(seq===generation)error.value=(e as Error).message}
     finally{if(seq===generation)busy.value=false}
   }
-  return {order,current,day,time,amount,method,busy,error,finalAmount,reason,contactDay,contactTime,contactNote,reset,open,record,change}
+  return {order,current,day,time,amount,method,busy,error,finalAmount,reason,contactDay,contactTime,contactNote,waiverReason,reset,open,record,waive,change}
 }

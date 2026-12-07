@@ -246,7 +246,7 @@ def port():
         return sock.getsockname()[1]
 
 
-def main(scenario=exercise, client_probe='verify_k2_clients.cjs'):
+def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_control=False, server_env=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java",default="java")
     args=parser.parse_args()
@@ -280,27 +280,45 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs'):
                 raise RuntimeError(result.stderr.decode(errors="replace"))
             return result.stdout.decode().strip()
         process=None
-        try:
-            run(cli+["up","-d","--wait"])
-            with (work/"server.log").open("wb") as log:
-                process=subprocess.Popen([args.java,"-jar",str(jar)],cwd=work,env=env,stdout=log,stderr=subprocess.STDOUT)
-                endpoint=f"http://127.0.0.1:{server}"
-                for _ in range(100):
-                    if process.poll() is not None: raise RuntimeError("backend exited at startup")
-                    try:
-                        with urlopen(endpoint+"/actuator/health/readiness",timeout=2) as r:
-                            if json.load(r)["status"]=="UP": break
-                    except (URLError,TimeoutError): pass
-                    time.sleep(.5)
-                else: raise RuntimeError("backend readiness timeout")
-                run([sys.executable,"scripts/seed_local.py"])
-                scenario(endpoint+"/api/v1",sql)
-                if client_probe is not None:
-                    run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
-        finally:
+        endpoint=f"http://127.0.0.1:{server}"
+        log_path=work/"server.log"
+        def stop():
             if process and process.poll() is None:
                 process.terminate()
                 process.wait(timeout=20)
+
+        def start(*, overrides=None, clock=None):
+            """Restart only this JVM. Optional fixed session timestamp is for exact-boundary SQL tests."""
+            nonlocal process
+            stop()
+            child_env={**env,**(server_env or {}),**(overrides or {})}
+            if clock is not None:
+                if not str(clock).replace(".", "", 1).isascii() or not str(clock).replace(".", "", 1).isdecimal():
+                    raise ValueError("clock must be UNIX seconds")
+                child_env["NEWPET_DB_URL"]+="&sessionVariables=timestamp="+str(clock)
+            with log_path.open("wb") as log:
+                process=subprocess.Popen([args.java,"-jar",str(jar)],cwd=work,env=child_env,stdout=log,stderr=subprocess.STDOUT)
+                for _ in range(100):
+                    if process.poll() is not None: break
+                    try:
+                        with urlopen(endpoint+"/actuator/health/readiness",timeout=2) as r:
+                            if json.load(r)["status"]=="UP": return
+                    except (URLError,TimeoutError): pass
+                    time.sleep(.5)
+                raise RuntimeError("backend readiness failure\n"+log_path.read_text(encoding="utf-8",errors="replace")[-12000:])
+
+        try:
+            run(cli+["up","-d","--wait"])
+            start()
+            run([sys.executable,"scripts/seed_local.py"])
+            if server_control:
+                scenario(endpoint+"/api/v1",sql,start)
+            else:
+                scenario(endpoint+"/api/v1",sql)
+            if client_probe is not None:
+                run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
+        finally:
+            stop()
             run(cli+["down","--volumes"])
 
 

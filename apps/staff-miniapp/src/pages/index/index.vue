@@ -59,12 +59,15 @@
           </view>
         </template>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel" class="card">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
         <view class="heading">商品处理</view>
-        <button class="secondary" @click="showStock">商品管理 · 分类与人工入库</button>
+        <button class="secondary" @click="showProductOrders()">商品需求 · 待处理与待付款</button>
+        <button class="secondary" @click="showProductOrders(undefined,true)">柜台商品开单</button>
+        <button class="secondary" @click="showStock">商品管理 · 分类、入库与库存纠错</button>
       </view>
       <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
-      <view v-if="staffTab==='business' && !stockPanel" class="card">
+      <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
         <view class="heading">预约管理</view>
         <picker :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
         <picker :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
@@ -124,7 +127,7 @@
         <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel" class="card">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
         <view class="heading">业务</view>
         <button class="secondary" @click="showBoardings('in_store')">寄养管理</button>
         <button class="secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
@@ -252,13 +255,13 @@
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
-          <template v-if="settlement.settlement_status==='pending' && bill.order.order_type!=='product'">
+          <template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
             <input type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
-            <input v-model="settlementReason" placeholder="改应收／挂单原因（选填）" maxlength="255"/>
+            <input v-model="settlementReason" :placeholder="bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'" maxlength="255"/>
             <button class="secondary" :disabled="payBusy || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
-            <button v-if="!settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
+            <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
               class="secondary" :disabled="payBusy" @click="cashier.change('hold')">挂单</button>
-            <template v-if="settlement.order_on_hold">
+            <template v-if="bill.order.order_type!=='product' && settlement.order_on_hold">
               <picker mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
               <picker mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
               <input v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
@@ -274,9 +277,14 @@
             <picker mode="time" :value="payTime" @change="payTime=$event.detail.value">实际收款时间　{{payTime}}</picker>
             <button :disabled="payBusy" @click="cashier.record()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
           </template>
-          <view v-else-if="settlement.settled_at">已结算　{{displayTime(settlement.settled_at)}}</view>
-          <view v-else-if="settlement.settlement_status==='pending' && settlement.final_receivable_amount==='0.00'">待结算 · 当前应收为 0 元。零元不是已付款，不生成虚假收款。</view>
-          <view v-else-if="settlement.settlement_status==='pending'">完成本单服务并确认应收后可收款</view>
+          <template v-else-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'">
+            <view>当前应收为 0 元，尚未结算。</view>
+            <textarea v-model="waiverReason" :disabled="payBusy || !!settlement.coupon_instance_id" placeholder="免单原因（必填）" maxlength="255"/>
+            <view v-if="bill.order.order_type==='product'">确认免单即成交，并一次出库。不登记虚假付款。</view>
+            <button :disabled="payBusy || !waiverReason.trim() || !!settlement.coupon_instance_id" @click="cashier.waive()">确认免单</button>
+          </template>
+          <view v-else-if="settlement.settled_at">{{settlement.settlement_status==='waived'?'已免单':'已结算'}}　{{displayTime(settlement.settled_at)}}</view>
+          <view v-else-if="settlement.settlement_status==='pending'">{{bill.order.order_type==='product'?'门店确认预占并核对应收后才可收款或免单':'完成本单业务并确认应收后才可收款或免单'}}</view>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
       <view v-if="staffTab==='me'" class="card">
@@ -380,6 +388,8 @@ import {serviceWork,parts,photoParts,careTags} from './service'
 import {businessWork,businessViews,businessLabels} from './business'
 import QuickServiceForm from './QuickServiceForm.vue'
 import StaffStock from './StaffStock.vue'
+import StaffProductOrders from './StaffProductOrders.vue'
+import {staffProductOrders} from './product-orders'
 import {stockWork} from './stock'
 import StaffBoarding from './StaffBoarding.vue'
 import {boardingWork} from './boarding'
@@ -388,6 +398,7 @@ import MessageCenter from '../../components/MessageCenter.vue'
 type S=components['schemas']
 const api=miniapp('staff')
 const stock=stockWork(api),stockPanel=ref(false)
+const productOrders=staffProductOrders(api),productOrderPanel=ref(false)
 const business=businessWork(api)
 const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,
   filterPhone:businessPhone,dateFrom:businessFrom,dateTo:businessTo,type:businessType,status:businessStatus,payment:businessPayment,
@@ -431,7 +442,7 @@ async function openTask(entry:S['WorkflowEntry']){
 }
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
-const {finalAmount:newReceivable,reason:settlementReason,contactDay,contactTime,contactNote}=cashier
+const {finalAmount:newReceivable,reason:settlementReason,waiverReason,contactDay,contactTime,contactNote}=cashier
 const dueForPayment=computed(()=>settlement.value?.settlement_scope==='boarding_batch'
   ? settlement.value.settlement_status==='pending' && settlement.value.boarding_ids.length>0
   : ['pending_settlement','interrupted'].includes(bill.value?.order.customer_visible_status || ''))
@@ -443,6 +454,7 @@ const boarding=boardingWork(api,cashier.open,(_order,source)=>{
 watch(()=>cashier.current.value,settled=>{
   const bill=cashier.order.value
   if(settled?.settlement_scope==='boarding_batch' && bill)boarding.syncOrder(bill)
+  if(bill?.order.order_type==='product')productOrders.syncOrder(bill)
 },{flush:'sync'})
 const inbox=messageInbox(api,()=>api.context.value?.staff_context?.store_id || '',async (target,current)=>{
   if(target.store_id!==api.context.value?.staff_context?.store_id)return false
@@ -484,13 +496,30 @@ function closeQuick(){
   quickCache='';quickMode.value=''
 }
 async function showStock(){
-  selectStaffTab('business');detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
+  selectStaffTab('business');closeProductOrders();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
   stockPanel.value=true;await stock.open()
+}
+async function showProductOrders(orderId?:string,counter=false){
+  selectStaffTab('business');closeStock();cashier.reset();detailRequest++;detail.value=null
+  work.reset();boardPanel.value=false;boarding.clearSelection();productOrderPanel.value=true
+  if(orderId)await productOrders.openOrder(orderId)
+  else if(counter)await productOrders.showCounter()
+  else await productOrders.load()
+}
+function closeProductOrders(){const wasOpen=productOrderPanel.value;productOrderPanel.value=false;productOrders.reset();if(wasOpen)cashier.reset()}
+watch(()=>[productOrders.view.value,productOrders.order.value?.order.order_id] as const,([,id],previous)=>{
+  if(productOrderPanel.value && previous?.[1]!==undefined && previous[1]!==id)cashier.reset()
+},{flush:'sync'})
+async function payProductOrder(id:string){
+  if(!productOrderPanel.value)return
+  await cashier.open(id)
+  return focusOpened(bill.value?.order.order_id===id && !!settlement.value,'staff-settlement',
+    ()=>productOrderPanel.value && productOrders.order.value?.order.order_id===id)
 }
 function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
-    closeStock();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
+    closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab
   }
 }
@@ -508,6 +537,7 @@ function itemLabel(row:S['StaffService']){
   return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
 }
 async function openBusinessOrder(order:S['StaffOrder'],id?:string){
+  if(order.order.order_type==='product')return showProductOrders(order.order.order_id)
   detailRequest++;detail.value=null
   boardPanel.value=false;boarding.clearSelection()
   try{
@@ -679,9 +709,11 @@ async function open(id:string){
 async function refresh(){
   const previous=context.value?.staff_context
   const stockView=stockPanel.value?stock.view.value:null
+  const hadProductPanel=productOrderPanel.value
   error.value='';await api.boot()
   const current=context.value?.staff_context
   if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate()
+  else if(hadProductPanel && productOrderPanel.value)await productOrders.load()
   else if(stockPanel.value && stockView){
     if(stockView==='intake') {await stock.open(); if(stock.activeId.value)await stock.resume()}
     else if(stockView==='categories')await stock.showCategories()
@@ -694,7 +726,7 @@ async function refresh(){
 function resumeInvite(){if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute}
 async function login(){await api.login();resumeInvite();await load()}
 async function rebind(){await api.rebind();resumeInvite();await load()}
-async function signOut(){try{await api.logout();inviteRoute=''}catch(e){error.value=(e as Error).message}}
+async function signOut(){closeProductOrders();try{await api.logout();inviteRoute=''}catch(e){error.value=(e as Error).message}}
 async function phone(code:string){await api.phone(code);resumeInvite();await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}
 function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];detailRequest++;detail.value=null;load()}
@@ -712,7 +744,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){closeStock();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(){closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

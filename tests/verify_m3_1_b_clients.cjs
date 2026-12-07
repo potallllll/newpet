@@ -1,0 +1,275 @@
+// Real index page setup, real feature component templates, synthetic device bridge only.
+// Every business request crosses localhost HTTP into the isolated MySQL/Redis backend.
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
+const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild')
+const {createSSRApp}=require('vue'),{renderToString}=require('@vue/server-renderer')
+const {mount,storage}=require('./verify_k2_clients.cjs')
+const base=new URL(process.argv[2])
+assert.equal(base.hostname,'127.0.0.1')
+const STORE='910001',OWN='/customer/stores/'+STORE,PUBLIC='/stores/'+STORE+'/products'
+const staffPath='/staff/orders'
+const key=role=>storage.get('newpet:'+role+':token')
+const trace=[]
+const deviceRequest=global.uni.request
+global.uni.request=args=>{
+  const u=new URL(args.url)
+  assert.equal(u.origin,base.origin)
+  trace.push({path:u.pathname.replace('/api/v1',''),query:Object.fromEntries(u.searchParams),method:args.method,
+    role:args.header['X-Miniapp-Client'],authorized:Object.hasOwn(args.header,'Authorization'),key:args.header['Idempotency-Key'],data:args.data})
+  return deviceRequest(args)
+}
+global.uni.showModal=async()=>({confirm:true,cancel:false})
+const check=(w)=>assert.equal(w.error.value,'')
+const id=row=>row.order.order_id
+const status=row=>row.order.customer_visible_status
+const ids=rows=>rows.map(id)
+const compare=(a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0
+const byTime=(x,y)=>Date.parse(x)-Date.parse(y)
+
+async function req(p,{role='staff',method='GET',body,token=key(role)}={}){
+  const hdr={'Content-Type':'application/json','X-Miniapp-Client':role}
+  if(token)hdr.Authorization='Bearer '+token
+  const res=await fetch(base.href+p,{method,headers:hdr,body:body===undefined?undefined:JSON.stringify(body)})
+  const out=await res.json()
+  assert.ok(res.ok,p+' '+res.status+' '+out.code)
+  return out.data
+}
+async function tokenB(){
+  const opts={method:'POST',body:{wx_login_code:'local-founder'},token:null}
+  const a=await req('/auth/wechat/exchange',opts)
+  assert.equal(a.state,'authenticated')
+  assert.notEqual(a.context.staff_context.store_id,STORE)
+  return {access:a.access_token,store:a.context.staff_context.store_id}
+}
+const cache=new Map()
+async function panel(role,name,work,listeners={}){
+  const file=path.resolve(__dirname,'../apps/'+role+'-miniapp/src/pages/index/'+name+'.vue')
+  if(!cache.has(file)){
+    const native=tag=>['view','text','picker','switch','scroll-view'].includes(tag)
+    const result=await build({entryPoints:[file],bundle:true,write:false,format:'cjs',platform:'node',external:['vue'],
+      define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(base.href)},
+      plugins:[{name:'compile-real-miniapp-component',setup(ctx){
+        ctx.onLoad({filter:/\.vue$/},({path:name})=>{
+          const {descriptor,errors}=parse(fs.readFileSync(name,'utf8'),{filename:name,templateParseOptions:{isCustomElement:native}})
+          assert.deepEqual(errors,[])
+          const {content}=compileScript(descriptor,{id:path.basename(name),inlineTemplate:true,
+            templateOptions:{compilerOptions:{isCustomElement:native}}})
+          return {contents:content,loader:'ts',resolveDir:path.dirname(name)}
+        })
+      }}]})
+    const mod=new Module(file,module);mod.paths=Module._nodeModulePaths(path.dirname(file))
+    mod._compile(result.outputFiles[0].text,file+'.cjs');cache.set(file,mod.exports.default)
+  }
+  const c=cache.get(file)
+  let vnodes
+  const app=createSSRApp({...c,setup(props,ctx){
+    const render=c.setup(props,ctx)
+    return (...args)=>{vnodes=render(...args);return vnodes}
+  }},{work,...listeners})
+  const html=await renderToString(app)
+  const flatten=x=>!x?[]:Array.isArray(x)?x.flatMap(flatten):typeof x==='object'?[x,...flatten(x.children)]:[]
+  const content=x=>Array.isArray(x)?x.map(content).join(''):x&&typeof x==='object'?content(x.children):String(x??'')
+  function click(text,index=0){
+    const b=flatten(vnodes).filter(node=>node.type==='button'&&content(node).includes(text))[index]
+    assert.ok(b && !b.props?.disabled && typeof b.props?.onClick==='function','Missing enabled button '+text)
+    return b.props.onClick({})
+  }
+  return {html,click}
+}
+
+function hold(match){
+  const original=global.uni.request
+  let wake,release,once=true
+  const arrived=new Promise(ok=>{wake=ok}),blocked=new Promise(ok=>{release=ok})
+  global.uni.request=async args=>{
+    const reply=await original(args)
+    if(once && match(new URL(args.url),args)){
+      once=false;wake(reply);await blocked
+    }
+    return reply
+  }
+  return {async wait(){
+    let timer
+    try{return await Promise.race([arrived,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error('Real HTTP did not arrive')),12000)})])}
+    finally{clearTimeout(timer)}
+  },release,close(){release();global.uni.request=original}}
+}
+
+async function run(){
+  const cust=await mount('customer'),staff=await mount('staff')
+  const c=cust.page,s=staff.page
+  // Mount calls set the synthetic WeChat app audience. Login each role in the real page in that
+  // corresponding context. Cold sessions later use the same storage bridge, not fake account data.
+  await s.login();assert.equal(s.phase.value,'ready',s.error.value)
+  // Set only the simulated wx login code for the customer call; all API authentication is real.
+  const login=global.uni.login
+  global.uni.login=async()=>({code:'local-customer'})
+  try {await c.login()} finally {global.uni.login=login}
+  assert.equal(c.phase.value,'ready',c.error.value)
+  assert.equal(c.shop.value.store_id,STORE)
+  const alternate=await tokenB()
+  const productPage=()=>panel('customer','CustomerProducts',c.products)
+  const staffPage=()=>panel('staff','StaffProductOrders',s.productOrders)
+  const p=c.products,w=s.productOrders
+  await c.showProducts();check(p)
+  assert.deepEqual(new Set(p.catalog.value.map(p=>p.product_name)),new Set(['M31B Vue freezer','M31B Vue companion']))
+  const frozen=p.catalog.value.find(x=>x.product_name==='M31B Vue freezer')
+  assert.ok(frozen && frozen.product_id!==frozen.sku_id)
+  assert.ok((await productPage()).html.includes(frozen.product_name))
+  await p.openProduct(frozen.product_id);check(p)
+  assert.equal(p.product.value.sku_id,frozen.sku_id)
+  p.quantity.value='2'
+  await (await productPage()).click('加入购物车');check(p)
+  await p.showCart();check(p)
+  const publicCalls=trace.filter(x=>x.path===PUBLIC)
+  assert.ok(publicCalls.length>=2 && publicCalls.every(x=>!x.authorized))
+  assert.ok(trace.some(x=>x.path===OWN+'/cart'&&x.authorized))
+  assert.equal(p.cart.value.items[0].cart_quantity,2)
+  assert.ok((await productPage()).html.includes(frozen.product_name))
+  async function stock(sku=frozen.sku_id){
+    const row=(await req('/staff/products?limit=50')).items.find(q=>q.sku_id===sku)
+    return [row.on_hand_inventory_qty,row.reserved_inventory_qty,row.available_inventory_qty]
+  }
+  assert.deepEqual(await stock(),[5,0,5])
+
+  // Drop only the committed response, not the POST. The real pending-recovery action must use
+  // the same original request/key and read back its receipt without creating a second order.
+  const orig=global.uni.request
+  let delayed
+  global.uni.request=async args=>{
+    const reply=await orig(args)
+    if(!delayed && args.method==='POST' && new URL(args.url).pathname.endsWith('/product-requests')){
+      assert.equal(reply.statusCode,201)
+      delayed={id:id(reply.data.data),key:args.header['Idempotency-Key']}
+      throw Error('Fixture deliberately drops a real response after commit')
+    }
+    return reply
+  }
+  try {await (await productPage()).click('提交购买需求')} finally {global.uni.request=orig}
+  assert.ok(delayed && p.pending.value && !p.order.value)
+  assert.deepEqual(await stock(),[5,0,5])
+  await (await productPage()).click('核实上次提交');check(p)
+  assert.equal(id(p.order.value),delayed.id)
+  const requests=trace.filter(x=>x.path===OWN+'/product-requests')
+  assert.equal(requests.length,2)
+  assert.equal(requests[0].key,requests[1].key);assert.deepEqual(requests[0].data,requests[1].data)
+  assert.equal(status(p.order.value),'pending')
+  const oid=delayed.id
+
+  await s.showProductOrders();check(w)
+  const pending=w.groups.value.pending,due=w.groups.value.due,history=w.groups.value.history
+  assert.equal(pending.length,52)
+  assert.ok(trace.some(x=>x.path===staffPath&&x.query.order_type==='product'&&x.query.cursor))
+  assert.deepEqual(ids(pending),ids([...pending].sort((a,b)=>byTime(a.order.created_at,b.order.created_at)||compare(id(a),id(b)))))
+  assert.equal(due.length,4);assert.equal(history.length,1)
+  assert.equal(due.at(-1).order_hold_expires_at,null)
+  assert.ok(byTime(due[0].order_hold_expires_at,due[1].order_hold_expires_at)<0)
+  assert.equal(due[1].order_hold_expires_at,due[2].order_hold_expires_at)
+  assert.ok(compare(id(due[1]),id(due[2]))<0)
+  const set1=new Set([...ids(pending),...ids(due),...ids(history)])
+  assert.equal(set1.size,57)
+  assert.ok((await staffPage()).html.includes('待处理'))
+  w.group.value='due';assert.ok((await staffPage()).html.includes('待付款'))
+  w.group.value='history';assert.ok((await staffPage()).html.includes('历史记录'));w.group.value='pending'
+  w.orderNumber.value=oid
+  assert.ok(w.groups.value.pending.every(o=>id(o).includes(oid)))
+  w.orderNumber.value=''
+  w.productName.value='not a displayed product';assert.equal(w.groups.value.pending.length,0)
+  w.productName.value=''
+
+  const start=trace.length
+  w.phone.value='19900000001'
+  await (await staffPage()).click('查找本店顾客');check(w)
+  const around=trace.slice(start)
+  assert.ok(around.some(x=>x.path==='/staff/customers'&&x.query.query==='19900000001'))
+  assert.ok(!around.some(x=>x.path===staffPath),'Search selected a customer automatically')
+  assert.equal(w.selectedCustomer.value,null)
+  assert.deepEqual(new Set(w.customers.value.map(x=>x.customer_id)).size,2)
+  assert.ok(!w.customers.value.some(x=>x.customer_name==='19900000001'),'Name/WeChat-only result leaked into phone choices')
+  const phoneMatch=w.customers.value.find(x=>x.customer_id===STORE)
+  assert.ok(phoneMatch)
+  await (await staffPage()).click('选择 '+phoneMatch.customer_name);check(w)
+  assert.equal(w.selectedCustomer.value.customer_id,STORE)
+  assert.ok(trace.slice(start).some(x=>x.path===staffPath&&x.query.customer_id===STORE&&x.query.order_type==='product'))
+  await w.openOrder(oid);check(w)
+  await (await staffPage()).click('改单／移除商品');check(w)
+  assert.ok(!(await staffPage()).html.includes('更改最终应收（选填'))
+  const editStart=trace.length
+  w.edit.value.amount='0.00'
+  await w.saveEdit();check(w)
+  const pendingEdit=trace.slice(editStart).find(x=>x.path===staffPath.replace('/orders','/product-orders')+'/'+oid+'/items')
+  assert.ok(pendingEdit && !Object.hasOwn(pendingEdit.data,'final_receivable_amount'))
+  assert.equal(status(w.order.value),'pending')
+  await (await staffPage()).click('核对并确认需求');check(w)
+  assert.equal(w.edit.value.staff,'','Attribution must require an explicit selection')
+  const actor=w.attribution.value.find(x=>x.id===STORE)
+  assert.ok(actor)
+  w.edit.value.staff=actor.id
+  w.edit.value.amount='20.00'
+  await (await staffPage()).click('确认并预占');check(w)
+  assert.equal(status(w.order.value),'pending_settlement')
+  assert.deepEqual(await stock(),[5,2,3])
+  await p.openOrder(oid);check(p);assert.equal(status(p.order.value),'pending_settlement')
+  await s.payProductOrder(oid)
+  const cash=s.cashier;check(cash)
+  assert.equal(cash.current.value.final_receivable_amount,'20.00')
+  cash.amount.value='20.00';cash.method.value=0
+  await cash.record();check(cash)
+  assert.equal(cash.current.value.settlement_status,'paid')
+  assert.deepEqual(await stock(),[3,0,3])
+  await p.showOrders();check(p)
+  assert.ok(p.orders.value.some(o=>o.order_id===oid&&o.customer_visible_status==='completed'))
+  await p.openOrder(oid);check(p)
+  assert.equal(p.order.value.order.paid_amount,'20.00')
+  assert.ok((await productPage()).html.includes('20.00'))
+  await s.payProductOrder(id(due.at(-1)));check(cash)
+  assert.equal(cash.current.value.final_receivable_amount,'0.00')
+  cash.waiverReason.value='Fixture UI waiver'
+  await cash.waive();check(cash)
+  assert.equal(cash.current.value.settlement_status,'waived')
+  assert.ok(!trace.some(x=>x.path.includes('/boardings/')&&x.path.endsWith('/product-requests')))
+  console.log('PASS real customer/staff index and rendered feature templates: cart and dropped receipt recovery -> 5/2/3 -> cashier -> 3/0/3 -> customer bill, 2+ pages of three sorted groups and explicit phone selection')
+
+  // A genuine authenticated store B is returned by the server. A store A response is physically
+  // received first, then the device changes scope while the response remains queued.
+  const pauseShop=hold((u)=>u.pathname.endsWith('/stores/'+STORE+'/products'))
+  try{
+    const stale=p.showProducts();await pauseShop.wait()
+    const index=c.stores.value.findIndex(x=>x.store_id===alternate.store)
+    assert.ok(index>=0,'Store B is not selectable')
+    await c.chooseStore({detail:{value:index}})
+    assert.equal(c.shop.value.store_id,alternate.store)
+    pauseShop.release();await stale
+    assert.ok(!p.catalog.value.some(x=>x.sku_id===frozen.sku_id) && !p.order.value)
+    const home=c.stores.value.findIndex(x=>x.store_id===STORE)
+    await c.chooseStore({detail:{value:home}})
+    await c.showProducts()
+  } finally {pauseShop.close()}
+
+  const pauseLogout=hold((u)=>u.pathname.endsWith(OWN+'/orders/'+oid))
+  try {
+    const stale=p.openOrder(oid)
+    await pauseLogout.wait()
+    await c.signOut()
+    assert.equal(c.phase.value,'login')
+    pauseLogout.release();await stale
+    assert.equal(p.order.value,null)
+    assert.equal(p.catalog.value.length,0)
+    assert.equal(key('customer'),undefined)
+  } finally {pauseLogout.close()}
+
+  const pauseStaff=hold((u,a)=>u.pathname.endsWith(staffPath+'/'+oid)&&a.method==='GET')
+  try{
+    const stale=w.openOrder(oid);await pauseStaff.wait()
+    storage.set('newpet:staff:token',alternate.access)
+    await staff.onShow()
+    assert.equal(s.context.value.staff_context.store_id,alternate.store)
+    await s.showProductOrders();check(w)
+    pauseStaff.release();await stale
+    assert.equal(w.order.value,null)
+    assert.ok(!w.groups.value.pending.length && !w.groups.value.due.length && !w.groups.value.history.length)
+  } finally {pauseStaff.close()}
+  console.log('PASS actual late authenticated HTTP responses cannot populate a different customer store, signed-out customer or different staff store')
+}
+run().catch(e=>{console.error(e);process.exitCode=1})
