@@ -1,0 +1,18 @@
+<view class="card">
+    <view class="heading">站内消息<text v-if="unreadCount!==null"> · 未读 {{unreadCount>=100?'99+':unreadCount}}</text></view>
+    <button class="secondary" @click="w.list()">查看或刷新消息</button>
+    <template v-if="visible">
+      <picker :range="['全部读状态','只看未读']" @change="unread=Number($event.detail.value)===1;w.list()">{{unread?'只看未读':'全部读状态'}}</picker>
+      <picker :range="priorityNames" @change="priority=priorities[Number($event.detail.value)];w.list()">{{priorityNames[priorities.indexOf(priority)]}}</picker>
+      <button v-if="rows.length" size="mini" class="secondary" :disabled="busy" @click="confirmAll">全部标记已读</button>
+      <button v-for="msg in rows" :key="msg.message_id" class="secondary" @click="w.open(msg)">
+        {{msg.read_status?'已读':'未读'}} · {{msg.message_priority==='important'?'重要':'普通'}} · {{msg.message_title}}
+        <view>{{msg.message_summary}}</view><text>{{displayTime(msg.created_at)}}</text>
+      </button>
+      <view v-if="opened" class="row"><text>{{opened.message_title}}</text><view>{{opened.message_summary}}</view></view>
+      <text v-if="loaded && !busy && !rows.length">暂无符合条件的消息</text>
+      <button v-if="next" class="secondary" :disabled="busy" @click="w.list(true)">更多消息</button>
+      <text>已读只表示看过消息，不代表异常已处理或顾客已同意。</text>
+    </template>
+    <text v-if="error" class="notice">{{error}}</text>
+  </view>

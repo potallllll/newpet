@@ -4,31 +4,16 @@
     <template v-if="phase==='ready' && context?.staff_context">
       <view v-if="staffTab==='workbench'" class="card">
         <view class="heading">工作台</view>
+        <button class="secondary" @click="showBoardings('in_store')">寄养：在住、离店与待结批次</button>
         <button class="secondary" @click="manage.run(manage.loadDesk)">查看门店待办</button>
-        <button class="secondary" @click="inbox.load()">查看消息</button>
         <template v-if="desk">
           <view v-for="entry in desk.pending_appointment" :key="entry.resource_id" class="row" @click="open(entry.resource_id)">待确认预约 · {{displayTime(entry.occurred_at)}}</view>
+          <view v-for="entry in desk.active_boarding" :key="'stay'+entry.resource_id" class="row" @click="openTask(entry)">在住寄养 · 实际入住 {{displayTime(entry.occurred_at)}}</view>
           <view v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row" @click="openTask(entry)">
-            {{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约待处理'):entry.kind==='boarding'?'寄养待核对':'原批次待结算'}} · {{displayTime(entry.occurred_at)}}
+            {{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约待处理'):entry.kind==='boarding'?'寄养预计离店，请核对':entry.kind==='settlement'?'原批次待收款':'服务待结算'}} · {{displayTime(entry.occurred_at)}}
           </view>
           <view v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
         </template>
-      </view>
-
-      <view class="card" v-if="inboxVisible">
-        <view class="heading">消息</view>
-        <label class="row">仅看重要通知 <switch :checked="inboxImportant" @change="inboxImportant=$event.detail.value;inbox.load()"/></label>
-        <button v-for="row in inboxRows" :key="row.message_id" class="secondary" :disabled="inboxBusy" @click="inbox.open(row)">
-          {{row.read_status?'已读':'未读'}} · {{row.message_priority==='important'?'重要通知':'普通通知'}} · {{row.message_title}}
-        </button>
-        <view v-if="inboxSelected" class="row">
-          <view>{{inboxSelected.message_title}}</view>
-          <text>{{inboxSelected.message_summary}}</text>
-          <button class="secondary" v-if="inboxSelected.jump_target" @click="jumpStaffMessage(inboxSelected.jump_target)">查看关联记录</button>
-        </view>
-        <button class="secondary" v-if="inboxCursor" :disabled="inboxBusy" @click="inbox.load(true)">更多消息</button>
-        <view v-if="!inboxBusy && !inboxRows.length">暂无消息</view>
-        <text class="notice" v-if="inboxProblem">{{inboxProblem}}</text>
       </view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card">
         <view class="heading">{{staffTab==='quick'?'快捷入口':'客户'}}</view>
@@ -37,8 +22,7 @@
           <button class="secondary" @click="toggleQuick('member')">会员开单</button>
           <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode"
             @created="openQuickOrder" @appointment="leaveForAppointment"/>
-          <button class="secondary" @click="selectStaffTab('customers')">客户查询</button>
-          <button class="secondary" @click="closeQuick();boarding.startForm()">寄养入住</button>
+          <button class="secondary" @click="selectStaffTab('customers')">顾客查询／现场寄养入住</button>
         </template>
         <template v-else>
           <input v-model="query" placeholder="姓名、电话、微信或宠物名"/>
@@ -71,6 +55,7 @@
             <button class="secondary" @click="manage.run(manage.lookupAppointment)">查同次到店预约</button>
             <button class="secondary" v-for="match in matches" :key="match.appointment_id" @click="open(match.appointment_id)">打开原预约 · {{displayTime(match.confirmed_start_at || match.requested_start_at)}}</button>
             <view v-if="matchReady && !matches.length">未找到对应的已确认预约</view>
+            <button class="secondary" :disabled="!selectedPets.length" @click="beginWalkin">为所选宠物办理现场寄养</button>
           </view>
         </template>
       </view>
@@ -86,7 +71,7 @@
         </view>
         <text v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view v-if="detail" class="card">
+      <view id="staff-appointment" v-if="detail" class="card">
         <view class="heading">{{ detail.customer_name }}的预约</view>
         <view>{{ statusLabel(detail.appointment_status) }} · {{ displayTime(detail.confirmed_start_at || detail.requested_start_at) }}</view>
         <view v-if="detail.boarding_checkout_at">预计离店　{{ displayTime(detail.boarding_checkout_at) }}</view>
@@ -130,16 +115,14 @@
         </view>
         <text v-if="changeError" class="notice">{{changeError}}</text>
         <button v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
+        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary" @click="beginVisitBoarding">从本预约办理实际入住</button>
         <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
-        <button v-if="detail.appointment_type==='boarding' && detail.appointment_status==='confirmed'"
-          class="secondary" @click="boarding.startForm(detail)">办理实际入住</button>
-        <button v-if="detail.appointment_type==='boarding' && detail.appointment_status==='completed'"
-          class="secondary" @click="boarding.load()">查寄养原记录</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
       <view v-if="staffTab==='business'" class="card">
         <view class="heading">业务</view>
-        <button class="secondary" @click="boarding.load()">寄养</button>
+        <button class="secondary" @click="showBoardings('in_store')">寄养管理</button>
+        <button class="secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
         <picker :range="businessLabels" @change="business.select(businessViews[Number($event.detail.value)])">
           {{businessLabels[businessViews.indexOf(businessTab)]}}
         </picker>
@@ -168,7 +151,7 @@
         </picker>
         <button :disabled="businessBusy" class="secondary" @click="business.load()">查询</button>
         <template v-if="businessTab==='holds'">
-          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="openSettlementBatch(row.order_id,row.settlement_id)">
+          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="cashier.open(row.order_id,row.settlement_id)">
             {{displayTime(row.order_held_at)}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
           </button>
@@ -191,108 +174,9 @@
         <text v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
         <text v-if="businessError" class="notice">{{businessError}}</text>
       </view>
-      <view v-if="boardingActive" class="card">
-        <view class="heading">{{ boardingForm ? '寄养入住' : '寄养' }}</view>
-        <button class="secondary" :disabled="boardingBusy" @click="boarding.reset()">关闭寄养办理</button>
-        <template v-if="boardingForm">
-          <template v-if="boardingForm==='walk_in'">
-            <input v-model="boardingQuery" placeholder="查找本店顾客"/>
-            <button class="secondary" :disabled="boardingBusy" @click="boarding.run(boarding.findCustomers)">查询顾客</button>
-            <button class="secondary" v-for="row in boardingCustomers" :key="row.customer_id"
-              @click="boarding.run(()=>boarding.selectCustomer(row.customer_id))">{{row.customer_name}}</button>
-            <button class="secondary" v-for="pet in boardingPerson?.pets || []" :key="pet.pet_id" @click="boarding.togglePet(pet)">
-              {{boardingIntake.some(row=>row.pet===pet.pet_id)?'移出':'选中'}} {{pet.pet_name}}
-            </button>
-          </template>
-          <view v-else>原预约 {{boardingAppointment?.appointment_id}} · {{boardingAppointment?.customer_name}}</view>
-          <view v-for="row in boardingIntake" :key="row.pet" class="row">
-            <view>{{row.name}}</view>
-            <text>实际入住时间</text><input v-model="row.inAt" placeholder="年月日 时分秒"/>
-            <text>预计离店时间</text><input v-model="row.outAt" placeholder="年月日 时分秒"/>
-            <input v-model="row.price" type="digit" placeholder="本宠日价（元）"/>
-            <picker :range="checkLabels" @change="row.check=Number($event.detail.value)">
-              到店检查　{{checkLabels[row.check] || '请选择'}}
-            </picker>
-            <input v-model="row.note" maxlength="500" placeholder="检查说明（异常或无法检查时必填）"/>
-            <input v-model="row.location" maxlength="64" placeholder="位置（选填）"/>
-            <picker :range="healthLabels" @change="row.health=Number($event.detail.value)">
-              疫苗与健康资料　{{healthLabels[row.health] || '选填'}}
-            </picker>
-            <input v-model="row.special" maxlength="1000" placeholder="饮食或特殊照护说明（选填）"/>
-            <view>自带物品</view>
-            <checkbox-group @change="row.items=$event.detail.value">
-              <label v-for="(item,i) in belongings" :key="item"><checkbox :value="item" :checked="row.items?.includes(item)"/>{{belongingsLabels[i]}}</label>
-            </checkbox-group>
-            <label class="row">已核实并接收 <switch :checked="row.accept" @change="row.accept=$event.detail.value"/></label>
-          </view>
-          <button :disabled="boardingBusy" @click="submitBoardingIntake">确认实际入住</button>
-        </template>
-        <template v-else>
-          <picker :range="boardingViewLabels" @change="boardingView=boardingViews[Number($event.detail.value)];boarding.load()">
-            {{boardingViewLabels[boardingViews.indexOf(boardingView)]}}
-          </picker>
-          <button class="secondary" @click="boarding.load()">查询寄养</button>
-          <button class="secondary" v-for="row in boardingRows" :key="row.boarding_id" @click="boarding.open(row.boarding_id)">
-            寄养 {{row.boarding_id}} · {{stayStatus[row.boarding_status]}} · 预计离店 {{displayTime(row.expected_checkout_at)}}
-          </button>
-          <button class="secondary" v-if="boardingCursor" @click="boarding.load(true)">更多寄养</button>
-          <view v-if="boardingStay" class="row">
-            <view class="heading">{{boarding.petName(boardingStay.pet_id)}} · {{stayStatus[boardingStay.boarding_status]}}</view>
-            <view>实际入住　{{displayTime(boardingStay.check_in_at)}}</view>
-            <view>预计离店　{{displayTime(boardingStay.expected_checkout_at)}}</view>
-            <view v-if="boardingStay.actual_checkout_at">实际离店　{{displayTime(boardingStay.actual_checkout_at)}} · {{boardingStay.boarding_billable_nights}} 晚</view>
-            <view>自带物品　{{boardingStay.boarding_belongings?.map(item=>belongingsLabels[belongings.indexOf(item)]).join('、') || '未登记'}}</view>
-            <template v-if="boardingStay.boarding_status==='in_store'">
-              <input v-model="boardingRate" type="digit" placeholder="本宠日价（元）"/>
-              <input v-model="boardingReason" maxlength="255" placeholder="更正日价原因（选填）"/>
-              <button class="secondary" :disabled="boardingBusy" @click="boarding.run(boarding.saveRate)">更正日价</button>
-              <button class="secondary" :disabled="boardingBusy" @click="boarding.run(()=>boarding.prepareCheckout())">办理本批结算</button>
-            </template>
-            <button class="secondary" v-if="boardingStay.settlement_id" @click="openBoardingBatch">查看原批次结算</button>
-            <button class="secondary" v-if="settlement?.settlement_id===boardingStay.settlement_id && settlement?.settlement_status==='pending'"
-              @click="boarding.run(()=>boarding.reopenCheckout(settlement!))">更正本批实际时间</button>
-            <view v-if="boardingLines.length" class="row">
-              <view>{{boardingCorrection?'核对并更正本批时间':'核对本批实际接走与应收'}}</view>
-              <view v-for="line in boardingLines" :key="line.stay.boarding_id" class="row">
-                <label>{{boarding.petName(line.stay.pet_id)}} <switch :disabled="!!boardingCorrection" :checked="line.included" @change="line.included=$event.detail.value"/></label>
-                <text>实际入住</text><input v-model="line.inAt" placeholder="年月日 时分秒"/>
-                <text>实际离店</text><input v-model="line.outAt" placeholder="年月日 时分秒"/>
-                <view>基础费用预览　{{boarding.preview(line)}}</view>
-                <view>提醒交还　{{line.stay.boarding_belongings?.map(item=>belongingsLabels[belongings.indexOf(item)]).join('、') || '未登记'}}</view>
-              </view>
-              <input v-if="boardingCorrection" v-model="boardingReason" maxlength="255" placeholder="更正时间原因（选填）"/>
-              <button :disabled="boardingBusy" @click="boarding.run(boarding.checkout)">{{boardingCorrection?'保存本批更正':'确认应收并离店'}}</button>
-            </view>
-            <view class="heading">照护时间轴</view>
-            <button class="secondary" @click="boarding.editCare()">记录照护</button>
-            <view v-for="event in boardingStay.care_timeline" :key="event.boarding_event_id" class="row">
-              {{careLabels[careTypes.indexOf(event.boarding_event_type)]}} · {{displayTime(event.occurred_at)}} · {{event.boarding_event_visibility==='store_internal'?'仅本店':'顾客可见'}}
-              <view v-if="event.boarding_event_content">{{event.boarding_event_content}}</view>
-              <view v-if="event.boarding_abnormal_handling_status">{{event.boarding_abnormal_handling_status==='pending'?'待处理':'已处理'}}</view>
-              <button class="secondary" size="mini" @click="boarding.editCare(event)">修改记录</button>
-            </view>
-            <template v-if="boardingCare">
-              <picker :range="careLabels" @change="boardingCare.type=Number($event.detail.value)">
-                照护动作　{{careLabels[boardingCare.type] || '请选择'}}
-              </picker>
-              <text>实际发生时间</text><input v-model="boardingCare.when" placeholder="年月日 时分秒"/>
-              <input v-model="boardingCare.content" maxlength="500" placeholder="说明（选填）"/>
-              <view v-if="boardingCare.media.length">{{boardingCare.media.length}} 张已有照片</view>
-              <label class="row">顾客可见 <switch :checked="boardingCare.visible" @change="boardingCare.visible=$event.detail.value"/></label>
-              <label class="row">通知顾客 <switch :checked="boardingCare.notify" @change="boardingCare.notify=$event.detail.value"/></label>
-              <label v-if="boardingCare.type===3" class="row">异常事项 <switch :checked="boardingCare.abnormal" @change="boardingCare.abnormal=$event.detail.value;if($event.detail.value)boardingCare.notify=true"/></label>
-              <template v-if="boardingCare.id && boardingCare.abnormal">
-                <label class="row">已实际处理 <switch :checked="boardingCare.handled" @change="boardingCare.handled=$event.detail.value"/></label>
-                <input v-if="boardingCare.handled" v-model="boardingCare.outcome" maxlength="500" placeholder="实际处理结果"/>
-              </template>
-              <button :disabled="boardingBusy" @click="boarding.run(boarding.saveCare)">保存照护</button>
-            </template>
-          </view>
-        </template>
-        <text v-if="boardingError" class="notice">{{boardingError}}</text>
-      </view>
-
-      <view v-if="service" class="card">
+      <StaffBoarding id="staff-boarding" v-if="boardPanel" :work="boarding" @pay="cashier.open" @appointment="leaveForAppointment"/>
+      <MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/>
+      <view id="staff-service" v-if="service" class="card">
         <view class="heading">{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
         <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
           class="secondary" @click="selectService(id)">宠物 {{index+1}} · 查看服务</button>
@@ -348,15 +232,25 @@
           </view>
         </view>
       </view>
-        <view v-if="bill && settlement" class="card">
-          <view class="heading">订单 {{bill.order.order_id}}</view>
+        <view id="staff-batches" v-if="bill?.order.order_type==='boarding'" class="card">
+          <view class="heading">寄养原单 {{bill.order.order_id}} · 分批离店</view>
+          <text v-if="!bill.settlements.length">尚未确认离店批次，没有可收款项。</text>
+          <button v-for="b in bill.settlements" :key="b.settlement_id" class="secondary" @click="cashier.open(b.order_id,b.settlement_id)">
+            批次 {{b.settlement_id}} · {{b.boarding_ids.length}} 只 · {{paymentLabel[b.payment_status]}} · 应收 ¥{{b.final_receivable_amount ?? '待确认'}}
+          </button>
+          <button v-for="id in bill.boarding_ids" :key="id" class="secondary" @click="openBoardRow(id)">打开寄养记录 {{id}}</button>
+        </view>
+        <view id="staff-settlement" v-if="bill && settlement" class="card">
+          <view class="heading">订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
+          <view v-if="settlement.settlement_scope==='boarding_batch'">只处理本批 {{settlement.boarding_ids.length}} 只宠物，不结其他批次。</view>
+          <view v-if="settlement.coupon_instance_id">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
           <template v-if="settlement.settlement_status==='pending' && bill.order.order_type!=='product'">
             <input type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
             <input v-model="settlementReason" placeholder="改应收／挂单原因（选填）" maxlength="255"/>
-            <button class="secondary" :disabled="payBusy" @click="cashier.change('receivable')">保存应收</button>
+            <button class="secondary" :disabled="payBusy || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
             <button v-if="!settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
               class="secondary" :disabled="payBusy" @click="cashier.change('hold')">挂单</button>
             <template v-if="settlement.order_on_hold">
@@ -373,10 +267,10 @@
             <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
             <picker mode="date" :value="payDay" @change="payDay=$event.detail.value">实际收款日期　{{payDay}}</picker>
             <picker mode="time" :value="payTime" @change="payTime=$event.detail.value">实际收款时间　{{payTime}}</picker>
-            <button :disabled="payBusy" @click="recordPayment()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
+            <button :disabled="payBusy" @click="cashier.record()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
           </template>
           <view v-else-if="settlement.settled_at">已结算　{{displayTime(settlement.settled_at)}}</view>
-          <view v-else-if="settlement.settlement_status==='pending' && settlement.final_receivable_amount==='0.00'">待结算 · 当前应收为 0 元</view>
+          <view v-else-if="settlement.settlement_status==='pending' && settlement.final_receivable_amount==='0.00'">待结算 · 当前应收为 0 元。零元不是已付款，不生成虚假收款。</view>
           <view v-else-if="settlement.settlement_status==='pending'">完成本单服务并确认应收后可收款</view>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
@@ -480,14 +374,12 @@ import {settlementWork,methodLabels,moneyValue} from './settlement'
 import {serviceWork,parts,photoParts,careTags} from './service'
 import {businessWork,businessViews,businessLabels} from './business'
 import QuickServiceForm from './QuickServiceForm.vue'
-import {boardingWork,boardingViews,boardingViewLabels,checkLabels,belongings,belongingsLabels,healthLabels,careTypes,careLabels} from './boarding'
-import {messageInbox} from '../../../../shared/inbox'
+import StaffBoarding from './StaffBoarding.vue'
+import {boardingWork} from './boarding'
+import {focusOpened,messageInbox} from '../../../../shared/messages'
+import MessageCenter from '../../components/MessageCenter.vue'
 type S=components['schemas']
 const api=miniapp('staff')
-const inbox=messageInbox(api,()=>api.context.value?.staff_context?.store_id)
-const {visible:inboxVisible,busy:inboxBusy,important:inboxImportant,messages:inboxRows,
-  selected:inboxSelected,cursor:inboxCursor,problem:inboxProblem}=inbox
-const stayStatus={in_store:'在住',checked_out:'已离店',cancelled:'已取消'}
 const business=businessWork(api)
 const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,
   filterPhone:businessPhone,dateFrom:businessFrom,dateTo:businessTo,type:businessType,status:businessStatus,payment:businessPayment,
@@ -526,48 +418,48 @@ async function removeEmployee(row:S['StaffDirectoryEntry']){
 }
 async function openTask(entry:S['WorkflowEntry']){
   if(entry.kind==='appointment')return open(entry.resource_id)
-  if(entry.kind==='boarding')return boarding.open(entry.resource_id)
-  if(entry.order_id)await openSettlementBatch(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined)
+  if(entry.kind==='boarding')return openBoardRow(entry.resource_id)
+  if(entry.order_id)await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined)
 }
 const cashier=settlementWork(api)
-const boarding=boardingWork(api,(order,batch)=>cashier.open(order,batch))
-const {active:boardingActive,busy:boardingBusy,error:boardingError,list:boardingRows,cursor:boardingCursor,view:boardingView,
-  stay:boardingStay,person:boardingPerson,query:boardingQuery,customers:boardingCustomers,form:boardingForm,
-  intake:boardingIntake,appointment:boardingAppointment,rate:boardingRate,reason:boardingReason,care:boardingCare,
-  lines:boardingLines,correcting:boardingCorrection}=boarding
-async function submitBoardingIntake(){
-  await boarding.run(boarding.admit)
-  if(!boardingForm.value && boardingStay.value){detailRequest++;detail.value=null;await manage.loadDesk()}
-}
-async function openSettlementBatch(order:string,id?:string){
-  await cashier.open(order,id)
-  const stay=cashier.current.value?.boarding_ids[0]
-  if(stay)await boarding.open(stay)
-}
-async function openBoardingBatch(){
-  const row=boardingStay.value
-  if(row?.settlement_id)await openSettlementBatch(row.order_id,row.settlement_id)
-}
-async function recordPayment(){
-  const row=boardingStay.value
-  await cashier.record()
-  if(row && cashier.current.value?.settlement_id===row.settlement_id){
-    await boarding.open(row.boarding_id)
-    await boarding.load()
-    await manage.loadDesk()
-  }
-}
-async function jumpStaffMessage(target:S['MessageTarget']){
-  if(target.kind==='appointment')await open(target.appointment_id)
-  if(target.kind==='boarding')await boarding.open(target.boarding_id)
-  if(target.kind==='order')await openBusinessOrder(await api.call<S['StaffOrder']>('/staff/orders/'+target.order_id))
-  if(target.kind==='service')await selectService(target.service_record_id)
-}
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const {finalAmount:newReceivable,reason:settlementReason,contactDay,contactTime,contactNote}=cashier
 const dueForPayment=computed(()=>settlement.value?.settlement_scope==='boarding_batch'
-  ? settlement.value.boarding_ids.length>0
+  ? settlement.value.settlement_status==='pending' && settlement.value.boarding_ids.length>0
   : ['pending_settlement','interrupted'].includes(bill.value?.order.customer_visible_status || ''))
+const boardPanel=ref(false)
+const boarding=boardingWork(api,cashier.open,(_order,source)=>{
+  boardPanel.value=true
+  if(source && detail.value?.appointment_id===source){++detailRequest;detail.value=null}
+},cashier.reset)
+watch(()=>cashier.current.value,settled=>{
+  const bill=cashier.order.value
+  if(settled?.settlement_scope==='boarding_batch' && bill)boarding.syncOrder(bill)
+},{flush:'sync'})
+const inbox=messageInbox(api,()=>api.context.value?.staff_context?.store_id || '',async (target,current)=>{
+  if(target.store_id!==api.context.value?.staff_context?.store_id)return false
+  if(target.kind==='boarding')return focusOpened(await openBoardRow(target.boarding_id),'staff-boarding',current)
+  if(target.kind==='appointment'){await open(target.appointment_id);return focusOpened(detail.value?.appointment_id===target.appointment_id,'staff-appointment',current)}
+  if(target.kind==='order'){await cashier.open(target.order_id);return focusOpened(bill.value?.order.order_id===target.order_id,
+    bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',current)}
+  await selectService(target.service_record_id);return focusOpened(service.value?.service_record_id===target.service_record_id,'staff-service',current)
+})
+function beginVisitBoarding(){
+  if(!detail.value)return
+  boardPanel.value=true;boarding.prepareVisit(detail.value)
+}
+function beginWalkin(){
+  const customer=person.value,ids=[...selectedPets.value]
+  if(!customer || !ids.length)return
+  selectStaffTab('business')
+  boardPanel.value=true;boarding.prepareWalkin(customer,ids)
+}
+function showBoardings(v:'in_store'|'pending_settlement'|'history'){
+  boardPanel.value=true;return boarding.browse(v)
+}
+function openBoardRow(id:string){
+  boardPanel.value=true;return boarding.open(id)
+}
 const work=serviceWork(api)
 const stages=['before','after'] as const
 const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
@@ -585,7 +477,7 @@ function closeQuick(){
 }
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
-    closeQuick();boarding.reset();inbox.reset();detailRequest++;detail.value=null;cashier.reset();work.reset()
+    closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab
   }
 }
@@ -604,13 +496,12 @@ function itemLabel(row:S['StaffService']){
 }
 async function openBusinessOrder(order:S['StaffOrder'],id?:string){
   detailRequest++;detail.value=null
+  boardPanel.value=false;boarding.clearSelection()
   try{
     if(order.order.order_type==='boarding'){
       work.reset()
-      if(order.boarding_ids.length)await boarding.open(order.boarding_ids[0])
-      const first=order.settlements.find(item=>item.settlement_status==='pending') || order.settlements[0]
-      if(first)await openSettlementBatch(order.order.order_id,first.settlement_id)
-      else cashier.reset()
+      if(order.boarding_ids.length)await openBoardRow(order.boarding_ids[0])
+      else await cashier.open(order.order.order_id)
       return
     }
     await work.order(order.service_record_ids,id)
@@ -757,6 +648,7 @@ async function load(){
 }
 async function open(id:string){
   const seq=++detailRequest
+  boardPanel.value=false;boarding.clearSelection()
   try{
     error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
     const {data:row,ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
@@ -800,7 +692,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){boarding.reset();inbox.reset();manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(){boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

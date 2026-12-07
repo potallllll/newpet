@@ -1,0 +1,127 @@
+package com.newpet.message;
+
+import static com.newpet.core.Data.map;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/** Only events whose M2 business transition authorizes a customer notification. */
+final class NoticeCatalog {
+    private NoticeCatalog() {}
+
+    record Notice(Source source, String title, String summary, String priority) {}
+
+    enum Source {
+        APPOINTMENT("appointment", "appointment_id", "a.appointment_id",
+                "appointment a", "a", "a.customer_id", "TRUE", "TRUE"),
+        SERVICE("service", "service_record_id", "r.service_record_id",
+                """
+                service_record r
+                JOIN consumption_order o ON o.store_id=r.store_id AND o.order_id=r.order_id
+                JOIN store_pet p ON p.store_id=r.store_id AND p.store_pet_id=r.store_pet_id AND p.customer_id=o.customer_id
+                """, "r", "o.customer_id", "p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL", "TRUE"),
+        BOARDING("boarding", "boarding_id", "b.boarding_id",
+                """
+                boarding_stay b
+                JOIN store_pet p ON p.store_id=b.store_id AND p.customer_id=b.customer_id AND p.store_pet_id=b.store_pet_id
+                """, "b", "b.customer_id", "p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL", "TRUE"),
+        PUBLIC_CARE("boarding", "boarding_id", "b.boarding_id",
+                """
+                boarding_care_event x
+                JOIN boarding_stay b ON b.store_id=x.store_id AND b.boarding_id=x.boarding_id
+                JOIN store_pet p ON p.store_id=b.store_id AND p.customer_id=b.customer_id AND p.store_pet_id=b.store_pet_id
+                """, "x", "b.customer_id", "p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL",
+                "x.boarding_event_visibility='customer_visible'"),
+        PAYMENT("order", "order_id", "o.order_id",
+                """
+                consumption_order o
+                JOIN payment_record pay ON pay.store_id=o.store_id AND pay.order_id=o.order_id
+                  AND pay.customer_scope_id=o.customer_scope_id AND pay.record_kind='initial_settlement'
+                JOIN order_settlement s ON s.store_id=o.store_id AND s.order_id=o.order_id AND s.settlement_id=pay.settlement_id
+                """, "o", "o.customer_id", "TRUE",
+                """
+                s.settlement_status='paid'
+                AND CAST(pay.payment_record_id AS CHAR) = (e.event_payload->>'$.payment_record_id')
+                AND CAST(s.settlement_id AS CHAR) = (e.event_payload->>'$.settlement_id')
+                """);
+
+        final String kind, targetKey, target, subjectTable, subjectCol, from, entitled, eligible;
+
+        Source(String kind, String targetKey, String target, String facts, String subjectTable,
+               String customer, String petOwner, String eligible) {
+            this.kind = kind;
+            this.targetKey = targetKey;
+            this.target = target;
+            this.subjectTable = subjectTable;
+            this.subjectCol = subjectTable + "." + (subjectTable.equals("x") ? "boarding_event_id" : targetKey);
+            this.from = facts + " JOIN store_customer c ON c.store_id=" + subjectTable
+                    + ".store_id AND c.customer_id=" + customer
+                    + " JOIN store st ON st.store_id=c.store_id"
+                    + " LEFT JOIN platform_user u ON u.platform_user_id=c.platform_user_id";
+            this.entitled = "st.store_status='active' AND c.binding_state='bound' AND u.account_status='active' AND " + petOwner;
+            this.eligible = eligible;
+        }
+
+        // The outbox subject is a string. Compare an exact canonical ID; never coerce a malformed
+        // subject, take owner IDs from event JSON, or mix matching IDs from two different stores.
+        String relation() {
+            return subjectTable + ".store_id=e.store_id AND " + subjectCol + "=CAST(e.subject_id AS UNSIGNED)"
+                    + " AND CAST(" + subjectCol + " AS CHAR)=e.subject_id AND " + eligible;
+        }
+
+        String factSql() {
+            return "SELECT CAST(IF(" + entitled + ",c.platform_user_id,NULL) AS CHAR) recipient,"
+                    + "CAST(" + target + " AS CHAR) target_id FROM outbox_event e CROSS JOIN " + from
+                    + " WHERE e.outbox_event_id=? AND " + relation() + " FOR SHARE";
+        }
+
+        String visible(boolean lock) {
+            return "(e.event_type IN (" + eventNames(this) + ") AND EXISTS (SELECT 1 FROM " + from
+                    + " WHERE " + relation() + " AND " + entitled + " AND c.platform_user_id=m.recipient_user_id"
+                    + (lock ? " FOR SHARE" : "") + "))";
+        }
+
+        Map<String, Object> target(String store, Object id) {
+            return map("kind", kind, "store_id", store, targetKey, id);
+        }
+    }
+
+    private static Notice normal(Source s, String t, String summary) {
+        return new Notice(s, t, summary, "normal");
+    }
+
+    private static Notice important(Source s, String t, String summary) {
+        return new Notice(s, t, summary, "important");
+    }
+
+    static final Map<String, Notice> EVENTS = Map.ofEntries(
+            Map.entry("appointment.create", normal(Source.APPOINTMENT, "预约已提交", "门店收到预约，尚待人工确认。")),
+            Map.entry("appointment.confirm", normal(Source.APPOINTMENT, "门店已确认预约", "请到预约详情查看到店安排。")),
+            Map.entry("appointment.reject", normal(Source.APPOINTMENT, "门店未接受预约", "请到预约详情查看门店回复。")),
+            Map.entry("appointment.customer_cancel", normal(Source.APPOINTMENT, "预约已取消", "本次预约已取消，可查看原预约记录。")),
+            Map.entry("appointment.staff_cancel", normal(Source.APPOINTMENT, "门店已取消预约", "本次预约已取消，可查看原预约记录。")),
+            Map.entry("appointment.mark_no_show", normal(Source.APPOINTMENT, "预约未到店", "门店已记录本次预约未到店。")),
+            Map.entry("appointment.propose", important(Source.APPOINTMENT, "预约有修改提议", "请到预约详情查看提议。未接受前不视为已改期。")),
+            Map.entry("appointment.decision_accept", important(Source.APPOINTMENT, "预约修改已接受", "新的预约安排请以原预约详情为准。")),
+            Map.entry("appointment.decision_reject", normal(Source.APPOINTMENT, "预约修改未获接受", "请到原预约查看本次提议的处理结果。")),
+            Map.entry("appointment.decision_withdraw", normal(Source.APPOINTMENT, "预约修改提议已撤回", "请到原预约查看当前安排。")),
+            Map.entry("appointment.business_hours_changed", important(Source.APPOINTMENT, "门店营业安排有变", "门店需核对原时段。此提醒不代表预约已取消或改期。")),
+            Map.entry("service.start", normal(Source.SERVICE, "宠物服务已开始", "可在本次服务记录查看进度。")),
+            Map.entry("service.complete", important(Source.SERVICE, "宠物服务已完成", "本次服务结果已发布，可打开查看。")),
+            Map.entry("boarding.checked_in", normal(Source.BOARDING, "宠物已办理入住", "门店已核实实际入住，可在寄养详情查看。")),
+            Map.entry("boarding.checked_out", normal(Source.BOARDING, "宠物已办理离店", "该宠物已停止寄养计费。收款状态请以原单为准。")),
+            Map.entry("boarding.care", normal(Source.PUBLIC_CARE, "有新的寄养动态", "可在寄养时间轴查看顾客可见的照护更新。")),
+            Map.entry("payment.initial", normal(Source.PAYMENT, "门店已登记收款", "本批次的实际收款已登记，可在原单核对。")));
+
+    static final String STAFF_APPOINTMENT_TYPE = "staff.appointment.create";
+    static final Notice STAFF_APPOINTMENT = normal(Source.APPOINTMENT, "门店收到新预约", "请在工作台处理预约。");
+
+    static String eventNames(Source source) {
+        return EVENTS.entrySet().stream().filter(entry -> source == null || entry.getValue().source() == source)
+                .map(entry -> "'" + entry.getKey() + "'").sorted().collect(Collectors.joining(","));
+    }
+
+    static String visibility(boolean lock) {
+        return Arrays.stream(Source.values()).map(s -> s.visible(lock)).collect(Collectors.joining(" OR ", "(", ")"));
+    }
+}

@@ -15,7 +15,8 @@ const messages: Record<string, string> = {
   CUSTOMER_LINK_REQUIRED: '这家店有待核对的顾客资料，请联系门店。',
   NOT_FOUND: '记录不存在或当前账号无法查看。', INVALID_REQUEST: '请核对填写的资料。',
   TOO_MANY_REQUESTS: '操作频繁，请稍后再试。', DEPENDENCY_UNAVAILABLE: '服务暂时不可用，请重试。',
-  INVALID_AUTH_PROOF: '微信凭证已失效，请重新登录。', CHECKOUT_TIME_INVALID: '离店时间须晚于入住时间。'
+  CHECK_REQUIRED: '请完成现场检查并核对接收决定。', COUPON_UNAVAILABLE: '此批次的优惠券状态已变，请回原单核对。',
+  INVALID_AUTH_PROOF: '微信凭证已失效，请重新登录。', CHECKOUT_TIME_INVALID: '请核对实际时间：入住不能晚于离店，离店不能在未来。'
 }
 export class ApiError extends Error {
   constructor(public status: number, public code: string, detail?: string) {

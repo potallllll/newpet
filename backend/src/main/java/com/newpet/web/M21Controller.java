@@ -11,14 +11,12 @@ import com.newpet.auth.Sessions.Actor;
 import com.newpet.auth.Sessions.Lock;
 import com.newpet.auth.StaffMemberships;
 import com.newpet.auth.Traffic;
-import com.newpet.boarding.*;
 import com.newpet.catalog.Directory;
 import com.newpet.catalog.StoreCustomers;
 import com.newpet.catalog.StoreSettings;
 import com.newpet.catalog.Workbench;
 import com.newpet.core.Fault;
 import com.newpet.core.Pages;
-import com.newpet.message.Inbox;
 import com.newpet.order.OrderViews;
 import com.newpet.order.SettlementActions;
 import com.newpet.service.QuickServiceOrders;
@@ -50,11 +48,6 @@ class M21Controller {
     private final ServiceActions serviceActions;
     private final OrderViews orderViews;
     private final SettlementActions settlementActions;
-    private final BoardingViews boardings;
-    private final BoardingAdmission boardingAdmission;
-    private final BoardingCheckout boardingCheckout;
-    private final BoardingCare boardingCare;
-    private final Inbox inbox;
 
     M21Controller(
             HttpServletRequest request,
@@ -72,9 +65,7 @@ class M21Controller {
             QuickServiceOrders quickServices,
             ServiceActions serviceActions,
             OrderViews orderViews,
-            SettlementActions settlementActions,
-            BoardingViews boardings, BoardingAdmission boardingAdmission,
-            BoardingCheckout boardingCheckout, BoardingCare boardingCare, Inbox inbox) {
+            SettlementActions settlementActions) {
         this.request = request;
         this.auth = auth;
         this.sessions = sessions;
@@ -91,11 +82,6 @@ class M21Controller {
         this.serviceActions = serviceActions;
         this.orderViews = orderViews;
         this.settlementActions = settlementActions;
-        this.boardings = boardings;
-        this.boardingAdmission = boardingAdmission;
-        this.boardingCheckout = boardingCheckout;
-        this.boardingCare = boardingCare;
-        this.inbox = inbox;
     }
 
     private String requestId() {
@@ -549,94 +535,5 @@ class M21Controller {
                  @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
         return response(200, settlementActions.mutate(staff(), id(order), id(settlement), body, key, requestId(),
                 SettlementActions.Action.CONTACT));
-    }
-
-
-    @GetMapping("/staff/boardings")
-    ResponseEntity<?> staffBoardings(@RequestParam(required = false) String view,
-            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
-        return response(200, boardings.list(get("staff").store(), null, view, cursor, pages.size(limit)));
-    }
-
-    @GetMapping("/staff/boardings/{boarding}")
-    ResponseEntity<?> staffBoarding(@PathVariable String boarding) {
-        return response(200, boardings.detail(get("staff").store(), id(boarding), null));
-    }
-
-    @PostMapping("/staff/boarding-orders")
-    ResponseEntity<?> createBoarding(@RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
-        return response(201, boardingAdmission.create(staff(), body, key, requestId()));
-    }
-
-    @PatchMapping("/staff/boardings/{boarding}/daily-rate")
-    ResponseEntity<?> boardingRate(@PathVariable String boarding, @RequestBody JsonNode body,
-            @RequestHeader("Idempotency-Key") String key) {
-        return response(200, boardingCheckout.rate(staff(), id(boarding), body, key, requestId()));
-    }
-
-    @PostMapping(value = "/staff/boardings/{boarding}/daily-rate", headers = "X-HTTP-Method-Override=PATCH")
-    ResponseEntity<?> boardingRateViaPost(@PathVariable String boarding, @RequestBody JsonNode body,
-            @RequestHeader("Idempotency-Key") String key) {
-        return boardingRate(boarding, body, key);
-    }
-
-    @PostMapping("/staff/boardings/{boarding}/care-events")
-    ResponseEntity<?> recordBoardingCare(@PathVariable String boarding, @RequestBody JsonNode body,
-            @RequestHeader("Idempotency-Key") String key) {
-        return response(201, boardingCare.save(staff(), id(boarding), null, body, key, requestId()));
-    }
-
-    @PutMapping("/staff/boardings/{boarding}/care-events/{event}")
-    ResponseEntity<?> editBoardingCare(@PathVariable String boarding, @PathVariable String event,
-            @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
-        return response(200, boardingCare.save(staff(), id(boarding), id(event), body, key, requestId()));
-    }
-
-    @PostMapping("/staff/orders/{order}/boarding-checkouts")
-    ResponseEntity<?> confirmBoardingCheckout(@PathVariable String order, @RequestBody JsonNode body,
-            @RequestHeader("Idempotency-Key") String key) {
-        return response(201, boardingCheckout.confirm(staff(), id(order), null, body, key, requestId()));
-    }
-
-    @PatchMapping("/staff/orders/{order}/settlements/{settlement}/boarding-times")
-    ResponseEntity<?> correctBoardingTimes(@PathVariable String order, @PathVariable String settlement,
-            @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
-        return response(200, boardingCheckout.confirm(staff(), id(order), id(settlement), body, key, requestId()));
-    }
-
-    @PostMapping(value = "/staff/orders/{order}/settlements/{settlement}/boarding-times",
-            headers = "X-HTTP-Method-Override=PATCH")
-    ResponseEntity<?> correctBoardingTimesViaPost(@PathVariable String order, @PathVariable String settlement,
-            @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
-        return correctBoardingTimes(order, settlement, body, key);
-    }
-
-    @GetMapping("/customer/stores/{store}/boardings")
-    ResponseEntity<?> ownBoardings(@PathVariable String store, @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) Integer limit) {
-        return response(200, boardings.list(id(store), get("customer").user(), null, cursor, pages.size(limit)));
-    }
-
-    @GetMapping("/customer/stores/{store}/boardings/{boarding}")
-    ResponseEntity<?> ownBoarding(@PathVariable String store, @PathVariable String boarding) {
-        return response(200, boardings.detail(id(store), id(boarding), get("customer").user()));
-    }
-
-
-
-    @GetMapping("/messages")
-    ResponseEntity<?> messages(@RequestParam(required = false) String store_id,
-            @RequestParam(required = false) Boolean unread_only,
-            @RequestParam(required = false) String message_priority,
-            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
-        return response(200, inbox.list(get(null), store_id, unread_only, message_priority, cursor, pages.size(limit)));
-    }
-
-    @PostMapping("/messages/{message}/read")
-    ResponseEntity<?> readMessage(@PathVariable String message, @RequestParam(required = false) String store_id,
-            @RequestHeader("Idempotency-Key") String key) {
-        var actor = get(null);
-        traffic.limit("write-" + actor.audience(), actor.user(), 60, 60, false);
-        return response(200, inbox.read(actor, store_id, id(message), key, requestId()));
     }
 }

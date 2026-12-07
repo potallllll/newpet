@@ -29,7 +29,10 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     try{
       const row=await api.call<S['StaffOrder']>('/staff/orders/'+id)
       const target=row.settlements.find(s=>settlementId?s.settlement_id===settlementId:s.settlement_scope==='whole_order')
-      if(!target)throw new Error('此订单没有对应的结算记录。')
+      if(!target){
+        if(!settlementId && row.order.order_type==='boarding'){if(seq===generation)order.value=row;return}
+        throw new Error('此订单没有对应的结算记录。')
+      }
       const settlement=await api.call<S['Settlement']>('/staff/orders/'+id+'/settlements/'+target.settlement_id)
       if(seq!==generation)return
       order.value=row;current.value=settlement;amount.value=settlement.final_receivable_amount ?? ''
@@ -77,6 +80,7 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     const path='/staff/orders/'+row.order_id+'/settlements/'+row.settlement_id+'/'+action
     const body:Record<string,unknown>={order_amount_version:row.order_amount_version}
     if(action==='receivable'){
+      if(row.coupon_instance_id){error.value='本批已锁券，不能更改应收。';return}
       const final=moneyValue(finalAmount.value)
       if(!final){error.value='请填写新的应收金额，最多两位小数。';return}
       body.final_receivable_amount=final

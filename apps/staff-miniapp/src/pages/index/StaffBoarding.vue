@@ -1,0 +1,148 @@
+<template>
+  <view class="card">
+    <view class="heading">寄养</view>
+    <text>每只宠物单独记录。预计离店是提醒，不表示实际离店。</text>
+    <view>
+      <button v-for="tab in tabs" :key="tab.key" size="mini" class="secondary" @click="w.browse(tab.key)">{{tab.name}}</button>
+    </view>
+    <button v-for="p in rows" :key="p.boarding_id" class="secondary" @click="w.open(p.boarding_id)">
+      {{w.petName(p.pet_id)}} · {{status[p.boarding_status]}} · {{displayTime(p.actual_checkout_at || p.expected_checkout_at)}}
+    </button>
+    <text v-if="loaded && !loading && !rows.length">暂无{{tabName}}记录</text>
+    <button v-if="next" class="secondary" :disabled="loading" @click="w.list(view,true)">更多寄养</button>
+    <text v-if="listError" class="notice">{{listError}}</text>
+    <template v-if="admission">
+      <view class="heading">{{admission.appointment?'从原预约办理实际入住':'现场办理实际入住'}}</view>
+      <view>顾客：{{admission.customerName}}{{admission.appointment?' · 原预约 '+admission.appointment:''}}</view>
+      <text>未到店不办理。逐宠核对检查、决定与日价后再提交。</text>
+      <view v-for="p in admission.pets" :key="p.petId" class="row">
+        <view class="heading">{{p.name}}</view>
+        <BoardingTime v-model="p.checkIn" label="实际入住"/>
+        <BoardingTime v-model="p.expected" label="预计离店"/>
+        <input v-model="p.rate" type="digit" maxlength="20" placeholder="本宠协商日价（元，须大于 0）"/>
+        <picker :range="checkLabels" @change="p.check=checks[Number($event.detail.value)]">入店检查　{{checkLabels[checks.indexOf(p.check)] || '请现场检查'}}</picker>
+        <textarea v-model="p.notes" maxlength="500" placeholder="异常或无法检查时，填写检查及与主人的沟通说明"/>
+        <input v-model="p.location" maxlength="64" placeholder="安置位置（选填）"/>
+        <text>自带物品（选填）</text>
+        <checkbox-group @change="p.belongings=$event.detail.value">
+          <label v-for="it in belongings" :key="it.key"><checkbox :value="it.key" :checked="p.belongings.includes(it.key)"/>{{it.name}}</label>
+        </checkbox-group>
+        <picker :range="healthLabels" @change="p.health=healthKeys[Number($event.detail.value)]">健康资料　{{healthLabels[healthKeys.indexOf(p.health)]}}</picker>
+        <button class="secondary" size="mini" :disabled="busy" @click="w.pickPhotos(p)">选择健康资料图片（选填）</button>
+        <button v-for="(photo,i) in p.pictures" :key="photo.key" size="mini" class="secondary" :disabled="busy" @click="p.pictures.splice(i,1)">移除资料 {{i+1}}</button>
+        <textarea v-model="p.special" maxlength="1000" placeholder="特殊照护、饮食或随带物品补充（选填，不确定可写待核实）"/>
+        <checkbox-group @change="p.accepted=$event.detail.value.includes('yes')">
+          <label><checkbox value="yes" :checked="p.accepted"/>已核实本宠实际到店，门店决定接收入住</label>
+        </checkbox-group>
+      </view>
+      <button :disabled="busy" @click="w.admit()">确认办理实际入住</button>
+      <button class="secondary" :disabled="busy" @click="w.clearSelection()">先不办理（不改变原预约）</button>
+      <button v-for="v in matches" :key="v.appointment_id" class="secondary" :disabled="busy" @click="$emit('appointment',v.appointment_id)">打开原预约 {{displayTime(v.confirmed_start_at || v.requested_start_at)}}</button>
+    </template>
+    <template v-if="row && order">
+      <view class="heading">{{w.petName(row.pet_id)}} · {{status[row.boarding_status]}}</view>
+      <view>原单 {{row.order_id}}　日价 ¥{{row.item_original_unit_price}}</view>
+      <view>实际入住　{{localClock(row.check_in_at)}}</view><view>预计离店　{{localClock(row.expected_checkout_at)}}</view>
+      <view v-if="row.boarding_belongings?.length">随带物品　{{belongingNames(row.boarding_belongings)}}</view>
+      <view v-if="row.actual_checkout_at">实际离店　{{localClock(row.actual_checkout_at)}} · {{row.boarding_billable_nights}} 晚</view>
+      <view v-if="row.boarding_checkout_confirmed_at">首次确认本批费用　{{localClock(row.boarding_checkout_confirmed_at)}}</view>
+      <button v-for="s in siblings" :key="s.boarding_id" size="mini" class="secondary" @click="w.open(s.boarding_id)">
+        {{w.petName(s.pet_id)}} · {{status[s.boarding_status]}}
+      </button>
+      <template v-if="row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at">
+        <input v-model="rate" type="digit" maxlength="20" placeholder="更正本次日价（元）"/>
+        <input v-model="rateReason" maxlength="255" placeholder="调价原因（选填）"/>
+        <button class="secondary" :disabled="busy" @click="w.setRate()">更正本宠整次日价</button>
+        <button :disabled="busy" @click="w.beginCare()">记一次真实照护</button>
+      </template>
+      <view class="heading">本宠照护时间轴</view>
+      <view v-for="c in row.care_timeline" :key="c.boarding_event_id" class="row">
+        <view>{{localClock(c.occurred_at)}} · {{careNames[c.boarding_event_type]}} · {{c.boarding_event_visibility==='store_internal'?'仅本店':'顾客可见'}}</view>
+        <text v-if="c.boarding_event_content">{{c.boarding_event_content}}</text>
+        <view v-if="c.boarding_abnormal_handling_status">{{c.boarding_abnormal_handling_status==='handled'?'已处理':'异常待处理'}}</view>
+        <text v-if="c.boarding_abnormal_handling_result">{{c.boarding_abnormal_handling_result}}</text>
+        <button class="secondary" size="mini" v-for="(img,i) in c.boarding_event_media_refs" :key="img" @click="w.preview(img)">查看照护图片 {{i+1}}</button>
+        <button class="secondary" size="mini" :disabled="busy" @click="w.beginCare(c)">更正此条</button>
+      </view>
+      <text v-if="!row.care_timeline.length">暂无照护记录</text>
+      <template v-if="care">
+        <view class="heading">{{care.id?'更正原照护':'新增照护'}} · {{w.petName(row.pet_id)}}</view>
+        <view>选择实际发生的一种照护</view>
+        <button v-for="kind in careTypes" :key="kind" size="mini" :class="care.type===kind?'active':'secondary'" :disabled="busy" @click="care.type=kind">{{careNames[kind]}}</button>
+        <BoardingTime v-model="care.at" label="实际发生"/>
+        <textarea v-model="care.content" maxlength="500" placeholder="简短说明（选填）"/>
+        <picker :range="['仅本店（顾客不可见）','顾客可见']" @change="care.visibility=Number($event.detail.value)?'customer_visible':'store_internal'">
+          可见范围　{{care.visibility==='store_internal'?'仅本店（顾客不可见）':'顾客可见'}}
+        </picker>
+        <label class="row">通知顾客 <switch :checked="care.notify" @change="care.notify=$event.detail.value"/></label>
+        <text v-if="care.notify && care.visibility==='store_internal'">仅本店记录不会发送给顾客。</text>
+        <label v-if="care.type==='other' || care.wasAbnormal" class="row">异常事项
+          <switch :checked="care.abnormal" :disabled="care.wasAbnormal" @change="setAbnormal($event.detail.value)"/>
+        </label>
+        <template v-if="care.id && care.abnormal">
+          <label class="row">已实际处理 <switch :checked="care.handled" :disabled="care.wasHandled" @change="care.handled=$event.detail.value"/></label>
+          <textarea v-if="care.handled" v-model="care.outcome" maxlength="500" placeholder="填写实际处理结果"/>
+        </template>
+        <button class="secondary" size="mini" :disabled="busy" @click="w.pickPhotos()">选照护图片（选填）</button>
+        <button v-for="(id,i) in care.refs" :key="id" size="mini" class="secondary" :disabled="busy" @click="care.refs.splice(i,1)">移除原图 {{i+1}}</button>
+        <button v-for="(p,i) in care.pictures" :key="p.key" size="mini" class="secondary" :disabled="busy" @click="care.pictures.splice(i,1)">移除新图 {{i+1}}</button>
+        <button :disabled="busy" @click="w.saveCare()">保存本宠这一次照护</button>
+      </template>
+      <button v-if="siblings.some(s=>s.boarding_status==='in_store')" class="secondary" :disabled="busy" @click="w.beginCheckout()">核对本次实际接走的宠物</button>
+      <view v-for="batch in order.settlements" :key="batch.settlement_id" class="row">
+        <template v-if="batch.settlement_scope==='boarding_batch'">
+          <view>原批次 {{batch.settlement_id}} · {{batchPets(batch.boarding_ids)}}</view>
+          <view>{{payNames[batch.settlement_status]}} · 应收 ¥{{batch.final_receivable_amount ?? '待确认'}} · 实收 ¥{{batch.paid_amount}}</view>
+          <button class="secondary" :disabled="busy" @click="$emit('pay',batch.order_id,batch.settlement_id)">打开原批次／收款</button>
+          <button v-if="batch.settlement_status==='pending' && !batch.coupon_instance_id" class="secondary" :disabled="busy" @click="w.beginCheckout(batch.settlement_id)">更正本批实际时间</button>
+        </template>
+      </view>
+      <template v-if="checkout">
+        <view class="heading">{{checkout.settlement?'更正原批时间与应收':'只核对本次实际离店的宠物'}}</view>
+        <view>按北京时间 03:00 计晚。入住恰在截点不计，离店恰在截点计；0 晚合法。</view>
+        <view v-for="p in checkout.items" :key="p.id" class="row">
+          <checkbox-group v-if="!checkout.settlement" @change="p.selected=$event.detail.value.includes('yes')">
+            <label><checkbox value="yes" :checked="p.selected"/>{{w.petName(p.petId)}} 本次实际接走</label>
+          </checkbox-group>
+          <text v-else>{{w.petName(p.petId)}}</text>
+          <template v-if="p.selected">
+            <BoardingTime v-model="p.checkIn" label="实际入住"/><BoardingTime v-model="p.checkOut" label="实际离店"/>
+            <text>{{w.estimate(p)}} · 最终以服务端原批次为准</text>
+            <view v-if="checkoutBelongings(p.id)">核对随带物品　{{checkoutBelongings(p.id)}}</view>
+          </template>
+        </view>
+        <input v-if="checkout.settlement" v-model="checkout.reason" maxlength="255" placeholder="更正原因（选填）"/>
+        <view v-if="quote" class="row">本批基础费 ¥{{quote.base}}<text v-if="quote.delta!=='0.00'"> · 保留原批调整 ¥{{quote.delta}}</text> · 预计应收 ¥{{quote.total}}</view>
+        <text>确认应收即记录所选宠物离店并停止计费，不等于已收款。请核对随带物品并交还。</text>
+        <button :disabled="busy" @click="w.submitCheckout()">{{checkout.settlement?'确认更正原批实际时间':'确认已接走并保存本批应收'}}</button>
+      </template>
+    </template>
+    <text v-if="busy">正在处理…</text><text v-if="error" class="notice">{{error}}</text><text v-if="info">{{info}}</text>
+  </view>
+</template>
+<script setup lang="ts">
+import {computed} from 'vue'
+import type {BoardingWork} from './boarding'
+import {displayTime} from '../../../../shared/k2'
+import {careNames,careTypes,localClock} from '../../../../shared/boarding-clock'
+import BoardingTime from '../../components/BoardingTime.vue'
+const props=defineProps<{work:BoardingWork}>()
+defineEmits<{(e:'appointment',id:string):void,(e:'pay',order:string,batch:string):void}>()
+const w=props.work
+const {row,rows,order,siblings,admission,checkout,care,view,next,loaded,busy,loading,error,info,listError,rate,rateReason,matches,quote}=w
+const tabs=[{key:'in_store',name:'在住'},{key:'pending_settlement',name:'已离店待结'},{key:'history',name:'寄养历史'}] as const
+const tabName=computed(()=>tabs.find(t=>t.key===view.value)?.name)
+const status={in_store:'在住',checked_out:'已离店',cancelled:'已取消'}
+const payNames={pending:'待结算',paid:'已收款',waived:'已免单',cancelled:'已取消'}
+const checkLabels=['请选择检查结果','未见明显异常','发现异常','无法检查'],checks=['','no_obvious_issue','abnormal','unable_to_check'] as const
+const healthLabels=['未填写','已提供','未提供','待核实'],healthKeys=['','provided','not_provided','unverified'] as const
+const belongings=[{key:'food',name:'主粮'},{key:'bowl',name:'碗'},{key:'bed',name:'窝'},{key:'leash',name:'牵引绳'},{key:'toy',name:'玩具'},{key:'medicine',name:'药品'}] as const
+const batchPets=(ids:string[])=>siblings.value.filter(p=>ids.includes(p.boarding_id)).map(p=>w.petName(p.pet_id)).join('、')
+const belongingNames=(keys:ReadonlyArray<string>)=>belongings.filter(item=>keys.includes(item.key)).map(item=>item.name).join('、')
+const checkoutBelongings=(id:string)=>belongingNames(siblings.value.find(p=>p.boarding_id===id)?.boarding_belongings || [])
+function setAbnormal(value:boolean){
+  if(!care.value)return
+  care.value.abnormal=value
+  if(value)care.value.notify=true
+}
+</script>
