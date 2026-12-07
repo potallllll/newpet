@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const Module = require('node:module')
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const { build } = require('esbuild')
+const {createRenderer,h,nextTick} = require('vue')
 const root = path.resolve(__dirname, '..')
 const endpoint = new URL(process.argv[2])
 assert.equal(endpoint.hostname, '127.0.0.1')
@@ -33,9 +34,8 @@ global.captureK2Show = fn => { show=fn }
 
 global.captureK3Load=fn=>{load=fn}
 
-async function mount(role,options={}) {
-  load=undefined;audience=role
-  const file=path.join(root,'apps',role+'-miniapp','src','pages','index','index.vue')
+async function loadPageFile(role,name='index.vue') {
+  const file=path.join(root,'apps',role+'-miniapp','src','pages','index',name)
   const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
   const source=compileScript(descriptor,{id:role}).content
   const compiled=await build({
@@ -52,11 +52,33 @@ async function mount(role,options={}) {
   const mod=new Module(file,module)
   mod.paths=Module._nodeModulePaths(root)
   mod._compile(compiled.outputFiles[0].text,file+'.cjs')
-  const page=mod.exports.default.setup({},{expose(){}})
+  return mod.exports.default
+}
+
+async function mount(role,options={}) {
+  load=undefined;audience=role
+  const component=await loadPageFile(role)
+  const page=component.setup({},{expose(){}})
   if(load)load(options)
   const onShow=show
   await onShow()
   return {page,onShow}
+}
+
+async function mountComponent(role,name,props){
+  audience=role
+  const component=await loadPageFile(role,name)
+  const setup=component.setup
+  let bindings
+  component.setup=(values,context)=>{bindings=setup(values,context);return bindings}
+  component.render=()=>h('view')
+  const renderer=createRenderer({createElement:()=>({}),createText:()=>({}),createComment:()=>({}),
+    insert(){},remove(){},patchProp(){},setText(){},setElementText(){},parentNode(){return null},nextSibling(){return null}})
+  const app=renderer.createApp(component,props)
+  app.mount({})
+  await nextTick()
+  while(bindings.busy?.value)await new Promise(resolve=>setTimeout(resolve,10))
+  return {setup:bindings,unmount:()=>app.unmount()}
 }
 
 async function main() {
@@ -106,5 +128,5 @@ async function main() {
   assert.equal(retry.page.context.value,null)
   console.log('PASS both Vue pages: login, add pet, book, staff list/detail/confirm, customer cold readback, offline retry, expired credential')
 }
-module.exports={mount,storage,calls}
+module.exports={mount,mountComponent,storage,calls}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

@@ -25,8 +25,12 @@ OPS = {o["operationId"]: o for path in SPEC["paths"].values() for o in path.valu
 
 def http_client(base, seen):
 
-    def api(op, method, path, *, audience="customer", token=None, body=None, key=None, want=200, error=None, inspect_headers=None):
+    def api(op, method, path, *, audience="customer", token=None, body=None, key=None, want=200, error=None, inspect_headers=None, transport_patch=False):
         headers = {"X-Miniapp-Client": audience, "Content-Type": "application/json"}
+        if transport_patch:
+            assert method == "PATCH"
+            headers["X-HTTP-Method-Override"] = "PATCH"
+            method = "POST"
         if token:
             headers["Authorization"] = "Bearer " + token
         if key:

@@ -15,6 +15,10 @@ final class ServiceChecks {
     }
 
     static void before(JsonNode check, String serviceType) {
+        before(check, serviceType, false);
+    }
+
+    static void before(JsonNode check, String serviceType, boolean stopping) {
         if (check == null || !check.isObject()) throw required();
         boolean care = "other".equals(serviceType);
         List<String> parts = care ? List.of("general") : PARTS;
@@ -22,11 +26,13 @@ final class ServiceChecks {
         allowed.add("check_kind");
         allowed.add("owner_decision");
         fields(check, allowed.toArray(String[]::new));
+        if (check.path("check_kind").isNull()) throw Fault.bad();
         if (!(care ? "independent_care" : "wash_groom").equals(check.path("check_kind").asText()))
             throw required();
         boolean needsDecision = false;
         for (String part : parts) {
             var entry = check.path(part);
+            if (entry.isNull() || entry.path("result").isNull()) throw Fault.bad();
             if (!entry.isObject()) throw required();
             fields(entry, "result", "note", "tags");
             String result = entry.path("result").asText("");
@@ -49,8 +55,8 @@ final class ServiceChecks {
                 }
             }
         }
-        if ((needsDecision || check.hasNonNull("owner_decision"))
-                && !"continue".equals(check.path("owner_decision").asText())) throw required();
+        if ((stopping || needsDecision || check.hasNonNull("owner_decision"))
+                && !(stopping ? "stop" : "continue").equals(check.path("owner_decision").asText())) throw required();
     }
 
     static Fault required() {

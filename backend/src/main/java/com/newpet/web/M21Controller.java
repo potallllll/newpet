@@ -17,6 +17,10 @@ import com.newpet.catalog.StoreSettings;
 import com.newpet.catalog.Workbench;
 import com.newpet.core.Fault;
 import com.newpet.core.Pages;
+import com.newpet.order.OrderViews;
+import com.newpet.order.SettlementActions;
+import com.newpet.service.QuickServiceOrders;
+import com.newpet.service.ServiceActions;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -40,6 +44,10 @@ class M21Controller {
     private final AppointmentViews appointmentViews;
     private final Pages pages;
     private final Traffic traffic;
+    private final QuickServiceOrders quickServices;
+    private final ServiceActions serviceActions;
+    private final OrderViews orderViews;
+    private final SettlementActions settlementActions;
 
     M21Controller(
             HttpServletRequest request,
@@ -53,7 +61,11 @@ class M21Controller {
             AppointmentActions appts,
             AppointmentViews appointmentViews,
             Pages pages,
-            Traffic traffic) {
+            Traffic traffic,
+            QuickServiceOrders quickServices,
+            ServiceActions serviceActions,
+            OrderViews orderViews,
+            SettlementActions settlementActions) {
         this.request = request;
         this.auth = auth;
         this.sessions = sessions;
@@ -66,6 +78,10 @@ class M21Controller {
         this.appointmentViews = appointmentViews;
         this.pages = pages;
         this.traffic = traffic;
+        this.quickServices = quickServices;
+        this.serviceActions = serviceActions;
+        this.orderViews = orderViews;
+        this.settlementActions = settlementActions;
     }
 
     private String requestId() {
@@ -405,5 +421,119 @@ class M21Controller {
     @PostMapping("/staff/appointments/match")
     ResponseEntity<?> match(@RequestBody JsonNode body) {
         return response(200, appts.match(staff(), body));
+    }
+
+    @GetMapping("/staff/service-records")
+    ResponseEntity<?> staffServices(@RequestParam(required = false) String view,
+            @RequestParam(required = false) String service_type,
+            @RequestParam(required = false) String payment_status,
+            @RequestParam(required = false) String service_internal_status,
+            @RequestParam(required = false) String date_from, @RequestParam(required = false) String date_to,
+            @RequestParam(required = false) String customer_id, @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return response(200, serviceActions.list(get("staff"), view, service_type, payment_status,
+                service_internal_status, date_from, date_to, customer_id, cursor, pages.size(limit)));
+    }
+
+    @PostMapping("/staff/service-orders")
+    ResponseEntity<?> quickOrder(@RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(201, quickServices.create(staff(), body, key, requestId()));
+    }
+
+    @PostMapping("/staff/service-records/{service}/care-items")
+    ResponseEntity<?> addCare(@PathVariable String service, @RequestBody JsonNode body,
+                              @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.addCare(staff(), id(service), body, key, requestId()));
+    }
+
+    @PatchMapping("/staff/service-records/{service}/result")
+    ResponseEntity<?> editServiceResult(@PathVariable String service, @RequestBody JsonNode body,
+                                        @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.editResult(staff(), id(service), body, key, requestId()));
+    }
+
+    @PostMapping(value = "/staff/service-records/{service}/result", headers = "X-HTTP-Method-Override=PATCH")
+    ResponseEntity<?> editServiceResultViaPost(@PathVariable String service, @RequestBody JsonNode body,
+                                               @RequestHeader("Idempotency-Key") String key) {
+        return editServiceResult(service, body, key);
+    }
+
+    @PostMapping("/staff/service-records/{service}/cancel")
+    ResponseEntity<?> cancelService(@PathVariable String service, @RequestBody JsonNode body,
+                                   @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.transition(staff(), id(service), body, key, requestId(),
+                ServiceActions.Transition.CANCEL));
+    }
+
+    @PostMapping("/staff/service-records/{service}/interrupt")
+    ResponseEntity<?> interruptService(@PathVariable String service, @RequestBody JsonNode body,
+                                   @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.transition(staff(), id(service), body, key, requestId(),
+                ServiceActions.Transition.INTERRUPT));
+    }
+
+    @PostMapping("/staff/service-records/{service}/reopen")
+    ResponseEntity<?> reopenService(@PathVariable String service, @RequestBody JsonNode body,
+                                   @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.transition(staff(), id(service), body, key, requestId(),
+                ServiceActions.Transition.REOPEN));
+    }
+
+    @PostMapping("/customer/stores/{store}/service-records/{service}/viewed")
+    ResponseEntity<?> acknowledgeService(@PathVariable String store, @PathVariable String service,
+                                         @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(200, serviceActions.acknowledge(customer(), id(store), id(service), body, key, requestId()));
+    }
+
+    @GetMapping("/staff/orders")
+    ResponseEntity<?> staffOrders(@RequestParam(required = false) String order_type,
+            @RequestParam(required = false) String customer_id, @RequestParam(required = false) String payment_status,
+            @RequestParam(required = false) String date_from, @RequestParam(required = false) String date_to,
+            @RequestParam(required = false) String order_performance_staff_id,
+            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return response(200, orderViews.staffList(get("staff"), order_type, customer_id, payment_status,
+                date_from, date_to, order_performance_staff_id, cursor, pages.size(limit)));
+    }
+
+    @GetMapping("/staff/holds")
+    ResponseEntity<?> staffHolds(@RequestParam(required = false) String hold_state,
+            @RequestParam(required = false) String order_type, @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return response(200, orderViews.staffHolds(get("staff"), hold_state, order_type, cursor, pages.size(limit)));
+    }
+
+    @PatchMapping("/staff/orders/{order}/settlements/{settlement}/receivable")
+    ResponseEntity<?> adjustReceivable(@PathVariable String order, @PathVariable String settlement,
+                 @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(200, settlementActions.mutate(staff(), id(order), id(settlement), body, key, requestId(),
+                SettlementActions.Action.ADJUST));
+    }
+
+    @PostMapping(value = "/staff/orders/{order}/settlements/{settlement}/receivable",
+            headers = "X-HTTP-Method-Override=PATCH")
+    ResponseEntity<?> adjustReceivableViaPost(@PathVariable String order, @PathVariable String settlement,
+                 @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return adjustReceivable(order, settlement, body, key);
+    }
+
+    @PostMapping("/staff/orders/{order}/settlements/{settlement}/hold")
+    ResponseEntity<?> holdSettlement(@PathVariable String order, @PathVariable String settlement,
+                 @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(200, settlementActions.mutate(staff(), id(order), id(settlement), body, key, requestId(),
+                SettlementActions.Action.HOLD));
+    }
+
+    @PostMapping("/staff/orders/{order}/settlements/{settlement}/release-hold")
+    ResponseEntity<?> releaseHold(@PathVariable String order, @PathVariable String settlement,
+                 @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(200, settlementActions.mutate(staff(), id(order), id(settlement), body, key, requestId(),
+                SettlementActions.Action.RELEASE));
+    }
+
+    @PostMapping("/staff/orders/{order}/settlements/{settlement}/hold-contact")
+    ResponseEntity<?> recordContact(@PathVariable String order, @PathVariable String settlement,
+                 @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        return response(200, settlementActions.mutate(staff(), id(order), id(settlement), body, key, requestId(),
+                SettlementActions.Action.CONTACT));
     }
 }

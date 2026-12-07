@@ -64,8 +64,8 @@ SELECT CAST(s.settlement_id AS CHAR) resource_id,CAST(s.order_id AS CHAR) order_
   COALESCE(s.order_held_at,s.created_at) occurred_at
 FROM order_settlement s JOIN consumption_order o ON o.store_id=s.store_id AND o.order_id=s.order_id
 WHERE s.store_id=? AND s.settlement_status='pending' AND o.order_status='open'
-  AND (s.is_on_hold OR (EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id
-    AND r.order_id=s.order_id AND r.service_internal_status='completed')
+  AND ((s.is_on_hold AND o.order_type='boarding') OR (EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id
+    AND r.order_id=s.order_id AND r.service_internal_status IN ('completed','interrupted'))
     AND NOT EXISTS(SELECT 1 FROM service_record r WHERE r.store_id=s.store_id AND r.order_id=s.order_id
        AND r.service_internal_status IN ('not_started','in_progress'))))
 ORDER BY occurred_at,s.settlement_id LIMIT 50

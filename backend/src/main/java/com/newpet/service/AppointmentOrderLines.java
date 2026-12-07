@@ -24,6 +24,16 @@ public class AppointmentOrderLines {
     public void createLine(String store, Object customer, String order, Map<String, Object> line) {
         if (!Set.of("wash", "groom").contains(String.valueOf(line.get("category"))))
             throw new Fault(409, "STATE_CONFLICT");
+        String item = insertLine(store, customer, order, line);
+        db.write(
+                """
+INSERT INTO service_record(store_id,order_id,order_item_id,store_pet_id,service_type,service_internal_status)
+VALUES(?,?,?,?,?,'not_started')
+""",
+                store, order, item, line.get("store_pet_id"), line.get("category"));
+    }
+
+    String insertLine(String store, Object customer, String order, Map<String, Object> line) {
         db.write(
                 """
 INSERT INTO consumption_order_item(store_id,customer_id,order_id,store_pet_id,service_item_id,
@@ -38,17 +48,7 @@ VALUES(?,?,?,?,?,'service',1,1,?,?,?)
                 line.get("price"),
                 line.get("price"),
                 line.get("service_item_snapshot"));
-        String item = db.lastId();
-        db.write(
-                """
-INSERT INTO service_record(store_id,order_id,order_item_id,store_pet_id,service_type,service_internal_status)
-VALUES(?,?,?,?,?,'not_started')
-""",
-                store,
-                order,
-                item,
-                line.get("store_pet_id"),
-                line.get("category"));
+        return db.lastId();
     }
 
     public void revise(

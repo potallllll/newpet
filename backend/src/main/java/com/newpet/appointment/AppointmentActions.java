@@ -762,6 +762,39 @@ SELECT 1 FROM appointment_revision_item n WHERE n.store_id=? AND n.appointment_r
                     person,
                     pet.asText());
         }
+        var rows = matchRows(store, person, arrival, unique);
+        var items = rows.stream().map(row -> summary(actor, store, row.get("appointment_id").toString())).toList();
+        long expires = db.now().plusSeconds(300).getEpochSecond();
+        String token = items.isEmpty() ? null : matchToken(actor, person, arrival, unique, expires, rows);
+        return map("items", items, "match_token", token);
+    }
+
+    public void verifyQuickMatch(Actor actor, String person, SortedSet<String> pets,
+                                 String token, boolean differentVisit) {
+        Instant now = db.now(), arrival = now;
+        long expires = 0;
+        if (token != null) {
+            var parts = token.split("\\.", 3);
+            try {
+                if (parts.length != 3) throw new IllegalArgumentException();
+                expires = Long.parseLong(parts[0]);
+                arrival = Instant.ofEpochMilli(Long.parseLong(parts[1]));
+            } catch (IllegalArgumentException e) {
+                throw Fault.bad();
+            }
+            if (expires <= now.getEpochSecond()
+                    || !arrival.atZone(Appointments.SHANGHAI).toLocalDate()
+                            .equals(now.atZone(Appointments.SHANGHAI).toLocalDate()))
+                throw new Fault(409, "STATE_CONFLICT");
+        }
+        var rows = matchRows(actor.store(), person, arrival, pets);
+        if (rows.isEmpty() && token == null) return;
+        if (rows.isEmpty() || !differentVisit || !matchToken(actor, person, arrival, pets, expires, rows).equals(token))
+            throw new Fault(409, "STATE_CONFLICT");
+    }
+
+    private List<Map<String, Object>> matchRows(String store, String person, Instant arrival,
+                                                SortedSet<String> unique) {
         var date = arrival.atZone(Appointments.SHANGHAI).toLocalDate();
         var args =
                 new ArrayList<Object>(
@@ -775,14 +808,15 @@ SELECT 1 FROM appointment_revision_item n WHERE n.store_id=? AND n.appointment_r
                                                 .toInstant())));
         args.addAll(unique);
         args.add(utc(arrival));
-        var rows =
-                db.rows(
+        return db.rows(
                         """
 WITH eligible AS (
   SELECT a.appointment_id,a.appointment_version,a.confirmed_start_at,(SELECT MAX(r.appointment_revision_id) FROM appointment_revision r
     WHERE r.store_id=a.store_id AND r.appointment_id=a.appointment_id AND r.revision_status='accepted') rev
   FROM appointment a WHERE a.store_id=? AND a.customer_id=? AND a.appointment_status='confirmed'
-    AND a.confirmed_start_at>=? AND a.confirmed_start_at<?)
+    AND a.confirmed_start_at>=? AND a.confirmed_start_at<?
+    AND NOT EXISTS(SELECT 1 FROM consumption_order o WHERE o.store_id=a.store_id
+      AND o.appointment_id=a.appointment_id AND o.order_status IN ('cancelled','voided','expired')))
 SELECT CAST(e.appointment_id AS CHAR) appointment_id,CAST(e.appointment_version AS CHAR) version FROM eligible e
 WHERE EXISTS(SELECT 1 FROM appointment_revision_item i WHERE i.appointment_revision_id=e.rev AND i.store_pet_id IN (
 """
@@ -791,13 +825,12 @@ WHERE EXISTS(SELECT 1 FROM appointment_revision_item i WHERE i.appointment_revis
                                 + " ABS(TIMESTAMPDIFF(MICROSECOND,?,e.confirmed_start_at)),e.appointment_id"
                                 + " LIMIT 20",
                         args.toArray());
-        var items =
-                rows.stream()
-                        .map(row -> summary(actor, store, row.get("appointment_id").toString()))
-                        .toList();
-        long expires = db.now().plusSeconds(300).getEpochSecond();
+    }
+
+    private String matchToken(Actor actor, String person, Instant arrival, SortedSet<String> unique,
+                              long expires, List<Map<String, Object>> rows) {
         String payload =
-                store
+                actor.store()
                         + "|"
                         + actor.staff()
                         + "|"
@@ -810,10 +843,6 @@ WHERE EXISTS(SELECT 1 FROM appointment_revision_item i WHERE i.appointment_revis
                         + expires
                         + "|"
                         + db.encode(rows);
-        String token =
-                items.isEmpty()
-                        ? null
-                        : expires + "." + secrets.tag("quick-appointment-match", payload);
-        return map("items", items, "match_token", token);
+        return expires + "." + arrival.toEpochMilli() + "." + secrets.tag("quick-appointment-match", payload);
     }
 }

@@ -130,11 +130,15 @@ public class Data {
     }
 
     public static java.math.BigDecimal positiveMoney(JsonNode input, String name) {
-        String value = text(input, name, 20);
-        if (!value.matches("(0|[1-9][0-9]{0,16})\\.[0-9]{2}")) throw Fault.bad();
-        var amount = new java.math.BigDecimal(value);
+        var amount = money(input, name);
         if (amount.signum() <= 0) throw Fault.bad();
         return amount;
+    }
+
+    public static java.math.BigDecimal money(JsonNode input, String name) {
+        String value = text(input, name, 20);
+        if (!value.matches("(0|[1-9][0-9]{0,16})\\.[0-9]{2}")) throw Fault.bad();
+        return new java.math.BigDecimal(value);
     }
 
     public static String id(String id) {

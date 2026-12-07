@@ -17,11 +17,13 @@ public class InitialPayments {
     private final Data db;
     private final Writes writes;
     private final OrderViews views;
+    private final SettlementActions settlements;
 
-    InitialPayments(Data db, Writes writes, OrderViews views) {
+    InitialPayments(Data db, Writes writes, OrderViews views, SettlementActions settlements) {
         this.db = db;
         this.writes = writes;
         this.views = views;
+        this.settlements = settlements;
     }
 
     private record Tender(String method, BigDecimal amount) {}
@@ -41,20 +43,8 @@ public class InitialPayments {
                 "payment_occurred_at",
                 "coupon_lock_token");
         String store = actor.store();
-        var root =
-                db.one(
-                        """
-SELECT CAST(order_amount_version AS CHAR) version,customer_id,order_type,order_status
-FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE
-""",
-                        store,
-                        order);
-        db.one(
-                "SELECT settlement_id FROM order_settlement WHERE store_id=? AND order_id=? AND"
-                        + " settlement_id=? FOR UPDATE",
-                store,
-                order,
-                settlement);
+        var root = settlements.lockOrder(store, order);
+        settlements.lockSettlement(store, order, settlement);
         var before = views.staffSettlement(store, order, settlement);
         return writes.recorded(
                 actor,
@@ -79,25 +69,10 @@ FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE
                             || !"open".equals(root.get("order_status")))
                         throw new Fault(409, "STATE_CONFLICT");
                     // Later batches must post inventory, wallet and coupon facts atomically.
-                    if (!"wash_groom".equals(root.get("order_type"))
+                    if (!SettlementActions.serviceOrder(root.get("order_type"))
                             || !"whole_order".equals(before.get("settlement_scope")))
                         throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
-                    var services =
-                            db.rows(
-                                    "SELECT service_internal_status FROM service_record WHERE"
-                                        + " store_id=? AND order_id=? ORDER BY service_record_id"
-                                        + " FOR UPDATE",
-                                    store,
-                                    order);
-                    if (services.isEmpty()
-                            || services.stream()
-                                    .anyMatch(
-                                            s ->
-                                                    !"completed"
-                                                            .equals(
-                                                                    s.get(
-                                                                            "service_internal_status"))))
-                        throw new Fault(409, "STATE_CONFLICT");
+                    settlements.requireDue(store, order, root, before);
 
                     if (!db.rows(
                                     """

@@ -5,6 +5,8 @@ import static com.newpet.core.Data.*;
 import com.newpet.core.Data;
 import com.newpet.core.Fault;
 import com.newpet.core.Pages;
+import com.newpet.auth.Sessions.Actor;
+import com.newpet.catalog.BusinessHours;
 
 import org.springframework.stereotype.Component;
 
@@ -131,6 +133,11 @@ ORDER BY o.created_at DESC,o.order_id DESC
                 summaries(" AND o.order_id=?" + (staff ? "" : OWN), args).stream()
                         .findFirst()
                         .orElseThrow(Fault::missing);
+        return detail(store, order, user, header);
+    }
+
+    private Map<String, Object> detail(String store, String order, String user, Map<String, Object> header) {
+        boolean staff = user == null;
         // Only owner-pet IDs are meaningful in the customer miniapp.
         String pet = staff ? "i.store_pet_id" : "p.owner_pet_id";
         var items =
@@ -184,6 +191,126 @@ FROM consumption_order WHERE store_id=? AND order_id=?
                             order));
         }
         return result;
+    }
+
+    public static void dateFilter(StringBuilder filter, List<Object> args, String from, String to) {
+        var first = from == null ? null : date(from);
+        var last = to == null ? null : date(to);
+        if (first != null && last != null && last.isBefore(first)) throw Fault.bad();
+        if (first != null) {
+            filter.append(" AND o.created_at>=?");
+            args.add(utc(first.atStartOfDay(BusinessHours.ZONE).toInstant()));
+        }
+        if (last != null) {
+            filter.append(" AND o.created_at<?");
+            args.add(utc(last.plusDays(1).atStartOfDay(BusinessHours.ZONE).toInstant()));
+        }
+    }
+
+    public static void paymentFilter(StringBuilder filter, List<Object> args, String payment) {
+        if (payment == null) return;
+        if (!Set.of("unpaid", "paid", "waived", "refunded", "partially_refunded").contains(payment))
+            throw Fault.bad();
+        filter.append("""
+ AND (SELECT CASE
+   WHEN r.amount>0 THEN IF(r.amount>=p.amount,'refunded','partially_refunded')
+   WHEN NOT s.pending AND p.amount>0 THEN 'paid'
+   WHEN NOT s.pending AND s.waived THEN 'waived' ELSE 'unpaid' END
+ FROM LATERAL (SELECT COALESCE(SUM(total_payment_amount),0) amount FROM payment_record
+      WHERE store_id=o.store_id AND order_id=o.order_id AND customer_scope_id=o.customer_scope_id) p
+ JOIN LATERAL (SELECT COALESCE(SUM(refund_requested_amount),0) amount FROM refund_record
+      WHERE store_id=o.store_id AND order_id=o.order_id) r ON TRUE
+ JOIN LATERAL (SELECT COALESCE(SUM(settlement_status='pending'),0) pending,
+      COALESCE(SUM(settlement_status='waived'),0) waived FROM order_settlement
+      WHERE store_id=o.store_id AND order_id=o.order_id) s ON TRUE)=?
+""");
+        args.add(payment);
+    }
+
+    public Map<String, Object> staffList(Actor actor, String type, String customer, String payment,
+                                         String from, String to, String attribution, String cursor, int size) {
+        if (type != null && !Set.of("wash_groom", "independent_care", "boarding", "product").contains(type))
+            throw Fault.bad();
+        String store = actor.store();
+        String scope = "staff-orders:" + Arrays.asList(store, actor.staff(), actor.role(), type,
+                customer, payment, from, to, attribution);
+        var args = new ArrayList<Object>(List.of(store));
+        var filter = new StringBuilder();
+        if (customer != null) {
+            db.one("SELECT customer_id FROM store_customer WHERE store_id=? AND customer_id=?", store, id(customer));
+            filter.append(" AND o.customer_id=?");
+            args.add(customer);
+        }
+        if (attribution != null) {
+            if (!"merchant_owner".equals(actor.role())) throw new Fault(403, "ACTION_FORBIDDEN");
+            db.one("SELECT staff_id FROM staff WHERE store_id=? AND staff_id=?", store, id(attribution));
+            filter.append("""
+ AND COALESCE(o.order_performance_staff_id,
+     (SELECT staff_id FROM staff WHERE store_id=o.store_id AND staff_role='merchant_owner'
+       ORDER BY (staff_status='active') DESC,staff_id LIMIT 1))=?
+""");
+            args.add(attribution);
+        }
+        if (type != null) {
+            filter.append(" AND o.order_type=?");
+            args.add(type);
+        }
+        dateFilter(filter, args, from, to);
+        paymentFilter(filter, args, payment);
+        if (cursor != null) {
+            var position = pages.verifiedPosition(cursor, scope).split("~", -1);
+            if (position.length != 2) throw Fault.bad();
+            filter.append(" AND (o.created_at,o.order_id)<(?,CAST(? AS UNSIGNED))");
+            args.add(utc(instant(position[0])));
+            args.add(id(position[1]));
+        }
+        args.add(size + 1);
+        var rows = summaries(filter + " ORDER BY o.created_at DESC,o.order_id DESC LIMIT ?", args);
+        String next = null;
+        if (rows.size() > size) {
+            rows = rows.subList(0, size);
+            var last = rows.getLast();
+            next = pages.cursor(last.get("created_at") + "~" + last.get("order_id"), scope);
+        }
+        return map("items", rows.stream().map(row -> detail(store, row.get("order_id").toString(), null, row)).toList(),
+                "next_cursor", next);
+    }
+
+    public Map<String, Object> staffHolds(Actor actor, String holdState, String type, String cursor, int size) {
+        if (holdState != null && !Set.of("open", "released").contains(holdState)) throw Fault.bad();
+        if (type != null && !Set.of("wash_groom", "independent_care", "boarding").contains(type))
+            throw Fault.bad();
+        String store = actor.store(), state = holdState == null ? "open" : holdState;
+        String scope = "staff-holds:" + Arrays.asList(store, actor.staff(), actor.role(), state, type);
+        var args = new ArrayList<Object>(List.of(store, state.equals("open")));
+        var filter = new StringBuilder("""
+SELECT CAST(s.settlement_id AS CHAR) settlement_id,CAST(s.order_id AS CHAR) order_id,s.order_held_at
+FROM order_settlement s JOIN consumption_order o ON o.store_id=s.store_id AND o.order_id=s.order_id
+WHERE s.store_id=? AND s.is_on_hold=? AND s.order_held_at IS NOT NULL
+  AND o.order_type IN ('wash_groom','independent_care','boarding')
+""");
+        if (type != null) {
+            filter.append(" AND o.order_type=?");
+            args.add(type);
+        }
+        if (cursor != null) {
+            var position = pages.verifiedPosition(cursor, scope).split("~", -1);
+            if (position.length != 2) throw Fault.bad();
+            filter.append(" AND (s.order_held_at,s.settlement_id)>(?,CAST(? AS UNSIGNED))");
+            args.add(utc(instant(position[0])));
+            args.add(id(position[1]));
+        }
+        args.add(size + 1);
+        var rows = db.rows(filter + " ORDER BY s.order_held_at,s.settlement_id LIMIT ?", args.toArray());
+        String next = null;
+        if (rows.size() > size) {
+            rows = rows.subList(0, size);
+            var last = rows.getLast();
+            next = pages.cursor(last.get("order_held_at") + "~" + last.get("settlement_id"), scope);
+        }
+        return map("items", rows.stream()
+                .map(row -> staffSettlement(store, row.get("order_id").toString(), row.get("settlement_id").toString()))
+                .toList(), "next_cursor", next);
     }
 
     private List<String> ids(String query, Object... args) {

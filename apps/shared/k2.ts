@@ -67,7 +67,7 @@ export function miniapp(audience: Audience) {
     onHeaders?.(res.header || {})
     return packet?.data
   }
-  async function appointmentDetail<T>(path:string, serviceBase:string){
+  async function detailWithServices<T>(path:string, serviceBase:string){
     const ids:string[]=[]
     const data=await call<T>(path,'GET',undefined,undefined,undefined,headers=>{
       const raw=Object.entries(headers).find(([name])=>name.toLowerCase()==='link')?.[1]
@@ -144,7 +144,7 @@ export function miniapp(audience: Audience) {
     }while(cursor)
     return result
   }
-  return {phase,context,message,call,appointmentDetail,all,boot,login,phone,rebind,logout}
+  return {phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout}
 }
 
 export function actionKey() {
