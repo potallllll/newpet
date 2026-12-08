@@ -1,7 +1,8 @@
-import {ref,watch} from 'vue'
+import {computed,getCurrentScope,onScopeDispose,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {staffScope} from '../../../../shared/product-sales'
 import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
+import {equalsTotal,extendedMethods,newSettlementControls,settlementPosting} from './settlement-posting'
 
 type S=components['schemas']
 export const methods=['cash','wechat','alipay','other'] as const
@@ -12,22 +13,59 @@ export function moneyValue(input:string){
   return yuan+'.'+cents.padEnd(2,'0')
 }
 
-export function settlementWork(api:ReturnType<typeof miniapp>){
+export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettlementControls){
   const order=ref<S['StaffOrder']|null>(null), current=ref<S['Settlement']|null>(null)
   const day=ref(''), time=ref(''), amount=ref(''), method=ref(-1), busy=ref(false), error=ref('')
   const finalAmount=ref(''),reason=ref(''),contactNote=ref(''),contactDay=ref(''),contactTime=ref('')
   const key=actionKey(),changeKey=actionKey()
   let generation=0
   const waiverReason=ref(''),waiveKey=actionKey()
+  let signingOut=false
+  const authority=()=>{const actor=staffScope(api);return actor?actor+':'+api.context.value?.staff_context?.role_key:''}
+  const canAccess=()=>!!authority()&&!signingOut
+  const posting=settlementPosting(api,{enabled:()=>canAccess()&&enhanced(),busy:()=>busy.value,
+    apply:(_kind,row)=>applySettlement(row),refreshConfirmed:(t,row)=>readConfirmed(t.orderId,t.settlementId,row)})
+  const paymentBusy=computed(()=>busy.value||posting.posting.value||posting.confirming.value)
+  const blocked=computed(()=>paymentBusy.value||!!posting.pending.value)
+  const quoted=computed(()=>{const row=current.value;return !!row&&posting.validQuote.value&&posting.matches(row)})
+  const couponBlocked=computed(()=>{const row=current.value;return !!row&&(!posting.allowOrdinary(row)&&!quoted.value)})
+  const extended=computed(enhanced)
+  function applySettlement(row:S['Settlement']){
+    if(order.value?.order.order_id===row.order_id)order.value={...order.value,order_amount_version:row.order_amount_version,
+      settlements:order.value.settlements.map(s=>s.settlement_id===row.settlement_id?row:s)}
+    current.value=row;amount.value=row.final_receivable_amount??'';finalAmount.value=amount.value
+    posting.mode.value='single';method.value=-1;posting.secondMethod.value=-1;posting.secondAmount.value=''
+  }
   function reset(){
-    generation++;order.value=null;current.value=null;busy.value=false;error.value=''
+    generation++;posting.reset();order.value=null;current.value=null;busy.value=false;error.value=''
     day.value='';time.value='';amount.value='';method.value=-1
     finalAmount.value='';reason.value='';waiverReason.value='';contactNote.value='';contactDay.value='';contactTime.value=''
   }
-  watch(()=>staffScope(api),reset,{flush:'sync'})
+  function endAuthScope(){posting.endSession();reset()}
+  function beginSignOut(){signingOut=true;endAuthScope()}
+  function finishSignOut(){signingOut=false}
+  let lastAuthority=authority()
+  watch([authority,()=>api.phase.value],([actual,phase])=>{
+    if(phase==='login'||phase==='phone'||phase==='rebind'){
+      lastAuthority='';endAuthScope();return
+    }
+    if(!actual&&api.context.value){
+      // A verified context without staff membership is an actual scope exit.
+      lastAuthority='';endAuthScope();return
+    }
+    if(!actual){
+      // A normal onShow/session refresh briefly removes context. Invalidate all writes
+      // and reads in flight, but retain same-session attempts until auth is resolved.
+      reset();return
+    }
+    if(lastAuthority&&lastAuthority!==actual)endAuthScope()
+    lastAuthority=actual
+  },{flush:'sync'})
+  if(getCurrentScope())onScopeDispose(endAuthScope)
   async function open(id:string,settlementId?:string){
     reset()
-    if(!staffScope(api))return
+    if(!canAccess())return
+    if(settlementId)posting.bind({orderId:id,settlementId})
     const seq=generation
     busy.value=true
     try{
@@ -38,16 +76,17 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
         if(!settlementId && row.order.order_type==='boarding'){if(seq===generation)order.value=row;return}
         throw new Error('此订单没有对应的结算记录。')
       }
+      posting.bind({orderId:id,settlementId:target.settlement_id})
       const settlement=await api.call<S['Settlement']>('/staff/orders/'+id+'/settlements/'+target.settlement_id)
       if(seq!==generation)return
-      order.value=row;current.value=settlement;amount.value=settlement.final_receivable_amount ?? ''
-      finalAmount.value=amount.value
+      order.value=row;applySettlement(settlement);posting.checkOriginal(settlement)
       const local=displayTime(new Date().toISOString())
       day.value=local.slice(0,10);time.value=local.slice(11,16)
     }catch(e){if(seq===generation)error.value=(e as Error).message}
     finally{if(seq===generation)busy.value=false}
   }
   async function record(){
+    if(enhanced())return recordEnhanced()
     const settlement=current.value,original=order.value
     if(!settlement || !original || busy.value || settlement.settlement_status!=='pending')return
     const expected=settlement.final_receivable_amount
@@ -80,6 +119,7 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     }
   }
   async function waive(){
+    if(enhanced())return waiveEnhanced()
     const row=current.value,original=order.value
     if(!row||!original||busy.value||row.settlement_status!=='pending')return
     const explanation=waiverReason.value.trim()
@@ -105,7 +145,10 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
   }
   async function change(action:'receivable'|'hold'|'release-hold'|'hold-contact'){
     const row=current.value
-    if(!row || busy.value || row.settlement_status!=='pending')return
+    if(!row || blocked.value || row.settlement_status!=='pending')return
+    if(enhanced()&&(!posting.allowOrdinary(row)&&!row.coupon_instance_id)){
+      error.value='优惠券锁定状态待刷新，暂不能改动本批。';return
+    }
     const path='/staff/orders/'+row.order_id+'/settlements/'+row.settlement_id+'/'+action
     const body:Record<string,unknown>={order_amount_version:row.order_amount_version}
     if(action==='receivable'){
@@ -129,5 +172,88 @@ export function settlementWork(api:ReturnType<typeof miniapp>){
     }catch(e){if(seq===generation)error.value=(e as Error).message}
     finally{if(seq===generation)busy.value=false}
   }
-  return {order,current,day,time,amount,method,busy,error,finalAmount,reason,contactDay,contactTime,contactNote,waiverReason,reset,open,record,waive,change}
+  const pendingOrder=()=>{const row=current.value;return row?.settlement_status==='pending'?row:null}
+  const staffMember=()=>order.value?.customer_id||null
+  async function listCoupons(more=false){if(!blocked.value&&staffMember())await posting.loadCoupons(pendingOrder(),more)}
+  async function selectCoupon(id:string){
+    const row=pendingOrder()
+    if(!row||blocked.value||couponBlocked.value||!staffMember()||!posting.coupons.value.some(c=>c.coupon_instance_id===id))return
+    await posting.write('lock',{order_amount_version:row.order_amount_version,coupon_instance_id:id},error)
+  }
+  async function releaseCoupon(){
+    const row=pendingOrder(),token=row&&posting.token(row)
+    if(!row||!token||blocked.value)return
+    await posting.write('release',{order_amount_version:row.order_amount_version,coupon_lock_token:token},error)
+  }
+  function setMode(mode:typeof posting.mode.value){
+    if(!mode||blocked.value||(mode==='wallet'&&!staffMember()))return
+    posting.mode.value=mode;method.value=-1;posting.secondMethod.value=-1;posting.secondAmount.value=''
+    amount.value=mode==='combo'?'':(current.value?.final_receivable_amount??'')
+    if(mode!=='single'&&staffMember())void posting.loadWallet(staffMember())
+  }
+  async function recordEnhanced(){
+    const row=pendingOrder(),type=posting.mode.value,expected=row?.final_receivable_amount
+    if(!row||blocked.value||!expected||expected==='0.00')return
+    const coupon=posting.token(row)
+    if(!coupon&&!posting.allowOrdinary(row)){error.value='本批券锁定状态已变，请刷新原单。';return}
+    const chosen=type==='wallet'?['wallet']:[
+      (type==='single'?methods:extendedMethods)[method.value],
+      ...(type==='combo'?[extendedMethods[posting.secondMethod.value]]:[])]
+    if(chosen.some(m=>!m)){error.value='请选择实际收款渠道。';return}
+    if(chosen.length===2&&chosen[0]===chosen[1]){error.value='两种收款渠道不能重复。';return}
+    if(chosen.includes('wallet')&&!staffMember()){error.value='本单未关联会员，不能使用钱包。';return}
+    const parts=type==='wallet'?[expected]:[moneyValue(amount.value),...(type==='combo'?[moneyValue(posting.secondAmount.value)]:[])]
+    if(parts.some(p=>!p||p==='0.00')){error.value='每种渠道须填写大于零的实收金额，最多两位小数。';return}
+    if(!equalsTotal(parts as string[],expected)){error.value='实收合计与应收不一致，请核对原单。';return}
+    const when=chosen.every(m=>m==='wallet')?null:day.value+'T'+time.value+':00+08:00'
+    if(when&&(!day.value||!time.value||!Number.isFinite(Date.parse(when))||Date.parse(when)>Date.now())){
+      error.value='请填写真实收款时间，不可晚于现在。';return
+    }
+    const body:S['PaymentConfirm']={order_amount_version:row.order_amount_version,final_receivable_amount:expected,
+      payment_splits:chosen.map((m,i)=>({payment_method:m as S['Tender']['payment_method'],payment_amount:parts[i]!})),
+      ...(when?{payment_occurred_at:when}:{}),...(coupon?{coupon_lock_token:coupon}:{})}
+    const label=body.payment_splits.map(s=>(s.payment_method==='wallet'?'钱包实扣':methodLabels[methods.indexOf(s.payment_method)])+' ¥'+s.payment_amount).join('；')
+    await posting.write('record',body,error,{title:'确认本次收款',content:label+'。线下渠道请先确认款项已实际收到。'})
+  }
+  async function waiveEnhanced(){
+    const row=pendingOrder(),explanation=waiverReason.value.trim()
+    if(!row||blocked.value)return
+    if(!explanation||[...explanation].length>255){error.value='请填写免单原因（最多 255 字）。';return}
+    if(row.final_receivable_amount!=='0.00'){error.value='只有最终应收为 0 才可免单。';return}
+    const coupon=posting.token(row)
+    if(!coupon&&!posting.allowOrdinary(row)){error.value='本批券锁定状态已变，请刷新原单。';return}
+    const body:S['WaiveConfirm']={order_amount_version:row.order_amount_version,waiver_reason:explanation,...(coupon?{coupon_lock_token:coupon}:{})}
+    await posting.write('waive',body,error,{title:'确认免单',content:coupon?'应收为 0，确认免单将核销已选优惠券，不登记付款。':'应收为 0，确认免单不登记付款。'})
+  }
+  async function readConfirmed(orderId:string,settlementId:string,confirmed:S['Settlement']){
+    const target=posting.boundTarget()
+    if(!canAccess()||!target||target.orderId!==orderId||target.settlementId!==settlementId)return
+    const seq=generation,scope=authority()
+    const live=()=>seq===generation&&canAccess()&&authority()===scope
+      && posting.confirmed.value===confirmed
+    busy.value=true;error.value=''
+    try{
+      const orderDetail=await api.call<S['StaffOrder']>('/staff/orders/'+orderId)
+      if(!live())return
+      const row=await api.call<S['Settlement']>('/staff/orders/'+orderId+'/settlements/'+settlementId)
+      if(!live())return
+      if(orderDetail.order.order_id!==orderId||row.order_id!==orderId||row.settlement_id!==settlementId
+          ||row.settlement_status!==confirmed.settlement_status){
+        error.value='结算回执已确认，原单详情尚未同步，请再刷新。';return
+      }
+      order.value=orderDetail;applySettlement(row)
+    }catch(e){if(live())error.value='结算回执已确认，原单详情读取失败。'+(e as Error).message}
+    finally{if(live())busy.value=false}
+  }
+  async function refreshOriginal(){
+    if(paymentBusy.value)return
+    const confirmed=posting.confirmed.value
+    if(confirmed){await readConfirmed(confirmed.order_id,confirmed.settlement_id,confirmed);return}
+    const row=current.value,a=posting.pending.value||posting.boundTarget()
+    if(row)await open(row.order_id,row.settlement_id)
+    else if(a)await open(a.orderId,a.settlementId)
+  }
+  return {order,current,day,time,amount,method,busy:paymentBusy,error,finalAmount,reason,contactDay,contactTime,contactNote,waiverReason,
+    reset,beginSignOut,finishSignOut,open,record,waive,change,posting,extended,quoted,couponBlocked,blocked,setMode,listCoupons,selectCoupon,releaseCoupon,
+    refreshOriginal,retry:()=>posting.retry(error),loadWallet:()=>posting.loadWallet(staffMember())}
 }

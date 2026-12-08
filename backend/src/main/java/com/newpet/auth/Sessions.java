@@ -55,6 +55,7 @@ public class Sessions {
 
     public enum Lock {
         NONE,
+        NO_RENEWAL,
         USER,
         SESSION,
         STORE,
@@ -152,14 +153,12 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
         byte[] digest = Secrets.digest(bearer(header));
         // Choose the lock before reading the authoritative session. Readers never upgrade a shared
         // lock.
-        var timing =
-                db.rows(
-                        """
+        // A rejected/closed business request does not renew the session or take its X lock.
+        // We still verify the live session and membership with the same shared-lock predicates.
+        boolean renewalDue = lock != Lock.NO_RENEWAL && !db.rows("""
 SELECT token_digest FROM auth_miniapp_session WHERE token_digest=? AND idle_expires_at<hard_expires_at
   AND idle_expires_at<=UTC_TIMESTAMP(3)+INTERVAL 90 MINUTE
-""",
-                        digest);
-        boolean renewalDue = !timing.isEmpty();
+""", digest).isEmpty();
         boolean sessionWrite = renewalDue || lock == Lock.SESSION;
         String clause =
                 lock == Lock.USER

@@ -26,7 +26,7 @@
     <template v-if="phase==='ready' && !productPanel">
       <MessageCenter :inbox="inbox"/>
       <CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id"/>
-      <CustomerWallet v-if="shop" :key="shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder"/>
+      <CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder"/>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
         <view class="heading">我的宠物</view>
@@ -167,10 +167,11 @@
         <view>{{orderLabels[ownBill.order.customer_visible_status]}}</view>
         <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
         <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
-        <view v-if="ownBill.order.order_type==='boarding'">
-          <view v-for="b in ownBill.settlements" :key="b.settlement_id" class="row">
-            离店批次 {{b.settlement_id}} · {{payLabels[b.payment_status]}} · 应收 ¥{{b.final_receivable_amount ?? '待确认'}} · 实收 ¥{{b.paid_amount}}
-          </view>
+        <view v-for="b in ownBill.settlements" :key="b.settlement_id" class="row">
+          <view>{{ownBill.order.order_type==='boarding'?'离店批次 '+b.settlement_id:'整单结算'}} · {{payLabels[b.payment_status]}}</view>
+          <view v-if="b.original_receivable_amount!==null && b.original_receivable_amount!==b.final_receivable_amount">原应收 ¥{{b.original_receivable_amount}}</view>
+          <view>最终应收 ¥{{b.final_receivable_amount ?? '待确认'}} · 实收 ¥{{b.paid_amount}}</view>
+          <view v-if="b.settled_at">结算时间 {{displayTime(b.settled_at)}}</view>
         </view>
         <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>
         <button v-for="(id,index) in billServices" :key="id" class="secondary"

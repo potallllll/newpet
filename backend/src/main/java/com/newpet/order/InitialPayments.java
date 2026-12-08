@@ -19,7 +19,16 @@ public class InitialPayments {
     private final OrderViews views;
     private final SettlementActions settlements;
 
-    InitialPayments(Data db, Writes writes, OrderViews views, SettlementActions settlements) {
+    private final SettlementCoupons coupons;
+    private final com.newpet.wallet.WalletPosting wallet;
+    private final boolean localPosting;
+    InitialPayments(Data db, Writes writes, OrderViews views, SettlementActions settlements,SettlementCoupons coupons,
+                    com.newpet.wallet.WalletPosting wallet,org.springframework.core.env.Environment env) {
+        this.coupons=coupons;this.wallet=wallet;
+        localPosting=env.acceptsProfiles(org.springframework.core.env.Profiles.of("local & !prod & !production"))
+                && "local".equals(env.getProperty("newpet.auth.environment"))
+                && env.getProperty("newpet.coupon-foundation.enabled",Boolean.class,false)
+                && env.getProperty("newpet.coupon-foundation.settlement-posting",Boolean.class,false);
         this.db = db;
         this.writes = writes;
         this.views = views;
@@ -27,6 +36,49 @@ public class InitialPayments {
     }
 
     private record Tender(String method, BigDecimal amount) {}
+    public record PaymentInput(JsonNode body,String version,BigDecimal expected,List<Tender> tenders,
+            BigDecimal total,boolean wallet,Instant occurred,String couponToken,boolean externalReference) {}
+
+    /** Validate the wire shape before choosing any transactional write path, including replays. */
+    public static PaymentInput parse(JsonNode input,String key) {
+        fields(input,"order_amount_version","final_receivable_amount","payment_splits","payment_occurred_at","coupon_lock_token");
+        Writes.validateKey(key);
+        String version=version(input,"order_amount_version");
+        BigDecimal expected=positiveMoney(input,"final_receivable_amount");
+        var rows=input.path("payment_splits");
+        if(!rows.isArray() || rows.isEmpty() || rows.size()>2) throw Fault.bad();
+        List<Tender> tenders=new ArrayList<>();
+        Set<String> methods=new HashSet<>();
+        BigDecimal total=BigDecimal.ZERO;
+        boolean externalReference=false;
+        for(var row:rows) {
+            fields(row,"payment_method","payment_amount","external_collection_id");
+            String method=text(row,"payment_method",16);
+            if(!Set.of("cash","wechat","alipay","other","wallet").contains(method) || !methods.add(method))
+                throw Fault.bad();
+            BigDecimal amount=positiveMoney(row,"payment_amount");
+            if(row.hasNonNull("external_collection_id")) {
+                id(text(row,"external_collection_id",20));
+                externalReference=true;
+            }
+            tenders.add(new Tender(method,amount));total=total.add(amount);
+        }
+        boolean wallet=methods.contains("wallet");
+        Instant occurred=null;
+        if(input.has("payment_occurred_at") || !wallet || methods.size()>1) {
+            String time=text(input,"payment_occurred_at",64);
+            // Timestamp is RFC 3339: date, hour/minute/seconds, explicit offset and optional fraction.
+            if(!time.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})"))
+                throw Fault.bad();
+            occurred=instant(time);
+            if(utc(occurred).getYear()<1000 || utc(occurred).getYear()>9999) throw Fault.bad();
+        }
+        return new PaymentInput(input,version,expected,List.copyOf(tenders),total,wallet,occurred,couponToken(input,false),externalReference);
+    }
+
+    public boolean writeAllowed(PaymentInput input) {
+        return !input.externalReference() && (!input.wallet() || localPosting);
+    }
 
     private void completeBoardingOrderIfClosed(String store, String order) {
         db.write("""
@@ -61,24 +113,39 @@ LIMIT 1 FOR UPDATE
 """,store,order,settlement).isEmpty()) throw new Fault(409, "STATE_CONFLICT");
     }
 
-    private void checkCoupon(String store, String settlement, JsonNode input, boolean waiver) {
-        // PaymentConfirm (but not WaiveConfirm) allows an explicit null token.
-        boolean hasToken = input.hasNonNull("coupon_lock_token");
-        if (hasToken) {
-            String token = text(input, "coupon_lock_token", 512);
-            if (token.codePoints().anyMatch(cp -> Character.isWhitespace(cp) || Character.isSpaceChar(cp)))
-                throw Fault.bad();
-        } else if (waiver && input.has("coupon_lock_token")) throw Fault.bad();
-        // Keep the initial-payment safeguard on any unresolved coupon record; a waiver
-        // may not take an active lock or redeem a coupon. Coupon posting is outside M3.
-        var locks = db.rows("SELECT coupon_instance_id FROM coupon_settlement_lock WHERE store_id=? AND settlement_id=?"
-                + (waiver ? " AND lock_expires_at>UTC_TIMESTAMP(3)" : "") + " FOR UPDATE", store, settlement);
+    private static String couponToken(JsonNode input,boolean waiver) {
+        if(!input.hasNonNull("coupon_lock_token")) {
+            if(waiver && input.has("coupon_lock_token")) throw Fault.bad();
+            return null;
+        }
+        String token=text(input,"coupon_lock_token",512);
+        if(token.codePoints().anyMatch(cp->Character.isWhitespace(cp)||Character.isSpaceChar(cp))) throw Fault.bad();
+        return token;
+    }
+    private void checkCoupon(Actor actor,String order,String settlement,Map<String,Object> root,Map<String,Object> before,String token,boolean waiver) {
+        String store=actor.store();boolean hasToken=token!=null;
+        // Only an explicit local settlement switch may redeem a coupon. Everything below it
+        // preserves the baseline behavior for existing callers without a managed quote.
+        if(localPosting && hasToken) {
+            coupons.redeem(actor,order,settlement,root,before,token);
+            return;
+        }
+        var locks = db.rows("SELECT l.coupon_instance_id FROM coupon_settlement_lock l WHERE l.store_id=? AND l.settlement_id=?"
+                + (waiver ? """
+ AND (l.lock_expires_at>UTC_TIMESTAMP(3) OR EXISTS (SELECT 1 FROM audit_log a
+ WHERE a.store_id=l.store_id AND a.object_type='order_settlement' AND a.object_id=CAST(l.settlement_id AS CHAR)
+ AND a.action_key='settlement.coupon_lock' AND a.new_state->>'$.nonce'=HEX(l.lock_token)))
+""" : "") + " FOR UPDATE OF l", store, settlement);
+        // A managed quote that has just expired must first restore its undiscounted/manual price;
+        // otherwise the old zero could be waived in the gap before the expiration worker runs.
         if (hasToken || !locks.isEmpty()) throw new Fault(422, "COUPON_UNAVAILABLE");
     }
 
     public Map<String,Object> waive(Actor actor, String order, String settlement,
                                     JsonNode input, String key, String request) {
         fields(input, "order_amount_version", "waiver_reason", "coupon_lock_token");
+        Writes.validateKey(key);
+        String token=couponToken(input,true);
         String store = actor.store(), expected = version(input, "order_amount_version");
         String why = text(input, "waiver_reason", 255).replaceAll("(?U)^[\\s\\uFEFF]+|[\\s\\uFEFF]+$", "");
         if (why.isEmpty()) throw Fault.bad();
@@ -98,7 +165,7 @@ LIMIT 1 FOR UPDATE
                     if (new BigDecimal(before.get("final_receivable_amount").toString()).signum() != 0)
                         throw new Fault(409, "STATE_CONFLICT");
                     requireNoPayment(store, order, settlement);
-                    checkCoupon(store, settlement, input, true);
+                    checkCoupon(actor,order,settlement,root,before,token,true);
                     settlements.sellIfProduct(stock, root, true);
                     var now = utc(db.now());
                     db.write("""
@@ -119,17 +186,21 @@ VALUES(?,?,'settlement.waived',?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
             Actor actor,
             String order,
             String settlement,
-            JsonNode input,
+            PaymentInput input,
             String key,
             String request) {
-        fields(
-                input,
-                "order_amount_version",
-                "final_receivable_amount",
-                "payment_splits",
-                "payment_occurred_at",
-                "coupon_lock_token");
         String store = actor.store();
+        if(!writeAllowed(input)) {
+            // Both the parent and the child must belong to the trusted active store. No locking reads
+            // on business data, no idempotency placeholder, no finance writes: even replay is read-only.
+            db.one("""
+SELECT s.settlement_id FROM order_settlement s
+JOIN consumption_order o ON o.store_id=s.store_id AND o.order_id=s.order_id
+WHERE o.store_id=? AND o.order_id=? AND s.settlement_id=?
+""",store,order,settlement);
+            return writes.readOnlyStaffReplay(actor,store,"payment.initial",settlement,key,input.body())
+                    .orElseThrow(Fault::unavailable);
+        }
         var root = settlements.lockOrder(store, order);
         settlements.lockSettlement(store, order, settlement);
         var before = views.staffSettlement(store, order, settlement);
@@ -139,53 +210,33 @@ VALUES(?,?,'settlement.waived',?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                 "payment.initial",
                 settlement,
                 key,
-                input,
+                input.body(),
                 request,
                 null,
                 "order_settlement",
                 before,
                 result -> settlement,
                 () -> {
-                    String version = id(text(input, "order_amount_version", 20));
-                    var expected = positiveMoney(input, "final_receivable_amount");
-                    if (!version.equals(root.get("version")))
+                    var expected=input.expected();
+                    if (!input.version().equals(root.get("version")))
                         throw new Fault(409, "VERSION_CONFLICT");
                     if (!expected.toPlainString().equals(before.get("final_receivable_amount")))
                         throw new Fault(409, "RECEIVABLE_AMOUNT_CONFLICT");
                     if (!"pending".equals(before.get("settlement_status"))
                             || !"open".equals(root.get("order_status")))
                         throw new Fault(409, "STATE_CONFLICT");
-                    var stock = settlements.requireDue(store, order, root, before);
-
-                    var rows = input.path("payment_splits");
-                    if (!rows.isArray() || rows.isEmpty() || rows.size() > 2) throw Fault.bad();
-                    var tenders = new ArrayList<Tender>();
-                    var methods = new HashSet<String>();
-                    BigDecimal total = BigDecimal.ZERO;
-                    for (var row : rows) {
-                        fields(row, "payment_method", "payment_amount", "external_collection_id");
-                        String method = text(row, "payment_method", 16);
-                        if (!Set.of("cash", "wechat", "alipay", "other", "wallet").contains(method)
-                                || !methods.add(method)) throw Fault.bad();
-                        var amount = positiveMoney(row, "payment_amount");
-                        if (row.hasNonNull("external_collection_id")) {
-                            id(text(row, "external_collection_id", 20));
-                            throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
-                        }
-                        tenders.add(new Tender(method, amount));
-                        total = total.add(amount);
-                    }
-                    if (total.compareTo(expected) != 0)
+                    if (input.total().compareTo(expected) != 0)
                         throw new Fault(422, "PAYMENT_TOTAL_MISMATCH");
-                    if (methods.contains("wallet")) throw new Fault(503, "DEPENDENCY_UNAVAILABLE");
+                    if(input.occurred()!=null && input.occurred().isAfter(db.now())) throw Fault.bad();
+                    Object customer=root.get("customer_id");
+                    var prep=input.wallet()?wallet.prepare(store,customer,
+                            input.tenders().stream().filter(t->"wallet".equals(t.method())).findFirst().orElseThrow().amount()):null;
+                    var stock=settlements.requireDue(store,order,root,before);
                     requireNoPayment(store, order, settlement);
-                    checkCoupon(store, settlement, input, false);
-                    Instant occurred = instant(text(input, "payment_occurred_at", 64)),
-                            confirmed = db.now();
-                    if (occurred.isAfter(confirmed) || utc(occurred).getYear() < 1000)
-                        throw Fault.bad();
+                    var confirmed=db.now();
+                    var occurred=input.occurred()==null?confirmed:input.occurred();
+                    checkCoupon(actor,order,settlement,root,before,input.couponToken(),false);
                     settlements.sellIfProduct(stock, root, false);
-                    Object customer = root.get("customer_id");
                     db.write(
                             """
 INSERT INTO payment_record(store_id,order_id,customer_id,settlement_id,record_kind,total_payment_amount,
@@ -196,13 +247,18 @@ VALUES(?,?,?,?,'initial_settlement',?,?,?,?)
                             order,
                             customer,
                             settlement,
-                            total,
+                            input.total(),
                             utc(occurred),
                             utc(confirmed),
                             actor.staff());
                     String payment = db.lastId();
                     int slot = 0;
-                    for (Tender tender : tenders)
+                    for (Tender tender : input.tenders()) {
+                        int currentSlot=++slot;
+                        if("wallet".equals(tender.method())) {
+                            wallet.post(prep,store,customer,order,settlement,payment,currentSlot,confirmed);
+                            continue;
+                        }
                         db.write(
                                 """
 INSERT INTO payment_split(store_id,settlement_id,payment_record_id,customer_id,split_slot,payment_method,payment_amount)
@@ -212,9 +268,10 @@ VALUES(?,?,?,?,?,?,?)
                                 settlement,
                                 payment,
                                 customer,
-                                ++slot,
+                                currentSlot,
                                 tender.method(),
                                 tender.amount());
+                    }
                     db.write(
                             """
 UPDATE order_settlement SET settlement_status='paid',settled_at=?,

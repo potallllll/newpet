@@ -258,40 +258,93 @@
         <view id="staff-settlement" v-if="bill && settlement" class="card">
           <view class="heading">订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
           <view v-if="settlement.settlement_scope==='boarding_batch'">只处理本批 {{settlement.boarding_ids.length}} 只宠物，不结其他批次。</view>
-          <view v-if="settlement.coupon_instance_id">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
+          <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
+          <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
           <template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
             <input type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
             <input v-model="settlementReason" :placeholder="bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'" maxlength="255"/>
-            <button class="secondary" :disabled="payBusy || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
+            <button class="secondary" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
             <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
-              class="secondary" :disabled="payBusy" @click="cashier.change('hold')">挂单</button>
+              class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold')">挂单</button>
             <template v-if="bill.order.order_type!=='product' && settlement.order_on_hold">
               <picker mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
               <picker mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
               <input v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
-              <button class="secondary" :disabled="payBusy" @click="cashier.change('hold-contact')">登记人工联系</button>
-              <button class="secondary" :disabled="payBusy" @click="cashier.change('release-hold')">解除挂单</button>
+              <button class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold-contact')">登记人工联系</button>
+              <button class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('release-hold')">解除挂单</button>
             </template>
           </template>
+          <view v-if="cExtended && bill.customer_id && dueForPayment && settlement.settlement_status==='pending'" class="row">
+            <view class="heading">本批优惠券</view>
+            <view v-if="quoted && cQuote">已锁券 {{settlement.coupon_instance_id}} · 锁定至 {{quoteExpiry(cQuote)}}</view>
+            <view v-if="couponBlocked" class="notice">锁券凭证不在当前会话或已过期。请刷新原单，不能按未用券结算。</view>
+            <button v-if="quoted" class="secondary" :disabled="cashierBlocked" @click="cashier.releaseCoupon()">释放已选券</button>
+            <button class="secondary" :disabled="cashierBlocked" @click="cashier.listCoupons()">查看可用优惠券</button>
+            <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新结算原单</button>
+            <template v-if="couponOpen">
+              <text v-if="couponLoading">正在核对本批适用的券…</text>
+              <text v-if="couponError" class="notice">{{couponError}}</text>
+              <text v-if="couponLoaded && !candidateCoupons.length && !couponError">当前没有其他可选优惠券。</text>
+              <button v-for="c in candidateCoupons" :key="c.coupon_instance_id" class="secondary" :disabled="cashierBlocked || couponBlocked"
+                @click="cashier.selectCoupon(c.coupon_instance_id)">选用 {{c.coupon_name}} · {{formatCouponTerms(c.terms)}} · 有效至 {{displayTime(c.valid_until)}}</button>
+              <button v-if="couponNext" class="secondary" :disabled="cashierBlocked || couponLoading" @click="cashier.listCoupons(true)">更多可用券</button>
+            </template>
+          </view>
           <template v-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'">
-            <view>本单实收（元）</view>
-            <input type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
-            <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
-            <picker mode="date" :value="payDay" @change="payDay=$event.detail.value">实际收款日期　{{payDay}}</picker>
-            <picker mode="time" :value="payTime" @change="payTime=$event.detail.value">实际收款时间　{{payTime}}</picker>
-            <button :disabled="payBusy" @click="cashier.record()">登记已收款 ¥{{settlement.final_receivable_amount}}</button>
+            <template v-if="cExtended">
+              <picker :range="cModeOptions.map(m=>collectionLabels[collectionModes.indexOf(m)])" :value="cModeOptions.indexOf(cMode)" :disabled="cashierBlocked"
+                @change="cashier.setMode(cModeOptions[Number($event.detail.value)])">结算方式　{{collectionLabels[collectionModes.indexOf(cMode)]}}</picker>
+              <view v-if="cMode!=='single' && bill.customer_id">
+                <text v-if="cWallet">当前钱包 ¥{{cWallet.available_balance}}（本金 ¥{{cWallet.principal_balance}} · 赠送 ¥{{cWallet.bonus_balance}}）</text>
+                <text v-if="cWalletError" class="notice">{{cWalletError}}</text>
+                <button class="secondary" :disabled="cWalletLoading || cashierBlocked" @click="cashier.loadWallet()">{{cWalletLoading?'读取钱包中…':'刷新会员余额'}}</button>
+              </view>
+              <view v-if="cMode==='wallet'">本次从会员钱包实扣 ¥{{settlement.final_receivable_amount}}，先本金后赠送金，以服务端记账为准。</view>
+              <template v-else>
+                <view>{{cMode==='combo'?'渠道一实收（元）':'本单实收（元）'}}</view>
+                <input type="digit" v-model="receivedAmount" placeholder="填写实收金额" maxlength="20" :disabled="cashierBlocked"/>
+                <picker :range="cMode==='combo'&&bill.customer_id?extendedLabels:methodLabels" :value="method<0?0:method" :disabled="cashierBlocked"
+                  @change="method=Number($event.detail.value)">实际收款渠道　{{(cMode==='combo'&&bill.customer_id?extendedLabels:methodLabels)[method] || '请选择'}}</picker>
+              </template>
+              <template v-if="cMode==='combo'">
+                <view>渠道二实收（元）</view>
+                <input type="digit" v-model="cSecondAmount" placeholder="填写第二渠道实收" maxlength="20" :disabled="cashierBlocked"/>
+                <picker :range="bill.customer_id?extendedLabels:methodLabels" :value="cSecondMethod<0?0:cSecondMethod" :disabled="cashierBlocked"
+                  @change="cSecondMethod=Number($event.detail.value)">第二收款渠道　{{(bill.customer_id?extendedLabels:methodLabels)[cSecondMethod] || '请选择'}}</picker>
+              </template>
+            </template>
+            <template v-else>
+              <view>本单实收（元）</view>
+              <input type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
+              <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
+            </template>
+            <template v-if="!cExtended || cMode!=='wallet'">
+              <picker mode="date" :value="payDay" :disabled="cashierBlocked" @change="payDay=$event.detail.value">实际线下收款日期　{{payDay}}</picker>
+              <picker mode="time" :value="payTime" :disabled="cashierBlocked" @change="payTime=$event.detail.value">实际线下收款时间　{{payTime}}</picker>
+            </template>
+            <button :disabled="cashierBlocked || couponBlocked" @click="cashier.record()">{{cExtended?'确认结算':'登记已收款'}} ¥{{settlement.final_receivable_amount}}</button>
           </template>
           <template v-else-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'">
             <view>当前应收为 0 元，尚未结算。</view>
-            <textarea v-model="waiverReason" :disabled="payBusy || !!settlement.coupon_instance_id" placeholder="免单原因（必填）" maxlength="255"/>
+            <textarea v-model="waiverReason" :disabled="cashierBlocked || couponBlocked" placeholder="免单原因（必填）" maxlength="255"/>
             <view v-if="bill.order.order_type==='product'">确认免单即成交，并一次出库。不登记虚假付款。</view>
-            <button :disabled="payBusy || !waiverReason.trim() || !!settlement.coupon_instance_id" @click="cashier.waive()">确认免单</button>
+            <button :disabled="cashierBlocked || !waiverReason.trim() || couponBlocked" @click="cashier.waive()">确认免单</button>
           </template>
           <view v-else-if="settlement.settled_at">{{settlement.settlement_status==='waived'?'已免单':'已结算'}}　{{displayTime(settlement.settled_at)}}</view>
           <view v-else-if="settlement.settlement_status==='pending'">{{bill.order.order_type==='product'?'门店确认预占并核对应收后才可收款或免单':'完成本单业务并确认应收后才可收款或免单'}}</view>
+        </view>
+        <view v-if="cPending && cExtended" class="card">
+          <text>结果尚未确认，请核实订单 {{cPending.orderId}} 的上次操作，不要重新登记。</text>
+          <button :disabled="payBusy" @click="cashier.retry()">核实上次结算操作</button>
+          <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单状态</button>
+        </view>
+        <view v-if="cReceipt && cConfirmed" class="card">
+          <view>{{cReceipt}}</view>
+          <view>订单 {{cConfirmed.order_id}} · 结算 {{cConfirmed.settlement_id}} · 实收 ¥{{cConfirmed.paid_amount}}</view>
+          <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
       <view v-if="staffTab==='me'" class="card">
@@ -393,6 +446,7 @@ import type {components} from '../../api-types'
 import {management,categoryLabels} from './management'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import {settlementWork,methodLabels,moneyValue} from './settlement'
+import {collectionModes,collectionLabels,extendedLabels,formatCouponTerms,quoteExpiry} from './settlement-posting'
 import {serviceWork,parts,photoParts,careTags} from './service'
 import {businessWork,businessViews,businessLabels} from './business'
 import QuickServiceForm from './QuickServiceForm.vue'
@@ -474,6 +528,10 @@ async function openTask(entry:S['WorkflowEntry']){
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const {finalAmount:newReceivable,reason:settlementReason,waiverReason,contactDay,contactTime,contactNote}=cashier
+const {extended:cExtended,quoted,couponBlocked,blocked:cashierBlocked}=cashier
+const {mode:cMode,secondMethod:cSecondMethod,secondAmount:cSecondAmount,coupons:candidateCoupons,couponOpen,couponLoading,couponLoaded,couponNext,couponError,
+  pending:cPending,receipt:cReceipt,confirmed:cConfirmed,quote:cQuote,wallet:cWallet,walletLoading:cWalletLoading,walletError:cWalletError}=cashier.posting
+const cModeOptions=computed(()=>bill.value?.customer_id?[...collectionModes]:collectionModes.filter(m=>m!=='wallet'))
 const dueForPayment=computed(()=>settlement.value?.settlement_scope==='boarding_batch'
   ? settlement.value.settlement_status==='pending' && settlement.value.boarding_ids.length>0
   : ['pending_settlement','interrupted'].includes(bill.value?.order.customer_visible_status || ''))
@@ -758,7 +816,12 @@ async function refresh(){
 function resumeInvite(){if(inviteRoute && phase.value==='ready')inviteToken.value=inviteRoute}
 async function login(){await api.login();resumeInvite();await load()}
 async function rebind(){await api.rebind();resumeInvite();await load()}
-async function signOut(){closeProductOrders();try{await api.logout();inviteRoute=''}catch(e){error.value=(e as Error).message}}
+async function signOut(){
+  closeProductOrders();cashier.beginSignOut()
+  try{await api.logout();inviteRoute=''}
+  catch(e){error.value=(e as Error).message}
+  finally{cashier.finishSignOut()}
+}
 async function phone(code:string){await api.phone(code);resumeInvite();await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}
 function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];detailRequest++;detail.value=null;load()}

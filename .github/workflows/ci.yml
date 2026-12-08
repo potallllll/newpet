@@ -86,9 +86,13 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Run required wallet and coupon regressions
+      - name: Run required wallet, coupon and C1 settlement regressions
         run: |
-          for suite in m3_2_a m3_2_b; do
+          set -euo pipefail
+          for piece in input_gate foundation cache posting; do
+            test -f "tests/verify_m3_2_c_${piece}.py"
+          done
+          for suite in m3_2_a m3_2_b m3_2_c; do
             test -f "tests/verify_${suite}.py"
             test -f "tests/verify_${suite}_clients.cjs"
             echo "::group::verify_${suite}"

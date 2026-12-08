@@ -89,6 +89,13 @@ class K2Controller {
         return actor;
     }
 
+    private Sessions.Actor paymentActor(boolean writable) {
+        if(writable) return writer("staff");
+        var a=sessions.require(authorization(),client(),"staff",Sessions.Lock.NO_RENEWAL);
+        traffic.limit("write-staff",a.user(),60,60,false);
+        return a;
+    }
+
     private String publicAudience() {
         traffic.limit("public-ip", request.getRemoteAddr(), 120, 60, false);
         String audience = client();
@@ -288,10 +295,17 @@ class K2Controller {
             @PathVariable String settlement,
             @RequestBody JsonNode body,
             @RequestHeader("Idempotency-Key") String key) {
-        return result(
-                201,
-                payments.record(
-                        writer("staff"), id(order), id(settlement), body, key, requestId()));
+        InitialPayments.PaymentInput parsed;
+        String orderId,settlementId;
+        try {
+            orderId=id(order);settlementId=id(settlement);
+            parsed=InitialPayments.parse(body,key);
+        } catch(Fault invalid) {
+            // Malformed calls still need a valid active staff identity, but never renew it.
+            paymentActor(false);
+            throw invalid;
+        }
+        return result(201,payments.record(paymentActor(payments.writeAllowed(parsed)),orderId,settlementId,parsed,key,requestId()));
     }
 
     @PostMapping("/staff/orders/{order}/settlements/{settlement}/waive")
