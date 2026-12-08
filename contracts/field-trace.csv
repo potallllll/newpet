@@ -49,6 +49,7 @@ boarding_location_label,F-BOARD-019,S,registry,BoardingPetInput,按对象上下�
 boarding_status,F-BOARD-002,C,registry,CustomerBoarding | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 bonus_balance,F-WAL-004,C,registry,CustomerWallet | StaffWallet,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 bonus_delta,F-WAL-012,C,registry,OwnWalletLedgerRow,本人钱包流水投影；按对象选择正式字段。
+bonus_ever_used,,,transport_or_projection,StaffRechargeRefundSummary,原赠金在 wallet_bonus_allocation 存在真实消费分摊；已返还仍算曾用，回收不算消费。
 business_date,,,transport_or_projection,Workbench | WorkflowEntry,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 business_item_category,F-SITEM-005,C,registry,ServiceItem | ServiceItemEdit | ServiceItemInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 business_types,,,transport_or_projection,CouponScope,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -58,6 +59,7 @@ cart_item_id,F-PROD-022,S,registry,CartLine,按对象上下文选定原唯一字
 cart_note,F-PROD-024,C,registry,Cart | CartInput | ProductRequestInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 cart_quantity,F-PROD-023,C,registry,CartLine | CartLineInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 challenge_token,,,transport_or_projection,MobileChallenge | RebindChallenge,短期阶段 08 运输凭证，只用于认证步骤。
+channels,,,transport_or_projection,StaffSettlementRefundSummary,当前原结算实际发生过收款的渠道（已退尽渠道仍保留），每种最多一次，按 PaymentMethod 枚举顺序；可信无款返回空数组。
 check_in_at,F-BOARD-003,C,registry,BoardingPetInput | CheckoutTime | CustomerBoarding | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 check_kind,,,transport_or_projection,CarePrecheck | WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 coat,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -80,12 +82,14 @@ coupon_source_type,F-CPN-014,S,registry,Coupon,按对象上下文选定原唯一
 coupon_status,F-CPN-013,S,registry,Coupon,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 coupon_template_id,F-CPN-001,S,registry,Coupon | CouponGrantLine | CouponTemplate | InviteCodeInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 coupon_type,F-CPN-004,C,registry,CouponTemplateTerms | CouponTerms,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-created_at,F-CORE-013,S,registry,Message | OrderListRow | OwnWalletLedgerRow | Recharge | StatsOrder,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+created_at,F-CORE-013,S,registry,Message | OrderListRow | OwnWalletLedgerRow | Recharge | RechargeRefundHistoryItem | StatsOrder,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+cumulative_recalled_bonus,,,transport_or_projection,StaffRechargeRefundSummary,按原充值汇总全部已入账 wallet_recharge_refund.recalled_bonus，不受分页影响。
+cumulative_returned_principal,,,transport_or_projection,StaffRechargeRefundSummary,按原充值汇总全部已入账 wallet_recharge_refund.returned_principal，不受分页影响。
 current_version,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 customer_binding_status,F-AUTH-005,S,registry,StoreCustomer,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 customer_contact_mobile,F-CUST-001,C,registry,LocalCustomerInput | StaffAppointmentDetail | StoreCustomer,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 customer_contact_wechat,F-CUST-002,C,registry,LocalCustomerInput | StaffAppointmentDetail | StoreCustomer,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-customer_id,F-CORE-004 | F-APPT-004 | F-MSG-005,C | C | C,registry,MatchAppointmentInput | NewBoarding | QuickOrder | QuickProductOrder | Recharge | StaffAppointmentDetail | StaffOrder | StaffWallet | StoreBoarding | StoreCustomer,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+customer_id,F-CORE-004 | F-APPT-004 | F-MSG-005,C | C | C,registry,MatchAppointmentInput | NewBoarding | QuickOrder | QuickProductOrder | Recharge | StaffAppointmentDetail | StaffOrder | StaffRechargeRefundSummary | StaffWallet | StoreBoarding | StoreCustomer,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 customer_name,,,transport_or_projection,LocalCustomerInput | StaffAppointmentDetail | StaffAppointmentSummary | StatsOrder | StoreCustomer,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 customer_visible_status,F-ORD-004,C,registry,OrderListRow,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 decision,,,transport_or_projection,AppointmentReply,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -108,7 +112,9 @@ expires_at,F-ENT-009,C,registry,MediaDownload | MediaUpload | MobileChallenge | 
 external_collection_id,,,candidate_binding,ExternalReceiptResult | Tender,V001 external_collection_evidence.external_collection_id；对应外部真实同笔分摊证据。
 eyes,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 final_receivable_amount,F-ORD-014,C,registry,AmountEdit | ConfirmProductRequest | CustomerSettlement | OrderListRow | PaymentConfirm | ProductRequestEdit | QuickProductOrder | ServiceCancelInput | ServiceTransition | Settlement | StatsOrder,PaymentConfirm 本字段仅断言锁定应收；不一致返回 409 RECEIVABLE_AMOUNT_CONFLICT。待结算调价沿原接口及版本；其他 DTO 按所属业务投影。
+final_refund_blocked_by_coupon_lock,,,transport_or_projection,StaffRechargeRefundSummary,仅对标准退清：原权益未曾使用、尚有待退本金，且待回收原赠券有未释放或未清理的物理结算券锁（含已过期未扫尾）。不阻塞普通部分退款。
 general,,,transport_or_projection,CarePrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+gift_coupon_ever_used,,,transport_or_projection,StaffRechargeRefundSummary,原充值赠券有已核销事实 coupon_redemption；仅锁定或回收不算核销。
 inventory_status,F-PROD-007,C,registry,ProductPublic | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 invite_code,F-INV-002,C,registry,InviteCode | InviteCodeRedeem,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 invite_code_activity_description,F-INV-014,C,registry,Coupon | InviteCodeInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -133,6 +139,7 @@ manual_adjustment_amount,F-ORD-013,C,registry,CustomerSettlement | Settlement,F-
 manual_adjustment_reason,F-ORD-018,C,registry,AmountEdit,调价原因用 OptionalReason；省略、null、空串和全空白统一保存为 NULL。
 match_token,,,candidate_binding,MatchAppointmentHint | QuickOrder,阶段 08/09 核对映射并登记后发布。
 max_discount_amount,F-CPN-008,C,registry,CouponTemplateTerms | CouponTerms,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+max_refundable_principal,,,transport_or_projection,StaffRechargeRefundSummary,"min(原充值剩余本金, 当前钱包可扣本金)；不代表可绕过资格、券锁或写入时复验。"
 media,,,transport_or_projection,CustomerService | FinishService | ServiceResultEdit | StaffService,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 media_asset_ref,F-PET-041,S,registry,ServicePhoto,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 media_id,,,candidate_binding,MediaUpload,媒体用途和归属标识，待登记存储后开放。
@@ -150,28 +157,28 @@ nails,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称�
 net_consumption,,,transport_or_projection,Performance,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 new_abnormality_note,F-SVC-011,C,registry,FinishService | StaffService,完成检查中发现新增异常的说明，沿 F-SVC-011，不另造异常字段。
 new_product,,,transport_or_projection,IntakeLine,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-next_cursor,,,transport_or_projection,AppointmentList | CategoryList | CouponList | CouponTemplateList | CustomerBoardingList | CustomerOrderList | HoldList | MemberList | MessageList | OwnWalletLedgerPage | OwnerPetList | ProductPublicList | ProductStaffList | PublicServiceList | RechargeList | ServiceList | StaffAppointmentList | StaffOrderList | StaffServiceList | StatsOrders | StockIntakeList | StoreBoardingList | StoreBriefList | StoreCustomerList,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+next_cursor,,,transport_or_projection,AppointmentList | CategoryList | CouponList | CouponTemplateList | CustomerBoardingList | CustomerOrderList | HoldList | MemberList | MessageList | OwnWalletLedgerPage | OwnerPetList | ProductPublicList | ProductStaffList | PublicServiceList | RechargeList | ServiceList | StaffAppointmentList | StaffOrderList | StaffRechargeRefundSummary | StaffServiceList | StatsOrders | StockIntakeList | StoreBoardingList | StoreBriefList | StoreCustomerList,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。 D 仅串接已入账原充值退款历史，不绑定钱包版本。
 note,,,transport_or_projection,Inspection,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 notify_customer,F-BOARD-014,C,registry,BoardingCare | BoardingCareEdit | BoardingCareInput,按已登记寄养规则处理。
-occurred_at,F-BOARD-009,C,registry,BoardingCare | BoardingCareEdit | BoardingCareInput | CustomerCare | ExternalReceipt | ExternalReceiptResult | OwnWalletLedgerRow | Recharge | RechargeInput | RechargeRefund | RechargeRefundInput | WorkflowEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+occurred_at,F-BOARD-009,C,registry,BoardingCare | BoardingCareEdit | BoardingCareInput | CustomerCare | ExternalReceipt | ExternalReceiptResult | OwnWalletLedgerRow | Recharge | RechargeInput | RechargeRefund | RechargeRefundHistoryItem | RechargeRefundInput | WorkflowEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。 D 投影是 wallet_recharge_refund.occurred_at；不借寄养事件 ID 扩展其意义。
 on_hand_inventory_qty,F-PROD-026,S,registry,InventoryAdjust | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order,,,transport_or_projection,CustomerOrder | StaffOrder,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-order_amount_version,F-ORD-032,S,registry,AmountEdit | AmountVersion | BoardingRate | CareAddon | CheckoutBatch | CheckoutTimeCorrection | ConfirmProductRequest | CouponLockInput | CouponUnlock | HoldContact | PaymentConfirm | PerformanceAttribution | ProductRequestEdit | ProductReturnInput | RefundConfirm | RefundDraftClose | RefundDraftCreate | RefundDraftEdit | ServiceCancelInput | ServiceTransition | Settlement | StaffOrder | StaffService | StoreBoarding | Supplement | TimeFacts | WaiveConfirm,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+order_amount_version,F-ORD-032,S,registry,AmountEdit | AmountVersion | BoardingRate | CareAddon | CheckoutBatch | CheckoutTimeCorrection | ConfirmProductRequest | CouponLockInput | CouponUnlock | HoldContact | PaymentConfirm | PerformanceAttribution | ProductRequestEdit | ProductReturnInput | RefundConfirm | RefundDraftClose | RefundDraftCreate | RefundDraftEdit | ServiceCancelInput | ServiceTransition | Settlement | StaffOrder | StaffService | StaffSettlementRefundSummary | StoreBoarding | Supplement | TimeFacts | WaiveConfirm,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_collection_contacted_at,F-ORD-037,S,registry,HoldContact,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_collection_note,F-ORD-036,S,registry,HoldContact,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_held_at,F-ORD-035,S,registry,Settlement,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_hold_expires_at,F-PROD-025,S,registry,StaffOrder,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_hold_released_at,,,candidate_binding,Settlement,V001 order_settlement.order_hold_released_at；挂单解除后保留。阶段 08/09 对外映射待登记。
-order_id,F-ORD-001,S,registry,AiReport | CustomerBoarding | CustomerService | CustomerSettlement | MessageTarget | OrderListRow | OwnWalletLedgerRow | ProductReturnResult | RefundDraft | Settlement | StaffService | StatsOrder | StoreBoarding | WorkflowEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+order_id,F-ORD-001,S,registry,AiReport | CustomerBoarding | CustomerService | CustomerSettlement | MessageTarget | OrderListRow | OwnWalletLedgerRow | ProductReturnResult | RefundDraft | Settlement | StaffService | StaffSettlementRefundSummary | StatsOrder | StoreBoarding | WorkflowEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_item_id,F-ORD-005,S,registry,ConfirmProductRequestLine | OrderItem | ProductReturnInput | StaffService | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_on_hold,F-ORD-034,C,registry,Settlement,F-ORD-034，由 V001 is_on_hold 读取。
 order_performance_staff_id,F-ORD-038,S,registry,ConfirmProductRequest | PerformanceAttribution | StaffOrder,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 order_type,F-ORD-002,S,registry,OrderListRow | StatsOrder,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 original_receivable_amount,F-ORD-010,C,registry,CustomerSettlement | OrderListRow | Settlement,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 owner_decision,,,transport_or_projection,CarePrecheck | StartablePrecheck | StoppedPrecheck | WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-paid_amount,F-ORD-015,C,registry,CustomerSettlement | OrderListRow | Settlement | StatsOrder,F-ORD-015，从真实收款及补收事实聚合。
+paid_amount,F-ORD-015,C,registry,CustomerSettlement | OrderListRow | Settlement | SettlementRefundChannel | StatsOrder,F-ORD-015，从真实收款及补收事实聚合。 D 按原结算与真实入账渠道汇总，不纳入超出 C1 的多笔或补收记录。
 payment_amount,F-PAY-004,C,registry,Tender,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-payment_method,F-PAY-003,C,registry,ExternalReceipt | ExternalReceiptResult | PaymentConfirm | RechargeInput | Supplement | Tender | TimeFacts,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+payment_method,F-PAY-003,C,registry,ExternalReceipt | ExternalReceiptResult | PaymentConfirm | RechargeInput | SettlementRefundChannel | Supplement | Tender | TimeFacts,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 payment_occurred_at,F-PAY-018,S,registry,PaymentConfirm | Supplement | TimeFacts,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 payment_record_id,F-PAY-001,S,registry,PaymentResult,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 payment_splits,,,transport_or_projection,PaymentConfirm | Supplement | TimeFacts,聚合传输容器；渠道、金额沿 F-PAY-003/004，禁止提交钱包本金/赠送拆分。
@@ -205,13 +212,15 @@ product_return_id,,,transport_or_projection,ProductReturnResult,DTO 容器／视
 purchase_document_image_refs,F-INTAKE-003,C,registry,StockIntakeStart,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 purchase_unit_price,F-INTAKE-008,C,registry,IntakeLine | StockIntakeSuggestion,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 read_status,F-MSG-013,C,registry,Message,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+recalled_bonus,,,transport_or_projection,RechargeRefundHistoryItem,本笔 wallet_recharge_refund.recalled_bonus，实际回收赠金额；允许为 0.00，不是剩余赠金。
 received_at,,,candidate_binding,ProductReturnInput,阶段 08/09 核对映射并登记后发布。
-recharge_bonus_amount,F-WAL-021,C,registry,Recharge | RechargeInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+recharge_bonus_amount,F-WAL-021,C,registry,Recharge | RechargeInput | StaffRechargeRefundSummary,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 recharge_bonus_coupon_items,F-WAL-023,C,registry,Recharge | RechargeInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-recharge_id,,,transport_or_projection,Recharge | RechargeRefund,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+recharge_id,,,transport_or_projection,Recharge | RechargeRefund | StaffRechargeRefundSummary,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 recharge_paid,,,transport_or_projection,Performance,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-recharge_paid_amount,F-WAL-020,C,registry,Recharge | RechargeInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-recharge_refund_id,,,candidate_binding,RechargeRefund,阶段 08/09 核对映射并登记后发布。
+recharge_paid_amount,F-WAL-020,C,registry,Recharge | RechargeInput | StaffRechargeRefundSummary,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+recharge_refund_id,,,candidate_binding,RechargeRefund | RechargeRefundHistoryItem,阶段 08/09 核对映射并登记后发布。
+recharge_remaining_principal,,,transport_or_projection,StaffRechargeRefundSummary,原充值实收本金减其累计已退本金；与当前钱包本金分开。
 recognized_items,,,transport_or_projection,StockIntakeDraft,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 reference,,,transport_or_projection,ExternalReceipt,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 reference_price,F-APPT-011,C,registry,PublicServiceItem | ServiceItem | ServiceItemEdit | ServiceItemInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -219,13 +228,16 @@ refund_allocations,,,transport_or_projection,RefundDraft | RefundDraftCreate | R
 refund_amount,F-ORD-016,C,registry,CustomerSettlement | OrderListRow | Settlement,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 refund_method,F-PAY-014,S,registry,RefundTender,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 refund_method_amount,F-PAY-015,S,registry,RefundTender,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-refund_mode,,,candidate_binding,RechargeRefund | RechargeRefundInput,V001 wallet_recharge_refund.refund_mode；原赠送权益使用记录决定 standard/owner_manual 可用性，发布前登记。
+refund_mode,,,candidate_binding,RechargeRefund | RechargeRefundHistoryItem | RechargeRefundInput,V001 wallet_recharge_refund.refund_mode；原赠送权益使用记录决定 standard/owner_manual 可用性，发布前登记。
 refund_reason,F-PAY-008,S,registry,RefundConfirm,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 refund_record_id,F-PAY-007,S,registry,RefundResult,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 refund_request_id,F-PAY-010,S,registry,RefundDraft,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 refund_request_version,F-PAY-013,S,registry,RefundConfirm | RefundDraft | RefundDraftClose | RefundDraftEdit,F-PAY-013，原退款录入版本；同时校验 F-ORD-032。
 refund_requested_amount,F-PAY-011,C,registry,RefundDraft | RefundResult,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+refunded_amount,,,transport_or_projection,SettlementRefundChannel,同一原结算、原渠道付款拆分关联的已确认 refund_allocation 累计，不含草稿或关闭记录。
 refunded_at,F-PAY-009,S,registry,RefundConfirm,消费退款确认为必填真实发生时间，写入 V001 refund_record.refunded_at；与服务端入账及审计时间分开。
+refunds,,,transport_or_projection,StaffRechargeRefundSummary,同店同顾客同原充值已记账的不可变历史，按 recharge_refund_id 升序键集分页；不含草稿、失败记录、他人历史及内部原因。
+remaining_refundable_amount,,,transport_or_projection,SettlementRefundChannel,同原结算、同原渠道的 paid_amount 减 refunded_amount；负值或无法对账不截零，整次查询返回 409。
 request_id,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 requested_quantity,F-ORD-006,S,registry,OrderItem | ProductRequestLine,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 requested_start_at,F-APPT-009,S,registry,ActiveProposal | AppointmentInput | AppointmentReschedule | AppointmentSummary | CustomerAppointmentDetail | StaffAppointmentDetail | StaffAppointmentSummary,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -236,11 +248,11 @@ reschedule_proposed_by_actor_type,F-APPT-024,S,registry,ActiveProposal | Appoint
 reserved_inventory_qty,F-PROD-009,S,registry,ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 resource_id,,,transport_or_projection,WorkflowEntry,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 result,,,transport_or_projection,CarePrecheck | Inspection | WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-returned_principal,,,candidate_binding,RechargeRefund | RechargeRefundInput,阶段 08/09 核对映射并登记后发布。
+returned_principal,,,candidate_binding,RechargeRefund | RechargeRefundHistoryItem | RechargeRefundInput,阶段 08/09 核对映射并登记后发布。
 returned_qty,,,candidate_binding,ProductReturnInput | ProductReturnResult,阶段 08/09 核对映射并登记后发布。
 review_status,,,candidate_binding,StockIntakeSuggestion,AI 入库识别行的待补/已匹配/候选状态，区别平台审核和正式入库状态，发布前登记。
 role_key,F-CORE-007,S,registry,Member | RoleContext,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-row_version,F-REV-003,C,registry,BoardingCare | BoardingCareEdit | BoardingRate | Cart | CartInput | CheckoutTime | CouponTemplate | CouponTemplateEdit | InventoryAdjust | Member | MemberChange | MemberName | OwnerPet | OwnerPetEdit | ProductEdit | ProductRequestInput | ProductReturnResult | ProductStaff | RechargeInput | RechargeRefundInput | RoleContext | StaffDirectoryEntry | StaffWallet | StoreBoarding | StoreCustomer,按 API 对应 V001 的资源版本，属于工程并发字段；避免套用平台审核版本语义。
+row_version,F-REV-003,C,registry,BoardingCare | BoardingCareEdit | BoardingRate | Cart | CartInput | CheckoutTime | CouponTemplate | CouponTemplateEdit | InventoryAdjust | Member | MemberChange | MemberName | OwnerPet | OwnerPetEdit | ProductEdit | ProductRequestInput | ProductReturnResult | ProductStaff | RechargeInput | RechargeRefundInput | RoleContext | StaffDirectoryEntry | StaffRechargeRefundSummary | StaffWallet | StoreBoarding | StoreCustomer,按 API 对应 V001 的资源版本，属于工程并发字段；避免套用平台审核版本语义。 D 投影 B 唯指本店原钱包当前版本，非游标版本。
 sale_price,F-PROD-006,C,registry,ProductEdit | ProductInput | ProductPublic | ProductStaff,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 service_category,F-APPT-007,S,registry,PublicServiceItem,F-APPT-007，与 F-SITEM-005/F-SVC-002 共三分类。
 service_completed_at,F-SVC-006,S,registry,StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -261,9 +273,9 @@ service_summary,F-SVC-008,C,registry,CustomerService | FinishService | ServiceRe
 service_type,F-SVC-002,C,registry,CustomerService | StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 settled_at,F-ORD-023,S,registry,CustomerSettlement | Settlement,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 settlement,,,transport_or_projection,CouponLock | PaymentResult | RefundResult,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-settlement_id,,,candidate_binding,CustomerSettlement | RefundDraft | Settlement | StoreBoarding,V001 order_settlement.settlement_id；同原单的独立结算范围标识，申请登记后发布。
+settlement_id,,,candidate_binding,CustomerSettlement | RefundDraft | Settlement | StaffSettlementRefundSummary | StoreBoarding,V001 order_settlement.settlement_id；同原单的独立结算范围标识，申请登记后发布。
 settlement_scope,,,transport_or_projection,Settlement,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-settlement_status,,,candidate_binding,Settlement,V001 order_settlement.settlement_status 原范围状态；区别 F-ORD-017 订单付款/退款状态，发布前登记。
+settlement_status,,,candidate_binding,Settlement | StaffSettlementRefundSummary,V001 order_settlement.settlement_status 原范围状态；区别 F-ORD-017 订单付款/退款状态，发布前登记。
 settlements,,,transport_or_projection,CustomerOrder | StaffOrder,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 size_bytes,,,transport_or_projection,MediaIntentInput,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 skin,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -301,6 +313,7 @@ tags,,,transport_or_projection,Inspection,DTO 容器／视图或技术名称，�
 terms,,,transport_or_projection,Coupon | CouponTemplate | CouponTemplateEdit | CouponTemplateInput,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 title,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 token_type,,,transport_or_projection,Session,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+total_refundable_amount,,,transport_or_projection,StaffSettlementRefundSummary,同原结算所有真实收款渠道的原实付减已确认退款之和；不含应收、草稿、其他寄养批次或充值退款。
 type,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 upload_url,,,transport_or_projection,MediaUpload,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 valid_from,F-CPN-010,S,registry,Coupon,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

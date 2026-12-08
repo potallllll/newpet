@@ -17127,6 +17127,207 @@
         "x-iteration": "A_DEPENDENT"
       }
     },
+    "/staff/orders/{order_id}/settlements/{settlement_id}/refund-summary": {
+      "get": {
+        "operationId": "getStaffSettlementRefundSummary",
+        "summary": "读取原结算各实际收款渠道的可退余额",
+        "tags": [
+          "账本与结算"
+        ],
+        "security": [
+          {
+            "MiniappAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_order_id"
+          },
+          {
+            "$ref": "#/components/parameters/path_settlement_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StaffSettlementRefundSummary"
+                    },
+                    "request_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数格式错误，包括无效游标或分页大小（当适用）。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "401": {
+            "description": "认证无效、待验证或会话已失效",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "403": {
+            "description": "无当前操作权限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或不可见",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "409": {
+            "description": "已授权对象的原交易事实缺失、冲突、金额不守恒或超出本批可验证范围；不返回部分金额。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "STATE_CONFLICT": {
+                    "summary": "无法核对原交易事实",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "STATE_CONFLICT",
+                      "request_id": "d-refund-review",
+                      "detail": "暂无法核对原记录，暂不能办理退款。请核对原订单或充值记录后再试。"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "429": {
+            "description": "请求过频",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "503": {
+            "description": "已鉴权并核对对象归属后，读开关未开启或依赖暂不可用。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/PrivateInternalError"
+          }
+        },
+        "x-access": {
+          "policy": "staff",
+          "authority": "本店老板／有效店员",
+          "scope": "当前有效 staff_id 与本店原单、原结算同时匹配；跨店、错原单或不存在同形 404。",
+          "audience": [
+            "staff"
+          ],
+          "permission_key": null
+        },
+        "x-source": "03d §12；03c §5.1；M3.2-D 已批准只读投影 A",
+        "x-storage": "consumption_order, order_settlement, payment_record, payment_split, refund_record, refund_allocation",
+        "x-release-gate": "A",
+        "x-idempotency": "not_applicable",
+        "x-version": [],
+        "x-business-errors": [
+          "STATE_CONFLICT"
+        ],
+        "x-iteration": "A1_CORE",
+        "description": "只读一致快照；默认关闸，不续期会话、不加业务写锁。已知未付或已退尽是 200；超出 C1 的补收或多笔付款事实及矛盾账目一律 409，不零填。"
+      }
+    },
     "/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests": {
       "post": {
         "operationId": "createRefundRequest",
@@ -19627,6 +19828,213 @@
           }
         },
         "x-iteration": "A1_CORE"
+      }
+    },
+    "/staff/customers/{customer_id}/recharges/{recharge_id}/refund-summary": {
+      "get": {
+        "operationId": "getStaffRechargeRefundSummary",
+        "summary": "读取原充值退款资格、上限与已入账历史",
+        "tags": [
+          "账本与结算"
+        ],
+        "security": [
+          {
+            "MiniappAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_customer_id"
+          },
+          {
+            "$ref": "#/components/parameters/path_recharge_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/query_limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StaffRechargeRefundSummary"
+                    },
+                    "request_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数格式错误，包括无效游标或分页大小（当适用）。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "401": {
+            "description": "认证无效、待验证或会话已失效",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "403": {
+            "description": "无当前操作权限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或不可见",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "409": {
+            "description": "已授权对象的原交易事实缺失、冲突、金额不守恒或超出本批可验证范围；不返回部分金额。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "STATE_CONFLICT": {
+                    "summary": "无法核对原交易事实",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "STATE_CONFLICT",
+                      "request_id": "d-refund-review",
+                      "detail": "暂无法核对原记录，暂不能办理退款。请核对原订单或充值记录后再试。"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "429": {
+            "description": "请求过频",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "503": {
+            "description": "已鉴权并核对对象归属后，读开关未开启或依赖暂不可用。",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/PrivateInternalError"
+          }
+        },
+        "x-access": {
+          "policy": "staff",
+          "authority": "本店老板／有效店员",
+          "scope": "当前有效 staff_id 与本店顾客、原充值及关联原钱包同时匹配；跨店、错顾客或不存在同形 404。",
+          "audience": [
+            "staff"
+          ],
+          "permission_key": null
+        },
+        "x-source": "03c §4.3；M3.2-D 已批准只读投影 B",
+        "x-storage": "store_customer, wallet_account, wallet_recharge, wallet_recharge_refund, wallet_ledger, wallet_bonus_allocation, coupon_instance, coupon_redemption, coupon_settlement_lock",
+        "x-release-gate": "A",
+        "x-idempotency": "not_applicable",
+        "x-version": [],
+        "x-business-errors": [
+          "STATE_CONFLICT"
+        ],
+        "x-iteration": "A1_CORE",
+        "description": "只读一致快照；默认关闸，不续期会话、不清锁。按原充值不可变退款 ID 升序键集分页，默认 20、范围 1–50；游标绑定门店、员工授权、顾客、原充值和末条退款 ID，不绑定钱包版本。顶部金额、资格与版本每页重新取同一快照并涵盖全原单；曾用和未清物理锁是已知结果，不是来源缺证。"
       }
     },
     "/staff/customers/{customer_id}/recharges/{recharge_id}/refunds": {
@@ -35108,6 +35516,205 @@
           "order_amount_version",
           "refund_request_version",
           "refund_allocations"
+        ]
+      },
+      "StaffSettlementRefundSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "settlement_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "order_amount_version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "原消费订单金额版本；不是草稿或券版本。"
+          },
+          "settlement_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "waived",
+              "cancelled"
+            ]
+          },
+          "total_refundable_amount": {
+            "$ref": "#/components/schemas/Money",
+            "description": "同原结算所有真实收款渠道的原实付减已确认退款之和；不含应收、草稿、其他寄养批次或充值退款。"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementRefundChannel"
+            },
+            "maxItems": 5,
+            "description": "当前原结算实际发生过收款的渠道（已退尽渠道仍保留），每种最多一次，按 PaymentMethod 枚举顺序；可信无款返回空数组。"
+          }
+        },
+        "required": [
+          "order_id",
+          "settlement_id",
+          "order_amount_version",
+          "settlement_status",
+          "total_refundable_amount",
+          "channels"
+        ]
+      },
+      "SettlementRefundChannel": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "paid_amount": {
+            "$ref": "#/components/schemas/PositiveMoney",
+            "description": "本原结算本渠道实际入账金额；wallet 仅给合计，不提供本金／赠金拆分。"
+          },
+          "refunded_amount": {
+            "$ref": "#/components/schemas/Money",
+            "description": "同一原结算、原渠道付款拆分关联的已确认 refund_allocation 累计，不含草稿或关闭记录。"
+          },
+          "remaining_refundable_amount": {
+            "$ref": "#/components/schemas/Money",
+            "description": "同原结算、同原渠道的 paid_amount 减 refunded_amount；负值或无法对账不截零，整次查询返回 409。"
+          }
+        },
+        "required": [
+          "payment_method",
+          "paid_amount",
+          "refunded_amount",
+          "remaining_refundable_amount"
+        ]
+      },
+      "StaffRechargeRefundSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "customer_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "recharge_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "row_version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "该顾客原钱包的当前版本，与汇总同一事务快照；不参与历史游标。"
+          },
+          "recharge_paid_amount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "recharge_bonus_amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cumulative_returned_principal": {
+            "$ref": "#/components/schemas/Money",
+            "description": "按原充值汇总全部已入账 wallet_recharge_refund.returned_principal，不受分页影响。"
+          },
+          "cumulative_recalled_bonus": {
+            "$ref": "#/components/schemas/Money",
+            "description": "按原充值汇总全部已入账 wallet_recharge_refund.recalled_bonus，不受分页影响。"
+          },
+          "recharge_remaining_principal": {
+            "$ref": "#/components/schemas/Money",
+            "description": "原充值实收本金减其累计已退本金；与当前钱包本金分开。"
+          },
+          "max_refundable_principal": {
+            "$ref": "#/components/schemas/Money",
+            "description": "min(原充值剩余本金, 当前钱包可扣本金)；不代表可绕过资格、券锁或写入时复验。"
+          },
+          "bonus_ever_used": {
+            "type": "boolean",
+            "description": "原赠金在 wallet_bonus_allocation 存在真实消费分摊；已返还仍算曾用，回收不算消费。"
+          },
+          "gift_coupon_ever_used": {
+            "type": "boolean",
+            "description": "原充值赠券有已核销事实 coupon_redemption；仅锁定或回收不算核销。"
+          },
+          "final_refund_blocked_by_coupon_lock": {
+            "type": "boolean",
+            "description": "仅对标准退清：原权益未曾使用、尚有待退本金，且待回收原赠券有未释放或未清理的物理结算券锁（含已过期未扫尾）。不阻塞普通部分退款。"
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RechargeRefundHistoryItem"
+            },
+            "maxItems": 50,
+            "description": "同店同顾客同原充值已记账的不可变历史，按 recharge_refund_id 升序键集分页；不含草稿、失败记录、他人历史及内部原因。"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "无后续历史时为 null。不透明游标限定当前授权、门店、顾客、原充值和末条退款 ID，不绑定钱包版本。"
+          }
+        },
+        "required": [
+          "customer_id",
+          "recharge_id",
+          "row_version",
+          "recharge_paid_amount",
+          "recharge_bonus_amount",
+          "cumulative_returned_principal",
+          "cumulative_recalled_bonus",
+          "recharge_remaining_principal",
+          "max_refundable_principal",
+          "bonus_ever_used",
+          "gift_coupon_ever_used",
+          "final_refund_blocked_by_coupon_lock",
+          "refunds",
+          "next_cursor"
+        ]
+      },
+      "RechargeRefundHistoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recharge_refund_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "returned_principal": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "recalled_bonus": {
+            "$ref": "#/components/schemas/Money",
+            "description": "本笔 wallet_recharge_refund.recalled_bonus，实际回收赠金额；允许为 0.00，不是剩余赠金。"
+          },
+          "refund_mode": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "owner_manual"
+            ],
+            "description": "与 wallet_recharge_refund.refund_mode 一一对应。"
+          },
+          "occurred_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "本笔退款实际发生时间。"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "服务端入账时间。"
+          }
+        },
+        "required": [
+          "recharge_refund_id",
+          "returned_principal",
+          "recalled_bonus",
+          "refund_mode",
+          "occurred_at",
+          "created_at"
         ]
       },
       "RefundDraft": {

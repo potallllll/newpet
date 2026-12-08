@@ -31,6 +31,7 @@ jobs:
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Java 21
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
@@ -71,7 +72,24 @@ jobs:
           python -B tests/verify_contract.py --standards \
             --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql
           python -B tests/verify_release_guard.py
+          generated_sha="$(sha256sum contracts/generated/openapi.ts)"
+          npm run generate:api
+          test "$generated_sha" = "$(sha256sum contracts/generated/openapi.ts)"
           git diff --exit-code -- contracts/ backend/src/main/resources/db/migration/
+
+      # When the PR introduces D, compare the actual base and head, not only the checkout.
+      # Later milestones with the two projections already on main keep their own change approvals.
+      - name: Audit the approved D contract delta when introduced
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
+            base="$(git rev-parse "${HEAD_SHA}^1")"
+          fi
+          python -B tests/verify_contract.py --d-scope "$base" "$HEAD_SHA"
 
       - name: Check isolated database runtime
         run: |
@@ -86,13 +104,13 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Run required wallet, coupon and C1 settlement regressions
+      - name: Run required wallet, coupon, C1 settlement and D refund regressions
         run: |
           set -euo pipefail
           for piece in input_gate foundation cache posting; do
             test -f "tests/verify_m3_2_c_${piece}.py"
           done
-          for suite in m3_2_a m3_2_b m3_2_c; do
+          for suite in m3_2_a m3_2_b m3_2_c m3_2_d; do
             test -f "tests/verify_${suite}.py"
             test -f "tests/verify_${suite}_clients.cjs"
             echo "::group::verify_${suite}"
