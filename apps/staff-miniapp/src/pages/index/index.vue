@@ -39,6 +39,9 @@
           </view>
           <view v-if="person">
             <button class="secondary" @click="openWallet(person.customer_id,person.customer_name)">顾客钱包与充值记录</button>
+            <button class="secondary" @click="couponCustomerId=couponCustomerId===person.customer_id?'':person.customer_id">会员资产 · 优惠券</button>
+            <StaffCustomerCoupons v-if="couponCustomerId===person.customer_id" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id+':'+context.staff_context.role_key+':'+person.customer_id"
+              :api="api" :store="context.staff_context.store_id" :customer="{id:person.customer_id,name:person.customer_name}"/>
             <view class="heading">{{person.customer_name}}</view>
             <view>{{person.customer_contact_mobile || ''}}　{{person.customer_contact_wechat || ''}}</view>
             <checkbox-group @change="selectedPets=$event.detail.value">
@@ -299,6 +302,8 @@
       </view>
       <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card">
         <view class="heading">老板管理</view>
+        <button class="secondary" @click="panel=panel==='coupons'?'':'coupons'">优惠券管理</button>
+        <OwnerCouponTemplates v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
         <button class="secondary" @click="ownerMenu('team',manage.loadTeam)">员工管理</button>
         <button class="secondary" @click="ownerMenu('hours',manage.loadHours)">营业与预约设置</button>
         <button class="secondary" @click="ownerMenu('items',manage.loadItems)">服务项目</button>
@@ -400,6 +405,8 @@ import {boardingWork} from './boarding'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import StaffWallet from './StaffWallet.vue'
+import OwnerCouponTemplates from './OwnerCouponTemplates.vue'
+import StaffCustomerCoupons from './StaffCustomerCoupons.vue'
 type S=components['schemas']
 const api=miniapp('staff')
 const walletOpen=ref(false),walletCustomer=ref<{id:string,name:string}|null>(null)
@@ -439,6 +446,7 @@ const {error:manageError,busy:manageBusy,inviteToken,inviteName,storeName,storeA
   items:catalog,item:selectedItem,itemName,itemPrice,itemDescription,category,
   query,customers:people,customer:person,customerName:newCustomer,phone:newPhone,wechat:newWechat,
   petName:newPet,petBreed:newBreed,petType:newPetType,arrivalDay,arrivalTime,selectedPets,matches,matchReady,desk}=manage
+const couponCustomerId=ref('')
 const addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
 const staffTabs=[{id:'workbench',label:'工作台'},{id:'business',label:'业务'},
   {id:'quick',label:'快捷入口'},{id:'customers',label:'客户'},{id:'me',label:'我的'}] as const
@@ -768,7 +776,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

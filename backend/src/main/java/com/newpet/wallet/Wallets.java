@@ -5,6 +5,7 @@ import static com.newpet.core.Data.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.newpet.auth.Sessions.Actor;
 import com.newpet.core.*;
+import com.newpet.coupon.CouponIssuance;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -31,13 +32,15 @@ JOIN store_customer c ON c.store_id=w.store_id AND c.customer_id=w.customer_id W
     private final Pages pages;
     private final Writes writes;
 
-    Wallets(Data db, Pages pages, Writes writes) {
-        this.db=db; this.pages=pages; this.writes=writes;
+    private final CouponIssuance issuance;
+
+    Wallets(Data db, Pages pages, Writes writes, CouponIssuance issuance) {
+        this.db=db; this.pages=pages; this.writes=writes; this.issuance=issuance;
     }
 
     private static String national(String s) { return s.startsWith("+86") ? s.substring(3) : s; }
 
-    private String ownCustomer(Actor a,String store) {
+    public String ownCustomer(Actor a,String store) {
         db.one("SELECT 1 FROM store WHERE store_id=? AND store_status='active' FOR SHARE",store);
         var found=db.rows("""
 SELECT CAST(customer_id AS CHAR) id FROM store_customer
@@ -121,9 +124,9 @@ WHERE l.store_id=? AND w.customer_id=?
     }
     private Map<String,Object> gifts(String store,Map<String,Object> r) {
         r.put("recharge_bonus_coupon_items",db.rows("""
-SELECT CAST(coupon_template_id AS CHAR) coupon_template_id,COUNT(*) coupon_grant_quantity
-FROM coupon_instance WHERE store_id=? AND source_recharge_id=? AND coupon_source_type='recharge_gift'
-GROUP BY coupon_template_id ORDER BY coupon_template_id
+SELECT CAST(i.coupon_template_id AS CHAR) coupon_template_id,COUNT(*) coupon_grant_quantity
+FROM coupon_instance i WHERE i.store_id=? AND i.source_recharge_id=? AND i.coupon_source_type='recharge_gift'
+GROUP BY i.coupon_template_id ORDER BY i.coupon_template_id
 """,store,r.get("recharge_id")));return r;
     }
     public Map<String,Object> list(Actor a,String customer,String mobile,String first,String last,String cursor,int size) {
@@ -158,34 +161,25 @@ GROUP BY coupon_template_id ORDER BY coupon_template_id
         if(!Set.of("wechat","alipay","cash","other").contains(method))throw Fault.bad();
         Instant occurred=instant(text(body,"occurred_at",64));
         if(occurred.isAfter(db.now())||occurred.atOffset(ZoneOffset.UTC).getYear()<1000)throw Fault.bad();
-        boolean hasCoupons=false;
-        if(body.has("recharge_bonus_coupon_items")){
-            var items=body.get("recharge_bonus_coupon_items");
-            if(!items.isArray()||items.size()>100)throw Fault.bad();
-            hasCoupons=!items.isEmpty();
-            for(var i:items){
-                fields(i,"coupon_template_id","coupon_grant_quantity");id(text(i,"coupon_template_id",20));
-                var n=i.path("coupon_grant_quantity");
-                if(!n.isIntegralNumber()||!n.canConvertToInt()||n.intValue()<1)throw Fault.bad();
-            }
-        }
+        var items=body.get("recharge_bonus_coupon_items");
+        // An omitted list is empty; explicit null, duplicate template IDs and malformed lines are not.
+        int giftCount=items==null?0:issuance.validateGiftLines(items);
         String raw=null;
         if(body.has("wallet_note")){
             var v=body.get("wallet_note");
             if(!v.isTextual()||v.textValue().codePointCount(0,v.textValue().length())>255)throw Fault.bad();
             raw=v.textValue().strip();
         }
-        boolean hasGift=hasCoupons||bonus.signum()>0;
+        boolean hasGift=giftCount>0||bonus.signum()>0;
         if(!hasGift&&raw!=null&&raw.isBlank())throw Fault.bad();
         boolean missingGiftNote=hasGift&&(raw==null||raw.isBlank());
-        String unavailable=hasCoupons?"RECHARGE_GIFT_COUPONS_NOT_OPEN"
-                :(!allowWrite?"RECHARGE_RECORDING_NOT_OPEN":null);
         String store=a.store();
-        if(missingGiftNote||unavailable!=null){
-            // Preserve scoped 404 before business rejection without taking an exclusive lock.
+        if(missingGiftNote||giftCount>200||!allowWrite){
+            // Rejection only: never identify a foreign customer via note, quantity or gate errors.
             staffCustomer(store,customer,false);
             if(missingGiftNote)throw new Fault(422,"REQUIRED_GIFT_NOTE");
-            throw new Fault(503,"DEPENDENCY_UNAVAILABLE",unavailable);
+            if(giftCount>200)throw new Fault(422,"BUSINESS_RULE_VIOLATION");
+            throw new Fault(503,"DEPENDENCY_UNAVAILABLE","RECHARGE_RECORDING_NOT_OPEN");
         }
         // Lock the owning customer directly before the wallet, including the no-wallet case.
         staffCustomer(store,customer,true);
@@ -218,6 +212,9 @@ INSERT INTO wallet_ledger(store_id,wallet_account_id,event_kind,fact_id,principa
                 if(bonus.signum()>0)db.write("""
 INSERT INTO wallet_bonus_allocation(store_id,wallet_account_id,recharge_id,balance_ledger_id,delta_amount) VALUES(?,?,?,?,?)
 """,store,wallet,recharge,db.lastId(),bonus);
+                // Only a new receipt reaches this callback. The caller's transaction owns both
+                // source rows; a template failure rolls back money, ledger, coupons and receipt.
+                if(giftCount>0) issuance.issueRecharge(store,customer,wallet,recharge,items);
                 return gifts(store,db.one(RECHARGE+" AND r.recharge_id=?",store,recharge));
             },r->{
                 String recharge=(String)r.get("recharge_id");

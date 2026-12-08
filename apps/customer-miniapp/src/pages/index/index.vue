@@ -25,6 +25,7 @@
     <CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/>
     <template v-if="phase==='ready' && !productPanel">
       <MessageCenter :inbox="inbox"/>
+      <CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id"/>
       <CustomerWallet v-if="shop" :key="shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder"/>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
@@ -194,6 +195,7 @@ import {careNames,localClock} from '../../../../shared/boarding-clock'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import CustomerWallet from './CustomerWallet.vue'
+import CustomerCoupons from './CustomerCoupons.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
 const api=miniapp('customer')
