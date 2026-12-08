@@ -77,10 +77,9 @@ def test(base, sql, start):
     gift=[{"coupon_template_id":"910001","coupon_grant_quantity":1}]
     blank_without_gift=body(wallet_note="   ")
     gift_without_note=body(recharge_bonus_coupon_items=gift)
-    deferred_gift=body(recharge_bonus_coupon_items=gift,wallet_note="no early gifts")
+    gift_request=body(recharge_bonus_coupon_items=gift,wallet_note="gift gate probe")
     missing="999999999"
     gated="RECHARGE_RECORDING_NOT_OPEN"
-    deferred="RECHARGE_GIFT_COUPONS_NOT_OPEN"
 
     def rejection_snapshot():
         # Compare business facts only: sessions may legitimately renew, and the Outbox
@@ -91,6 +90,7 @@ def test(base, sql, start):
   (SELECT COUNT(*) FROM wallet_recharge WHERE store_id IN ({S},921010)),
   (SELECT COUNT(*) FROM wallet_ledger WHERE store_id IN ({S},921010)),
   (SELECT COUNT(*) FROM wallet_bonus_allocation WHERE store_id IN ({S},921010)),
+  (SELECT COUNT(*) FROM coupon_instance WHERE store_id IN ({S},921010)),
   (SELECT COUNT(*) FROM audit_log WHERE store_id IN ({S},921010) AND object_type='wallet_recharge'),
   (SELECT COUNT(*) FROM outbox_event WHERE store_id IN ({S},921010) AND event_type='wallet.recharged');
  SELECT CONCAT_WS(',',idempotency_record_id,scope_id,actor_kind,actor_id,action_key,HEX(idempotency_key),
@@ -109,11 +109,11 @@ def test(base, sql, start):
     # A closed gate must not swallow input validation or disclose out-of-store IDs.
     for c in (S,"921010",missing):
         rejected("closed-blank-"+c,blank_without_gift,c,400,"INVALID_REQUEST")
-    for case,data in (("plain",body()),("note",gift_without_note),("coupons",deferred_gift)):
+    for case,data in (("plain",body()),("note",gift_without_note),("coupons",gift_request)):
         assert rejected("closed-foreign-"+case,data,"921010",404,"NOT_FOUND")==rejected(
             "closed-missing-"+case,data,missing,404,"NOT_FOUND")
     rejected("closed-gift-no-note",gift_without_note,S,422,"REQUIRED_GIFT_NOTE")
-    rejected("closed-gift-defer",deferred_gift,S,503,"DEPENDENCY_UNAVAILABLE",deferred)
+    rejected("closed-valid-gift",gift_request,S,503,"DEPENDENCY_UNAVAILABLE",gated)
     rejected("closed-valid",body(),S,503,"DEPENDENCY_UNAVAILABLE",gated)
     print("PASS production-default write gate, scoped errors and read-only empty wallet",flush=True)
     start(overrides={"NEWPET_WALLET_LOCAL_RECHARGE_ENABLED":"true"})
@@ -131,13 +131,13 @@ def test(base, sql, start):
         ("blanknote",body(recharge_bonus_amount="30.00",wallet_note=" "),422,"REQUIRED_GIFT_NOTE")]
     for k,b,s,e in balance_inputs: rejected(k,b,S,s,e)
     rejected("gift-no-note",gift_without_note,S,422,"REQUIRED_GIFT_NOTE")
-    rejected("gift-defer",deferred_gift,S,503,"DEPENDENCY_UNAVAILABLE",deferred)
+    # Active gift issuance and invalid/disabled templates use dedicated B fixtures.
     for c in (S,"921010",missing):
         rejected("blank-no-gift-"+c,blank_without_gift,c,400,"INVALID_REQUEST")
-    for case,data in (("note",gift_without_note),("coupons",deferred_gift)):
+    for case,data in (("note",gift_without_note),("coupons",gift_request)):
         assert rejected("open-foreign-"+case,data,"921010",404,"NOT_FOUND")==rejected(
             "open-missing-"+case,data,missing,404,"NOT_FOUND")
-    print("PASS strict inputs, ownership precedence and no-write deferred coupon",flush=True)
+    print("PASS strict recharge inputs and ownership precedence",flush=True)
 
     sql("CREATE TRIGGER test_pause_wallet BEFORE INSERT ON outbox_event FOR EACH ROW SET NEW.next_attempt_at=TIMESTAMPADD(HOUR,2,NEW.next_attempt_at)",admin=True)
     first_body=body(recharge_bonus_amount="30.00",wallet_note="TEST INTERNAL NOTE")

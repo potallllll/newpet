@@ -110,7 +110,7 @@ public class MessageOutbox {
         String priority = "boarding.care".equals(type)
                 && db.decode(event.get("event_payload")).path("important").asBoolean() ? "important" : notice.priority();
         var visible = map("message_title", notice.title(), "message_summary",
-                notice.summary(fact.get("credited"), fact.get("balance_after")),
+                notice.summary(fact.get("credited"), fact.get("balance_after"), fact.get("original_gift_count")),
                 "jump_target", notice.source().target(store, fact.get("target_id")));
         db.write("""
                 INSERT INTO in_app_message(outbox_event_id,store_id,recipient_user_id,message_type,

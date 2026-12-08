@@ -86,12 +86,12 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Verify wallet lifecycle when present
+      - name: Run required wallet and coupon regressions
         run: |
-          if [[ -f backend/src/main/java/com/newpet/web/WalletController.java || -f tests/verify_m3_2_a.py ]]; then
-            test -f tests/verify_m3_2_a.py
-            test -f tests/verify_m3_2_a_clients.cjs
-            python -B -u tests/verify_m3_2_a.py
-          else
-            echo "::notice::Wallet regression not applicable: this tree predates M3.2-A."
-          fi
+          for suite in m3_2_a m3_2_b; do
+            test -f "tests/verify_${suite}.py"
+            test -f "tests/verify_${suite}_clients.cjs"
+            echo "::group::verify_${suite}"
+            python -B -u "tests/verify_${suite}.py"
+            echo "::endgroup::"
+          done

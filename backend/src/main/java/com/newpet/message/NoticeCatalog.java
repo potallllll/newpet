@@ -10,12 +10,22 @@ final class NoticeCatalog {
     private NoticeCatalog() {}
 
     record Notice(Source source, String title, String summary, String priority) {
-        String summary(Object credited, Object after) {
-            return source == Source.RECHARGE ? "本次到账 " + credited + " 元，入账后余额 " + after + " 元" : summary;
+        String summary(Object credited, Object after, Object originalGiftCount) {
+            if (source != Source.RECHARGE) return summary;
+            long count = ((Number) originalGiftCount).longValue();
+            return "本次到账 " + credited + " 元，入账后余额 " + after + " 元"
+                    + (count == 0 ? "" : "，赠券 " + count + " 张");
         }
     }
     static final String RECHARGE_CREDIT = "l.principal_delta+l.bonus_delta";
     static final String RECHARGE_AFTER = "l.principal_after+l.bonus_after";
+    // Count the original issuance, not available coupons. Removing, redeeming or expiring an
+    // instance never erases its source; a later template edit cannot alter this notice either.
+    static final String RECHARGE_GIFTS = """
+            (SELECT COUNT(*) FROM coupon_instance i WHERE i.store_id=r.store_id
+                AND i.source_recharge_id=r.recharge_id AND i.source_wallet_id=r.wallet_account_id
+                AND i.customer_id=w.customer_id AND i.coupon_source_type='recharge_gift')
+            """;
 
     enum Source {
         APPOINTMENT("appointment", "appointment_id", "a.appointment_id",
@@ -101,7 +111,8 @@ final class NoticeCatalog {
         String factSql() {
             return "SELECT CAST(IF(" + entitled + ",c.platform_user_id,NULL) AS CHAR) recipient,"
                     + "CAST(" + target + " AS CHAR) target_id"
-                    + (this == RECHARGE ? "," + RECHARGE_CREDIT + " credited," + RECHARGE_AFTER + " balance_after" : "")
+                    + (this == RECHARGE ? "," + RECHARGE_CREDIT + " credited," + RECHARGE_AFTER
+                            + " balance_after," + RECHARGE_GIFTS + " original_gift_count" : "")
                     + " FROM outbox_event e CROSS JOIN " + from
                     + " WHERE e.outbox_event_id=? AND " + relation() + " FOR SHARE";
         }
