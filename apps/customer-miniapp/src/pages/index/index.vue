@@ -25,6 +25,7 @@
     <CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/>
     <template v-if="phase==='ready' && !productPanel">
       <MessageCenter :inbox="inbox"/>
+      <CustomerWallet v-if="shop" :key="shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder"/>
       <view v-if="context?.staff_context" class="card">你在门店有经营身份，可从店员小程序进入工作台。</view>
       <view class="card">
         <view class="heading">我的宠物</view>
@@ -192,6 +193,7 @@ import {customerProducts} from './products'
 import {careNames,localClock} from '../../../../shared/boarding-clock'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
+import CustomerWallet from './CustomerWallet.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
 const api=miniapp('customer')
@@ -214,6 +216,7 @@ const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][
 const billServices=ref<string[]>([])
 const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const currentStore=()=>shop.value?.store_id || ''
+function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
 const shopRecommendations=ref<S['ProductPublic'][] >([])
 let recommendationsSeq=0

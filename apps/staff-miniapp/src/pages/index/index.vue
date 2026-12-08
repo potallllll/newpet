@@ -38,6 +38,7 @@
             <button :disabled="manageBusy" @click="manage.run(manage.saveCustomer)">保存顾客</button>
           </view>
           <view v-if="person">
+            <button class="secondary" @click="openWallet(person.customer_id,person.customer_name)">顾客钱包与充值记录</button>
             <view class="heading">{{person.customer_name}}</view>
             <view>{{person.customer_contact_mobile || ''}}　{{person.customer_contact_wechat || ''}}</view>
             <checkbox-group @change="selectedPets=$event.detail.value">
@@ -61,10 +62,13 @@
       </view>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
         <view class="heading">商品处理</view>
+        <button class="secondary" @click="openWallet()">订单与收银 · 充值记录</button>
         <button class="secondary" @click="showProductOrders()">商品需求 · 待处理与待付款</button>
         <button class="secondary" @click="showProductOrders(undefined,true)">柜台商品开单</button>
         <button class="secondary" @click="showStock">商品管理 · 分类、入库与库存纠错</button>
       </view>
+      <StaffWallet v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
+        :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" @receipt="rememberWalletReceipt" @close="closeWallet"/>
       <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
@@ -395,8 +399,27 @@ import StaffBoarding from './StaffBoarding.vue'
 import {boardingWork} from './boarding'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
+import StaffWallet from './StaffWallet.vue'
 type S=components['schemas']
 const api=miniapp('staff')
+const walletOpen=ref(false),walletCustomer=ref<{id:string,name:string}|null>(null)
+const walletPane=ref<{blocked:()=>boolean}|null>(null)
+// Keep an unresolved receipt across same-page auth refresh/remount, only in memory and in its original scope.
+type WalletAttempt={body:S['RechargeInput'],key:string,scope:string,customer:string}
+const walletReceipts=ref<Record<string,WalletAttempt>>({})
+function walletScope(){
+  const ctx=api.context.value,s=ctx?.staff_context
+  return ctx&&s&&walletCustomer.value?[ctx.platform_user_id,s.store_id,s.staff_id,walletCustomer.value.id].join(':'):''
+}
+const walletResume=computed(()=>walletReceipts.value[walletScope()]||null)
+function rememberWalletReceipt(attempt:WalletAttempt,unresolved:boolean){
+  if(!walletOpen.value||attempt.scope!==walletScope()||attempt.customer!==walletCustomer.value?.id)return
+  if(unresolved)walletReceipts.value[attempt.scope]=attempt
+  else if(walletReceipts.value[attempt.scope]?.key===attempt.key)delete walletReceipts.value[attempt.scope]
+}
+const walletWritable=computed(()=>uni.getAccountInfoSync().miniProgram.envVersion==='develop')
+function closeWallet(){if(walletPane.value?.blocked()||walletResume.value)return false;walletOpen.value=false;walletCustomer.value=null;return true}
+function openWallet(id?:string,name?:string){if(!closeWallet())return;walletCustomer.value=id?{id,name:name||id}:null;walletOpen.value=true}
 const stock=stockWork(api),stockPanel=ref(false)
 const productOrders=staffProductOrders(api),productOrderPanel=ref(false)
 const business=businessWork(api)
@@ -519,6 +542,7 @@ async function payProductOrder(id:string){
 function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
+    if(walletOpen.value&&!closeWallet())return
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab
   }
@@ -707,12 +731,12 @@ async function open(id:string){
   }catch(e){error.value=(e as Error).message}
 }
 async function refresh(){
-  const previous=context.value?.staff_context
+  const previousUser=context.value?.platform_user_id,previous=context.value?.staff_context
   const stockView=stockPanel.value?stock.view.value:null
   const hadProductPanel=productOrderPanel.value
   error.value='';await api.boot()
   const current=context.value?.staff_context
-  if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate()
+  if(!current || previous?.staff_id!==current.staff_id || previous?.store_id!==current.store_id)clearPrivate(!!current&&previousUser===context.value?.platform_user_id)
   else if(hadProductPanel && productOrderPanel.value)await productOrders.load()
   else if(stockPanel.value && stockView){
     if(stockView==='intake') {await stock.open(); if(stock.activeId.value)await stock.resume()}
@@ -744,7 +768,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(){closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>

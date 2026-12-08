@@ -79,8 +79,10 @@ public class Messages {
                        CASE WHEN e.event_type='boarding.care' THEN
                          (SELECT CAST(x.boarding_id AS CHAR) FROM boarding_care_event x WHERE x.store_id=m.store_id
                            AND x.boarding_event_id=CAST(e.subject_id AS UNSIGNED))
-                         ELSE e.subject_id END target_id
-                """ + OWN + " AND " + visibility(actor,false) + where
+                         ELSE e.subject_id END target_id,
+                """ + NoticeCatalog.rechargeValue(NoticeCatalog.RECHARGE_CREDIT) + " credited,"
+                    + NoticeCatalog.rechargeValue(NoticeCatalog.RECHARGE_AFTER) + " balance_after "
+                    + OWN + " AND " + visibility(actor,false) + where
                         + " ORDER BY m.created_at DESC,m.message_id DESC LIMIT ?", args.toArray());
         String next = null;
         if (rows.size() > size) {
@@ -93,7 +95,7 @@ public class Messages {
                     ? NoticeCatalog.STAFF_APPOINTMENT : NoticeCatalog.EVENTS.get(row.get("message_type"));
             // The canonical target and fixed templates cannot expose a stale or hand-edited JSON link.
             row.put("message_title", notice.title());
-            row.put("message_summary", notice.summary());
+            row.put("message_summary", notice.summary(row.remove("credited"), row.remove("balance_after")));
             row.put("jump_target", notice.source().target(store, row.remove("target_id")));
             row.put("read_status", row.remove("read_at") != null);
         }

@@ -9,7 +9,13 @@ import java.util.stream.Collectors;
 final class NoticeCatalog {
     private NoticeCatalog() {}
 
-    record Notice(Source source, String title, String summary, String priority) {}
+    record Notice(Source source, String title, String summary, String priority) {
+        String summary(Object credited, Object after) {
+            return source == Source.RECHARGE ? "本次到账 " + credited + " 元，入账后余额 " + after + " 元" : summary;
+        }
+    }
+    static final String RECHARGE_CREDIT = "l.principal_delta+l.bonus_delta";
+    static final String RECHARGE_AFTER = "l.principal_after+l.bonus_after";
 
     enum Source {
         APPOINTMENT("appointment", "appointment_id", "a.appointment_id",
@@ -58,7 +64,15 @@ final class NoticeCatalog {
                 s.settlement_status='paid'
                 AND CAST(pay.payment_record_id AS CHAR) = (e.event_payload->>'$.payment_record_id')
                 AND CAST(s.settlement_id AS CHAR) = (e.event_payload->>'$.settlement_id')
-                """);
+                """),
+        RECHARGE(null, "recharge_id", "r.recharge_id",
+                """
+                wallet_recharge r
+                JOIN wallet_account w ON w.store_id=r.store_id AND w.wallet_account_id=r.wallet_account_id
+                JOIN wallet_ledger l ON l.store_id=r.store_id AND l.wallet_account_id=r.wallet_account_id
+                    AND l.event_kind='recharge' AND l.fact_id=r.recharge_id
+                """, "r", "w.customer_id", "TRUE",
+                "l.principal_delta=r.recharge_paid_amount AND l.bonus_delta=r.recharge_bonus_amount");
 
         final String kind, targetKey, target, subjectTable, subjectCol, from, entitled, eligible;
 
@@ -86,7 +100,9 @@ final class NoticeCatalog {
 
         String factSql() {
             return "SELECT CAST(IF(" + entitled + ",c.platform_user_id,NULL) AS CHAR) recipient,"
-                    + "CAST(" + target + " AS CHAR) target_id FROM outbox_event e CROSS JOIN " + from
+                    + "CAST(" + target + " AS CHAR) target_id"
+                    + (this == RECHARGE ? "," + RECHARGE_CREDIT + " credited," + RECHARGE_AFTER + " balance_after" : "")
+                    + " FROM outbox_event e CROSS JOIN " + from
                     + " WHERE e.outbox_event_id=? AND " + relation() + " FOR SHARE";
         }
 
@@ -97,8 +113,16 @@ final class NoticeCatalog {
         }
 
         Map<String, Object> target(String store, Object id) {
+            if (kind == null) return null; // Fact identity is not a frontend destination.
             return map("kind", kind, "store_id", store, targetKey, id);
         }
+    }
+
+    static String rechargeValue(String expression) {
+        var source = Source.RECHARGE;
+        return "CASE WHEN e.event_type='wallet.recharged' THEN (SELECT " + expression
+                + " FROM " + source.from + " WHERE " + source.relation()
+                + " AND " + source.entitled + " AND c.platform_user_id=m.recipient_user_id) END";
     }
 
     private static Notice normal(Source s, String t, String summary) {
@@ -110,6 +134,7 @@ final class NoticeCatalog {
     }
 
     static final Map<String, Notice> EVENTS = Map.ofEntries(
+            Map.entry("wallet.recharged", normal(Source.RECHARGE, "充值完成", "")),
             Map.entry("appointment.create", normal(Source.APPOINTMENT, "预约已提交", "门店收到预约，尚待人工确认。")),
             Map.entry("appointment.confirm", normal(Source.APPOINTMENT, "门店已确认预约", "请到预约详情查看到店安排。")),
             Map.entry("appointment.reject", normal(Source.APPOINTMENT, "门店未接受预约", "请到预约详情查看门店回复。")),
