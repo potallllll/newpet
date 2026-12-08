@@ -252,6 +252,16 @@ ORDER BY coupon_instance_id FOR UPDATE
     }
 
     private void terminate(String store, String order, Map<String, Object> settlement, String status) {
+        // Restore the pre-coupon amount only for authentic quote receipts tied to the exact lock.
+        // Legacy fixture/other entitlement locks have no receipt and keep their original price.
+        if (settlement != null) db.write("""
+UPDATE order_settlement s JOIN coupon_settlement_lock l ON l.store_id=s.store_id AND l.order_id=s.order_id
+ AND l.settlement_id=s.settlement_id AND l.entitlement_kind='coupon'
+JOIN audit_log a ON a.store_id=s.store_id AND a.object_type='order_settlement' AND a.object_id=CAST(s.settlement_id AS CHAR)
+ AND a.action_key='settlement.coupon_lock' AND a.new_state->>'$.nonce'=HEX(l.lock_token)
+SET s.final_receivable_amount=CAST(a.new_state->>'$.restore_amount' AS DECIMAL(19,2))
+WHERE s.store_id=? AND s.order_id=? AND s.settlement_id=? AND s.settlement_status='pending'
+""", store, order, settlementId(settlement));
         if (settlement != null) db.write("""
 UPDATE order_settlement SET settlement_status='cancelled',
   order_hold_released_at=IF(is_on_hold,UTC_TIMESTAMP(3),order_hold_released_at),is_on_hold=FALSE

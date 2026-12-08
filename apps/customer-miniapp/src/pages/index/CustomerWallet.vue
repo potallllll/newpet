@@ -13,7 +13,7 @@
       <view v-for="entry in rows" :key="entry.balance_ledger_id" class="wallet-row">
         <view>{{types[entry.balance_change_type]}} · {{displayTime(entry.occurred_at)}} · ¥{{entry.balance_delta}}</view>
         <view>本金变动 ¥{{entry.principal_delta}} · 赠送变动 ¥{{entry.bonus_delta}} · 当时余额 ¥{{entry.balance_after}}</view>
-        <button v-if="entry.order_id" class="secondary" @click="emit('order',entry.order_id)">查看关联订单</button>
+        <button v-if="entry.order_id" class="secondary" @click="viewOrder(entry.order_id)">查看原单 {{entry.order_id}}</button>
       </view>
       <text v-if="loaded&&!rows.length">暂无余额流水</text><text v-if="ledgerError" class="notice">{{ledgerError}}</text>
       <button v-if="next" class="secondary" :disabled="ledgerBusy" @click="ledger(true)">更多流水</button>
@@ -33,7 +33,9 @@ const busy=ref(false),error=ref(''),ledgerBusy=ref(false),ledgerError=ref(''),lo
 const types={recharge:'门店充值',consumption:'余额消费',consumption_refund:'消费退款',recharge_refund:'充值退款'}
 const store=props.store,path='/customer/stores/'+store+'/wallet'
 let active=true
-const current=()=>active&&props.store===store
+const user=props.api.context.value?.platform_user_id
+const current=()=>active&&!!user&&props.api.context.value?.platform_user_id===user&&props.store===store
+function viewOrder(id:string){if(current())emit('order',id)}
 onBeforeUnmount(()=>{active=false})
 async function refresh(){
   if(!current()||busy.value)return

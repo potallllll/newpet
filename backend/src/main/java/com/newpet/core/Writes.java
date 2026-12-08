@@ -22,6 +22,34 @@ public class Writes {
         this.db = db;
     }
 
+    public static void validateKey(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
+    }
+
+    /** Closed posting mode may return a completed immutable staff receipt, never start a write.
+     * Caller must already have verified current staff identity and authorized the original object. */
+    public Optional<Map<String,Object>> readOnlyStaffReplay(Sessions.Actor actor,String store,String action,
+            String target,String key,com.fasterxml.jackson.databind.JsonNode input) {
+        validateKey(key);
+        if (!"staff".equals(actor.audience()) || !Objects.equals(store,actor.store())) throw Fault.missing();
+        var receipts = db.rows("""
+SELECT request_hash,result_object_id FROM idempotency_record
+WHERE scope_kind='store' AND scope_id=? AND actor_kind='staff' AND actor_id=?
+ AND action_key=? AND idempotency_key=? AND record_state='completed'
+ AND result_object_type='audit_log' AND result_code='OK'
+""",store,actor.staff(),action+"."+target,key);
+        if(receipts.isEmpty()) return Optional.empty();
+        var r=receipts.getFirst();
+        if(!MessageDigest.isEqual(digest(input),(byte[])r.get("request_hash")))
+            throw new Fault(409,"IDEMPOTENCY_CONFLICT");
+        var audit=db.one("""
+SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id=?
+ AND action_key=? AND object_id=?
+""",r.get("result_object_id"),actor.staff(),store,action,target);
+        return Optional.of(db.json.convertValue(db.decode(audit.get("new_state")),
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {}));
+    }
+
     public Map<String, Object> once(
             Sessions.Actor actor,
             String store,
@@ -110,7 +138,7 @@ public class Writes {
             Supplier<Map<String, Object>> unchangedResult,
             Supplier<Map<String, Object>> mutation,
             java.util.function.Consumer<Map<String, Object>> onSuccess) {
-        if (key == null || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
+        validateKey(key);
         boolean staff = actor.audience().equals("staff");
         Object actorId = staff ? actor.staff() : actor.user(),
                 scopeId = store == null ? actor.user() : store;

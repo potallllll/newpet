@@ -334,8 +334,14 @@ WHERE s.store_id=? AND s.is_on_hold=? AND s.order_held_at IS NOT NULL
                         ? """
 ,CAST(o.order_amount_version AS CHAR) order_amount_version,s.settlement_status,s.settlement_scope,
 s.is_on_hold order_on_hold,s.order_held_at,s.order_hold_released_at,
-(SELECT CAST(cr.coupon_instance_id AS CHAR) FROM coupon_redemption cr WHERE cr.store_id=s.store_id
-  AND cr.settlement_id=s.settlement_id AND cr.entitlement_kind='coupon') coupon_instance_id
+COALESCE((SELECT CAST(cr.coupon_instance_id AS CHAR) FROM coupon_redemption cr WHERE cr.store_id=s.store_id
+  AND cr.settlement_id=s.settlement_id AND cr.entitlement_kind='coupon'),
+ (SELECT CAST(cl.coupon_instance_id AS CHAR) FROM coupon_settlement_lock cl
+  WHERE s.settlement_status='pending' AND cl.ordinary_order_guard=s.order_id AND cl.store_id=s.store_id
+   AND cl.settlement_id=s.settlement_id AND cl.lock_expires_at>UTC_TIMESTAMP(3)
+   AND EXISTS (SELECT 1 FROM audit_log a WHERE a.store_id=cl.store_id AND a.object_type='order_settlement'
+     AND a.object_id=CAST(cl.settlement_id AS CHAR) AND a.action_key='settlement.coupon_lock'
+     AND a.new_state->>'$.nonce'=HEX(cl.lock_token)))) coupon_instance_id
 """
                         : "";
         var args = new ArrayList<Object>(List.of(store, order));
