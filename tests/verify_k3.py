@@ -6,6 +6,34 @@ from urllib.parse import urlencode
 from verify_k2 import http_client, main
 
 
+def appointment_list_read_count(entries):
+    """Count reads in the transaction containing the appointment-list CTE."""
+    entries = [(thread, " ".join(query.lower().split())) for thread, query in entries]
+    anchors = [(idx, thread) for idx, (thread, query) in enumerate(entries)
+               if query.startswith("with filtered as (")]
+    if len(anchors) != 1:
+        raise AssertionError(f"K3 SQL capture: expected one appointment CTE, found {len(anchors)}")
+    anchor, connection = anchors[0]
+
+    def boundary(query):
+        if query.startswith("set ") and query[4:].replace(" ", "") in ("autocommit=0", "autocommit=1"):
+            return "start" if query.endswith("0") else "reset"
+        if query in ("begin", "start transaction", "start transaction read only", "start transaction read write"):
+            return "start"
+        if query in ("commit", "rollback"):
+            return "end"
+        return None
+
+    same_connection = [(idx, query) for idx, (thread, query) in enumerate(entries) if thread == connection]
+    controls = [(idx, kind) for idx, query in same_connection if (kind := boundary(query))]
+    before = next(((idx, kind) for idx, kind in reversed(controls) if idx < anchor), None)
+    after = next(((idx, kind) for idx, kind in controls if idx > anchor), None)
+    if not before or before[1] != "start" or not after or after[1] != "end":
+        raise AssertionError(f"K3 SQL capture: missing or ambiguous appointment transaction boundaries: {before}, {after}")
+    return sum(before[0] < idx < after[0] and query.startswith(("with ", "select "))
+               for idx, query in same_connection)
+
+
 def exercise(base, sql):
     seen = set()
     api = http_client(base, seen)
@@ -214,8 +242,8 @@ def exercise(base, sql):
                           AND command_type IN ('Query','Execute') ORDER BY event_time""",admin=True)
             entries=[(thread,bytes.fromhex(hex_sql).decode("utf8",errors="replace").lstrip().lower())
                      for thread,hex_sql in (line.split("\t") for line in events.splitlines())]
-            connection=next(thread for thread,query in entries if query.startswith("with filtered as"))
-            return sum(thread==connection and query.startswith(("with ","select ")) for thread,query in entries)
+            # The pool can reuse the same connection for background work before or after this request.
+            return appointment_list_read_count(entries)
         finally:
             sql("SET GLOBAL general_log=OFF",admin=True)
     one, five=query_count(1),query_count(5)
