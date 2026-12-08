@@ -43,6 +43,7 @@
       <view>实际收款 {{displayTime(detail.occurred_at)}} · 录入 {{displayTime(detail.created_at)}}</view>
       <view>实收 ¥{{detail.recharge_paid_amount}} · 赠送 ¥{{detail.recharge_bonus_amount}} · 赠券 {{couponCount(detail)}} 张</view>
       <view v-if="detail.wallet_note">备注：{{detail.wallet_note}}</view>
+      <button v-if="refundReadable" class="secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
       <button class="secondary" @click="detail=null">关闭详情</button>
     </view>
     <view class="muted">经办人、历史支付渠道及当时余额目前不在记录接口中提供。</view>
@@ -57,8 +58,8 @@ import CouponPicker from './CouponPicker.vue'
 import type {components} from '../../../../../contracts/generated/openapi'
 type S=components['schemas']
 type Attempt={body:S['RechargeInput'],key:string,scope:string,customer:string}
-const props=defineProps<{api:ReturnType<typeof miniapp>,customer:{id:string,name:string}|null,store:string,writable:boolean,resume?:Attempt|null}>()
-const emit=defineEmits<{(e:'close'):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
+const props=defineProps<{api:ReturnType<typeof miniapp>,customer:{id:string,name:string}|null,store:string,writable:boolean,resume?:Attempt|null,refundReadable?:boolean}>()
+const emit=defineEmits<{(e:'close'):void;(e:'refund',customer:string,recharge:string):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
 const wallet=ref<S['StaffWallet']|null>(null),result=ref<S['Recharge']|null>(null),detail=ref<S['Recharge']|null>(null)
 const rows=ref<S['Recharge'][]>([]),next=ref<string|null>(null),names=ref<Record<string,string>>({})
 const busy=ref(false),walletBusy=ref(false),listBusy=ref(false),loaded=ref(false)
@@ -80,6 +81,9 @@ const pending=ref<Attempt|null>(mountedScope&&props.resume?.scope===mountedScope
 if(pending.value)error.value='暂未确认是否到账。请核实上次提交，不要再录一笔。'
 let active=true,filters='',listSeq=0,walletSeq=0
 const inScope=()=>active&&!!mountedScope&&scope()===mountedScope
+function openRefund(row:S['Recharge']){
+  if(inScope()&&props.refundReadable&&row===detail.value&&!busy.value&&!pending.value)emit('refund',row.customer_id,row.recharge_id)
+}
 function remember(attempt:Attempt,unresolved:boolean){
   if(!inScope()||attempt.scope!==mountedScope)return
   pending.value=unresolved?attempt:null

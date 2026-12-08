@@ -171,6 +171,7 @@
           <view>{{ownBill.order.order_type==='boarding'?'离店批次 '+b.settlement_id:'整单结算'}} · {{payLabels[b.payment_status]}}</view>
           <view v-if="b.original_receivable_amount!==null && b.original_receivable_amount!==b.final_receivable_amount">原应收 ¥{{b.original_receivable_amount}}</view>
           <view>最终应收 ¥{{b.final_receivable_amount ?? '待确认'}} · 实收 ¥{{b.paid_amount}}</view>
+          <view v-if="b.refund_amount!=='0.00'">本批已退 ¥{{b.refund_amount}}</view>
           <view v-if="b.settled_at">结算时间 {{displayTime(b.settled_at)}}</view>
         </view>
         <view v-if="ownBill.order.refund_amount!=='0.00'">已退 ¥{{ownBill.order.refund_amount}}</view>

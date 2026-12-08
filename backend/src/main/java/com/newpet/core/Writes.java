@@ -50,6 +50,37 @@ SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id
                 new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {}));
     }
 
+    /** D actions are scoped to the original request/recharge, but their audit object is
+     * the new immutable refund fact. The caller still proves that fact belongs to the
+     * currently authorized original object before returning its saved response. */
+    public Optional<Map<String,Object>> readOnlyDerivedStaffReplay(Sessions.Actor actor,String store,
+            String action,String target,String key,com.fasterxml.jackson.databind.JsonNode input,
+            String objectType, java.util.function.BiPredicate<String,Map<String,Object>> proof) {
+        validateKey(key);
+        if (!"staff".equals(actor.audience()) || !Objects.equals(store,actor.store())) throw Fault.missing();
+        var saved=db.rows("""
+                SELECT request_hash,result_object_id FROM idempotency_record
+                WHERE scope_kind='store' AND scope_id=? AND actor_kind='staff' AND actor_id=?
+                  AND action_key=? AND idempotency_key=? AND record_state='completed'
+                  AND result_object_type='audit_log' AND result_code='OK'
+                """,store,actor.staff(),action+"."+target,key);
+        if (saved.isEmpty()) return Optional.empty();
+        var row=saved.getFirst();
+        if (!MessageDigest.isEqual(digest(input),(byte[])row.get("request_hash")))
+            throw new Fault(409,"IDEMPOTENCY_CONFLICT");
+        var audit=db.rows("""
+                SELECT CAST(object_id AS CHAR) object_id,new_state FROM audit_log
+                WHERE audit_log_id=? AND actor_id=? AND store_id=? AND action_key=? AND object_type=?
+                """,row.get("result_object_id"),actor.staff(),store,action,objectType);
+        if (audit.isEmpty()||audit.getFirst().get("new_state")==null) return Optional.empty();
+        var state=db.decode(audit.getFirst().get("new_state"));
+        if (!state.isObject()) return Optional.empty();
+        Map<String,Object> result=db.json.convertValue(state,
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>(){});
+        String fact=(String)audit.getFirst().get("object_id");
+        return proof.test(fact,result) ? Optional.of(result) : Optional.empty();
+    }
+
     public Map<String, Object> once(
             Sessions.Actor actor,
             String store,

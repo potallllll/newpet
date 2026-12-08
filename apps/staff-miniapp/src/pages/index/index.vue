@@ -2,6 +2,7 @@
   <view class="screen">
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
     <template v-if="phase==='ready' && context?.staff_context">
+      <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="card">
         <view class="heading">工作台</view>
         <button class="secondary" @click="showBoardings('in_store')">寄养：在住、离店与待结批次</button>
@@ -71,7 +72,7 @@
         <button class="secondary" @click="showStock">商品管理 · 分类、入库与库存纠错</button>
       </view>
       <StaffWallet v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
-        :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" @receipt="rememberWalletReceipt" @close="closeWallet"/>
+        :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @close="closeWallet"/>
       <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
@@ -261,6 +262,7 @@
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
+          <button v-if="refundReadable" class="secondary" @click="openRefund('order',bill.order.order_id,settlement.settlement_id)">核对本批原路退款</button>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
           <template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
@@ -459,10 +461,19 @@ import {boardingWork} from './boarding'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import StaffWallet from './StaffWallet.vue'
+import StaffRefunds from './StaffRefunds.vue'
+import {refundWork} from './refund-work'
 import OwnerCouponTemplates from './OwnerCouponTemplates.vue'
 import StaffCustomerCoupons from './StaffCustomerCoupons.vue'
 type S=components['schemas']
 const api=miniapp('staff')
+const refund=refundWork(api),{target:refundTarget,enabled:refundReadable}=refund
+async function openRefund(kind:'order'|'recharge',parent:string,id:string){
+  await refund.open(kind,parent,id)
+  const t=refund.target.value
+  if(t)await focusOpened(true,'staff-refund',()=>refund.target.value===t&&refund.enabled.value)
+}
+function openRechargeRefund(customer:string,recharge:string){return openRefund('recharge',customer,recharge)}
 const walletOpen=ref(false),walletCustomer=ref<{id:string,name:string}|null>(null)
 const walletPane=ref<{blocked:()=>boolean}|null>(null)
 // Keep an unresolved receipt across same-page auth refresh/remount, only in memory and in its original scope.
@@ -817,10 +828,10 @@ function resumeInvite(){if(inviteRoute && phase.value==='ready')inviteToken.valu
 async function login(){await api.login();resumeInvite();await load()}
 async function rebind(){await api.rebind();resumeInvite();await load()}
 async function signOut(){
-  closeProductOrders();cashier.beginSignOut()
+  closeProductOrders();refund.beginSignOut();cashier.beginSignOut()
   try{await api.logout();inviteRoute=''}
   catch(e){error.value=(e as Error).message}
-  finally{cashier.finishSignOut()}
+  finally{cashier.finishSignOut();refund.finishSignOut()}
 }
 async function phone(code:string){await api.phone(code);resumeInvite();await load()}
 function switchView(e:any){detailRequest++;detail.value=null;appointments.value=[];view.value=views[Number(e.detail.value)];error.value='';load()}

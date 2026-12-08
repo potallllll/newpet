@@ -4,10 +4,12 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import csv
+import io
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +150,127 @@ def check_request_model(spec, schema, location, visited):
             check_request_model(spec, part, f"{location}.{keyword}[{number}]", visited)
 
 
+D_PROJECTIONS = {
+    "getStaffSettlementRefundSummary": ("/staff/orders/{order_id}/settlements/{settlement_id}/refund-summary",
+                                       "StaffSettlementRefundSummary", ("path_order_id", "path_settlement_id")),
+    "getStaffRechargeRefundSummary": ("/staff/customers/{customer_id}/recharges/{recharge_id}/refund-summary",
+                                     "StaffRechargeRefundSummary",
+                                     ("path_customer_id", "path_recharge_id", "query_cursor", "query_limit")),
+}
+D_FIELDS = {
+    "StaffSettlementRefundSummary": "order_id settlement_id order_amount_version settlement_status total_refundable_amount channels",
+    "SettlementRefundChannel": "payment_method paid_amount refunded_amount remaining_refundable_amount",
+    "StaffRechargeRefundSummary": ("customer_id recharge_id row_version recharge_paid_amount recharge_bonus_amount "
+                                  "cumulative_returned_principal cumulative_recalled_bonus recharge_remaining_principal "
+                                  "max_refundable_principal bonus_ever_used gift_coupon_ever_used "
+                                  "final_refund_blocked_by_coupon_lock refunds next_cursor"),
+    "RechargeRefundHistoryItem": "recharge_refund_id returned_principal recalled_bonus refund_mode occurred_at created_at",
+}
+D_EVIDENCE_DETAIL = "暂无法核对原记录，暂不能办理退款。请核对原订单或充值记录后再试。"
+
+
+def check_d_projections(spec, fields):
+    for name, (path, dto, parameters) in D_PROJECTIONS.items():
+        assert set(spec["paths"][path]) == {"get"}, name
+        op = spec["paths"][path]["get"]
+        assert op["operationId"] == name and "requestBody" not in op
+        assert op["parameters"] == [{"$ref": "#/components/parameters/" + key} for key in parameters]
+        assert op["x-idempotency"] == "not_applicable" and op["x-version"] == []
+        assert op["x-access"]["audience"] == ["staff"] and op["x-access"]["policy"] == "staff"
+        assert {"200", "400", "401", "403", "404", "409", "503", "500"} <= set(op["responses"])
+        success = op["responses"]["200"]["content"]["application/json"]["schema"]
+        assert set(success["properties"]) == set(success["required"]) == {"data", "request_id"}
+        assert success["properties"]["data"] == {"$ref": "#/components/schemas/" + dto}
+        example = op["responses"]["409"]["content"]["application/problem+json"]["examples"]["STATE_CONFLICT"]["value"]
+        assert example["status"] == 409 and example["code"] == "STATE_CONFLICT"
+        assert example["detail"] == D_EVIDENCE_DETAIL
+    schemas = spec["components"]["schemas"]
+    for name, names in D_FIELDS.items():
+        schema = schemas[name]
+        assert schema["additionalProperties"] is False
+        assert set(schema["properties"]) == set(schema["required"]) == set(names.split()), name
+    assert schemas["PaymentMethod"]["enum"] == ["wallet", "wechat", "alipay", "cash", "other"]
+    for k, field_id in (("payment_method", "F-PAY-003"), ("order_amount_version", "F-ORD-032"),
+                        ("order_id", "F-ORD-001"), ("recharge_paid_amount", "F-WAL-020"),
+                        ("recharge_bonus_amount", "F-WAL-021")):
+        assert field_id in fields[k]["registered_field_ids"].split(" | "), k
+    assert schemas["StaffRechargeRefundSummary"]["properties"]["refunds"]["maxItems"] == 50
+    assert schemas["StaffSettlementRefundSummary"]["properties"]["channels"]["maxItems"] == 5
+
+
+def check_d_change_scope(base, head):
+    """Compare immutable Git endpoints for the PR introducing D, never only checkout dirt.
+    Passing WORKTREE as the head is a local preview, not a two-commit attestation.
+    Future already-admitted milestones are not restricted to D's change list.
+    """
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf-8")
+    local = head == "WORKTREE"
+    for rev in (base,) if local else (base, head):
+        assert re.fullmatch(r"[0-9a-f]{40}", rev), "supply full commit SHAs"
+        assert git("rev-parse", "--verify", rev + "^{commit}").strip() == rev, "commit not present"
+    def at(rev, path):
+        if rev == "WORKTREE":
+            return (ROOT / path).read_text(encoding="utf-8-sig")
+        return git("show", rev + ":" + path).lstrip("\ufeff")
+    path = "contracts/openapi.batch-a.json"
+    before, after = (json.loads(at(rev, path)) for rev in (base, head))
+    new_paths = {p for p, _, _ in D_PROJECTIONS.values()}
+    if new_paths <= before["paths"].keys():
+        print("Both D projections were already in the base: D introduction-only scope check is not applicable.")
+        return
+    assert not (new_paths & before["paths"].keys()), "partially introduced D contract"
+    assert base == "cec48c93c21df6fa19fdad1a9b02b7b75f685278", "D introduction baseline changed; request review"
+    targets = ["contracts/", "backend/src/main/resources/db/migration/", "docs/FIELD-REGISTRY.md"]
+    diff = [base] if local else [base + ".." + head]
+    files = set(git("diff", "--no-renames", "--name-only", *diff, "--", *targets).splitlines())
+    if local:
+        files.update(git("ls-files", "--others", "--exclude-standard", "--", *targets).splitlines())
+    assert files == {path, "contracts/authorization-matrix.csv", "contracts/field-trace.csv",
+                     "contracts/parameter-trace.csv"}, ("unexpected governed diff", sorted(files))
+    old_paths = after["paths"].copy()
+    for p in new_paths:
+        assert set(old_paths.pop(p)) == {"get"}, p
+    old_schemas = after["components"]["schemas"].copy()
+    for name in D_FIELDS:
+        old_schemas.pop(name)
+    restored = {**after, "paths": old_paths, "components": {**after["components"], "schemas": old_schemas}}
+    assert restored == before, "existing OpenAPI contract changed during D introduction"
+    def csv_at(rev, filename, keys):
+        rows = list(csv.DictReader(io.StringIO(at(rev, "contracts/" + filename))))
+        indexed = {tuple(row[k] for k in keys): row for row in rows}
+        assert len(indexed) == len(rows)
+        return indexed
+    def pair(name, *keys):
+        return [csv_at(rev, name, keys) for rev in (base, head)]
+    m0, m1 = pair("authorization-matrix.csv", "operation_id")
+    assert set(m1) - set(m0) == {(name,) for name in D_PROJECTIONS}
+    assert all(m1[key] == value for key, value in m0.items())
+    p0, p1 = pair("parameter-trace.csv", "location", "parameter")
+    assert p0.keys() == p1.keys()
+    for key, row in p0.items():
+        expected = dict(row)
+        if key in {("query", "cursor"), ("query", "limit")}:
+            expected["operations"] = " | ".join(sorted(row["operations"].split(" | ") + ["getStaffRechargeRefundSummary"]))
+        assert p1[key] == expected, ("parameter trace", key)
+    f0, f1 = pair("field-trace.csv", "api_property")
+    assert (len(f0), len(f1)) == (317, 330) and f0.keys() <= f1.keys()
+    for (field,), row in f1.items():
+        belongs = {name for name, fields in D_FIELDS.items() if field in fields.split()}
+        prior = f0.get((field,))
+        if prior is None:
+            assert belongs and not row["registered_field_ids"] and not row["status"]
+            assert row["mapping_class"] == "transport_or_projection"
+        else:
+            for col in ("registered_field_ids", "status", "mapping_class"):
+                assert row[col] == prior[col], (field, col)
+            assert belongs or row == prior, field
+        old = set(prior["schemas"].split(" | ")) if prior else set()
+        assert set(row["schemas"].split(" | ")) == old | belongs, field
+    print(f"D governed scope passed ({base} -> {head}); exactly four authorized contract files, "
+          "no old OpenAPI edits, no registry/migration differences.")
+
+
 def check_structure(spec):
     matrix = csv_rows("authorization-matrix.csv", "operation_id")
     fields = csv_rows("field-trace.csv", "api_property")
@@ -168,6 +291,7 @@ def check_structure(spec):
                 assert field not in aliases or (name, field) in SCOPED_ALIAS_EXCEPTIONS, (name, "retired alias", field)
                 all_properties.add(field)
                 field_locations.setdefault(field, set()).add(name)
+    check_d_projections(spec, fields)
     assert set(fields) == all_properties
     assert "F-ORD-013" in fields["manual_adjustment_amount"]["registered_field_ids"].split(" | ")
     for field, row in fields.items():
@@ -741,6 +865,45 @@ def check_standards(spec):
         assert (problem["status"], problem["code"]) == (500, "INTERNAL_ERROR")
         case(f"{response_name} safe HTTP 500 response", "Problem", problem, True)
 
+    # Fourteen D cases: 5 settlement + 7 recharge + both documented missing-evidence problems.
+    a_type, b_type = "StaffSettlementRefundSummary", "StaffRechargeRefundSummary"
+    channel = {"payment_method": "wallet", "paid_amount": "60.00", "refunded_amount": "50.00",
+               "remaining_refundable_amount": "10.00"}
+    mixed = {"order_id": "210", "settlement_id": "301", "order_amount_version": "7", "settlement_status": "paid",
+             "total_refundable_amount": "40.00", "channels": [channel, {**channel, "payment_method": "wechat",
+             "paid_amount": "40.00", "refunded_amount": "10.00", "remaining_refundable_amount": "30.00"}]}
+    case("D settlement mixed original tenders", a_type, mixed, True)
+    case("D settlement known unpaid, zero not missing", a_type,
+         {**mixed, "settlement_status": "pending", "total_refundable_amount": "0.00", "channels": []}, True)
+    case("D settlement rejects numeric amount", a_type, {**mixed, "total_refundable_amount": 40}, False)
+    case("D settlement rejects wallet private split", a_type,
+         {**mixed, "channels": [{**channel, "wallet_principal_part": "60.00"}]}, False)
+    case("D settlement rejects invalid version", a_type, {**mixed, "order_amount_version": "0"}, False)
+    history = {"recharge_refund_id": "601", "returned_principal": "33.33", "recalled_bonus": "0.33",
+               "refund_mode": "standard", "occurred_at": date, "created_at": date}
+    first = {"customer_id": "401", "recharge_id": "501", "row_version": "9", "recharge_paid_amount": "100.00",
+             "recharge_bonus_amount": "1.00", "cumulative_returned_principal": "66.66",
+             "cumulative_recalled_bonus": "0.67", "recharge_remaining_principal": "33.34",
+             "max_refundable_principal": "33.34", "bonus_ever_used": False, "gift_coupon_ever_used": False,
+             "final_refund_blocked_by_coupon_lock": True, "next_cursor": "opaque-cursor", "refunds": [history]}
+    case("D recharge page with prior posted history", b_type, first, True)
+    case("D recharge has known empty history and explicit null cursor", b_type,
+         {**first, "refunds": [], "next_cursor": None, "cumulative_returned_principal": "0.00",
+          "cumulative_recalled_bonus": "0.00", "recharge_remaining_principal": "100.00",
+          "max_refundable_principal": "100.00"}, True)
+    case("D original confirmed use is known even after balance recovery", b_type,
+         {**first, "bonus_ever_used": True, "final_refund_blocked_by_coupon_lock": False}, True)
+    case("D recharge history rejects unknown mode", b_type,
+         {**first, "refunds": [{**history, "refund_mode": "auto"}]}, False)
+    case("D recharge history timestamps need offsets", b_type,
+         {**first, "refunds": [{**history, "occurred_at": "2026-12-05T09:00:00"}]}, False)
+    case("D recharge history excludes private refund reason", b_type,
+         {**first, "refunds": [{**history, "refund_reason": "internal"}]}, False)
+    case("D recharge rejects numeric version", b_type, {**first, "row_version": 9}, False)
+    for name, (path, _, _) in D_PROJECTIONS.items():
+        problem = spec["paths"][path]["get"]["responses"]["409"]["content"]["application/problem+json"]
+        case(name + " missing evidence problem", "Problem", problem["examples"]["STATE_CONFLICT"]["value"], True)
+
     for label, name, payload, expected in cases:
         wrapper={"$schema":spec["jsonSchemaDialect"],"$ref":"#/components/schemas/"+name,
                  "components":{"schemas":spec["components"]["schemas"]}}
@@ -755,7 +918,11 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--standards", action="store_true", help="also uses OpenAPI and JSON Schema validators")
     parser.add_argument("--v001", type=Path, help="also checks database constraints in the pinned V001 SQL")
+    parser.add_argument("--d-scope", nargs=2, metavar=("BASE", "HEAD"),
+                        help="audit the two-commit D introduction; HEAD=WORKTREE is a local preview only")
     args=parser.parse_args()
+    if args.d_scope:
+        check_d_change_scope(*args.d_scope)
     spec=json.loads((CONTRACTS/"openapi.batch-a.json").read_text(encoding="utf-8"))
     check_structure(spec)
     if args.v001 is not None:
