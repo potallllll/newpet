@@ -5,6 +5,7 @@ The default entry ALWAYS runs all sub-suites and dual-Vue. --java may select Jav
 """
 import json
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
@@ -244,7 +245,22 @@ def boarding_and_vue(base,sql):
         "order_amount_version":order["order_amount_version"],"final_receivable_amount":"10.00",
         "payment_splits":[{"payment_method":"wallet","payment_amount":"10.00"}],"payment_occurred_at":at(-1)},want=201)
     settle=order["settlements"][0]["settlement_id"]
-    fixture={"store_id":STORE,"customer_id":STORE,"order_id":order_id(order),"settlement_id":settle,"recharge_id":source}
+    # Wallet refunds are ordered against the genuine debit timestamp (ms precision), not
+    # the manually supplied payment occurrence above. The Vue time fields use whole seconds.
+    debit_us=int(sql(f"""SELECT TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', w.occurred_at)
+        FROM wallet_ledger w JOIN payment_record p
+          ON p.store_id=w.store_id AND p.payment_record_id=w.fact_id
+        WHERE w.event_kind='consumption' AND p.store_id={int(STORE)}
+          AND p.order_id={int(order_id(order))} AND p.settlement_id={int(settle)}
+          AND p.record_kind='initial_settlement'"""))
+    refund_at_ms=((debit_us+999999)//1000000)*1000
+    deadline=time.monotonic()+5
+    while (time.time_ns()//1000000<refund_at_ms or int(sql(
+           "SELECT TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', UTC_TIMESTAMP(3))"))<refund_at_ms*1000):
+        assert time.monotonic()<deadline, "isolated client/database clocks have not reached a legal refund time"
+        time.sleep(0.02)
+    fixture={"store_id":STORE,"customer_id":STORE,"order_id":order_id(order),"settlement_id":settle,"recharge_id":source,
+             "order_refund_at_ms":refund_at_ms}
     subprocess.run(["node",str(TESTS/"verify_m3_2_d_clients.cjs"),base,json.dumps(fixture)],cwd=TESTS.parent,timeout=180,check=True)
     # The amount and source are from database facts, never counts of JS callbacks.
     assert sql(f"SELECT COUNT(*),SUM(refund_requested_amount) FROM refund_record WHERE settlement_id={int(settle)}")=="1\t1.00"
