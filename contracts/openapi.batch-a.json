@@ -18189,6 +18189,11 @@
       "patch": {
         "operationId": "changeOrderAttribution",
         "summary": "在原单独立更正业绩归属",
+        "x-miniapp-transport": {
+          "method": "POST",
+          "header": "X-HTTP-Method-Override",
+          "value": "PATCH"
+        },
         "tags": [
           "账本与结算"
         ],

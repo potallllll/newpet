@@ -349,6 +349,8 @@
           <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
         <text v-if="payError" class="notice">{{payError}}</text>
+      <OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/>
+      <StaffPerformance v-if="staffTab==='me'" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/>
       <view v-if="staffTab==='me'" class="card">
         <view class="heading">我的称呼</view>
         <input v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
@@ -357,6 +359,7 @@
       </view>
       <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card">
         <view class="heading">老板管理</view>
+        <StaffPerformance surface="store" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
         <button class="secondary" @click="panel=panel==='coupons'?'':'coupons'">优惠券管理</button>
         <OwnerCouponTemplates v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
         <button class="secondary" @click="ownerMenu('team',manage.loadTeam)">员工管理</button>
@@ -461,6 +464,8 @@ import {boardingWork} from './boarding'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import StaffWallet from './StaffWallet.vue'
+import StaffPerformance from './StaffPerformance.vue'
+import OrderAttribution from './OrderAttribution.vue'
 import StaffRefunds from './StaffRefunds.vue'
 import {refundWork} from './refund-work'
 import OwnerCouponTemplates from './OwnerCouponTemplates.vue'
@@ -551,6 +556,19 @@ const boarding=boardingWork(api,cashier.open,(_order,source)=>{
   boardPanel.value=true
   if(source && detail.value?.appointment_id===source){++detailRequest;detail.value=null}
 },cashier.reset)
+const perfIdentity=computed(()=>[context.value?.platform_user_id,context.value?.staff_context?.store_id,context.value?.staff_context?.staff_id,context.value?.staff_context?.role_key].join(':'))
+const attributionOrder=computed(()=>{
+  if(productOrderPanel.value)return productOrders.view.value==='detail'?productOrders.order.value:null
+  return bill.value || (boardPanel.value?boarding.order.value:null)
+})
+function syncAttribution(row:S['StaffOrder']){
+  if(!attributionOrder.value || attributionOrder.value.order.order_id!==row.order.order_id || context.value?.staff_context?.store_id!==row.order.store_id)return
+  productOrders.syncOrder(row);boarding.syncOrder(row)
+  if(bill.value?.order.order_id===row.order.order_id){
+    const sid=settlement.value?.settlement_id
+    bill.value=row;settlement.value=row.settlements.find(s=>s.settlement_id===sid) || null
+  }
+}
 watch(()=>cashier.current.value,settled=>{
   const bill=cashier.order.value
   if(settled?.settlement_scope==='boarding_batch' && bill)boarding.syncOrder(bill)

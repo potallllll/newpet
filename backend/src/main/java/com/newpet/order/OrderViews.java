@@ -248,11 +248,9 @@ FROM consumption_order WHERE store_id=? AND order_id=?
         if (attribution != null) {
             if (!"merchant_owner".equals(actor.role())) throw new Fault(403, "ACTION_FORBIDDEN");
             db.one("SELECT staff_id FROM staff WHERE store_id=? AND staff_id=?", store, id(attribution));
-            filter.append("""
- AND COALESCE(o.order_performance_staff_id,
-     (SELECT staff_id FROM staff WHERE store_id=o.store_id AND staff_role='merchant_owner'
-       ORDER BY (staff_status='active') DESC,staff_id LIMIT 1))=?
-""");
+            // Product requests awaiting confirmation can have no owner; do not synthesize
+            // an assignment here or in performance reads before an audited legacy repair.
+            filter.append(" AND o.order_performance_staff_id=?");
             args.add(attribution);
         }
         if (type != null) {

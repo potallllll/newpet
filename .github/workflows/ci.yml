@@ -90,6 +90,7 @@ jobs:
             base="$(git rev-parse "${HEAD_SHA}^1")"
           fi
           python -B tests/verify_contract.py --d-scope "$base" "$HEAD_SHA"
+          python -B tests/verify_m3_2_e1_scope.py "$base" "$HEAD_SHA"
 
       - name: Check isolated database runtime
         run: |
@@ -117,3 +118,6 @@ jobs:
             python -B -u "tests/verify_${suite}.py"
             echo "::endgroup::"
           done
+
+      - name: Verify E1 performance against live services and actual Vue logic (not full E)
+        run: python -B -u tests/verify_m3_2_e1.py
