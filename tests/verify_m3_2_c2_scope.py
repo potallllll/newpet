@@ -12,6 +12,18 @@ NEW = MIGRATIONS + "V003__settlement_receivable_fact.sql"
 V003_SHA256 = "ddc82c65989e4983d061cebc02d04892a643d118a9798ebe9fb627b322b9054f"
 FROZEN = ("contracts/", MIGRATIONS)
 
+# M4.2 consumption-history read contract: the four reviewed Git blob
+# post-images (local reviewed a09c310), not a directory or file-name waiver.
+M42_CONTRACT_SHA256 = {
+    "contracts/openapi.batch-a.json": "0bb2d568a555ef983027ec791a8a8e8a798428293d9d4b546fd9105f03f3e2ea",
+    "contracts/authorization-matrix.csv": "395d5b7840d9cdecf068500546fab8a8a7a0eecf092665ca7b106265a0d77e63",
+    "contracts/field-trace.csv": "141c832e9af494b8e46992862758ee2a14ee2a0bd4a8284ca344d231f46001e6",
+    "contracts/parameter-trace.csv": "a0e1cc10b2050c64bec7ab4659afad8c2a1a8ac981be985381e13fed7f76fee4",
+}
+C2_FROZEN = {NEW: "A"}
+M42_FROZEN = C2_FROZEN | dict.fromkeys(M42_CONTRACT_SHA256, "M")
+C2_STATE, M42_STATE = 0, 1
+
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
 ADDED = {
     "apps/staff-miniapp/src/pages/index/LocalSupplement.vue",
@@ -70,28 +82,41 @@ def changes(revision, paths=()):
     return result
 
 
-def check_frozen(revision):
-    # After C2, every ordinary step still checks the approved contract/migration
-    # state. A later, separately approved contract/migration must update this
-    # policy explicitly; adding V004 is not implicitly authorized by C2.
-    frozen_changes = changes(revision, FROZEN)
-    require(frozen_changes == {NEW: "A"},
-            f"{revision}: contracts and V001–V002 differ from baseline, or unexpected migration: {frozen_changes}")
+def approved_bytes(revision, filename, sha256):
     if revision == "WORKTREE":
-        file = ROOT / NEW
+        file = ROOT / filename
         require(file.is_file() and not file.is_symlink() and not file.stat().st_mode & 0o111,
-                "V003 must be an ordinary nonexecutable file")
+                f"{filename} must be an ordinary nonexecutable file")
         raw = file.read_bytes()
     else:
-        mode, kind, _ = git("ls-tree", revision, "--", NEW).decode().split("\t", 1)[0].split()
-        require((mode, kind) == ("100644", "blob"), "V003 must be an ordinary nonexecutable file")
-        raw = git("show", revision + ":" + NEW)
-    require(hashlib.sha256(raw).hexdigest() == V003_SHA256, "approved V003 bytes changed")
+        entry = git("ls-tree", revision, "--", filename).decode().split("\t", 1)[0].split()
+        require(entry[:2] == ["100644", "blob"], f"{filename} must be an ordinary nonexecutable file")
+        raw = git("show", revision + ":" + filename)
+    require(hashlib.sha256(raw).hexdigest() == sha256, f"approved {filename} bytes changed")
+    return raw
+
+
+def check_frozen(revision):
+    frozen_changes = changes(revision, FROZEN)
+    is_m42 = frozen_changes == M42_FROZEN
+    require(is_m42 or frozen_changes == C2_FROZEN,
+            f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
+    if is_m42:
+        for filename, sha256 in M42_CONTRACT_SHA256.items():
+            approved_bytes(revision, filename, sha256)
+    raw = approved_bytes(revision, NEW, V003_SHA256)
     ddl = "\n".join(line for line in raw.decode("utf-8").splitlines() if not line.lstrip().startswith("--"))
     require(re.fullmatch(r"\s*CREATE TABLE settlement_receivable_fact\s*\(.*\)\s*ENGINE=InnoDB[^;]*;\s*", ddl, re.S)
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
+    return M42_STATE if is_m42 else C2_STATE
+
+
+def advance_frozen(revision, previous):
+    current = check_frozen(revision)
+    require(current >= previous, f"{revision}: the approved M4.2 contract cannot be reverted")
+    return current
 
 
 def exact_introduction(revision):
@@ -99,7 +124,7 @@ def exact_introduction(revision):
     require(seen == APPROVED, "introduction is not exactly the 17 approved M/A paths; "
             f"missing/wrong={sorted(APPROVED.items() - seen.items())}; "
             f"unexpected/wrong={sorted(seen.items() - APPROVED.items())}")
-    check_frozen(revision)
+    require(check_frozen(revision) == C2_STATE, "C2 introduction cannot introduce the M4.2 contract")
 
 
 def first_parent_history(revision):
@@ -109,15 +134,16 @@ def first_parent_history(revision):
 
 
 def approved_history(main_before):
-    # Correct-looking V003 in the event baseline is not enough: the mainline
-    # must have passed through the exact approved introduction. Walk first parent
-    # to admit squash/merge and rebase-push (several commits in one introduction).
-    commits = first_parent_history(main_before)
-    check_frozen(main_before)
-    for revision in reversed(commits):
+    # Require the exact original C2 introduction and validate the states on
+    # the mainline since it, rather than trusting the latest diff alone.
+    chronological = list(reversed(first_parent_history(main_before)))
+    for index, revision in enumerate(chronological):
         if changes(revision) == APPROVED:
-            check_frozen(revision)
-            return revision
+            exact_introduction(revision)
+            state = C2_STATE
+            for later in chronological[index + 1:]:
+                state = advance_frozen(later, state)
+            return revision, state
     require(False, "mainline contains no exact approved C2 introduction")
 
 
@@ -126,8 +152,8 @@ def verify(revision="WORKTREE"):
     if revision == "WORKTREE":
         parent = git("rev-parse", "HEAD").decode().strip()
         if parent != BASE:
-            introduction = approved_history(commit(parent))
-            check_frozen(revision)
+            introduction, previous = approved_history(commit(parent))
+            advance_frozen(revision, previous)
             print(f"PASS C2 continuing frozen scope (introduced at {introduction}).")
             return
     else:
@@ -165,9 +191,22 @@ def verify_event(event, before, head, tested):
                 "introducing candidate and actually tested tree differ")
         print(f"PASS C2 {event}: exact introducing base/HEAD/tested trees and 17-path allowlist.")
     else:
-        introduction = approved_history(before)
-        check_frozen(head)
-        check_frozen(tested)
+        introduction, before_state = approved_history(before)
+        if event == "pull_request":
+            # A PR may have forked before the M4.2 contract reached main.
+            # The source tip must preserve its own approved ancestor state;
+            # the tested merge must preserve both sides' approved state.
+            fork = commit(git("merge-base", before, head).decode().strip())
+            fork_state = C2_STATE if fork == BASE else check_frozen(fork)
+            head_state = advance_frozen(head, fork_state)
+            require(check_frozen(tested) == max(before_state, head_state),
+                    "tested merge did not preserve the approved frozen state of its declared parents")
+        else:
+            # Inspect every new first-parent commit in a multi-commit push;
+            # an unauthorized intermediate tree is not repaired by a later tip.
+            state = before_state
+            for revision in reversed(mainline[:mainline.index(before)]):
+                state = advance_frozen(revision, state)
         print(f"PASS C2 {event}: approved introduction {introduction}; all later frozen paths intact.")
 
 
