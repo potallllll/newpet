@@ -55,6 +55,19 @@ jobs:
           cache: pip
           cache-dependency-path: tests/requirements-contract.txt
 
+      - name: Verify C2 introduction and continuing frozen scope
+        env:
+          EVENT_KIND: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_KIND" == "workflow_dispatch" ]]; then
+            BASE_SHA="$(git rev-parse --verify "${TESTED_SHA}^1")"
+          fi
+          python -B tests/verify_m3_2_c2_scope.py --ci "$EVENT_KIND" "$BASE_SHA" "$HEAD_SHA" "$TESTED_SHA"
+
       - name: Install test dependencies
         run: |
           python -m pip install --requirement tests/requirements-contract.txt
@@ -127,3 +140,9 @@ jobs:
 
       - name: Verify E2 boarding product requests against live services and actual Vue logic
         run: python -B -u tests/verify_m3_2_e2.py
+
+      - name: Verify isolated C2 migration (V002 upgrade and fresh database)
+        run: python -B -u tests/verify_m3_2_c2_migration.py
+
+      - name: Verify C2 via isolated Docker MySQL Redis, live HTTP and actual dual Vue
+        run: python -B -u tests/verify_m3_2_c2.py

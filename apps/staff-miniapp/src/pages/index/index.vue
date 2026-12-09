@@ -262,6 +262,7 @@
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
+          <LocalSupplement v-if="supplementVisible" :work="supplement"/>
           <button v-if="refundReadable" class="secondary" @click="openRefund('order',bill.order.order_id,settlement.settlement_id)">核对本批原路退款</button>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
@@ -467,6 +468,8 @@ import StaffWallet from './StaffWallet.vue'
 import StaffPerformance from './StaffPerformance.vue'
 import OrderAttribution from './OrderAttribution.vue'
 import StaffRefunds from './StaffRefunds.vue'
+import LocalSupplement from './LocalSupplement.vue'
+import {localSupplement} from './local-supplement'
 import {refundWork} from './refund-work'
 import OwnerCouponTemplates from './OwnerCouponTemplates.vue'
 import StaffCustomerCoupons from './StaffCustomerCoupons.vue'
@@ -544,6 +547,15 @@ async function openTask(entry:S['WorkflowEntry']){
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const {finalAmount:newReceivable,reason:settlementReason,waiverReason,contactDay,contactTime,contactNote}=cashier
+const supplement=localSupplement(api,{order:()=>bill.value,batch:()=>settlement.value,busy:()=>cashier.blocked.value,
+  onRefresh:row=>{
+    const original=bill.value
+    if(original?.order.order_id!==row.order_id || row.settlement_id!==settlement.value?.settlement_id)return
+    bill.value={...original,order_amount_version:row.order_amount_version,
+      settlements:original.settlements.map(s=>s.settlement_id===row.settlement_id?row:s)}
+    settlement.value=row
+  }})
+const {visible:supplementVisible}=supplement
 const {extended:cExtended,quoted,couponBlocked,blocked:cashierBlocked}=cashier
 const {mode:cMode,secondMethod:cSecondMethod,secondAmount:cSecondAmount,coupons:candidateCoupons,couponOpen,couponLoading,couponLoaded,couponNext,couponError,
   pending:cPending,receipt:cReceipt,confirmed:cConfirmed,quote:cQuote,wallet:cWallet,walletLoading:cWalletLoading,walletError:cWalletError}=cashier.posting

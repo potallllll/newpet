@@ -19,9 +19,26 @@ const messages: Record<string, string> = {
   INVALID_AUTH_PROOF: '微信凭证已失效，请重新登录。', CHECKOUT_TIME_INVALID: '请核对实际时间：入住不能晚于离店，离店不能在未来。'
 }
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, detail?: string) {
+  constructor(public status: number, public code: string, detail?: string, public retryAfter?: number,
+              public readonly trustedProblem=false) {
     super(detail || messages[code] || '请求未完成，请重试。')
   }
+}
+// An error code alone cannot prove a financial write was rejected. This marker
+// requires the actual application Problem envelope and its server-generated request ID.
+function provesProblem(raw:unknown,status:number,headers:Record<string,unknown>){
+  if(status<400||status>599||!Number.isInteger(status)||!raw||typeof raw!=='object'||Array.isArray(raw))return false
+  const field=(name:string)=>{
+    const match=Object.entries(headers).filter(([key])=>key.toLowerCase()===name)
+    return match.length===1&&typeof match[0][1]==='string'?match[0][1]:''
+  }
+  const p=raw as Record<string,unknown>
+  const type=field('content-type').split(';',1)[0].trim().toLowerCase()
+  const request=field('x-request-id')
+  return type==='application/problem+json'&&p.type==='about:blank'&&p.status===status&&
+    typeof p.title==='string'&&!!p.title.trim()&&p.title.length<=160&&
+    typeof p.code==='string'&&/^[A-Z_]{1,96}$/.test(p.code)&&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request)&&p.request_id===request
 }
 export function displayTime(value: string) {
   const china = new Date(Date.parse(value) + 8 * 3600000)
@@ -63,7 +80,12 @@ export function miniapp(audience: Audience) {
     catch { throw new Error('网络连接失败，请重试。') }
     const packet = res.data as {data:T, code?:string, detail?:string}
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED', packet?.detail)
+      const header = res.statusCode===429
+        ? Object.entries(res.header||{}).find(([name])=>name.toLowerCase()==='retry-after')?.[1] : undefined
+      const after = typeof header==='string' || typeof header==='number' ? String(header).trim() : ''
+      const until = !after ? NaN : /^\d+$/.test(after) ? Date.now()+Number(after)*1000 : Date.parse(after)
+      const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED', packet?.detail,
+        Number.isFinite(until) ? until : undefined,provesProblem(res.data,res.statusCode,res.header||{}))
       if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) &&
           credential && credential === uni.getStorageSync(storage)) {
         generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'
