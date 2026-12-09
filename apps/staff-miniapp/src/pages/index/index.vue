@@ -174,7 +174,7 @@
         </template>
         <template v-else-if="businessTab==='orders'">
           <button v-for="row in businessOrders" :key="row.order.order_id" class="secondary" @click="openBusinessOrder(row)">
-            {{displayTime(row.order.created_at)}} · {{business.person(row)}} · {{row.items.map(item=>item.item_name).join('、')}}
+            {{displayTime(row.order.created_at)}} · {{business.person(row)}} · {{row.items.map(item=>item.item_name).join('、')}}<text v-if="productScenario(row)"> · {{productScenario(row)}}</text>
             · 应收 ¥{{row.order.final_receivable_amount ?? '待确认'}} · 实收 ¥{{row.order.paid_amount}}
           </button>
         </template>
@@ -457,7 +457,7 @@ import {businessWork,businessViews,businessLabels} from './business'
 import QuickServiceForm from './QuickServiceForm.vue'
 import StaffStock from './StaffStock.vue'
 import StaffProductOrders from './StaffProductOrders.vue'
-import {staffProductOrders} from './product-orders'
+import {staffProductOrders,productScenario} from './product-orders'
 import {stockWork} from './stock'
 import StaffBoarding from './StaffBoarding.vue'
 import {boardingWork} from './boarding'

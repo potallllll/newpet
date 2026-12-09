@@ -60,10 +60,12 @@ public class SaleInventory {
             var row=db.one("""
 SELECT CAST(sku_id AS CHAR) sku_id,CAST(product_id AS CHAR) product_id,
        CAST(product_category_id AS CHAR) product_category_id,product_name,spec_label,sale_price,product_enabled,
-       on_hand_inventory_qty,reserved_inventory_qty,available_inventory_qty,CAST(row_version AS CHAR) row_version
+       boarding_feed_enabled,on_hand_inventory_qty,reserved_inventory_qty,available_inventory_qty,CAST(row_version AS CHAR) row_version
 FROM product_sku WHERE store_id=? AND sku_id=? FOR UPDATE
 """,store,sku);
             row.put("product_enabled",bool(row.get("product_enabled")));
+            Object feed = row.get("boarding_feed_enabled");
+            row.put("boarding_feed_enabled",feed != null && bool(feed));
             skus.put(sku,row);
         }
         return skus;

@@ -14632,6 +14632,87 @@
                     "data",
                     "request_id"
                   ]
+                },
+                "examples": {
+                  "product_scenarios": {
+                    "value": {
+                      "data": {
+                        "items": [
+                          {
+                            "order": {
+                              "order_id": "151",
+                              "store_id": "1",
+                              "order_type": "product",
+                              "customer_visible_status": "pending",
+                              "original_receivable_amount": null,
+                              "final_receivable_amount": null,
+                              "paid_amount": "0.00",
+                              "refund_amount": "0.00",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-12-09T08:00:00Z"
+                            },
+                            "customer_id": "1",
+                            "order_amount_version": "1",
+                            "order_performance_staff_id": null,
+                            "items": [],
+                            "settlements": [],
+                            "service_record_ids": [],
+                            "boarding_ids": [],
+                            "order_hold_expires_at": null,
+                            "business_scenario": "normal"
+                          },
+                          {
+                            "order": {
+                              "order_id": "152",
+                              "store_id": "1",
+                              "order_type": "product",
+                              "customer_visible_status": "pending",
+                              "original_receivable_amount": null,
+                              "final_receivable_amount": null,
+                              "paid_amount": "0.00",
+                              "refund_amount": "0.00",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-12-09T08:00:00Z"
+                            },
+                            "customer_id": "1",
+                            "order_amount_version": "1",
+                            "order_performance_staff_id": null,
+                            "items": [],
+                            "settlements": [],
+                            "service_record_ids": [],
+                            "boarding_ids": [],
+                            "order_hold_expires_at": null,
+                            "business_scenario": "boarding_feed"
+                          },
+                          {
+                            "order": {
+                              "order_id": "153",
+                              "store_id": "1",
+                              "order_type": "boarding",
+                              "customer_visible_status": "pending",
+                              "original_receivable_amount": null,
+                              "final_receivable_amount": null,
+                              "paid_amount": "0.00",
+                              "refund_amount": "0.00",
+                              "payment_status": "unpaid",
+                              "created_at": "2026-12-09T08:00:00Z"
+                            },
+                            "customer_id": "1",
+                            "order_amount_version": "1",
+                            "order_performance_staff_id": null,
+                            "items": [],
+                            "settlements": [],
+                            "service_record_ids": [],
+                            "boarding_ids": [],
+                            "order_hold_expires_at": null,
+                            "business_scenario": null
+                          }
+                        ],
+                        "next_cursor": null
+                      },
+                      "request_id": "e2-example"
+                    }
+                  }
                 }
               }
             }
@@ -14824,7 +14905,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/StaffOrder"
+                      "$ref": "#/components/schemas/StaffOrderRead"
                     },
                     "request_id": {
                       "type": "string",
@@ -14836,6 +14917,36 @@
                     "data",
                     "request_id"
                   ]
+                },
+                "examples": {
+                  "boarding_feed": {
+                    "value": {
+                      "data": {
+                        "order": {
+                          "order_id": "151",
+                          "store_id": "1",
+                          "order_type": "product",
+                          "customer_visible_status": "pending",
+                          "original_receivable_amount": null,
+                          "final_receivable_amount": null,
+                          "paid_amount": "0.00",
+                          "refund_amount": "0.00",
+                          "payment_status": "unpaid",
+                          "created_at": "2026-12-09T08:00:00Z"
+                        },
+                        "customer_id": "1",
+                        "order_amount_version": "1",
+                        "order_performance_staff_id": null,
+                        "items": [],
+                        "settlements": [],
+                        "service_record_ids": [],
+                        "boarding_ids": [],
+                        "order_hold_expires_at": null,
+                        "business_scenario": "boarding_feed"
+                      },
+                      "request_id": "e2-example"
+                    }
+                  }
                 }
               }
             }
@@ -34954,14 +35065,111 @@
           "order_hold_expires_at"
         ]
       },
-      "StaffOrderList": {
+      "StaffOrderRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "$ref": "#/components/schemas/OrderListRow"
+        },
+        "customer_id": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "order_amount_version": {
+          "$ref": "#/components/schemas/Version"
+        },
+        "order_performance_staff_id": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/OrderItem"
+          },
+          "minItems": 0
+        },
+        "settlements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Settlement"
+          },
+          "minItems": 0
+        },
+        "service_record_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "minItems": 0
+        },
+        "boarding_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "minItems": 0
+        },
+        "order_hold_expires_at": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "business_scenario": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "normal",
+                "boarding_feed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "readOnly": true
+        }
+      },
+      "required": [
+        "order",
+        "customer_id",
+        "order_amount_version",
+        "order_performance_staff_id",
+        "items",
+        "settlements",
+        "service_record_ids",
+        "boarding_ids",
+        "order_hold_expires_at",
+        "business_scenario"
+      ]
+    },
+    "StaffOrderList": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StaffOrder"
+              "$ref": "#/components/schemas/StaffOrderRead"
             },
             "minItems": 0
           },

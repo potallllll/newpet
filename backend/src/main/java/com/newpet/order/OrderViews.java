@@ -83,14 +83,22 @@ ORDER BY o.created_at DESC,o.order_id DESC
     }
 
     private List<Map<String, Object>> summaries(String filter, List<Object> args) {
+        return summaries(filter, args, false);
+    }
+
+    private List<Map<String, Object>> summaries(String filter, List<Object> args, boolean staffRead) {
+        String projection = staffRead ? SUMMARY.replaceFirst("o.order_type,", """
+o.order_type,CASE WHEN o.order_type='product' AND
+""" + ProductScenarios.ALLOWED + " THEN o.business_scenario ELSE NULL END staff_business_scenario,") : SUMMARY;
         var rows =
                 db.rows(
                         "WITH selected AS (SELECT"
                             + " o.order_id,o.store_id,o.order_type,o.order_status,o.created_at,o.customer_scope_id"
+                            + (staffRead ? ",o.business_scenario,o.customer_id" : "")
                             + " FROM consumption_order o WHERE o.store_id=? "
                                 + filter
                                 + ") "
-                                + SUMMARY,
+                                + projection,
                         args.toArray());
         rows.forEach(OrderViews::amounts);
         return rows;
@@ -136,6 +144,20 @@ ORDER BY o.created_at DESC,o.order_id DESC
                         .findFirst()
                         .orElseThrow(Fault::missing);
         return detail(store, order, user, header);
+    }
+
+    public Map<String, Object> staffDetail(String store, String order) {
+        var row = summaries(" AND o.order_id=?", List.of(store, order), true).stream()
+                .findFirst().orElseThrow(Fault::missing);
+        return staffRead(store, row);
+    }
+
+    private Map<String, Object> staffRead(String store, Map<String, Object> row) {
+        // Only the read DTO carries the scenario; never put it into the shared order header.
+        var scenario = row.remove("staff_business_scenario");
+        var result = detail(store, row.get("order_id").toString(), null, row);
+        result.put("business_scenario", scenario);
+        return result;
     }
 
     private Map<String, Object> detail(String store, String order, String user, Map<String, Object> header) {
@@ -267,14 +289,14 @@ FROM consumption_order WHERE store_id=? AND order_id=?
             args.add(id(position[1]));
         }
         args.add(size + 1);
-        var rows = summaries(filter + " ORDER BY o.created_at DESC,o.order_id DESC LIMIT ?", args);
+        var rows = summaries(filter + " ORDER BY o.created_at DESC,o.order_id DESC LIMIT ?", args, true);
         String next = null;
         if (rows.size() > size) {
             rows = rows.subList(0, size);
             var last = rows.getLast();
             next = pages.cursor(last.get("created_at") + "~" + last.get("order_id"), scope);
         }
-        return map("items", rows.stream().map(row -> detail(store, row.get("order_id").toString(), null, row)).toList(),
+        return map("items", rows.stream().map(row -> staffRead(store, row)).toList(),
                 "next_cursor", next);
     }
 

@@ -39,8 +39,12 @@ class ProductOrdersController {
     }
 
     private Sessions.Actor writer(String audience) {
+        return writer(audience, "customer".equals(audience) ? Sessions.Lock.USER : Sessions.Lock.NONE);
+    }
+
+    private Sessions.Actor writer(String audience, Sessions.Lock lock) {
         var actor = sessions.require(request.getHeader(HttpHeaders.AUTHORIZATION), request.getHeader("X-Miniapp-Client"),
-                audience, "customer".equals(audience) ? Sessions.Lock.USER : Sessions.Lock.NONE);
+                audience, lock);
         traffic.limit("write-" + audience, actor.user(), 60, 60, false);
         return actor;
     }
@@ -49,6 +53,15 @@ class ProductOrdersController {
     ResponseEntity<?> submit(@PathVariable String store, @RequestBody JsonNode body,
                              @RequestHeader("Idempotency-Key") String key) {
         return send(201, orders.submit(writer("customer"), id(store), body, key, rid()));
+    }
+
+    @PostMapping("/customer/stores/{store}/boardings/{boarding}/product-requests")
+    ResponseEntity<?> submitBoardingSnack(@PathVariable String store, @PathVariable String boarding,
+                                         @RequestBody JsonNode body, @RequestHeader("Idempotency-Key") String key) {
+        // Unlike a generic product request, this action never creates a first-use binding.
+        // Its authoritative store/customer/pet ownership reads need only shared locks.
+        return send(201, orders.submitBoardingSnack(writer("customer", Sessions.Lock.NONE),
+                id(store), id(boarding), body, key, rid()));
     }
 
     @PostMapping("/staff/product-orders")

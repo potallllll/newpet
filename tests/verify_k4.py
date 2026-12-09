@@ -57,7 +57,10 @@ def exercise(base, sql):
         return api("recordInitialPayment","POST",settle_path+"/payments",**staff,key=key,body=body,**kwargs)
     def own_order():
         return api("getOwnOrder","GET",own_path,token=customer)
-    assert api("getStaffOrder","GET",staff_order,**staff) == receipt
+    # An E2 read adds only the required nullable scenario; the mutation receipt
+    # and every original K4 field remain byte-for-value equivalent.
+    assert "business_scenario" not in receipt
+    assert api("getStaffOrder","GET",staff_order,**staff) == {**receipt,"business_scenario":None}
     pay("k4-too-early",want=409,error="STATE_CONFLICT")
     checks = {p:{"result":"no_obvious_issue"} for p in ("skin","ears","eyes","mouth","nails","coat")}
     checks["check_kind"]="wash_groom"

@@ -7,6 +7,8 @@ import {moneyValue} from './settlement'
 
 type S=components['schemas']
 type StaffOrder=S['StaffOrder']
+type StaffOrderRead=S['StaffOrderRead']
+type DisplayOrder=StaffOrder & Partial<Pick<StaffOrderRead,'business_scenario'>>
 type Product=S['ProductStaff']
 type Customer=S['StoreCustomer']
 type View='queue'|'detail'|'counter'
@@ -19,6 +21,12 @@ const matchesPhone=(raw:string,resolved:string|null)=>{
   const normalize=(v:string)=>v.trim().replace(/[\s()-]/g,'').replace(/^(?:\+?86)(?=1\d{10}$)/,'')
   return !!resolved && normalize(raw)===normalize(resolved)
 }
+// Classify only server projection values; don't infer from channel, items or boarding IDs.
+export function productScenario(row:DisplayOrder){
+  if(row.order.order_type!=='product')return ''
+  if(row.business_scenario==='boarding_feed')return '寄养加餐'
+  return row.business_scenario==='normal'?'普通商品':''
+}
 const byCreated=(a:StaffOrder,b:StaffOrder)=>compareTimestamp(a.order.created_at,b.order.created_at)||compareId(a.order.order_id,b.order.order_id)
 const byDue=(a:StaffOrder,b:StaffOrder)=>{
   const x=a.order_hold_expires_at,y=b.order_hold_expires_at
@@ -26,10 +34,10 @@ const byDue=(a:StaffOrder,b:StaffOrder)=>{
 }
 
 export function staffProductOrders(api:Miniapp){
-  const view=ref<View>('queue'),group=ref<Group>('pending'),rows=ref<StaffOrder[]>([])
+  const view=ref<View>('queue'),group=ref<Group>('pending'),rows=ref<StaffOrderRead[]>([])
   const loading=ref(false),saving=ref(false),error=ref(''),notice=ref(''),loaded=ref(false)
   const phone=ref(''),customers=ref<Customer[]>([]),selectedCustomer=ref<Customer|null>(null),searched=ref(false)
-  const orderNumber=ref(''),productName=ref(''),order=ref<StaffOrder|null>(null)
+  const orderNumber=ref(''),productName=ref(''),order=ref<DisplayOrder|null>(null)
   const edit=ref<Edit|null>(null),attribution=ref<{id:string,label:string}[]>([])
   const cancelReason=ref(''),cancelling=ref(false)
   const productChoices=ref<Product[]>([])
@@ -121,7 +129,7 @@ export function staffProductOrders(api:Miniapp){
   }
   async function fillQueue(s:Stamp){
     const id=selectedCustomer.value?.customer_id
-    rows.value=await listEvery<StaffOrder>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
+    rows.value=await listEvery<StaffOrderRead>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
     loaded.value=true
   }
   async function load(){
@@ -157,11 +165,11 @@ export function staffProductOrders(api:Miniapp){
   function syncOrder(row:StaffOrder){
     if(row.order.order_type!=='product'||row.order.store_id!==api.context.value?.staff_context?.store_id)return
     if(order.value?.order.order_id===row.order.order_id)order.value=row
-    if(rows.value.some(x=>x.order.order_id===row.order.order_id))
-      rows.value=rows.value.map(x=>x.order.order_id===row.order.order_id?row:x)
+    if('business_scenario' in row && rows.value.some(x=>x.order.order_id===row.order.order_id))
+      rows.value=rows.value.map(x=>x.order.order_id===row.order.order_id?row as StaffOrderRead:x)
   }
   async function getOrder(s:Stamp,id:string){
-    const row=await read<StaffOrder>(s,'/staff/orders/'+id)
+    const row=await read<StaffOrderRead>(s,'/staff/orders/'+id)
     if(row.order.order_type!=='product')throw new Error('此原单不是商品需求单。')
     order.value=row;syncOrder(row)
   }
@@ -198,9 +206,13 @@ export function staffProductOrders(api:Miniapp){
     fillEdit('edit')
   }
   function abandonEdit(){if(!busy.value){edit.value=null;attribution.value=[]}}
-  function success(row:StaffOrder,message:string){
-    view.value='detail';order.value=row;syncOrder(row);edit.value=null;attribution.value=[];cancelling.value=false
+  async function success(s:Stamp,row:StaffOrder,message:string){
+    assertLive(s)
+    // The mutation confirms its own result, but cannot supply the read-only scenario.
+    view.value='detail';order.value=row;edit.value=null;attribution.value=[];cancelling.value=false
     notice.value=message
+    try{await getOrder(s,row.order.order_id)}
+    catch{if(s.ok())error.value='操作已确认，当前原单读取失败，请重新打开原单。'}
   }
   async function commitEdit(mode:Edit['mode']){
     await run('write',async s=>{
@@ -222,11 +234,11 @@ export function staffProductOrders(api:Miniapp){
         if(!attribution.value.some(x=>x.id===f.staff))throw new Error('请明确选择一位本店有效归属员工。')
         const body:S['ConfirmProductRequest']={...rest,order_performance_staff_id:f.staff,final_receivable_amount:amount!}
         const result=await write<StaffOrder>(s,confirmKey,path+'/confirm','POST',body)
-        success(result,'已确认并预占商品。未登记收款，尚未出库。')
+        await success(s,result,'已确认并预占商品。未登记收款，尚未出库。')
       }else{
         const body:S['ProductRequestEdit']={...rest,...(amount?{final_receivable_amount:amount}:{})}
         const result=await write<StaffOrder>(s,editKey,path+'/items','PATCH',body)
-        success(result,result.order.customer_visible_status==='cancelled'?'全部数量归零，原单已取消。':
+        await success(s,result,result.order.customer_visible_status==='cancelled'?'全部数量归零，原单已取消。':
           result.order.customer_visible_status==='pending'?'原需求已更新，尚未确认或预占。':'原单已更新，保留截止不延长。')
       }
     })
@@ -238,7 +250,7 @@ export function staffProductOrders(api:Miniapp){
       const row=order.value;if(!row||!['pending','pending_settlement'].includes(active(row)))return
       const body:S['AmountVersion']={order_amount_version:row.order_amount_version,audit_reason:cancelReason.value.trim()||null}
       const result=await write<StaffOrder>(s,cancelKey,base+'/'+row.order.order_id+'/cancel','POST',body)
-      success(result,'原单已取消，未成交预占已释放。')
+      await success(s,result,'原单已取消，未成交预占已释放。')
     })
   }
 
@@ -266,15 +278,14 @@ export function staffProductOrders(api:Miniapp){
       const intent:CounterIntent={kind:'counter',owner:s.owner,key:actionKey()(body),body}
       keep(intent)
       const result=await send<StaffOrder>(s,intent,base)
-      success(result,'柜台原单已建立并预占。请回原单登记实际收款或明确免单。')
+      await success(s,result,'柜台原单已建立并预占。请回原单登记实际收款或明确免单。')
     })
   }
   async function retryCounter(){
     await run('write',async s=>{
       reloadPending();const saved=pendingCounter.value;if(!saved)return
       const result=await send<StaffOrder>(s,saved,base)
-      success(result,'已核实原柜台单，请核对最新状态。')
-      await getOrder(s,result.order.order_id)
+      await success(s,result,'已核实原柜台单，请核对最新状态。')
     })
   }
   function beginReturn(id:string){
