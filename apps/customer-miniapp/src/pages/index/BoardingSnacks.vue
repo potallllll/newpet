@@ -42,7 +42,8 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import type {BoardingSnacks} from './boarding-snacks'
-const {work:w}=defineProps<{work:BoardingSnacks}>()
+const props=defineProps<{work:BoardingSnacks}>()
+const w=props.work
 const emit=defineEmits<{(e:'order',id:string):void,(e:'refresh'):void}>()
 const {mayStart,busy,loading,mode,catalogue,selected,note,cart,cartReady,pending,receipt,message,error,retryBlocked}=w
 const labels=computed(()=>['请选商品',...catalogue.value.map(p=>p.product_name+(p.sku_spec_values?' · '+p.sku_spec_values.label:'')+' · ¥'+p.sale_price)])
