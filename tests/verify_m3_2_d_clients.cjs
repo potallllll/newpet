@@ -7,6 +7,7 @@ const {mount,mountComponent,calls,storage}=require('./verify_k2_clients.cjs')
 const root=path.join(__dirname,'..'),url=new URL(process.argv[2]),f=JSON.parse(process.argv[3])
 assert.equal(url.hostname,'127.0.0.1')
 for(const key of ['store_id','customer_id','order_id','settlement_id','recharge_id'])assert.match(f[key],/^[1-9][0-9]{0,19}$/)
+assert.ok(Number.isSafeInteger(f.order_refund_at_ms)&&f.order_refund_at_ms>0&&f.order_refund_at_ms%1000===0)
 const file=(role,name)=>path.resolve(root,'apps',role+'-miniapp','src/pages/index',name+'.vue')
 function descriptor(name){const r=parse(fs.readFileSync(name,'utf8'),{filename:name});assert.deepEqual(r.errors,[]);return r.descriptor}
 const moduleFor=(name,code)=>{const m=new Module(name,module);m.paths=Module._nodeModulePaths(root);m._compile(code,name+'.cjs');return m.exports}
@@ -46,7 +47,7 @@ async function main(){
     if(failed&&r.method==='GET'&&path.endsWith(failed))throw Error('test: repeated readback unavailable')
     const res=await real(r)
     if(/refund-requests|\/refunds$/.test(path)&&r.method!=='GET'){
-      const packet=res.data?.data;posts.push({path,body:JSON.stringify(r.data),key:r.header['Idempotency-Key'],status:res.statusCode,id:packet?.refund_record_id||packet?.recharge_refund_id})
+      const packet=res.data?.data;posts.push({path,body:JSON.stringify(r.data),key:r.header['Idempotency-Key'],status:res.statusCode,code:res.data?.code,id:packet?.refund_record_id||packet?.recharge_refund_id})
       if(drop&&path.endsWith(drop)&&res.statusCode===201){drop='';throw Error('test: committed response lost')}
     }
     if(hold&&!hold.seen&&path.endsWith(hold.path)&&r.method===hold.method){const g=hold;g.seen=res.statusCode;await g.go.promise}
@@ -54,9 +55,16 @@ async function main(){
   }
   const ledger=await mountComponent('customer','CustomerWallet.vue',{api:guest.api,store:f.store_id,onOrder:id=>guest.walletOrder(id)})
   const wallet=ledger.setup
-  const date=()=>{const time=new Date(Date.now()+8*3600000).toISOString();w.day.value=time.slice(0,10);w.time.value=time.slice(11,16);w.second.value=time.slice(17,19);w.reason.value='D Vue local private verification'}
-  const same=(path,id)=>{const entries=posts.filter(x=>x.path.endsWith(path));assert.equal(entries.length,2);assert.ok(entries[0].key);assert.equal(entries[0].body,entries[1].body);assert.equal(entries[0].key,entries[1].key);for(const e of entries){assert.equal(e.status,201);assert.equal(e.id,id)}}
-  async function checkReceipt(op,source,path){
+  const date=ms=>{const time=new Date(ms+8*3600000).toISOString();w.day.value=time.slice(0,10);w.time.value=time.slice(11,16);w.second.value=time.slice(17,19);w.reason.value='D Vue local private verification'}
+  function unknownAfterCommitted(path,label){
+    const write=posts.at(-1),detail=label+': HTTP '+(write?.status??'not sent')+' '+(write?.code??'')+'; '+w.error.value
+    assert.equal(drop,'',detail)
+    assert.ok(write?.path.endsWith(path)&&write.status===201&&write.key,detail)
+    assert.equal(w.pending.value?.key,write.key,detail)
+    assert.equal(w.receipt.value,null,detail)
+  }
+  const same=(path,id,rejected)=>{const all=posts.filter(x=>x.path.endsWith(path));assert.equal(all.length,2+rejected);const entries=all.slice(rejected);assert.ok(entries[0].key);assert.equal(entries[0].body,entries[1].body);assert.equal(entries[0].key,entries[1].key);for(const e of entries){assert.equal(e.status,201);assert.equal(e.id,id)}}
+  async function checkReceipt(op,source,path,rejected=0){
     const orig=w.receipt.value
     assert.ok(orig&&orig.id);assert.equal(orig.source,source);assert.equal(orig.amount,'1.00');assert.equal(w.pending.value,null)
     for(let i=0;i<2;i++){
@@ -64,7 +72,7 @@ async function main(){
       const view=await html();assert.ok(view.includes(orig.id));assert.match(view,/已核实/)
       await w.act(op);await w.retry();w.restart();assert.deepEqual(w.receipt.value,orig)
     }
-    same(path,orig.id);failed='';await w.refresh();assert.equal(w.readError.value,'');return orig
+    same(path,orig.id,rejected);failed='';await w.refresh();assert.equal(w.readError.value,'');return orig
   }
   try{
     const count=calls.length;await off.refund.open('order',f.order_id,f.settlement_id);assert.equal(calls.length,count)
@@ -76,16 +84,28 @@ async function main(){
     // Customer view follows public DTOs; an unposted draft must be invisible.
     await guest.openBill(f.store_id,f.order_id);assert.ok(guest.ownBill.value);const before=guest.ownBill.value.order.refund_amount
     assert.equal(/refund_request_id|refund_reason|refund_allocations/.test(JSON.stringify(guest.ownBill.value)),false)
-    const confirm='/refund-requests/'+w.draft.value.refund_request_id+'/confirm';date();drop=confirm
-    await w.act('confirm');assert.ok(w.pending.value);assert.equal(w.receipt.value,null);assert.match(await html(),/结果未确认/)
+    const draftId=w.draft.value.refund_request_id,confirm='/refund-requests/'+draftId+'/confirm'
+    // The previous whole second is before the actual wallet debit. A real refused write
+    // must leave the draft intact; only a lost, genuinely committed 201 is recoverable below.
+    const beforeConfirm=posts.length
+    date(f.order_refund_at_ms-1000);await w.act('confirm')
+    assert.equal(posts.length,beforeConfirm+1,'pre-debit order refund must reach the server')
+    const refused=posts.at(-1)
+    assert.ok(refused.path.endsWith(confirm))
+    assert.equal(refused.status,400,'pre-debit order refund must be refused')
+    assert.equal(refused.code,'INVALID_REQUEST')
+    assert.equal(w.pending.value,null);assert.equal(w.receipt.value,null)
+    assert.equal(w.draft.value?.refund_request_id,draftId)
+    date(f.order_refund_at_ms);drop=confirm
+    await w.act('confirm');unknownAfterCommitted(confirm,'order confirmation receipt loss');assert.match(await html(),/结果未确认/)
     assert.ok(modals.at(-1).includes('1.00')&&modals.at(-1).includes('原渠道实退'))
-    failed=order+'/refund-summary';await w.retry();const orderReceipt=await checkReceipt('confirm',f.settlement_id,confirm)
+    failed=order+'/refund-summary';await w.retry();const orderReceipt=await checkReceipt('confirm',f.settlement_id,confirm,1)
     await guest.openBill(f.store_id,f.order_id);const bill=guest.ownBill.value
     const pennies=s=>BigInt(s.replace('.',''));assert.equal(pennies(bill.order.refund_amount)-pennies(before),100n)
     assert.equal(bill.settlements.find(x=>x.settlement_id===f.settlement_id).refund_amount!=='0.00',true)
     await on.openRechargeRefund(f.customer_id,f.recharge_id);assert.ok(w.b.value,w.readError.value);assert.match(await html(),/本笔充值的退款历史/)
-    w.principal.value='1.00';date();drop=recharge+'/refunds';await w.act('record')
-    assert.ok(w.pending.value);assert.equal(w.receipt.value,null);failed=recharge+'/refund-summary';await w.retry()
+    w.principal.value='1.00';date(f.order_refund_at_ms);drop=recharge+'/refunds';await w.act('record')
+    unknownAfterCommitted(recharge+'/refunds','recharge refund receipt loss');failed=recharge+'/refund-summary';await w.retry()
     const rechargeReceipt=await checkReceipt('record',f.recharge_id,recharge+'/refunds')
     assert.ok(w.b.value.refunds.some(r=>r.recharge_refund_id===rechargeReceipt.id));assert.notEqual(w.manual.value,true)
     await wallet.ledger();let limit=10
@@ -107,7 +127,7 @@ async function main(){
     // Start a harmless draft in the original batch. Transport delivers the accepted draft only
     // after logout; the new session must not inherit its pending key or receive the late DTO.
     await on.openRefund('order',f.order_id,f.settlement_id);assert.ok(w.a.value);w.amounts.value[channel.payment_method]='0.01'
-    hold={path:order+'/refund-requests',method:'POST',go:defer()};const late=w.act('create');await wait(()=>hold.seen===201,'live draft write hold');assert.ok(w.pending.value)
+    hold={path:order+'/refund-requests',method:'POST',go:defer()};const late=w.act('create');await wait(()=>hold.seen===201,'live draft write hold');assert.equal(w.pending.value?.op,'create','held accepted draft must still be pending before logout')
     await on.signOut();assert.equal(w.pending.value,null);await on.login();assert.equal(w.pending.value,null)
     hold.go.resolve();await late;assert.equal(w.target.value,null);assert.equal(w.draft.value,null);assert.equal(w.pending.value,null);hold=null
     await on.openRefund('order',f.order_id,f.settlement_id);assert.ok(w.draft.value);await w.act('close');assert.equal(w.draft.value,null)
@@ -129,4 +149,4 @@ async function main(){
     console.log('PASS real D Vue + local HTTP: staff actual-channel draft, both same-key receipts after transport loss, repeated read failures, no duplicate writes, session cleanup and customer-only original order/wallet.')
   }finally{hold?.go.resolve();uni.request=real;uni.login=login;uni.showModal=modal;ledger.unmount();panel.unmount()}
 }
-main().catch(e=>{console.error(e?.message);if(e?.stack)console.error(e.stack.split('\n').slice(1,3).join('\n'));process.exitCode=1})
+main().catch(e=>{console.error(e?.stack||e);process.exitCode=1})
