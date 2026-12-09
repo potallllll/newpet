@@ -278,7 +278,7 @@ class K2Controller {
     @GetMapping("/staff/orders/{order}")
     @Transactional
     ResponseEntity<?> staffOrder(@PathVariable String order) {
-        return result(200, orders.detail(actor("staff").store(), id(order), null));
+        return result(200, orders.staffDetail(actor("staff").store(), id(order)));
     }
 
     @GetMapping("/staff/orders/{order}/settlements/{settlement}")

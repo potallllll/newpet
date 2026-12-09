@@ -135,6 +135,9 @@
         <button v-for="r in boardingRows" :key="r.boarding_id" class="secondary" @click="boarding.open(r.boarding_id)">
           {{petLabel(r.pet_id)}} · {{stayStatus[r.boarding_status]}} · 入住 {{displayTime(r.check_in_at)}}
         </button>
+        <button v-for="id in snackRecovery" :key="'snack-'+id" class="secondary" @click="boarding.open(id)">
+          查看待核实的加餐购买需求 · 寄养记录 #{{id}}
+        </button>
         <text v-if="boardingLoaded && !boardingLoading && !boardingRows.length">本店暂无寄养记录</text>
         <button v-if="boardingNext" class="secondary" @click="boarding.list(true)">更多寄养</button>
         <template v-if="ownStay">
@@ -142,6 +145,7 @@
           <view>实际入住　{{localClock(ownStay.check_in_at)}}</view>
           <view>预计离店　{{localClock(ownStay.expected_checkout_at)}}</view>
           <view v-if="ownStay.actual_checkout_at">实际离店　{{localClock(ownStay.actual_checkout_at)}} · {{ownStay.boarding_billable_nights}} 晚</view>
+          <BoardingSnacks :work="snacks" @order="snackOrder" @refresh="boarding.open(ownStay.boarding_id)"/>
           <view class="heading">照护时间轴</view>
           <view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="row">
             {{localClock(event.occurred_at)}} · {{careNames[event.boarding_event_type]}}
@@ -191,6 +195,8 @@ import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import K2Login from '../../components/K2Login.vue'
 import {ownBoarding} from './boarding'
+import BoardingSnacks from './BoardingSnacks.vue'
+import {boardingSnacks} from './boarding-snacks'
 import CustomerProducts from './CustomerProducts.vue'
 import {customerProducts} from './products'
 import {careNames,localClock} from '../../../../shared/boarding-clock'
@@ -243,6 +249,9 @@ function closeProducts(){productPanel.value=false;products.close()}
 watch(currentStore,id=>{void recommend(id)},{flush:'sync'})
 const boarding=ownBoarding(api,currentStore)
 const {rows:boardingRows,row:ownStay,next:boardingNext,error:boardingError,loaded:boardingLoaded,loading:boardingLoading}=boarding
+const snacks=boardingSnacks(api,currentStore,()=>ownStay.value)
+const {recoveryIds:snackRecovery}=snacks
+function snackOrder(id:string){if(currentStore())return openBill(currentStore(),id)}
 const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',completed:'已结算',cancelled:'已取消'}
 const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
 const inbox=messageInbox(api,currentStore,async (t,current)=>{

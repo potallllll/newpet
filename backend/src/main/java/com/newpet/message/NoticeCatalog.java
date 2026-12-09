@@ -1,5 +1,7 @@
 package com.newpet.message;
 
+import com.newpet.order.ProductScenarios;
+
 import static com.newpet.core.Data.map;
 
 import java.util.*;
@@ -49,10 +51,8 @@ final class NoticeCatalog {
                 """, "x", "b.customer_id", "p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL",
                 "x.boarding_event_visibility='customer_visible'"),
         PRODUCT("order", "order_id", "o.order_id", "consumption_order o", "o", "o.customer_id", "TRUE",
-                """
-                o.order_type='product' AND o.business_scenario='normal'
-                AND CAST(o.order_id AS CHAR) = (e.event_payload->>'$.order_id')
-                """),
+                "o.order_type='product' AND " + ProductScenarios.ALLOWED
+                + " AND CAST(o.order_id AS CHAR) = (e.event_payload->>'$.order_id')"),
         WAIVER("order", "order_id", "o.order_id",
                 """
                 consumption_order o JOIN order_settlement s ON s.store_id=o.store_id AND s.order_id=o.order_id

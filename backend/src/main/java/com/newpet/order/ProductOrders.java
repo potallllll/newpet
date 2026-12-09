@@ -131,23 +131,24 @@ public class ProductOrders {
                 store).get("product_hold_rule")), now);
     }
 
-    private String createHeader(String store, String customer, String attribution, String source, String status) {
+    private String createHeader(String store, String customer, String attribution, String source, String status, boolean snack) {
         db.write("""
 INSERT INTO consumption_order(store_id,customer_id,order_type,order_status,source_channel,
-  order_performance_staff_id,occurred_at,created_at)
-VALUES(?,?,'product',?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
-""", store, customer, status, source, attribution);
+  order_performance_staff_id,business_scenario,occurred_at,created_at)
+VALUES(?,?,'product',?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+""", store, customer, status, source, attribution, snack ? "boarding_feed" : "normal");
         return db.lastId();
     }
 
-    private void createLines(String store, String customer, String order, List<RequestLine> lines, String note) {
+    private void createLines(String store, String customer, String order, List<RequestLine> lines, String note, boolean snack) {
         var skus = inventory.lockSkus(store, lines.stream().map(RequestLine::sku).toList());
         var quantityBySku = new LinkedHashMap<String, Long>();
         BigDecimal total = ZERO;
         for (var line : lines) {
             var p = skus.get(line.sku());
             if (p == null) throw Fault.missing();
-            if (!Boolean.TRUE.equals(p.get("product_enabled"))) throw conflict();
+            if (!Boolean.TRUE.equals(p.get("product_enabled"))
+                    || (snack && !Boolean.TRUE.equals(p.get("boarding_feed_enabled")))) throw conflict();
             long requested = quantityBySku.merge(line.sku(), (long) line.qty(), Long::sum);
             if (requested > ((Number) p.get("available_inventory_qty")).longValue()) throw stockUnavailable();
             total = total.add(((BigDecimal) p.get("sale_price")).multiply(BigDecimal.valueOf(line.qty())));
@@ -183,9 +184,9 @@ WHERE m.store_id=? AND m.staff_id=? AND s.staff_status='active' AND u.account_st
         return db.one("""
 SELECT CAST(customer_id AS CHAR) customer_id,order_status,order_hold_expires_at,
        CAST(order_amount_version AS CHAR) order_amount_version
-FROM consumption_order WHERE store_id=? AND order_id=? AND order_type='product'
-  AND business_scenario='normal' FOR UPDATE
-""", store, order);
+FROM consumption_order o WHERE o.store_id=? AND o.order_id=? AND o.order_type='product'
+  AND
+""" + ProductScenarios.ALLOWED + " FOR UPDATE OF o", store, order);
     }
 
     private Map<String, Object> wholeSettlement(String store, String order) {
@@ -299,6 +300,49 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
     }
 
     public Map<String, Object> submit(Actor actor, String store, JsonNode body, String key, String requestId) {
+        return submit(actor, store, null, body, key, requestId);
+    }
+
+    public Map<String, Object> submitBoardingSnack(Actor actor, String store, String boarding, JsonNode body,
+                                                   String key, String requestId) {
+        return submit(actor, store, boarding, body, key, requestId);
+    }
+
+    private record SnackStay(String customer, String status) {}
+
+    private SnackStay lockOwnSnackStay(Actor actor, String store, String boarding) {
+        db.one("SELECT store_id FROM store WHERE store_id=? AND store_status='active' FOR SHARE", store);
+        // Locate with the same ownership proof as BoardingViews.CUSTOMER. Do not create a
+        // customer binding or match a pet by phone. Only current locks below are authoritative.
+        var candidate = db.one("""
+SELECT CAST(b.store_pet_id AS CHAR) pet, CAST(b.customer_id AS CHAR) customer
+FROM boarding_stay b
+ JOIN store_customer c ON c.store_id=b.store_id AND c.customer_id=b.customer_id
+ JOIN store_pet p ON p.store_id=b.store_id AND p.customer_id=b.customer_id AND p.store_pet_id=b.store_pet_id
+ AND p.owner_platform_user_id=c.platform_user_id AND p.owner_pet_id IS NOT NULL
+WHERE b.store_id=? AND b.boarding_id=? AND c.binding_state='bound' AND c.platform_user_id=?
+""", store, boarding, actor.user());
+        String customer = candidate.get("customer").toString(), pet = candidate.get("pet").toString();
+        // Keep admission's customer -> pet -> stay order. Ownership facts are read-only
+        // and held shared, so a notice worker may read them without a reverse S/X lock edge.
+        // Checkout takes its own order -> stay; this path never locks the lodging order.
+        // Relationship inserts reference the already locked stay and the NEW product order.
+        db.one("""
+SELECT customer_id FROM store_customer WHERE store_id=? AND customer_id=? AND
+ platform_user_id=? AND binding_state='bound' FOR SHARE
+""", store, customer, actor.user());
+        db.one("""
+SELECT store_pet_id FROM store_pet WHERE store_id=? AND customer_id=? AND store_pet_id=?
+ AND owner_platform_user_id=? AND owner_pet_id IS NOT NULL FOR SHARE
+""", store, customer, pet, actor.user());
+        var locked = db.one("""
+SELECT boarding_status FROM boarding_stay
+WHERE store_id=? AND boarding_id=? AND customer_id=? AND store_pet_id=? FOR UPDATE
+""", store, boarding, customer, pet);
+        return new SnackStay(customer, (String) locked.get("boarding_status"));
+    }
+
+    private Map<String, Object> submit(Actor actor, String store, String boarding, JsonNode body, String key, String requestId) {
         if (body == null || !body.isObject()) throw Fault.bad();
         boolean fromCart = body.has("cart_id");
         fields(body, fromCart ? new String[]{"cart_id", "row_version", "cart_note"} : new String[]{"items", "cart_note"});
@@ -306,9 +350,13 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
         String expected = fromCart ? version(body, "row_version") : null;
         var direct = fromCart ? List.<RequestLine>of() : inputLines(body);
         String suppliedNote = optionalNote(body);
-        String customer = carts.customerForWrite(actor, store);
-        var receipt = writes.recorded(actor, store, "product.request", null, key, body, requestId, null,
+        SnackStay stay = boarding == null ? null : lockOwnSnackStay(actor, store, boarding);
+        String customer = stay == null ? carts.customerForWrite(actor, store) : stay.customer();
+        // The lock revalidates ownership for every replay. Only a new mutation checks
+        // in_store; a committed response remains available after checkout or cart clearing.
+        var receipt = writes.recorded(actor, store, "product.request", boarding, key, body, requestId, null,
                 "consumption_order", null, ProductOrders::orderId, () -> {
+            if (stay != null && !"in_store".equals(stay.status())) throw conflict();
             var selected = direct;
             String note = suppliedNote;
             if (fromCart) {
@@ -322,11 +370,25 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                 if (note == null) note = (String) cart.get("cart_note");
                 selected = lines;
             }
-            String order = createHeader(store, customer, null, "mini_program", "requested");
-            createLines(store, customer, order, selected, note);
+            String order = createHeader(store, customer, null, "mini_program", "requested", stay != null);
+            createLines(store, customer, order, selected, note, stay != null);
+            if (stay != null) {
+                db.write("""
+INSERT INTO boarding_product_order (store_id,order_id,boarding_id,customer_id,business_scenario)
+VALUES (?,?,?,?,'boarding_feed')
+""", store, order, boarding, customer);
+            }
             if (fromCart) carts.clearSubmitted(store, customer, cartId);
             return views.detail(store, order, actor.user());
         }, result -> event("product.request", store, orderId(result)));
+        if (stay != null) {
+            // Exact historical association, in addition to the current owner lock above.
+            db.one("""
+SELECT order_id FROM boarding_product_order WHERE store_id=? AND order_id=?
+ AND boarding_id=? AND customer_id=? AND business_scenario='boarding_feed'
+""", store, orderId(receipt), boarding, customer);
+            return receipt;
+        }
         // Revalidate the relationship on replay; an old historical receipt isn't authority by itself.
         db.one("""
 SELECT o.order_id FROM consumption_order o JOIN store_customer c ON c.store_id=o.store_id AND c.customer_id=o.customer_id
@@ -344,8 +406,8 @@ WHERE o.store_id=? AND o.order_id=? AND c.customer_id=? AND c.platform_user_id=?
                 "consumption_order", null, ProductOrders::orderId, () -> {
             if (customer != null) db.one("SELECT customer_id FROM store_customer WHERE store_id=? AND customer_id=? FOR SHARE",
                     store, customer);
-            String order = createHeader(store, customer, actor.staff(), "walk_in", "open");
-            createLines(store, customer, order, items, null);
+            String order = createHeader(store, customer, actor.staff(), "walk_in", "open", false);
+            createLines(store, customer, order, items, null, false);
             var stock = inventory.lock(store, order);
             var selected = select(stock, Map.of());
             Instant deadline = expiryFor(store, db.now());

@@ -46,6 +46,7 @@
       <text v-if="loaded && !groups[group].length" class="muted">此组暂无匹配记录。</text>
       <view v-for="r in groups[group]" :key="r.order.order_id" class="product-block">
         <view class="product-title">原单 {{r.order.order_id}} · {{productStatus[r.order.customer_visible_status]}}</view>
+        <text v-if="productScenario(r)">{{productScenario(r)}}</text>
         <view>{{displayTime(r.order.created_at)}} · {{r.items.map(i=>i.item_name).join('、')}}</view>
         <view v-if="group==='due'">保留截止　{{r.order_hold_expires_at ? displayTime(r.order_hold_expires_at) : '不自动取消'}}</view>
         <view>{{productPayment[r.order.payment_status]}} · 应收 {{r.order.final_receivable_amount===null?'待确认':'¥'+r.order.final_receivable_amount}}</view>
@@ -70,6 +71,7 @@
 
     <template v-if="view==='detail' && order">
       <view class="product-title">商品原单 {{order.order.order_id}} · {{productStatus[order.order.customer_visible_status]}}</view>
+      <text v-if="productScenario(order)">{{productScenario(order)}}</text>
       <view v-if="order.order.customer_visible_status==='pending_settlement'">保留截止　{{order.order_hold_expires_at?displayTime(order.order_hold_expires_at):'不自动取消'}}</view>
       <view>最终应收 {{order.order.final_receivable_amount===null?'待确认':'¥'+order.order.final_receivable_amount}} · 已登记实收 ¥{{order.order.paid_amount}}</view>
       <view>{{productPayment[order.order.payment_status]}}</view>
@@ -127,7 +129,7 @@
 </template>
 <script setup lang="ts">
 import {computed,ref} from 'vue'
-import type {StaffProductOrders} from './product-orders'
+import {productScenario,type StaffProductOrders} from './product-orders'
 import {productStatus,productPayment} from '../../../../shared/product-sales'
 import {displayTime} from '../../../../shared/k2'
 const props=defineProps<{work:StaffProductOrders}>(),emit=defineEmits<{(e:'close'):void,(e:'pay',id:string):void}>()

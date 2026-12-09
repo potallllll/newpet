@@ -91,6 +91,9 @@ jobs:
           fi
           python -B tests/verify_contract.py --d-scope "$base" "$HEAD_SHA"
           python -B tests/verify_m3_2_e1_scope.py "$base" "$HEAD_SHA"
+          if [[ "$base" == "7cc8bc64206adf6512cc77bd9cc217c549dba04d" ]]; then
+            python -B tests/verify_m3_2_e2_scope.py "$HEAD_SHA"
+          fi
 
       - name: Check isolated database runtime
         run: |
@@ -121,3 +124,6 @@ jobs:
 
       - name: Verify E1 performance against live services and actual Vue logic (not full E)
         run: python -B -u tests/verify_m3_2_e1.py
+
+      - name: Verify E2 boarding product requests against live services and actual Vue logic
+        run: python -B -u tests/verify_m3_2_e2.py

@@ -103,8 +103,9 @@ WHERE i.store_id=? AND i.order_id=? AND i.settlement_id=? ORDER BY b.boarding_id
                     store, order, settlement.get("settlement_id"));
             if (stays.isEmpty() || stays.stream().anyMatch(row -> !"checked_out".equals(row.get("boarding_status"))))
                 throw new Fault(409, "STATE_CONFLICT");
-        } else if ("product".equals(root.get("order_type")) && "normal".equals(root.get("business_scenario"))
-                && "whole_order".equals(settlement.get("settlement_scope"))) {
+        } else if ("product".equals(root.get("order_type"))
+                && "whole_order".equals(settlement.get("settlement_scope"))
+                && ProductScenarios.canSettle(db, store, order, root.get("business_scenario"))) {
             var held = sales.lock(store, order);
             sales.requireDue(held, root.get("order_hold_expires_at"));
             return held;

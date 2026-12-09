@@ -8,7 +8,7 @@ export const businessViews:View[]=['ready','in_progress','pending_settlement','h
 export const businessLabels=['待接宠','服务中','待结算','洗美历史','订单','挂单']
 
 export function businessWork(api:ReturnType<typeof miniapp>){
-  const view=ref<View>('ready'), services=ref<S['StaffService'][] >([]),orders=ref<S['StaffOrder'][] >([])
+  const view=ref<View>('ready'), services=ref<S['StaffService'][] >([]),orders=ref<S['StaffOrderRead'][] >([])
   const holds=ref<S['Settlement'][] >([]),people=ref<Record<string,S['StoreCustomer']>>({})
   const filterPhone=ref(''),dateFrom=ref(''),dateTo=ref(''),type=ref(''),status=ref(''),payment=ref('')
   const holdState=ref<'open'|'released'>('open')
@@ -43,14 +43,14 @@ export function businessWork(api:ReturnType<typeof miniapp>){
       }
       const common={cursor:cursor || undefined,limit:'15',customer_id:customer,payment_status:payment.value,
         date_from:dateFrom.value,date_to:dateTo.value}
-      let found:S['StaffOrder'][]=[]
+      let found:S['StaffOrderRead'][]=[]
       if(active==='holds'){
         const path='/staff/holds?'+query({hold_state:holdState.value,order_type:type.value})
         const page=phone
           ? {items:await api.all<S['Settlement']>(path),next_cursor:null}
           : await api.call<S['HoldList']>(path+'&'+query({cursor:common.cursor,limit:'15'}))
         if(!current())return
-        found=await Promise.all([...new Set(page.items.map(row=>row.order_id))].map(id=>api.call<S['StaffOrder']>('/staff/orders/'+id)))
+        found=await Promise.all([...new Set(page.items.map(row=>row.order_id))].map(id=>api.call<S['StaffOrderRead']>('/staff/orders/'+id)))
         if(!current())return
         if(phone){
           const customers=await api.all<S['StoreCustomer']>('/staff/customers?query='+encodeURIComponent(phone))
@@ -70,7 +70,7 @@ export function businessWork(api:ReturnType<typeof miniapp>){
           service_type:type.value,service_internal_status:status.value}))
         if(!current())return
         services.value=more?[...services.value,...page.items]:page.items;next.value=page.next_cursor
-        found=await Promise.all([...new Set(page.items.map(row=>row.order_id))].map(id=>api.call<S['StaffOrder']>('/staff/orders/'+id)))
+        found=await Promise.all([...new Set(page.items.map(row=>row.order_id))].map(id=>api.call<S['StaffOrderRead']>('/staff/orders/'+id)))
       }
       if(!current())return
       orders.value=more?[...orders.value,...found.filter(row=>!orders.value.some(prior=>prior.order.order_id===row.order.order_id))]:found
