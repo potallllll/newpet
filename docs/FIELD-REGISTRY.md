@@ -345,7 +345,7 @@ F-SITEM-005与F-APPT-007、F-SVC-002及快速开单下拉统一使用wash／groo
 | F-PET-023 | `diet_restrictions` | C | Text | 禁食 / 忌口信息。 |
 | F-PET-024 | `long_term_medication` | C | Text | 长期用药信息；敏感资料。 |
 | F-PET-025 | `special_care` | C | Text | 特殊照护文字要求，含04§5.4代喂药时主人交代的药名／用法用量等；本次要求进入F-BOARD-020快照，临时修改不自动回写长期资料。来源长期用药仍F-PET-024，不等于门店已接收或已执行，系统／AI不生成或修改用药方案。 |
-| F-PET-026 | `boarding_feed_allowed` | C | Bool | 寄养期间是否允许额外投喂零食；控制寄养加餐入口。 |
+| F-PET-026 | `boarding_feed_allowed` | C | Bool | 寄养期间是否允许实际额外投喂零食；供本次实际照护核对，不作为提交寄养加餐购买需求的前置条件。 |
 | F-PET-027 | `boarding_notes` | C | Text | 其他寄养备注。 |
 | F-PET-028 | `merchant_internal_pet_notes` | C | Text | 当前 Merchant 内部门店备注，客户端默认不可见且不得跨商户共享。 |
 | F-PET-029 | `pet_archive_status` | S | Enum | 正常 / 已归档等语义；有历史数据的宠物不物理删除。 |
@@ -441,7 +441,7 @@ F-SVC-005／006允许按04§4.3补录／更正实际时间：原因选填，保�
 | F-BOARD-017 | `fed_by_staff_id` | D | ID | 2026-11-01退役：取消商品加餐独立投喂执行流程。保留永久注册号／逻辑名供追溯，不创建新字段／API或继续写入；真实照护需要时使用F-BOARD-007～013另记，不以付款推断喂食。 |
 | F-BOARD-018 | `feed_timeline_event_id` | D | ID | 2026-11-01退役：取消商品加餐独立投喂执行流程。保留永久注册号／逻辑名供追溯，不创建新字段／API或继续写入；真实照护需要时使用F-BOARD-007～013另记，不以付款推断喂食。 |
 | F-BOARD-019 | `boarding_location_label` | S | Text | 本次寄养位置的选填简单文字，如A01笼位／客厅散养；同店相同位置已有在住宠物只提醒，不代表房型／房价／笼位库存或硬容量。 |
-| F-BOARD-020 | `boarding_profile_snapshot` | S | Struct | 本次寄养资料，按F-PET-018～027等已确认寄养字段带入；临时修改只影响当前寄养，明确同步且有原字段维护权才回写长期档案。不是第二个Pet，不含可由员工代改的当前食品品牌或跨店授权。当前加餐必须读取本次有效资料，不能只读长期档案旧值。 |
+| F-BOARD-020 | `boarding_profile_snapshot` | S | Struct | 本次寄养资料，按F-PET-018～027等已确认寄养字段带入；临时修改只影响当前寄养，明确同步且有原字段维护权才回写长期档案。不是第二个Pet，不含可由员工代改的当前食品品牌或跨店授权。实际照护须读取本次有效资料和必要饮食限制，不以长期档案旧值替代；提交加餐购买需求不以本次主人许可或饮食资料为前置条件。 |
 | F-BOARD-021 | `boarding_belongings` | S | Text/Struct | 选填随带物品快捷多选、补充文字及真实媒体引用；不强制逐件建档，不自动成为销售／库存对象，不因入住就默认向顾客或其他门店公开。 |
 | F-BOARD-022 | `boarding_admission_check_status` | S | Enum | not_checked／no_obvious_abnormality／abnormal／unable_to_check，默认未检查；入住前必须真实三选一，异常／无法检查须说明及沟通后接收决定，不强填洗美六项、不表示医学检查。 |
 | F-BOARD-023 | `boarding_admission_notes` | S | Text | 入住异常／无法检查的必要说明，以及与宠物主人沟通后本店接收或不接收决定的说明；04§5.4主人提供的本次健康资料文字／核对备注复用本值，不强制无异常时伪填病情。资料状态031、选填照片032分别记录；不接收不创建有效入住。 |
@@ -449,7 +449,7 @@ F-SVC-005／006允许按04§4.3补录／更正实际时间：原因选填，保�
 | F-BOARD-025 | `boarding_event_visibility` | S | Enum | customer_visible／store_internal，由明确所属入口／表单确定，不从notify_customer推断。store_internal不进入顾客API、动态数量、缩略图、时间轴或消息；customer_visible关闭提醒仍可查看。 |
 | F-BOARD-026 | `boarding_abnormal_handling_status` | S | Enum | pending／handled，关联原寄养异常；实际处理并有F-BOARD-027结果后，员工明确标已处理。消息发送／顾客已读／普通照护保存／跨天不自动关闭；操作者、时间及变更复用F-AUD，不等于寄养已结束。 |
 | F-BOARD-027 | `boarding_abnormal_handling_result` | S | Text | 异常已处理时必填的真实处理结果；不是医学判断，处理人与时间留痕，不以通知状态代替。 |
-| F-BOARD-028 | `boarding_profile_unverified_fields` | S | Ref[] | 本次仍待核实的寄养资料字段注册号列表，与F-BOARD-020配合；未知不填假餐数／无过敏／允许零食。F-PET-026未核实不判允许，本次加餐不拿长期旧授权绕过，矛盾须核实、不伪造安全结论。 |
+| F-BOARD-028 | `boarding_profile_unverified_fields` | S | Ref[] | 本次仍待核实的寄养资料字段注册号列表，与F-BOARD-020配合；未知不填假餐数／无过敏／允许零食。实际照护不得将F-PET-026未核实判为允许，不以长期旧授权绕过；矛盾须核实，不伪造安全结论。提交加餐购买需求不以这些资料或核实结果为前置条件。 |
 | F-BOARD-029 | `boarding_billable_nights` | S | Int | 04§5.2结算计费晚数，由服务端按Asia/Shanghai每日03:00统计check_in_at<截点≤actual_checkout_at的非负整数；每晚收一天，0晚无寄养费。入住截点排除、离店截点包含；不同于F-BOARD-006日序，不按24小时向上取整或录入／预计离店算。未实际离店的试算须明确是预计值，不冒充最终计费／实收，也不自动扣款或免单；逐宠乘本次F-ORD-008日价得基础金额，合并结算不改本宠晚数；日价更正／离店后金额调整按04§5.2第14～18项，不改变实际晚数；挂单查询／人工联系及撤销按04§4.6，不由本字段另定计费／催款规则。 |
 | F-BOARD-030 | `boarding_checkout_confirmed_at` | S | Datetime | 服务端接受本批结算应收确认、同次记录该宠实际离店的业务确认时间，复用本批原订单／明细和审计关联；不是新的一步确认接走。不同于F-BOARD-005真实离店与F-ORD-023财务settled_at；未付款仍可有本值而无财务settled_at，后续收款不重写。操作者／前后值复用F-AUD，不生成虚假付款或第二账本。 |
 | F-BOARD-031 | `boarding_health_material_status` | S | Enum | 04§5.4本次疫苗／健康资料状态provided／not_provided／unverified（已提供／未提供／待核实），人工如实记录，不预填已提供；provided不代表核实通过或已完成疫苗。缺资料不自动拒绝，必要入住检查仍须完成。 |
