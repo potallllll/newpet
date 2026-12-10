@@ -1,7 +1,7 @@
 // Drive actual Vue setup/template logic against the isolated, real HTTP application.
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path')
-const {parse,compileTemplate}=require('@vue/compiler-sfc')
+const {parse,compileTemplate,compileScript}=require('@vue/compiler-sfc')
 const {mount,mountComponent,calls}=require('./verify_k2_clients.cjs')
 const {store,boarding,otherBoarding,snackSku,regularSku,nonProductOrder}=JSON.parse(process.argv[3])
 assert.equal(new URL(process.argv[2]).hostname,'127.0.0.1')
@@ -13,6 +13,10 @@ function source(role,name){
   assert.deepEqual(p.errors,[])
   const markup=p.descriptor.template.content
   assert.deepEqual(compileTemplate({filename:f,id:'e2-live-component',source:markup}).errors,[])
+  if(name==='BoardingSnacks'){
+    const {content}=compileScript(p.descriptor,{id:'e2-live-component',inlineTemplate:true})
+    assert.doesNotMatch(content,/\b_ctx\.w\./,'BoardingSnacks visible handlers must bind setup work, not missing render-context w')
+  }
   return markup
 }
 const has=(rows,id)=>rows.some(o=>o.order.order_id===id)
