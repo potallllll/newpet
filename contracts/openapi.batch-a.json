@@ -14148,6 +14148,211 @@
         "x-iteration": "A1_CORE"
       }
     },
+    "/customer/stores/{store_id}/consumption-history": {
+      "get": {
+        "operationId": "listOwnConsumptionHistory",
+        "summary": "读取本店本人消费历史：真实订单与普通模板券邀请码领取",
+        "tags": [
+          "账本与结算"
+        ],
+        "security": [
+          {
+            "MiniappAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_store_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/listOwnOrders_query_order_type"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CustomerConsumptionHistoryList"
+                    },
+                    "request_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或游标不合法；不得跨端、跨人、跨店、跨筛选或沿用旧接口游标",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "401": {
+            "description": "认证无效、待验证或会话已失效",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "403": {
+            "description": "无当前操作权限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "404": {
+            "description": "门店不存在或不可见（含停用）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "409": {
+            "description": "本店顾客关系需确认；本读取操作不执行绑定",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "CUSTOMER_LINK_REQUIRED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "CUSTOMER_LINK_REQUIRED",
+                      "request_id": "example-request"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "429": {
+            "description": "请求过频",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "503": {
+            "description": "依赖暂不可用或事务结果待核对",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/PrivateInternalError"
+          }
+        },
+        "x-access": {
+          "policy": "customer",
+          "authority": "本人＋指定门店关系",
+          "scope": "已认证本人及 URL 有效门店；复用本店本人关系核验，不首绑；只读原订单与本人普通模板券邀请码领取／核销投影",
+          "audience": [
+            "customer"
+          ],
+          "permission_key": null
+        },
+        "x-source": "03c §9.3.3",
+        "x-storage": "store, store_customer, consumption_order, order_settlement, payment_record, refund_record, invite_code, coupon_instance, coupon_redemption",
+        "x-release-gate": "A_INVITES",
+        "x-idempotency": "not_applicable",
+        "x-version": [],
+        "x-business-errors": [
+          "CUSTOMER_LINK_REQUIRED"
+        ],
+        "x-iteration": "A_DEPENDENT",
+        "description": "仅当前顾客会话及有效门店，复用本店本人关系的只读判定。停用／不可见／不存在门店统一 404。无需首绑且无关系时返回空页；需要核对首绑时返回 409 CUSTOMER_LINK_REQUIRED，不在 GET 绑定。order_type 缺省合并两类；传具体类型只返回该类真实订单。使用独立不透明游标，绑定端、本人、门店关系、筛选与版本；错误游标 400。历史永远不产生订单、收款、库存、业绩或券动作。"
+      }
+    },
     "/customer/stores/{store_id}/orders": {
       "get": {
         "operationId": "listOwnOrders",
@@ -34954,6 +35159,161 @@
         "required": [
           "items",
           "next_cursor"
+        ]
+      },
+      "CustomerConsumptionHistoryList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CustomerConsumptionOrderHistoryItem"
+                },
+                {
+                  "$ref": "#/components/schemas/CustomerInviteClaimHistoryItem"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "history_type",
+                "mapping": {
+                  "order": "#/components/schemas/CustomerConsumptionOrderHistoryItem",
+                  "invite_claim": "#/components/schemas/CustomerInviteClaimHistoryItem"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "独立版本游标 customer-consumption-history/v1；按（原发生时间 UTC 毫秒、类型序 order=1/invite_claim=0、无符号原 ID）逆序。下一页严格小于最后一项，无更多项为 null。"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "CustomerConsumptionOrderHistoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_type": {
+            "type": "string",
+            "const": "order"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderListRow"
+          }
+        },
+        "required": [
+          "history_type",
+          "order"
+        ]
+      },
+      "CustomerInviteClaimHistoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_type": {
+            "type": "string",
+            "const": "invite_claim"
+          },
+          "coupon_instance_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "coupon_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "terms": {
+            "$ref": "#/components/schemas/CouponTerms"
+          },
+          "coupon_status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "locked",
+              "used",
+              "expired",
+              "removed"
+            ]
+          },
+          "valid_from": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "服务端原领取时间，排序键不随后续核销或状态变化。"
+          },
+          "valid_until": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "原权益截止；不按模板 validity_days 或邀请码截止重算。"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "已核销且对本人可见的真实原订单；无可见关联时为 null。"
+          },
+          "coupon_redeemed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "可见原单的原核销时间；无可见关联时为 null。"
+          }
+        },
+        "required": [
+          "history_type",
+          "coupon_instance_id",
+          "coupon_name",
+          "terms",
+          "coupon_status",
+          "valid_from",
+          "valid_until",
+          "order_id",
+          "coupon_redeemed_at"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "order_id": {
+                "type": "null"
+              },
+              "coupon_redeemed_at": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "order_id": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "coupon_redeemed_at": {
+                "$ref": "#/components/schemas/Timestamp"
+              }
+            }
+          }
         ]
       },
       "CustomerOrder": {
