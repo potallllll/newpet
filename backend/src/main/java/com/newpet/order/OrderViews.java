@@ -104,6 +104,20 @@ o.order_type,CASE WHEN o.order_type='product' AND
         return rows;
     }
 
+    // Same authorized OrderListRow as the existing order endpoint, for a bounded history page.
+    Map<String,Map<String,Object>> historyOrders(String store,String customer,String user,List<String> ids) {
+        if (ids.isEmpty()) return Map.of();
+        String marks = String.join(",",Collections.nCopies(ids.size(),"CAST(? AS UNSIGNED)"));
+        var args = new ArrayList<Object>(List.of(store,customer,user));
+        args.addAll(ids);
+        var rows = summaries(" AND o.customer_id=CAST(? AS UNSIGNED)" + OWN + " AND o.order_id IN (" + marks + ")",args);
+        var out = new HashMap<String,Map<String,Object>>();
+        for(var row : rows) {
+            if(out.put((String)row.get("order_id"),row) != null) throw Fault.unavailable();
+        }
+        return out;
+    }
+
     public Map<String, Object> list(
             String user, String store, String type, String cursor, int size) {
         if (type != null
