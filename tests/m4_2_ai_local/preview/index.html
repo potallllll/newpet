@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; object-src 'none'">
+<title>NewPet · AI 流程回环联验</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f2f5f1;color:#20352c;font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:24px}h1{font-size:28px;margin:0}h2{font-size:20px;margin:0 0 6px}b{font-size:14px;color:#22674d}section{padding:15px;margin:13px 0;background:#fff;border-radius:9px;border:1px solid #c3d4cd}button,select,input{padding:7px 8px;margin:3px;border:1px solid #87a69b;color:inherit;background:#fff;border-radius:6px;font:inherit}[hidden]{display:none!important}button:hover{background:#e3f0e8}p{margin:6px 0}output{display:block;margin:6px 0;color:#22674d}.row{border-left:3px solid #a9d2ba;padding-left:7px}.row input{max-width:140px}</style>
+<main><b>完全合成 · 只访问 127.0.0.1 · 无真实图片和广告</b><h1>拍照入库与洗美报告</h1><p id="ready">测试沙箱默认停用。</p>
+<div id="tester" hidden>
+<section><h2>店员 · 原入库单</h2><p>识别只回填；未经店员点击确认，库存不变。</p>
+<label>模拟票据 <select id="sample"><option value="A">票据 A</option><option value="AB">票据 A＋B</option><option value="C">缺字段票据</option><option value="none">取消选择</option></select></label>
+<button id="photo">打开 AI 拍照原单</button><button id="manual">打开手工原单</button>
+<button id="stock-read">查询同一原单的识别内容</button><output id="stock-id"></output><output id="stock-state"></output><output id="duplicate"></output>
+<div id="rows"></div><button id="stock-add">手填商品 A</button><button id="stock-post">一键入库</button><output id="inventory"></output>
+</section>
+<section><h2>顾客 · 原洗美服务</h2><p>普通结果单独可用。仅顾客主动发起且检查本订单原资格后才生成。</p>
+<label>模拟服务 <select id="service"><option value="901">洗护完成｜701</option><option value="902">同单另一宠｜701</option><option value="903">未核实资格｜702</option><option value="904">已中止｜703</option><option value="905">独立护理｜704</option></select></label>
+<button id="service-open">打开原服务</button><output id="ordinary"></output>
+<button id="report-start" hidden>顾客主动请求 AI 报告</button><button id="report-read" hidden>查原任务</button>
+<output id="report-phase"></output><output id="report-error"></output><output id="report-content"></output>
+</section></div></main><script src="app.js"></script></html>
