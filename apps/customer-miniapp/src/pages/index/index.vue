@@ -157,6 +157,7 @@
         </template>
         <text v-if="boardingError" class="notice">{{boardingError}}</text>
       </view>
+      <CustomerHistory v-if="shop && context" :work="history"/>
       <view v-if="shop" class="card">
         <view class="heading">我的订单</view>
         <button class="secondary" @click="loadBills()">查看本店订单</button>
@@ -202,6 +203,8 @@ import {customerProducts} from './products'
 import {careNames,localClock} from '../../../../shared/boarding-clock'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
+import CustomerHistory from './CustomerHistory.vue'
+import {customerHistory} from './consumption-history'
 import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
@@ -263,7 +266,11 @@ const inbox=messageInbox(api,currentStore,async (t,current)=>{
 })
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
-let listRequest=0,billRequest=0
+let listRequest=0,billRequest=0,fromHistory=false
+const history=customerHistory(api,currentStore,async(store,id,current)=>{
+  const opened=await openBill(store,id,current)
+  return focusOpened(opened===true,'own-bill',current)
+},()=>{if(fromHistory){billRequest++;fromHistory=false;ownBill.value=null;billServices.value=[]}})
 function clearBills(){
   listRequest++;billRequest++;ownBill.value=null;billServices.value=[];billRows.value=[];billCursor.value=null;billsLoaded.value=false
 }
@@ -278,15 +285,20 @@ async function loadBills(more=false){
     billRows.value=more?[...billRows.value,...data.items]:data.items;billCursor.value=data.next_cursor;billsLoaded.value=true
   }catch(e){if(seq===listRequest)error.value=(e as Error).message}
 }
-async function openBill(store:string,id:string){
+async function openBill(store:string,id:string,historyCurrent?:()=>boolean){
+  if(historyCurrent && (!historyCurrent() || currentStore()!==store))return false
   const seq=++billRequest,user=context.value?.platform_user_id
-  if(!user || !store)return
+  fromHistory=!!historyCurrent
+  if(!user || !store)return false
   ownBill.value=null;billServices.value=[]
   try{
     const prefix='/customer/stores/'+store
     const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
-    if(seq===billRequest && context.value?.platform_user_id===user){ownBill.value=data;billServices.value=ids}
-  }catch(e){if(seq===billRequest)error.value=(e as Error).message}
+    if(seq===billRequest && context.value?.platform_user_id===user && (!historyCurrent || (historyCurrent() && currentStore()===store && data?.order?.store_id===store && data.order.order_id===id))){
+      ownBill.value=data;billServices.value=ids;return true
+    }
+  }catch(e){if(seq===billRequest && !historyCurrent)error.value=(e as Error).message}
+  return false
 }
 const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'服务异常，已终止',interrupted:'服务异常，已终止'}
 const partNames={skin:'皮肤',ears:'耳朵',eyes:'眼睛',mouth:'口腔',nails:'趾甲',coat:'被毛',full_body:'全身'}
