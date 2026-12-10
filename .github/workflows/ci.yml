@@ -73,43 +73,19 @@ jobs:
           python -m pip install --requirement tests/requirements-contract.txt
           npm ci
 
-      - name: Bootstrap pinned Maven Wrapper
-        working-directory: backend
-        env:
-          MVNW_VERBOSE: 'true'
+      - name: Bootstrap pinned Maven
         run: |
           set -euo pipefail
-          # Always validate the pinned ZIP from a fresh Wrapper distribution directory.
-          # Leave the regular Maven dependency repository (setup-java's cache) alone.
-          command -v unzip >/dev/null || { echo "::error::unzip is required for the pinned Maven ZIP."; exit 1; }
-          MAVEN_USER_HOME="$(mktemp -d "${RUNNER_TEMP}/newpet-maven.XXXXXX")"
-          export MAVEN_USER_HOME
-          for attempt in 1 2 3; do
-            echo "Maven Wrapper bootstrap attempt $attempt/3"
-            if maven_info="$(timeout --kill-after=5s 60s bash ./mvnw --batch-mode -Dstyle.color=never --version 2>&1)"; then
-              printf '%s\n' "$maven_info"
-              grep -Eq '^Apache Maven 3\.9\.16( |$)' <<<"$maven_info" ||
-                { echo "::error::Expected Maven 3.9.16."; exit 1; }
-              printf 'MAVEN_USER_HOME=%s\n' "$MAVEN_USER_HOME" >> "$GITHUB_ENV"
-              exit 0
-            else
-              status=$?
-            fi
-            printf '%s\n' "$maven_info"
-            if grep -Fq 'Failed to validate Maven distribution SHA-256' <<<"$maven_info"; then
-              echo "::error::Maven distribution checksum mismatch; not retrying."
-              exit "$status"
-            fi
-            if (( attempt == 3 )); then
-              echo "::error::Maven Wrapper bootstrap failed after three attempts (exit $status)."
-              exit "$status"
-            fi
-            sleep "$((attempt * 3))"
-          done
+          bash .github/scripts/test-bootstrap-maven.sh
+          bash .github/scripts/bootstrap-maven.sh
 
       - name: Build backend and run unit tests
         working-directory: backend
-        run: bash ./mvnw --batch-mode --no-transfer-progress clean verify
+        env:
+          MAVEN_SKIP_RC: 'true'
+        run: |
+          set -euo pipefail
+          "$NEWPET_CI_MAVEN_BIN" --batch-mode --no-transfer-progress clean verify
 
       - name: Build both miniapps
         run: npm run build:miniapps
