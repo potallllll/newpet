@@ -20,8 +20,8 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class MessageOutbox {
     private static final Logger log = LoggerFactory.getLogger(MessageOutbox.class);
-    private static final String OURS = " AND e.event_type IN (" + NoticeCatalog.eventNames(null) + ")"
-            + " AND NOT EXISTS (SELECT 1 FROM outbox_channel_delivery d WHERE d.outbox_event_id=e.outbox_event_id)";
+    private final NoticeCatalog catalog;
+    private final String ours;
     private static final String TOKEN_VALID =
             " WHERE outbox_event_id=? AND delivery_state='leased' AND lease_token=? AND lease_until>UTC_TIMESTAMP(3)";
     private static final int[] BACKOFF_SECONDS = {5, 30, 120, 300, 900, 1800, 3600};
@@ -30,8 +30,11 @@ public class MessageOutbox {
     private final TransactionTemplate tx;
     private final SecureRandom random = new SecureRandom();
 
-    MessageOutbox(Data db, PlatformTransactionManager transactions) {
+    MessageOutbox(Data db, PlatformTransactionManager transactions, NoticeCatalog catalog) {
         this.db = db;
+        this.catalog=catalog;
+        this.ours=" AND e.event_type IN ("+catalog.eventNames(null)+")"
+                +" AND NOT EXISTS (SELECT 1 FROM outbox_channel_delivery d WHERE d.outbox_event_id=e.outbox_event_id)";
         this.tx = new TransactionTemplate(transactions);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -62,7 +65,7 @@ public class MessageOutbox {
         var rows = db.rows("""
                 SELECT CAST(e.outbox_event_id AS CHAR) id FROM outbox_event e FORCE INDEX(ix_outbox_due)
                  WHERE e.delivery_state='pending' AND e.next_attempt_at<=UTC_TIMESTAMP(3)
-                """ + OURS + " ORDER BY e.next_attempt_at,e.outbox_event_id LIMIT 1 FOR UPDATE OF e SKIP LOCKED");
+                """ + ours + " ORDER BY e.next_attempt_at,e.outbox_event_id LIMIT 1 FOR UPDATE OF e SKIP LOCKED");
         if (rows.isEmpty()) return null;
         String id = rows.getFirst().get("id").toString();
         byte[] token = new byte[16];
@@ -81,7 +84,7 @@ public class MessageOutbox {
         if (events.isEmpty()) return;
         var event = events.getFirst();
         String type = event.get("event_type").toString();
-        var notice = NoticeCatalog.EVENTS.get(type);
+        var notice = catalog.notice(type);
         // Never reassign a materialized event to another account even after a later change of binding.
         if (!db.rows("SELECT message_id FROM in_app_message WHERE outbox_event_id=? AND message_type=? LIMIT 1 FOR SHARE",
                 lease.id(), type).isEmpty()) {
@@ -185,7 +188,7 @@ public class MessageOutbox {
             var expired = db.rows("""
                     SELECT CAST(e.outbox_event_id AS CHAR) id,e.attempt_count FROM outbox_event e FORCE INDEX(ix_outbox_stale_lease)
                     WHERE e.delivery_state='leased' AND e.lease_until<=UTC_TIMESTAMP(3)
-                    """ + OURS + " ORDER BY e.lease_until,e.outbox_event_id LIMIT 50 FOR UPDATE OF e SKIP LOCKED");
+                    """ + ours + " ORDER BY e.lease_until,e.outbox_event_id LIMIT 50 FOR UPDATE OF e SKIP LOCKED");
             for (var row : expired) reschedule(row.get("id").toString(), ((Number) row.get("attempt_count")).intValue());
         });
     }

@@ -1,6 +1,10 @@
 package com.newpet.message;
 
 import com.newpet.order.ProductScenarios;
+import com.newpet.coupon.LocalOrdinaryInvites;
+import com.newpet.coupon.InviteCandidateGate;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 
 import static com.newpet.core.Data.map;
 
@@ -8,8 +12,18 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /** Only known business transitions with an authorized, actual customer fact may be projected. */
+@Component
 final class NoticeCatalog {
-    private NoticeCatalog() {}
+    private final Map<String,Notice> events;
+
+    NoticeCatalog(Environment env) {
+        var candidate = new HashMap<>(DEFAULTS);
+        if (InviteCandidateGate.enabled(env))
+            candidate.put(LocalOrdinaryInvites.EVENT,
+                    normal(Source.ORDINARY_INVITE, "已领取优惠券", "请在本店的钱包或消费历史查看。"));
+        events=Map.copyOf(candidate);
+    }
+    Notice notice(String kind){return events.get(kind);}
 
     record Notice(Source source, String title, String summary, String priority) {
         String summary(Object credited, Object after, Object originalGiftCount) {
@@ -82,7 +96,28 @@ final class NoticeCatalog {
                 JOIN wallet_ledger l ON l.store_id=r.store_id AND l.wallet_account_id=r.wallet_account_id
                     AND l.event_kind='recharge' AND l.fact_id=r.recharge_id
                 """, "r", "w.customer_id", "TRUE",
-                "l.principal_delta=r.recharge_paid_amount AND l.bonus_delta=r.recharge_bonus_amount");
+                "l.principal_delta=r.recharge_paid_amount AND l.bonus_delta=r.recharge_bonus_amount"),
+        ORDINARY_INVITE(null, "coupon_instance_id", "i.coupon_instance_id",
+                """
+                coupon_instance i
+                JOIN invite_code v ON v.store_id=i.store_id AND v.invite_code_id=i.source_invite_code_id
+                  AND v.invite_code_content_type='coupon' AND v.coupon_template_id=i.coupon_template_id
+                JOIN audit_log aa ON aa.store_id=i.store_id AND aa.object_type='coupon_instance'
+                  AND BINARY aa.object_id=BINARY CAST(i.coupon_instance_id AS CHAR) AND aa.actor_type='customer'
+                  AND aa.action_key='invite.redeem' AND aa.audit_created_at=i.valid_from
+                JOIN idempotency_record rr ON rr.scope_kind='store' AND rr.scope_id=i.store_id
+                  AND rr.actor_kind='customer' AND rr.actor_id=aa.actor_id AND rr.action_key=aa.action_key
+                  AND rr.record_state='completed' AND rr.result_code='OK' AND rr.result_object_type='audit_log'
+                  AND BINARY rr.result_object_id=BINARY CAST(aa.audit_log_id AS CHAR) AND rr.completed_at=i.valid_from
+                """, "i", "i.customer_id", "aa.actor_id=c.platform_user_id",
+                """
+                i.coupon_source_type='invite_code' AND i.entitlement_kind='coupon' AND i.valid_from=e.created_at
+                AND JSON_LENGTH(e.event_payload)=1 AND JSON_TYPE(e.event_payload->'$.audit_log_id')='STRING'
+                AND BINARY CAST(aa.audit_log_id AS CHAR)=BINARY (e.event_payload->>'$.audit_log_id')
+                AND JSON_TYPE(aa.new_state->'$.coupon_instance_id')='STRING'
+                AND BINARY (aa.new_state->>'$.coupon_instance_id')=BINARY e.subject_id
+                AND e.stable_event_key=CONCAT(e.event_type,':',e.store_id,':',e.subject_id)
+                """);
 
         final String kind, targetKey, target, subjectTable, subjectCol, from, entitled, eligible;
 
@@ -117,8 +152,8 @@ final class NoticeCatalog {
                     + " WHERE e.outbox_event_id=? AND " + relation() + " FOR SHARE";
         }
 
-        String visible(boolean lock) {
-            return "(e.event_type IN (" + eventNames(this) + ") AND EXISTS (SELECT 1 FROM " + from
+        String visible(boolean lock,String names) {
+            return "(e.event_type IN (" + names + ") AND EXISTS (SELECT 1 FROM " + from
                     + " WHERE " + relation() + " AND " + entitled + " AND c.platform_user_id=m.recipient_user_id"
                     + (lock ? " FOR SHARE" : "") + "))";
         }
@@ -144,7 +179,7 @@ final class NoticeCatalog {
         return new Notice(s, t, summary, "important");
     }
 
-    static final Map<String, Notice> EVENTS = Map.ofEntries(
+    private static final Map<String, Notice> DEFAULTS = Map.ofEntries(
             Map.entry("wallet.recharged", normal(Source.RECHARGE, "充值完成", "")),
             Map.entry("appointment.create", normal(Source.APPOINTMENT, "预约已提交", "门店收到预约，尚待人工确认。")),
             Map.entry("appointment.confirm", normal(Source.APPOINTMENT, "门店已确认预约", "请到预约详情查看到店安排。")),
@@ -173,12 +208,13 @@ final class NoticeCatalog {
     static final String STAFF_APPOINTMENT_TYPE = "staff.appointment.create";
     static final Notice STAFF_APPOINTMENT = normal(Source.APPOINTMENT, "门店收到新预约", "请在工作台处理预约。");
 
-    static String eventNames(Source source) {
-        return EVENTS.entrySet().stream().filter(entry -> source == null || entry.getValue().source() == source)
+    String eventNames(Source source) {
+        return events.entrySet().stream().filter(entry -> source == null || entry.getValue().source() == source)
                 .map(entry -> "'" + entry.getKey() + "'").sorted().collect(Collectors.joining(","));
     }
 
-    static String visibility(boolean lock) {
-        return Arrays.stream(Source.values()).map(s -> s.visible(lock)).collect(Collectors.joining(" OR ", "(", ")"));
+    String visibility(boolean lock) {
+        return Arrays.stream(Source.values()).filter(s -> !eventNames(s).isEmpty())
+                .map(s -> s.visible(lock,eventNames(s))).collect(Collectors.joining(" OR ", "(", ")"));
     }
 }
