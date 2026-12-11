@@ -16,6 +16,7 @@ public class Messages {
     private final Data db;
     private final Pages pages;
     private final Writes writes;
+    private final NoticeCatalog catalog;
 
     private static final String OWN = """
              FROM in_app_message m JOIN outbox_event e ON e.outbox_event_id=m.outbox_event_id
@@ -31,11 +32,12 @@ public class Messages {
 
     private String visibility(Actor actor, boolean lock) {
         return "staff".equals(actor.audience()) ? STAFF_VISIBLE
-                : "m.message_type=e.event_type AND " + NoticeCatalog.visibility(lock);
+                : "m.message_type=e.event_type AND " + catalog.visibility(lock);
     }
     private static final Map<String, Object> ACK = Collections.singletonMap("acknowledged", true);
 
-    Messages(Data db, Pages pages, Writes writes) {
+    Messages(Data db, Pages pages, Writes writes, NoticeCatalog catalog) {
+        this.catalog=catalog;
         this.db = db;
         this.pages = pages;
         this.writes = writes;
@@ -93,7 +95,7 @@ public class Messages {
         }
         for (var row : rows) {
             var notice = NoticeCatalog.STAFF_APPOINTMENT_TYPE.equals(row.get("message_type"))
-                    ? NoticeCatalog.STAFF_APPOINTMENT : NoticeCatalog.EVENTS.get(row.get("message_type"));
+                    ? NoticeCatalog.STAFF_APPOINTMENT : catalog.notice(row.get("message_type").toString());
             // The canonical target and fixed templates cannot expose a stale or hand-edited JSON link.
             row.put("message_title", notice.title());
             row.put("message_summary", notice.summary(row.remove("credited"), row.remove("balance_after"),
