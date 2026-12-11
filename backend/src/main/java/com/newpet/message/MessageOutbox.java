@@ -88,6 +88,22 @@ public class MessageOutbox {
             finish(lease);
             return;
         }
+        if ("boarding.checked_in".equals(type)) {
+            // Cart writes lock the platform identity before the store-customer row. The
+            // projection must do the same. Only u is locked here; the nested lookup is
+            // a non-authoritative hint, never a destination or an authorization decision.
+            db.rows("""
+                    SELECT u.platform_user_id FROM platform_user u
+                    WHERE u.platform_user_id=(
+                      SELECT c.platform_user_id FROM outbox_event e
+                      JOIN boarding_stay b ON b.store_id=e.store_id AND b.boarding_id=CAST(e.subject_id AS UNSIGNED)
+                        AND CAST(b.boarding_id AS CHAR)=e.subject_id
+                      JOIN store_customer c ON c.store_id=b.store_id AND c.customer_id=b.customer_id
+                      WHERE e.outbox_event_id=?)
+                    FOR SHARE OF u
+                    """, lease.id());
+        }
+        // Keep the complete locking recheck of the original fact, current binding and pet owner.
         var facts = db.rows(notice.source().factSql(), lease.id());
         if (facts.isEmpty()) {
             // No authorized underlying fact (e.g. internal care carrying a forged notify flag).
