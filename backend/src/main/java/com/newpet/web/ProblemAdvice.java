@@ -2,6 +2,8 @@ package com.newpet.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpServletRequest;
+import java.sql.SQLException;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public final class ProblemAdvice extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ProblemAdvice.class);
+    private static final Pattern SQL_STATE = Pattern.compile("[0-9A-Z]{5}");
 
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
@@ -31,6 +34,10 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(com.newpet.core.Fault.class)
     public ResponseEntity<ApiProblem> handleBusiness(com.newpet.core.Fault fault, HttpServletRequest request) {
         var status = HttpStatus.valueOf(fault.status);
+        if (status == HttpStatus.SERVICE_UNAVAILABLE) {
+            // Fault detail may be public in the original response but never belongs in the diagnostic.
+            logDependencyFailure(fault, request);
+        }
         var headers = responseHeaders(HttpHeaders.EMPTY);
         if (fault.status == 429) headers.set("Retry-After", "60");
         return new ResponseEntity<>(
@@ -49,6 +56,7 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
             org.springframework.dao.DataAccessResourceFailureException.class,
             org.springframework.transaction.CannotCreateTransactionException.class})
     public ResponseEntity<ApiProblem> handleUnavailable(Exception exception, HttpServletRequest request) {
+        logDependencyFailure(exception, request);
         return new ResponseEntity<>(problem(HttpStatus.SERVICE_UNAVAILABLE, request),
                 responseHeaders(HttpHeaders.EMPTY), HttpStatus.SERVICE_UNAVAILABLE);
     }
@@ -98,6 +106,23 @@ public final class ProblemAdvice extends ResponseEntityExceptionHandler {
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
         headers.setCacheControl("no-store");
         return headers;
+    }
+
+    private static void logDependencyFailure(Exception exception, HttpServletRequest request) {
+        String state = "none";
+        String vendorCode = "none";
+        Throwable cause = exception;
+        for (int depth = 0; cause != null && depth < 12; depth++, cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) {
+                String value = sql.getSQLState();
+                if (value != null && SQL_STATE.matcher(value).matches()) state = value;
+                vendorCode = Integer.toString(sql.getErrorCode());
+                break;
+            }
+        }
+        // SQLException messages may include SQL, values, and connection details. Log classification only.
+        LOG.warn("Dependency unavailable: request_id={}, status=503, exception_type={}, sql_state={}, vendor_code={}",
+                RequestIdFilter.requestId(request), exception.getClass().getSimpleName(), state, vendorCode);
     }
 
     private static void logServerFailure(Exception exception, HttpStatusCode status, HttpServletRequest request) {

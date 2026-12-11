@@ -1,11 +1,13 @@
 """K2 HTTP contract and transaction probes. The main entry creates its own disposable Compose project."""
 import argparse
+from collections import deque
 import concurrent.futures
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -21,6 +23,27 @@ from jsonschema import Draft202012Validator, FormatChecker
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = json.loads((ROOT / "contracts/openapi.batch-a.json").read_bytes())
 OPS = {o["operationId"]: o for path in SPEC["paths"].values() for o in path.values() if "operationId" in o}
+REQUEST_ID_PATTERN = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+DEPENDENCY_DIAGNOSTIC = re.compile(
+    rf"Dependency unavailable: request_id={REQUEST_ID_PATTERN}, status=503, "
+    r"exception_type=[A-Za-z_$][A-Za-z0-9_$]{0,95}, sql_state=(?:[0-9A-Z]{5}|none), "
+    r"vendor_code=(?:-?[0-9]{1,10}|none)$"
+)
+
+
+def print_dependency_diagnostics(log_path):
+    # Emit only bounded classifications before the fixture removes its logs.
+    diagnostics = deque(maxlen=20)
+    try:
+        with log_path.open(encoding="utf-8", errors="replace") as log:
+            for line in log:
+                match = DEPENDENCY_DIAGNOSTIC.search(line.rstrip("\r\n"))
+                if match:
+                    diagnostics.append(match.group(0))
+    except OSError:
+        return
+    for line in diagnostics:
+        print(line, flush=True)
 
 
 def http_client(base, seen):
@@ -50,7 +73,19 @@ def http_client(base, seen):
                 seen.add(op)
                 return None
             packet = json.load(result)
-            assert status == want, (op, status, packet.get("code"), want)
+            if status != want:
+                mismatch = AssertionError((op, status, packet.get("code"), want))
+                request_id = packet.get("request_id")
+                if (status == 503 and isinstance(request_id, str)
+                        and request_id == result.headers.get("X-Request-ID")
+                        and re.fullmatch(REQUEST_ID_PATTERN, request_id)):
+                    note = f"Unexpected dependency response request_id={request_id}"
+                    add_note = getattr(mismatch, "add_note", None)
+                    if callable(add_note):
+                        add_note(note)
+                    else:  # Python < 3.11: preserve the original AssertionError and the matching request ID.
+                        print(note, file=sys.stderr, flush=True)
+                raise mismatch
             assert result.headers["X-Request-ID"] == packet["request_id"]
             assert "no-store" in result.headers["Cache-Control"]
             if inspect_headers:
@@ -305,7 +340,19 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                             if json.load(r)["status"]=="UP": return
                     except (URLError,TimeoutError): pass
                     time.sleep(.5)
-                raise RuntimeError("backend readiness failure\n"+log_path.read_text(encoding="utf-8",errors="replace")[-12000:])
+                # Never copy arbitrary startup logs into CI. C2 must still positively identify
+                # the deliberate synthetic-auth guard rejection, not merely a failed start.
+                guard = "Synthetic authentication requires the local profile and local auth environment."
+                detail = ""
+                try:
+                    with log_path.open(encoding="utf-8", errors="replace") as startup_log:
+                        guard_lines = {"java.lang.IllegalStateException: " + guard,
+                                       "Caused by: java.lang.IllegalStateException: " + guard}
+                        if any(line.rstrip("\r\n") in guard_lines for line in startup_log):
+                            detail = ": " + guard
+                except OSError:
+                    pass
+                raise RuntimeError(f"backend readiness failure (exit={process.poll()}){detail}")
 
         try:
             run(cli+["up","-d","--wait"])
@@ -317,6 +364,9 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                 scenario(endpoint+"/api/v1",sql)
             if client_probe is not None:
                 run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
+        except Exception:
+            print_dependency_diagnostics(log_path)
+            raise
         finally:
             stop()
             run(cli+["down","--volumes"])
