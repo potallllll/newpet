@@ -106,6 +106,21 @@ public class Performance {
         return row;
     }
 
+    static void appendOfflineContact(StringBuilder sql, List<Object> args, String mobile) {
+        if (mobile == null) return;
+        String national = mobile.startsWith("+86") ? mobile.substring(3) : mobile;
+        if (national.matches("1[0-9]{10}")) {
+            // Match both store_customer contact formats, never the authenticated account.
+            sql.append(" AND c.customer_contact_mobile IN (?,?)");
+            args.add(national);
+            args.add("+86" + national);
+        } else {
+            // Preserve exact matching for legacy contacts, including nonstandard +86 text.
+            sql.append(" AND c.customer_contact_mobile=?");
+            args.add(mobile);
+        }
+    }
+
     public Map<String,Object> ownOrders(Actor a, String start, String end, String type,
                                         String customer, String mobile, String cursor, int size) {
         if (type != null && !Set.of("wash_groom","independent_care","boarding","product").contains(type))
@@ -122,7 +137,7 @@ public class Performance {
             """).append(ATTR).append("=?");
         if (type != null) { sql.append(" AND o.order_type=?"); args.add(type); }
         if (customer != null) { sql.append(" AND o.customer_id=?"); args.add(customer); }
-        if (mobile != null) { sql.append(" AND c.customer_contact_mobile=?"); args.add(mobile); }
+        appendOfflineContact(sql, args, mobile);
         Period.of(start,end).append(sql,args,"o.created_at");
         if (cursor != null) {
             var position = pages.verifiedPosition(cursor, scope).split("~",-1);
