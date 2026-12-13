@@ -353,7 +353,11 @@ def attribution_and_lists(base,sql):
     assert ids(list_(former,date_to=(day-timedelta(days=1)).isoformat()))==[]
     assert ids(list_(former,date_from=(day+timedelta(days=1)).isoformat()))==[]
     phones={"customer_mobile":offline,"customer_id":STORE,"order_type":"product","date_from":day0,"date_to":day0}
-    assert ids(list_(former,**phones))==[h]  # anonymous counter sale is not this customer
+    # READ-01: either stored format and either query format return only this customer's original.
+    for stored in (offline[3:], offline):
+        sql(f"UPDATE store_customer SET customer_contact_mobile='{stored}' WHERE store_id={STORE} AND customer_id={STORE}")
+        for query in (offline[3:], offline):
+            assert ids(list_(former,**(phones|{"customer_mobile":query})))==[h]
     for updates in ({"customer_mobile":platform},{"order_type":"boarding"},{"customer_id":ABSENT}):
         assert ids(list_(former,**(phones|updates)))==[]
     expected=sorted([h,wid],key=int,reverse=True)
