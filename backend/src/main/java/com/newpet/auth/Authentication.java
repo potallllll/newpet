@@ -64,8 +64,23 @@ public class Authentication {
                             null,
                             null,
                             null,
-                            map("openid", proof.openid(), "unionid", proof.unionid()));
+                            challengeProof(proof));
                 });
+    }
+
+    // Private, sealed challenge format only; there is no new request/response or SQL field.
+    static Map<String, Object> challengeProof(WeChat.Identity proof) {
+        return map("openid", proof.openid(), "unionid", proof.unionid(), "identity_evidence_version", 1);
+    }
+
+    static WeChat.Identity proofInChallenge(JsonNode ctx) {
+        var proof = WeChat.Identity.fromEvidence(ctx);
+        var version = ctx.path("identity_evidence_version");
+        // Older writers could already have converted the upstream subject to a string.
+        // Keep a legitimate app-local identity; a new exchange can supply fresh grouping proof.
+        return version.isIntegralNumber() && version.canConvertToInt() && version.intValue() == 1
+                ? proof
+                : new WeChat.Identity(proof.openid(), null);
     }
 
     private byte[] appNamespace(String app, String aud) {
@@ -228,9 +243,7 @@ AND ch.consumed_at IS NULL AND ch.expires_at>UTC_TIMESTAMP(3)
                                             "phone",
                                             Instant.parse(row.get("expires_at").toString())));
                     JsonNode ctx = db.decode(new String(plain, StandardCharsets.UTF_8));
-                    var proof =
-                            new WeChat.Identity(
-                                    ctx.path("openid").asText(), ctx.path("unionid").asText(null));
+                    var proof = proofInChallenge(ctx);
                     int used =
                             db.write(
                                     """
@@ -294,20 +307,17 @@ AND group_state='active' FOR UPDATE
                                                     unionDigest(ns, proof.unionid()),
                                                     user)
                                             .isEmpty();
-                    if (!exact && !bindings.isEmpty() && (otherHere || !verifiedGroup))
+                    if (!exact && !bindings.isEmpty() && (otherHere || !verifiedGroup)) {
+                        var rebindProof = challengeProof(proof);
+                        rebindProof.put("proof_digest", secrets.tag("phone-proof", code));
                         return challenge(
                                 app,
                                 "rebind",
                                 row.get("id"),
                                 user,
                                 account.get("auth_version"),
-                                map(
-                                        "openid",
-                                        proof.openid(),
-                                        "unionid",
-                                        proof.unionid(),
-                                        "proof_digest",
-                                        secrets.tag("phone-proof", code)));
+                                rebindProof);
+                    }
                     if (!exact) {
                         db.write(
                                 "INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at)"
@@ -398,11 +408,8 @@ FROM auth_wechat_challenge WHERE challenge_token_digest=? AND appid=? AND sessio
                                             aad(token, app, "rebind", expires)),
                                     StandardCharsets.UTF_8);
                     JsonNode ctx = db.decode(plain);
-                    if (!ctx.path("proof_digest").isTextual() || !ctx.path("openid").isTextual())
-                        throw Fault.invalidProof();
-                    var proof =
-                            new WeChat.Identity(
-                                    ctx.path("openid").asText(), ctx.path("unionid").asText(null));
+                    if (!ctx.path("proof_digest").isTextual()) throw Fault.invalidProof();
+                    var proof = proofInChallenge(ctx);
                     var bindings =
                             db.rows(
                                     """
