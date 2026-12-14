@@ -90,7 +90,7 @@ async function liveCustomer(){
     plugins:[{name:'wallet-parent-and-child',setup(b){
       b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'wallet-test'}))
       b.onLoad({filter:/.*/,namespace:'wallet-test'},()=>({contents:
-        'export const onLoad=f=>globalThis.walletFixLifecycle.load=f;export const onShow=f=>globalThis.walletFixLifecycle.show=f;'}))
+        'export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=f=>globalThis.walletFixLifecycle.load=f;export const onShow=f=>globalThis.walletFixLifecycle.show=f;'}))
       b.onLoad({filter:/\.vue$/},args=>{
         if(!allow.has(path.normalize(args.path)))return {contents:'export default {inheritAttrs:false,render:()=>null}'}
         const {descriptor,errors}=parse(fs.readFileSync(args.path,'utf8'),{filename:args.path,templateParseOptions:{isCustomElement:custom}});assert.deepEqual(errors,[])

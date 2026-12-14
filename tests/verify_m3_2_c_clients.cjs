@@ -27,7 +27,7 @@ async function staffPage(enable){
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'sfc',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},a=>({contents:a.path==='lifecycle'
-        ?'export const onShow=globalThis.captureCShow;export const onLoad=globalThis.captureCLoad;export const onShareAppMessage=()=>{}'
+        ?'export const onShow=globalThis.captureCShow;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureCLoad;export const onShareAppMessage=()=>{}'
         :'export default {render:()=>null}'}))
     }}]})
   const m=new Module(f,module);m.paths=Module._nodeModulePaths(root)
