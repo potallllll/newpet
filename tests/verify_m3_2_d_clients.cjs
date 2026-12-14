@@ -25,7 +25,7 @@ async function page(read,write){
     plugins:[{name:'d-page',setup(b){
       b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       b.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
-      b.onLoad({filter:/.*/,namespace:'test'},s=>({contents:s.path==='lifecycle'?'export const onLoad=globalThis.captureDLoad;export const onShow=globalThis.captureDShow;export const onShareAppMessage=()=>{}':'export default {}'}))
+      b.onLoad({filter:/.*/,namespace:'test'},s=>({contents:s.path==='lifecycle'?'export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureDLoad;export const onShow=globalThis.captureDShow;export const onShareAppMessage=()=>{}':'export default {}'}))
     }}]})
   const p=moduleFor(fn,result.outputFiles[0].text).default.setup({},{expose(){}});load?.({});await show();return p
 }

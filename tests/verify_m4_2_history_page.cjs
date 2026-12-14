@@ -13,7 +13,7 @@ async function load(){
         if(a.path.endsWith('index.vue')||a.path.endsWith('CustomerHistory.vue'))return {path:path.resolve(a.resolveDir,a.path),namespace:'sfc'}
         return {path:'unused',namespace:'fixture'}
       })
-      cx.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:a.path==='events'?'export const onShow=fn=>globalThis.__onHistoryShow=fn; export const onLoad=()=>{};':'export default {render(){return null}}'}))
+      cx.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:a.path==='events'?'export const onShow=fn=>globalThis.__onHistoryShow=fn; export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=()=>{};':'export default {render(){return null}}'}))
       cx.onLoad({filter:/.*/,namespace:'sfc'},a=>{
         const parsed=parse(fs.readFileSync(a.path,'utf8'),{filename:a.path});assert.deepEqual(parsed.errors,[])
         return {contents:compileScript(parsed.descriptor,{id:'newpet-'+path.basename(a.path),inlineTemplate:true,

@@ -46,7 +46,7 @@ async function loadPageFile(role,name='index.vue') {
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
-        ? 'export const onShow=globalThis.captureK2Show;export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=()=>{}' : 'export default {}'}))
+        ? 'export const onShow=globalThis.captureK2Show;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=()=>{}' : 'export default {}'}))
     }}]
   })
   const mod=new Module(file,module)

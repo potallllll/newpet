@@ -33,7 +33,11 @@
         <view v-for="pet in pets" :key="pet.pet_id" class="row">
           {{ pet.pet_name }} · {{ pet.pet_breed || speciesName[pet.pet_type] }}
           <button class="secondary" size="mini" @click="editPet(pet)">编辑</button>
+          <button v-if="photoScope?.pet===pet.pet_id" class="secondary" size="mini" @click="toggleAlbum(pet.pet_id)">
+            {{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}
+          </button>
         </view>
+        <ServicePhotos v-if="albumPet && photoScope && ownResult" :key="'album:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="album"/>
         <button class="secondary" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
         <view v-if="adding">
           <view v-if="editing">编辑 {{editing.pet_name}}</view>
@@ -124,8 +128,11 @@
       <view id="own-service" v-if="ownResult" class="card">
         <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
+        <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
+        <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">
+          <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
+        </template>
         <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
-        <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
         <button v-if="viewAckFailed" class="secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
       </view>
@@ -191,7 +198,7 @@
 </template>
 <script setup lang="ts">
 import {ref,computed,watch,nextTick} from 'vue'
-import {onShow,onLoad} from '@dcloudio/uni-app'
+import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import K2Login from '../../components/K2Login.vue'
@@ -204,6 +211,9 @@ import {careNames,localClock} from '../../../../shared/boarding-clock'
 import {focusOpened,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import CustomerHistory from './CustomerHistory.vue'
+import ServicePhotos from './ServicePhotos.vue'
+import {isId,isWashResult} from './service-photos'
+import type {PhotoScope,PhotoSlot} from './service-photos'
 import {customerHistory} from './consumption-history'
 import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
@@ -307,11 +317,34 @@ onLoad((options:any)=>{
   if(options && /^[1-9][0-9]{0,19}$/.test(options.store_id) && /^[1-9][0-9]{0,19}$/.test(options.service_record_id))
     target={store:options.store_id,id:options.service_record_id}
 })
-let serviceRead=0
+let serviceRead=0,resultToken='',pageVisible=true
+const photoEpoch=ref(0),albumPet=ref('')
+const customerToken=()=>uni.getStorageSync('newpet:customer:token')||''
+const photoScope=computed<PhotoScope|null>(()=>{
+  const row=ownResult.value,user=context.value
+  if(!isWashResult(row)||phase.value!=='ready'||user?.entry_mode!=='customer'||!resultStore.value||
+    resultStore.value!==currentStore()||!pets.value.some(p=>p.pet_id===row.pet_id))return null
+  return {store:resultStore.value,user:user.platform_user_id,pet:row.pet_id,service:row.service_record_id,version:row.service_result_version!}
+})
+function currentPhoto(s:PhotoSlot){
+  const scope=photoScope.value
+  return !!scope&&!!resultToken&&customerToken()===resultToken&&scope.user===s.user&&scope.store===s.store&&
+    scope.pet===s.pet&&scope.service===s.service&&scope.version===s.version&&
+    !!ownResult.value?.media.some(m=>m.comparison_group===s.part&&m.media_stage===s.side&&m.media_asset_ref===s.asset)
+}
+function clearResult(){
+  ++serviceRead;++photoEpoch.value;albumPet.value='';resultToken='';resultStore.value='';ownResult.value=null;viewAckFailed.value=false
+}
+function toggleAlbum(pet:string){
+  const s=photoScope.value
+  if(!s||s.pet!==pet)return
+  if(albumPet.value===pet){albumPet.value='';return}
+  void readService(s.store,s.service,pet)
+}
 const viewAckFailed=ref(false),viewAckKey=actionKey()
 async function acknowledgeResult(){
   const row=ownResult.value,store=resultStore.value, seq=serviceRead
-  if(!row || row.service_customer_status!=='completed' || !row.service_result_version || !store)return
+  if(!row || row.service_customer_status!=='completed' || !row.service_result_version || !store || store!==currentStore() || !resultToken || resultToken!==customerToken())return
   const path='/customer/stores/'+store+'/service-records/'+row.service_record_id+'/viewed'
   const body={service_result_version:row.service_result_version}
   try{
@@ -319,19 +352,31 @@ async function acknowledgeResult(){
     if(seq===serviceRead)viewAckFailed.value=false
   }catch(e){if(seq===serviceRead)viewAckFailed.value=true}
 }
-async function readService(store:string,id:string){
-  const seq=++serviceRead
-  const user=context.value?.platform_user_id
-  if(!user)return
-  ownResult.value=null;viewAckFailed.value=false
+async function readService(store:string,id:string,forAlbumPet?:string){
+  clearResult()
+  const seq=serviceRead,user=context.value?.platform_user_id,token=customerToken()
+  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&context.value?.entry_mode==='customer'&&
+    context.value.platform_user_id===user&&!!token&&customerToken()===token&&currentStore()===store
+  if(!isId(store)||!isId(id)||!user||!current())return
+  error.value=''
   try{
     const row=await api.call<S['CustomerService']>('/customer/stores/'+store+'/service-records/'+id)
-    if(seq===serviceRead && context.value?.platform_user_id===user){
-      ownResult.value=row;resultStore.value=store
-      await nextTick()
-      if(seq===serviceRead && context.value?.platform_user_id===user)await acknowledgeResult()
+    if(!current())return
+    if(!row||row.service_record_id!==id||!isId(row.pet_id)||!isId(row.order_id)||
+      !Object.prototype.hasOwnProperty.call(resultStatus,row.service_customer_status)||!Array.isArray(row.media)||
+      (['pending','cancelled','interrupted'].includes(row.service_customer_status)&&
+        (row.media.length!==0||row.service_summary!==null||row.service_result_version!==null))||
+      !pets.value.some(p=>p.pet_id===row.pet_id)||(forAlbumPet&&(row.pet_id!==forAlbumPet||!isWashResult(row)))){
+      error.value='这条服务记录暂不可查看。';return
     }
-  }catch(e){error.value=(e as Error).message}
+    resultToken=token;resultStore.value=store;albumPet.value=forAlbumPet||'';ownResult.value=row
+    await nextTick()
+    if(current()&&!forAlbumPet)await acknowledgeResult()
+  }catch{if(current())error.value='这条服务记录暂不可查看，请重试。'}
+}
+async function openTargetService(){
+  if(!pageVisible||!target||phase.value!=='ready'||currentStore()!==target.store)return
+  const t=target;target=null;await readService(t.store,t.id)
 }
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
 const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref('wash'),adding=ref(false),busy=ref(false),error=ref('')
@@ -398,7 +443,7 @@ async function loadShop(id:string){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
-    closeProducts();boarding.reset();inbox.reset();clearBills();serviceRead++;ownResult.value=null;apptSeq++;apptCursor.value=null;ownAppointments.value=[]
+    closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
   const version=++shopLoad
@@ -407,7 +452,7 @@ async function loadShop(id:string){
     api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services'),api.call<S['BusinessHours']>('/stores/'+id+'/business-hours')])
   if(version===shopLoad){shop.value=store;services.value=items;openHours.value=hours}
 }
-async function chooseStore(e:any){try{await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
+async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
 let readBackSeq=0
 async function readBack(apptId?:string){
@@ -432,7 +477,7 @@ async function loadPrivate(){
   }
   const rows=await api.all<S['OwnerPet']>('/customer/pets')
   if(id!==context.value?.platform_user_id)return
-  pets.value=rows;await readBack();if(target)await readService(target.store,target.id)
+  pets.value=rows;await readBack();await openTargetService()
 }
 async function safe(task:()=>Promise<void>){
   if(busy.value)return
@@ -444,19 +489,19 @@ async function refresh(){
   const catalog=async()=>{
     const list=await api.all<S['StoreBrief']>('/stores')
     stores.value=list
-    const id=list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
+    const id=list.find(s=>s.store_id===target?.store)?.store_id || list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
     if(id)await loadShop(id);else {shop.value=null;services.value=[]}
   }
   try{
-    await Promise.all([catalog(),api.boot().then(loadPrivate)])
+    await Promise.all([catalog(),api.boot().then(loadPrivate)]);await openTargetService()
     if(productPanel.value && currentStore())await products.showProducts()
   }catch(e){error.value=(e as Error).message}
 }
 async function login(){await safe(async()=>{await api.login();await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()})}
-async function signOut(){closeProducts();await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;serviceRead++;pets.value=[];appointment.value=null;linkedServices.value=[];ownResult.value=null}})
+async function signOut(){clearResult();closeProducts();await safe(api.logout)}
+watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
@@ -481,6 +526,9 @@ function submit(){return safe(async()=>{
   selected.value=[];note.value='';await readBack()
   uni.showToast({title:'已提交，等待门店确认',icon:'none'})
 })}
-onShow(refresh)
+function suspendResult(){pageVisible=false;clearResult()}
+onHide(suspendResult)
+onUnload(suspendResult)
+onShow(async()=>{pageVisible=true;await refresh()})
 </script>
 <style src="../../../../shared/k2.css"></style>
