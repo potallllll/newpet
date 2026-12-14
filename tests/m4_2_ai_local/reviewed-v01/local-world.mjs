@@ -176,11 +176,15 @@ export class FixtureWorld{
   if(old?.state==='ready'&&!this.currentRecords(order).length)return {order_id:order,ai_report_status:'not_requested',ai_report_content:null};
   return {order_id:order,ai_report_status:old?.state||'not_requested',ai_report_content:old?.state==='ready'?old.content:null};
  }
- startReport(a,store,order,body){
+ authorizedReportRows(a,store,order,body){
   this.orderWithin(a,store,order);
   const rows=this.currentRecords(order),g=this.grants.get(body.ad_grant_id);
   must(rows.length>0,409,'STATE_CONFLICT','仅正常完成的原洗美服务可申请报告。');
   must(g?.active&&g.store===store&&g.order===order&&g.owner===a.uid,403,'ACTION_FORBIDDEN','原订单的资格未核实，普通结果仍可查看。');
+  return rows;
+ }
+ startReport(a,store,order,body){
+  const rows=this.authorizedReportRows(a,store,order,body);
   if(['generating','ready'].includes(this.reports.get(order)?.state))return this.reportView(order);
   const j={id:this.next(),store,order,records:copy(rows),grant:body.ad_grant_id,owner:a.uid,state:'pending'};
   this.reportJobs.set(j.id,j);this.reports.set(order,{state:'generating',job:j.id,content:null});
@@ -189,19 +193,33 @@ export class FixtureWorld{
  }
  pendingReport(order){return this.reports.get(order)?.job||null;}
  makeProviderReport(j,mode){
+  // Test-driver evidence, not an HTTP/customer input or a real provider guarantee.
+  if(mode==='NOT_ACCEPTED'||mode==='FOREIGN_REJECTION')return {
+   task:mode==='NOT_ACCEPTED'?j.id:j.id+'-other',order:j.order,store:j.store,
+   owner:j.owner,grant:j.grant,terminal:'not_accepted'
+  };
   if(mode==='TIMEOUT'||mode==='UNAVAILABLE')return {internalFailure:mode};
   if(mode==='MALFORMED')return {task:j.id,order:j.order,records:copy(j.records),observations:{unexpected:'no'}};
+  if(mode!=='OK'&&mode!=='WRONG_SOURCE')return {internalFailure:'UNKNOWN'};
   return {task:j.id,order:mode==='WRONG_SOURCE'?'9999':j.order,records:copy(j.records),observations:['basic_wash_observation']};
  }
  deliverReport(ticket,mode='OK'){
   const j=this.reportJobs.get(ticket),r=j&&this.reports.get(j.order);
   if(!j||j.state!=='pending'||!r||r.job!==ticket||r.state!=='generating')return 'stale';
   const out=this.makeProviderReport(j,mode),g=this.grants.get(j.grant),o=this.orders.get(j.order);
+  // Only an attributable, final refusal proves this attempt cannot complete later.
+  if(recognized(out,['task','order','store','owner','grant','terminal'])&&out.task===ticket&&
+     out.order===j.order&&out.store===j.store&&out.owner===j.owner&&out.grant===j.grant&&out.terminal==='not_accepted'){
+   j.state='failed';r.state='failed';return 'failed';
+  }
   const ok=recognized(out,['task','order','records','observations'])&&out.task===j.id&&out.order===j.order&&
    JSON.stringify(out.records)===JSON.stringify(j.records)&&JSON.stringify(j.records)===JSON.stringify(this.currentRecords(j.order))&&
-   o?.owner===j.owner&&o?.store===j.store&&g?.active&&g.owner===j.owner&&g.order===j.order&&g.successes===0&&
+   o?.owner===j.owner&&o?.store===j.store&&g?.active&&g.store===j.store&&g.owner===j.owner&&g.order===j.order&&g.successes===0&&
    Array.isArray(out.observations)&&out.observations.length===1&&out.observations[0]==='basic_wash_observation';
-  if(!ok){j.state='failed';r.state='failed';r.content=null;return 'failed';}
+  // A deadline, an unbound receipt or a changed source is not terminal failure.
+  // Keep the original attempt fenced. The public projection remains generating/null;
+  // neither a timer nor an unsolicited late callback is an original-request lookup.
+  if(!ok){j.state='needs_review';return 'needs_review';}
   j.state='ready';r.state='ready';r.content='本次原洗美服务的合成示例：记录了清洁和外观观察。这不是医疗诊断。';
   g.successes++;this.events.adConsumes++;this.events.reportSuccess++;return 'ready';
  }
@@ -227,7 +245,7 @@ export class FixtureWorld{
   };
   // Revalidate current scope before any idempotent receipt lookup.
   if(name==='postStockIntake')this.sheet(a,match[1]);
-  if(name==='startOwnWashAiReport'){this.orderWithin(a,match[1],match[2]);}
+  if(name==='startOwnWashAiReport'){this.authorizedReportRows(a,match[1],match[2],body);}
   let out=o.idem==='required'?this.withKey(a.uid+'|'+a.store+'|'+name+'|'+u.pathname,key,body,f):f();
   must(schema(out,o.response),502,'CAPABILITY_UNAVAILABLE','回执未通过冻结结构检查。');
   this.traces.push({op:name,method:m,actorRole:a.role??'customer',request:body?copy(body):null});
