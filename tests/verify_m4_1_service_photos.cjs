@@ -2,11 +2,12 @@
 // Executes the real customer home + photo component through Vue. Transport and all frames are synthetic.
 // No live service, file paths, credentials, or WeChat host are required.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
+const {createHash}=require('node:crypto'),{PNG}=require('pngjs')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/customer-miniapp/src/pages/index')
 const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider'.split(' '))
 async function load(){
-  const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
+  const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'; export * from './authorized-service-photo-reader'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':'"http://127.0.0.1:9090/api/v1"'},
     plugins:[{name:'fixture',setup(b){
       b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'events',namespace:'fixture'}))
@@ -37,9 +38,14 @@ const base=(id='201',pet='301',media=[])=>({service_record_id:id,order_id:'901',
 const two=[photo('coat','after','4'),photo('skin','after','2'),photo('coat','before','3'),photo('skin','before','1')]
 const resultLink=(store,id)=>'</api/v1/customer/stores/'+store+'/service-records/'+id+'>; rel="related"'
 let mod,groups=0,openedFrames=0,disposedFrames=0,totalCalls=0
+const adapterTotals={authorizations:0,byteLeases:0,localImages:0}
 async function setup({reader=true,role='customer',target=null}={}){
   const calls=[],reads=[],frames=[],unknown=[],saves=[],keys=new Map([['newpet:customer:token','synthetic-A']])
-  let user='501',token='synthetic-A';let initialTarget=target
+  let user='501',token='synthetic-A',epoch=1;let initialTarget=target
+  const authLog=[],bytesLog=[],tmpLog=[],held=[]
+  const sourcePixels=PNG.sync.write({width:1,height:1,data:Buffer.from([10,130,70,255])})
+  const digest=data=>createHash('sha256').update(data).digest('hex')
+  let withdraw='',hold=''
   function receipt(){keys.set('newpet:customer:last-appointment:'+user,{store:'41',id:'71'})}
   receipt()
   const shop=i=>({store_id:i,store_name:'门店'+i,store_address:'示例'}),pets=()=>['301','302'].map((id,i)=>({pet_id:id,pet_name:['甲宠','乙宠'][i],pet_type:'dog',pet_breed:null}))
@@ -64,7 +70,28 @@ async function setup({reader=true,role='customer',target=null}={}){
       unknown.push(p);throw Error('unexpected request')
     }}
   const app=renderer.createApp(mod.Home),host=node('root')
-  if(reader)app.provide(mod.photoReaderKey,{open:slot=>{
+  if(reader==='adapter'){
+    const source={
+      async authorize(req){
+        authLog.push(req)
+        if(req.slot.side===withdraw||req.viewer.user!==user||req.viewer.epoch!==epoch)return null
+        return {...req,purpose:'service_photo',status:'completed',serviceType:'wash',active:true,attachmentId:req.slot.asset,objectId:'obj-'+req.slot.asset,objectVersion:'v-'+req.slot.version,type:'image/png',size:sourcePixels.length,sha256:digest(sourcePixels)}
+      },
+      async read(photo){
+        const item={photo,bytes:new Uint8Array(sourcePixels),released:0,release(){item.released++;item.bytes.fill(0)}}
+        bytesLog.push(item)
+        if(photo.slot.side===hold)return new Promise(resolve=>held.push(()=>resolve(item)))
+        return item
+      }
+    }
+    app.provide(mod.photoReaderKey,mod.createAuthorizedPhotoReader(source,{
+      async hash(bytes){return digest(bytes)},
+      async image(bytes){assert.equal(digest(bytes),digest(sourcePixels))
+        const item={src:'wxfile://tmp_gallery_'+(tmpLog.length+1)+'.png',released:0,release(){item.released++}}
+        tmpLog.push(item);return item
+      }
+    },()=>({audience:'customer',user,epoch})))
+  }else if(reader)app.provide(mod.photoReaderKey,{open:slot=>{
     let resolve,reject;const result=new Promise((ok,bad)=>{resolve=ok;reject=bad})
     const item={slot,resolve,reject,cancelled:0,released:0};frames.push(item)
     return {result,cancel:()=>item.cancelled++}
@@ -80,8 +107,12 @@ async function setup({reader=true,role='customer',target=null}={}){
   const img=()=>all().filter(v=>v.type==='image'),slider=()=>all().find(v=>v.type==='slider')
   return {calls,reads,frames,unknown,all,find,click,ok,frame,img,slider,text:()=>content(host),viewed:()=>calls.filter(c=>c[1].endsWith('/viewed')).length,
     bad:async i=>{reads[i].resolve(denied());await tick()},store:async i=>{all().find(v=>v.type==='picker'&&v.props['range-key']==='store_name').props.onChange({detail:{value:i}});await tick()},
-    account:async(id,t)=>{user=id;token=t;keys.set('newpet:customer:token',token);receipt();await life.Show();await tick()},hide:async()=>{life.Hide();await tick()},life,
-    close:()=>{app.unmount();assert.deepEqual(warnings,[]);assert.deepEqual(unknown,[]);assert.ok(saves.every(k=>k.startsWith('newpet:customer:last-appointment:')));assert.ok(!calls.some(([,p])=>/ai|grant|ads|upload|\/media\/|album/.test(p)))}
+    account:async(id,t)=>{user=id;token=t;epoch++;keys.set('newpet:customer:token',token);receipt();await life.Show();await tick()},hide:async()=>{life.Hide();await tick()},life,
+    adapter:{authLog,bytesLog,tmpLog,withdraw:s=>withdraw=s,hold:s=>hold=s,held},
+    close:()=>{app.unmount();if(reader==='adapter'){
+      adapterTotals.authorizations+=authLog.length;adapterTotals.byteLeases+=bytesLog.length;adapterTotals.localImages+=tmpLog.length
+      assert.ok(bytesLog.every(x=>x.released===1));assert.ok(tmpLog.every(x=>x.released===1))
+    }assert.deepEqual(warnings,[]);assert.deepEqual(unknown,[]);assert.ok(saves.every(k=>k.startsWith('newpet:customer:last-appointment:')));assert.ok(!calls.some(([,p])=>/ai|grant|ads|upload|\/media\/|album/.test(p)))}
   }
 }
 async function group(name,work,options){const h=await setup(options);try{await work(h)}finally{h.close()}groups++;console.log('PASS '+name)}
@@ -183,7 +214,26 @@ async function run(){
   await group('13 explicit deep link uses its actual catalog store, current pet and parent',async h=>{
     assert.ok(h.text().includes('乙宠的服务'));assert.ok(h.calls.some(c=>c[1]==='/customer/stores/42/service-records/202'));h.click('本次服务照片');await tick();assert.equal(h.reads[0].p,'/customer/stores/42/service-records/202');await h.bad(0)
   },{target:{store:'42',row:base('202','302',two)}})
+  await group('14 actual home uses isolated authorized byte adapter, with a missing side and explicit retry',async h=>{
+    const {authLog,bytesLog,tmpLog,withdraw}=h.adapter
+    h.click('查看服务 1');await h.ok(0,base('201','301',two));withdraw('after');h.click('查看本组照片');await tick()
+    assert.ok(h.find('重试不可用照片'));assert.equal(h.img().length,1);assert.equal(h.img()[0].props['aria-label'],'护理前单图')
+    assert.equal(bytesLog.length,1);assert.equal(tmpLog.length,1);assert.equal(authLog.length,4)
+    withdraw('');h.click('重试不可用照片');await tick();assert.equal(h.img().length,2);assert.ok(h.slider())
+    assert.deepEqual(bytesLog.map(x=>[x.photo.slot.part,x.photo.slot.side,x.photo.objectVersion]),[['skin','before','v-1'],['skin','after','v-1']])
+    assert.equal(authLog.length,7);assert.ok(bytesLog.every(x=>x.released===1));h.click('收起本组照片');await tick();assert.ok(tmpLog.every(x=>x.released===1))
+  },{reader:'adapter'})
+  await group('15 actual home switches account with one materialized side and delayed old byte lease',async h=>{
+    const {authLog,bytesLog,tmpLog,hold,held}=h.adapter
+    h.click('查看服务 1');await h.ok(0,base('201','301',two));hold('after');h.click('查看本组照片');await tick()
+    assert.equal(h.img().length,1);assert.equal(tmpLog.length,1);assert.equal(held.length,1)
+    await h.account('502','synthetic-B');held[0]();await tick()
+    assert.equal(h.img().length,0);assert.equal(tmpLog.length,1);assert.ok(bytesLog.every(x=>x.released===1));assert.ok(tmpLog.every(x=>x.released===1))
+    hold('');h.click('查看服务 1');await h.ok(1,{...base('201','301',two),service_result_version:'2'});h.click('查看本组照片');await tick()
+    assert.equal(h.img().length,2);assert.deepEqual(authLog.slice(-6).map(r=>[r.viewer.user,r.viewer.epoch,r.slot.version]),Array(6).fill(['502',2,'2']))
+    assert.deepEqual(bytesLog.slice(-2).map(x=>x.photo.objectVersion),['v-2','v-2']);h.click('收起本组照片');await tick();assert.ok(tmpLog.every(x=>x.released===1))
+  },{reader:'adapter'})
   await compiledBindings();assert.equal(disposedFrames,openedFrames)
-  console.log(JSON.stringify({vueHomeGroups:groups,syntheticUniCalls:totalCalls,syntheticFramesReturned:openedFrames,framesReleasedExactlyOnce:disposedFrames,unexpectedOrAiOrGrantCalls:0,defaultPrivateTransport:false}))
+  console.log(JSON.stringify({vueHomeGroups:groups,syntheticUniCalls:totalCalls,syntheticFramesReturned:openedFrames,framesReleasedExactlyOnce:disposedFrames,unexpectedOrAiOrGrantCalls:0,defaultPrivateTransport:false,adapterFixture:adapterTotals}))
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
