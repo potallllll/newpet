@@ -16,7 +16,15 @@ import java.util.*;
 
 @Component
 class WeChat {
-    record Identity(String openid, String unionid) {}
+    record Identity(String openid, String unionid) {
+        /** The optional cross-app subject is opaque. Absent or unusable proof cannot group accounts. */
+        static Identity fromEvidence(JsonNode evidence) {
+            String open = evidence.path("openid").textValue();
+            if (open == null || open.isBlank()) throw Fault.invalidProof();
+            String union = evidence.path("unionid").textValue();
+            return new Identity(open, union == null || union.isBlank() ? null : union);
+        }
+    }
 
     record Access(String token, Instant expires) {}
 
@@ -112,9 +120,7 @@ class WeChat {
                                                             .build(code))
                                     .retrieve()
                                     .body(String.class));
-            if (!result.path("openid").isTextual() || result.path("openid").asText().isBlank())
-                throw Fault.invalidProof();
-            return new Identity(result.get("openid").asText(), result.path("unionid").asText(null));
+            return Identity.fromEvidence(result);
         } catch (RestClientException e) {
             throw Fault.unavailable();
         }
