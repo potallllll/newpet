@@ -31,7 +31,7 @@ function render(){
  el('report-error').textContent=r.error;
  el('report-content').textContent=r.state==='ready'&&r.detail?.order_id===r.body?.order_id?r.body.ai_report_content||'':'';
  el('report-start').hidden=!a.allowed(r.detail);el('report-read').hidden=!a.allowed(r.detail);
- el('report-start').textContent=r.state==='ready'?'查看原报告':r.state==='generating'?'查询原任务':'顾客主动请求 AI 报告';
+ el('report-start').textContent=r.state==='ready'?'查看原报告':r.state==='generating'||r.state==='unavailable'?'查询原任务':'顾客主动请求 AI 报告';
 }
 function bind(id,fn){
  el(id).addEventListener('click',async()=>{

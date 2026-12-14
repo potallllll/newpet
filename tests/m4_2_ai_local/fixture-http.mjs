@@ -9,6 +9,7 @@ import {FixtureWorld,Fault} from './reviewed-v01/local-world.mjs';
 
 const operations=Object.entries(subset.ops).map(([name,o])=>({...o,name,re:new RegExp('^'+o.path.replace(/\{[^}]+\}/g,'([1-9]\\d{0,19})')+'$')}));
 const safeModes=new Set(['OK','UNAVAILABLE','TIMEOUT','MALFORMED','WRONG_SOURCE']);
+const allowedMode=(kind,mode)=>safeModes.has(mode)||(kind==='report'&&['NOT_ACCEPTED','FOREIGN_REJECTION'].includes(mode));
 const knownProblems=new Set(['INVALID_REQUEST','AUTH_REQUIRED','SESSION_REVOKED','ACTION_FORBIDDEN','NOT_FOUND','IDEMPOTENCY_CONFLICT','STATE_CONFLICT','CHECK_REQUIRED','CAPABILITY_UNAVAILABLE']);
 const problems={
  INVALID_REQUEST:'请求未通过冻结校验。',AUTH_REQUIRED:'需要本地合成会话。',SESSION_REVOKED:'当前会话已失效。',
@@ -18,8 +19,8 @@ const problems={
 };
 const fault=(s,c)=>new Fault(s,c,problems[c]);
 const allowedRoles=['clerk','owner','outsider','customer','otherCustomer'];
-function options(o={}){
- if(!o||!(o.mode===undefined||safeModes.has(o.mode)))throw Error('invalid test plan');
+function options(kind,o={}){
+ if(!o||!(o.mode===undefined||allowedMode(kind,o.mode)))throw Error('invalid test plan');
  const n=(v,f)=>{if(v===undefined)return f;if(Number.isInteger(v)&&v>=0&&v<=2500)return v;throw Error('invalid test wait');};
  return {mode:o.mode||'OK',delivery:n(o.delivery,25),deadline:n(o.deadline,350),late:o.late===true};
 }
@@ -29,12 +30,12 @@ function controller(){
  const clear=()=>{for(const t of timers)clearTimeout(t);timers.clear();};
  const set=(ms,fn)=>{const timer=setTimeout(()=>{timers.delete(timer);fn();},ms);timers.add(timer);return timer;};
  const stop=t=>{if(t){clearTimeout(t);timers.delete(t);}};
- const enqueue=(kind,plan)=>{if(!plans[kind])throw Error('invalid plan type');plans[kind].push(options(plan));};
+ const enqueue=(kind,plan)=>{if(!plans[kind])throw Error('invalid plan type');plans[kind].push(options(kind,plan));};
  const latest=(kind,id)=>[...active.values()].filter(x=>x.kind===kind&&x.binding===id).at(-1)?.ticket??null;
  const snapshot=()=>({events:JSON.parse(JSON.stringify(events)),traces:JSON.parse(JSON.stringify(traces)),business:{...world.events}});
  function attach(kind,ticket,binding){
   if(!ticket||active.has(ticket))return;
-  const plan=plans[kind].shift()||options(),e={kind,ticket,binding,started:performance.now(),done:false,event:'running',time:null};
+  const plan=plans[kind].shift()||options(kind),e={kind,ticket,binding,started:performance.now(),done:false,event:'running',time:null};
   active.set(ticket,e);
   const deliver=mode=>kind==='stock'?world.deliverStock(ticket,mode).phase:world.deliverReport(ticket,mode);
   const record=(phase,source)=>{events.push({kind,ticket,binding,source,phase,elapsedMs:Math.round(performance.now()-e.started)});};
@@ -71,7 +72,7 @@ function controller(){
    },
    replayCallback(kind,ticket,mode='OK'){
     const x=active.get(ticket);
-    if(!x||x.kind!==kind||!safeModes.has(mode))throw Error('not a planned synthetic callback');
+    if(!x||x.kind!==kind||!allowedMode(kind,mode))throw Error('not a planned synthetic callback');
     const r=kind==='stock'?world.deliverStock(ticket,mode).phase:world.deliverReport(ticket,mode);
     events.push({kind,ticket,binding:x.binding,source:'duplicate-delivery',phase:r,elapsedMs:Math.round(performance.now()-x.started)});
     return r;

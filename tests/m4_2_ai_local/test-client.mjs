@@ -120,7 +120,7 @@ export function makeClient(conf){
  function showReport(c,out){
   if(out.order_id!==c.d.order_id||!reportStatuses.includes(out.ai_report_status)||
     (out.ai_report_status==='ready'?typeof out.ai_report_content!=='string'||!out.ai_report_content.trim():out.ai_report_content!==null))throw fail();
-  r.body=out;r.state=out.ai_report_status;
+  r.body=out;r.state=out.ai_report_status;r.error='';
  }
  async function openService(service){
   const run=++r.epoch;
@@ -138,7 +138,8 @@ export function makeClient(conf){
   if(r.working||!allowed(r.detail))return;
   const c=context();r.working=true;r.error='';
   try{
-   if(['generating','ready'].includes(r.state)){await viewReport(c);return;}
+   // A lost GET/POST response is not proof that a new attempt is safe.
+   if(!['not_requested','failed'].includes(r.state)){await viewReport(c);return;}
    const physical=await customer('/customer/stores/'+store+'/service-records/'+c.d.service_record_id);
    if(!c.current())return;
    if(!allowed(physical)||physical.order_id!==c.d.order_id||physical.service_record_id!==c.d.service_record_id)throw fail();
@@ -149,7 +150,9 @@ export function makeClient(conf){
    const key=reportKey([c.d.order_id,body],r.state==='failed');
    const result=await customer(reportRoute(c.d),'POST',body,key);
    if(c.current())showReport(c,result);
-  }catch{if(c.current())r.error='此订单的原资格或任务回执未核实，普通服务结果仍可看。';}
+  }catch{if(c.current()){
+   r.state='unavailable';r.body=null;r.error='此订单的原资格或任务回执未核实，普通服务结果仍可看。';
+  }}
   finally{if(c.current())r.working=false;}
  }
  async function refreshReport(){

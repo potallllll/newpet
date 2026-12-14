@@ -99,23 +99,40 @@ async function http(run){
   A.equal((await x.request(report('701'),{method:'POST',role:'customer',body:{ad_grant_id:'631',service_id:'901'},key:'extra'})).code,400);
   A.equal(d.snapshot().business.reportProviderCalls,0);A.equal(d.snapshot().business.adConsumes,0);
  });
- await t('H09 报告实际计时超时后原资格重试；迟到旧回执只属于旧任务，成功一次',async()=>{
+ const held={order_id:'701',ai_report_status:'generating',ai_report_content:null};
+ const assertHeld=async(ticket)=>{
+  A.deepEqual((await x.showReport()).d,held);
+  const results=await Promise.all([x.beginReport(),x.beginReport('701','631','another-explicit-key')]);
+  for(const r of results){A.equal(r.code,202);A.deepEqual(r.d,held);}
+  A.ok((await x.service('901')).d.service_summary);A.equal((await x.service('902')).d.order_id,'701');
+  A.equal((await x.showReport('701','otherCustomer')).code,404);
+  A.equal(d.latest('report','701'),ticket);A.equal(d.snapshot().business.reportProviderCalls,1);
+  A.equal(d.snapshot().business.adConsumes,0);A.equal(d.snapshot().business.reportSuccess,0);
+ };
+ await t('H09 本地超时不是失败：同键、新键、两宠及迟到回执不触发重发或扣次',async()=>{
   d.enqueue('report',{mode:'OK',deadline:55,delivery:275,late:true});
-  const accepted=await x.beginReport();A.equal(accepted.code,202);A.equal(accepted.d.ai_report_status,'generating');const old=d.latest('report','701');
-  const expired=await x.event(e=>e.ticket===old&&e.source==='deadline');
-  A.ok(expired.elapsedMs>=45);A.equal(expired.phase,'failed');A.equal((await x.showReport()).d.ai_report_content,null);
-  A.equal((await x.showReport()).d.ai_report_status,'failed');A.ok((await x.service()).d.service_summary);
-  A.equal(d.snapshot().business.adConsumes,0);
-  d.enqueue('report',{mode:'OK'});A.equal((await x.beginReport('701','631','user-retry')).code,202);
-  const fresh=d.latest('report','701');A.notEqual(fresh,old);await x.event(e=>e.ticket===fresh&&e.phase==='ready');const ready=await x.showReport();
-  A.match(ready.d.ai_report_content,/不是医疗诊断/);
-  await x.event(z=>z.ticket===old&&z.source==='late-callback'&&z.phase==='stale');
-  A.equal(d.replayCallback('report',fresh),'stale');A.deepEqual(await x.showReport(),ready);A.equal(d.snapshot().business.adConsumes,1);
+  const accepted=await x.beginReport();A.equal(accepted.code,202);A.deepEqual(accepted.d,held);
+  const old=d.latest('report','701'),expired=await x.event(e=>e.ticket===old&&e.source==='deadline');
+  A.equal(expired.phase,'needs_review');await assertHeld(old);
+  await x.event(e=>e.ticket===old&&e.source==='late-callback'&&e.phase==='stale');
+  A.equal(d.replayCallback('report',old,'NOT_ACCEPTED'),'stale');await assertHeld(old);
  });
- for(const mode of ['UNAVAILABLE','MALFORMED','WRONG_SOURCE'])await t('H10 '+mode+' Provider 报告失败，不披露报告正文或耗掉资格',async()=>{
-  d.enqueue('report',{mode});await x.beginReport();const j=d.latest('report','701');await x.event(e=>e.ticket===j&&e.phase==='failed');
-  A.equal((await x.showReport()).d.ai_report_status,'failed');A.equal((await x.showReport()).d.ai_report_content,null);A.equal(d.snapshot().business.adConsumes,0);
-  A.ok((await x.service()).d.service_summary);
+ await t('H09b 只有同一原尝试的确定未受理回执才允许顾客主动用原资格重试',async()=>{
+  d.enqueue('report',{mode:'NOT_ACCEPTED'});await x.beginReport();
+  const old=d.latest('report','701');await x.event(e=>e.ticket===old&&e.phase==='failed');
+  A.deepEqual((await x.showReport()).d,{...held,ai_report_status:'failed'});
+  A.equal(d.snapshot().business.adConsumes,0);
+  A.equal((await x.beginReport()).code,202);A.equal(d.snapshot().business.reportProviderCalls,1);
+  d.enqueue('report',{mode:'OK'});A.equal((await x.beginReport('701','631','explicit-after-proven-refusal')).code,202);
+  const fresh=d.latest('report','701');A.notEqual(fresh,old);await x.event(e=>e.ticket===fresh&&e.phase==='ready');
+  const ready=await x.showReport();A.match(ready.d.ai_report_content,/不是医疗诊断/);
+  A.equal(d.replayCallback('report',old),'stale');A.equal(d.replayCallback('report',fresh),'stale');
+  A.deepEqual(await x.showReport(),ready);A.equal(d.snapshot().business.reportProviderCalls,2);
+  A.equal(d.snapshot().business.reportSuccess,1);A.equal(d.snapshot().business.adConsumes,1);
+ });
+ for(const mode of ['UNAVAILABLE','MALFORMED','WRONG_SOURCE','FOREIGN_REJECTION'])await t('H10 '+mode+' 无法归属的结果不暴露内部待核态，不重发',async()=>{
+  d.enqueue('report',{mode});await x.beginReport();const j=d.latest('report','701');
+  await x.event(e=>e.ticket===j&&e.phase==='needs_review');await assertHeld(j);
  });
  await t('H11 同单两宠、不同键的同单请求只生成一次；普通结果修改不覆盖成功报告',async()=>{
   d.enqueue('report',{mode:'OK',delivery:75,deadline:400});
@@ -129,8 +146,25 @@ async function http(run){
  await t('H12 未成功前原服务快照已经变动，旧快照回执不发布',async()=>{
   d.enqueue('report',{mode:'OK',delivery:90,deadline:400});
   await x.beginReport();const j=d.latest('report','701');d.recordState('901','interrupted');
-  await x.event(e=>e.ticket===j&&e.phase==='failed');A.equal((await x.showReport()).d.ai_report_content,null);
+  await x.event(e=>e.ticket===j&&e.phase==='needs_review');A.deepEqual((await x.showReport()).d,held);
   A.equal(d.snapshot().business.adConsumes,0);
+ });
+ for(const change of ['revoked','other-store'])await t('H13 '+change+' 发布前重验本店资格，旧键、新键都不返回受保护回执',async()=>{
+  d.enqueue('report',{mode:'OK',delivery:180,deadline:800});await x.beginReport();
+  const ticket=d.latest('report','701'),grant=d.world.grants.get('631');
+  if(change==='revoked')grant.active=false;else grant.store='42';
+  await x.event(e=>e.ticket===ticket&&e.phase==='needs_review');
+  for(const key of ['explicit-user-start','different'])A.equal((await x.beginReport('701','631',key)).code,403);
+  A.deepEqual((await x.showReport()).d,held);A.equal(d.snapshot().business.reportProviderCalls,1);
+  A.equal(d.snapshot().business.adConsumes,0);A.equal(d.replayCallback('report',ticket),'stale');
+ });
+ await t('H14 已缓存的成功 POST 也要重验资格，不能靠同键重放已撤权正文',async()=>{
+  d.enqueue('report',{mode:'OK'});await x.beginReport();const ticket=d.latest('report','701');
+  await x.event(e=>e.ticket===ticket&&e.phase==='ready');
+  const key='receipt-after-ready',ready=await x.beginReport('701','631',key);A.equal(ready.d.ai_report_status,'ready');
+  d.world.grants.get('631').active=false;
+  const replay=await x.beginReport('701','631',key);A.equal(replay.code,403);A.equal(replay.d,undefined);
+  A.equal(d.snapshot().business.adConsumes,1);A.equal(d.snapshot().business.reportProviderCalls,1);
  });
  console.log('TOTAL '+n+'/'+n+' loopback contract cases; stored outcomes are synthetic; timeout/late ordering used real local timers.');
 }
