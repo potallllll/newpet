@@ -33,9 +33,6 @@ export function makeClient(conf){
  let opening=null,confirming=null,editRev=0,applying=false,epoch=0,expected=null;
  const ui={stockMsg:'未打开入库原表单。',firstProduct:null};
  const api={context:ctx,call(path,m='GET',body,key){
-  if(m==='POST'&&path==='/staff/stock-intakes'&&opening){
-   body=opening.method==='ai_photo'?{stock_intake_method:'ai_photo',purchase_document_image_refs:[...opening.photos]}:{stock_intake_method:'manual'};
-  }
   if(m==='POST'&&/^\/staff\/stock-intakes\/\d+\/post$/.test(path)){
    const current=stock.draft.value;
    if(confirming?.secret!==invocation||!current||path!=='/staff/stock-intakes/'+current.stock_intake_id+'/post'||confirming.id!==current.stock_intake_id)throw fail();
@@ -46,7 +43,9 @@ export function makeClient(conf){
   }
   return transport(path,m,body,key);
  }};
- const stock=stockWork(api);
+ const stock=stockWork(api,()=>opening?.method==='ai_photo'
+    ? {stock_intake_method:'ai_photo',purchase_document_image_refs:[...opening.photos]}
+    : {stock_intake_method:'manual'});
  watch(stock.lines,()=>{if(!applying)editRev++;},{deep:true,flush:'sync'});
  async function refreshInventory(){
   try{const f=await transport('/staff/products?limit=50');

@@ -1,4 +1,4 @@
-// Run with Node 22. Only execute the StaffBoarding render function built here from trusted HEAD.
+// Run with Node 22. Only execute StaffBoarding and its pure input helper built here from trusted HEAD.
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
@@ -25,9 +25,18 @@ function checkBindings(dir) {
     t: same, o: same, p: same, localClock: same, e: (...parts) => Object.assign({}, ...parts),
     f: (items, fn) => items.map((item, index) => fn(item, index, index))
   }
+  const inputs = {}
+  vm.runInNewContext(read(join(dirname(file), 'input-event.js')), { exports: inputs }, { timeout: 2000 })
+  assert.equal(typeof inputs.switchValue, 'function')
+  assert.equal(inputs.switchValue({detail:{value:true}}, false), true)
+  assert.equal(inputs.switchValue({detail:{value:'false'}}, false), false)
   let component
   vm.runInNewContext(read(file + '.js'), {
-    require(id) { assert.equal(id, '../../common/vendor.js'); return vendor },
+    require(id) {
+      if (id === './input-event.js') return inputs
+      assert.equal(id, '../../common/vendor.js')
+      return vendor
+    },
     wx: { createComponent(def) { component = def } }
   }, { timeout: 2000 })
   const pets = [1, 2].map(id => ({ id, petId: id, selected: true, belongings: [], pictures: [] }))

@@ -14,7 +14,9 @@ const validId=(v:unknown):v is string=>typeof v==='string' && /^[1-9]\d{0,19}$/.
 const catEmpty=()=>({id:'',name:'',sort:'0'})
 const expired=()=>new Error('门店或页面已切换。')
 
-export function stockWork(api:Api){
+// The shipped page uses manual entry. Any alternate source must supply the actual
+// frozen request before persistence, not rewrite the method after a key was saved.
+export function stockWork(api:Api,newIntake:()=>components['schemas']['StockIntakeStart']=()=>({stock_intake_method:'manual'})){
   const view=ref<View>('products'),busy=ref(false),error=ref(''),note=ref('')
   const categories=ref<Category[]>([]),products=ref<Product[]>([]),choices=ref<Product[]>([])
   const query=ref(''),enabled=ref<'true'|'false'|''>('true'),byCategory=ref('')
@@ -171,9 +173,10 @@ export function stockWork(api:Api){
         if(row?.stock_intake_id!==id)throw Error('请核实原入库单。')
         bind(s,row)
       }else{
-        await write<Intake>(s,intakes,'POST',{stock_intake_method:'manual'},undefined,row=>{
+        const input=newIntake()
+        await write<Intake>(s,intakes,'POST',input,undefined,row=>{
           if(!validId(row?.stock_intake_id)||!validId(row.stock_intake_row_version)||
-             row.stock_intake_method!=='manual'||row.stock_intake_status!=='editing')
+             row.stock_intake_method!==input.stock_intake_method||row.stock_intake_status!=='editing')
             throw Error('未收到有效入库单号，请核实原请求。')
           // Preserve the create key until the device has saved the active header.
           bind(s,row)
