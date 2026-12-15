@@ -157,7 +157,8 @@ def exercise(base, sql):
     post("createQuickServiceOrder", quick_path, join, "duplicate-active-care", duplicate,
          want=409, error="STATE_CONFLICT")
     assert get("getStaffService", service_path)["pre_service_check_items"] == CHECKS
-    assert get("getStaffOrder", order_path) == added
+    assert "business_scenario" not in added
+    assert get("getStaffOrder", order_path) == {**added, "business_scenario": None}
     assert sql("SELECT COUNT(*) FROM service_record WHERE store_id=910001 AND store_pet_id=910001"
                " AND service_type='other' AND service_internal_status='in_progress'") == "0"
 
