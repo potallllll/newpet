@@ -11,7 +11,7 @@ type Target={orderId:string,settlementId:string}
 type Success=S['CouponLock']|S['Settlement']|S['PaymentResult']
 
 // Do not apply a quote/payment acknowledgement from a different order or batch.
-function matchesReceipt(a:Attempt,value:Success){
+export function matchesReceipt(a:Pick<Attempt,'kind'|'orderId'|'settlementId'|'body'>,value:Success){
   const row=a.kind==='lock'||a.kind==='record'?(value as S['CouponLock']|S['PaymentResult'])?.settlement:value as S['Settlement']
   if(!row||row.order_id!==a.orderId||row.settlement_id!==a.settlementId||!isId(row.order_amount_version))return false
   switch(a.kind){

@@ -266,8 +266,61 @@ async function run(){
   await s.payProductOrder(oid)
   const cash=s.cashier;check(cash)
   assert.equal(cash.current.value.final_receivable_amount,'20.00')
+  for(const change of ['store','order','batch','detail']){
+    const real=global.uni.request
+    try{
+      global.uni.request=async args=>{
+        const res=await real(args)
+        if(!args.url.includes('/staff/orders/'))return res
+        const data=res.data.data
+        if(args.url.includes('/settlements/')){
+          if(change==='detail')data.settlement_id='999999'
+        }else if(change==='store')data.order.store_id='42'
+        else if(change==='order')data.order.order_id='999999'
+        else if(change==='batch')data.settlements[0].order_id='999999'
+        return res
+      }
+      await cash.open(oid)
+      assert.equal(cash.current.value,null);assert.match(cash.error.value,/不一致/)
+    }finally{global.uni.request=real}
+  }
+  await cash.open(oid);check(cash)
   cash.amount.value='20.00';cash.method.value=0
-  await cash.record();check(cash)
+  const day=cash.day.value,prior=trace.length
+  cash.day.value='2099-02-31';await cash.record()
+  assert.equal(trace.length,prior);assert.match(cash.error.value,/收款时间/)
+  cash.day.value=day
+  // A confirmed POST is authoritative, including on the default non-wallet path.
+  // Simulate a failed order refresh, then delivery of a stale order from a different store.
+  async function readFault(action,state){
+    const send=global.uni.request,orderId=cash.current.value.order_id,settlementId=cash.current.value.settlement_id
+    let acknowledged=0,dropped=0,wrongStore=false
+    try{
+      global.uni.request=async args=>{
+        if(acknowledged&&args.method==='GET'&&new URL(args.url).pathname.endsWith('/staff/orders/'+orderId)){
+          if(!wrongStore){dropped++;throw Error('synthetic order refresh failure')}
+          const stale=await send(args);stale.data.data.order.store_id='42'
+          return stale
+        }
+        const reply=await send(args)
+        if(args.method==='POST'&&reply.statusCode>=200&&reply.statusCode<300)acknowledged++
+        return reply
+      }
+      await action()
+      for(const step of ['failed','stale']){
+        if(step==='stale'){wrongStore=true;await cash.refreshOriginal()}
+        assert.equal(acknowledged,1);assert.equal(dropped,1)
+        assert.equal(cash.posting.confirmed.value?.order_id,orderId)
+        assert.equal(cash.posting.confirmed.value?.settlement_id,settlementId)
+        assert.equal(cash.current.value?.settlement_status,state)
+        assert.ok(cash.posting.receipt.value);assert.match(cash.error.value,/回执已确认/)
+        assert.equal(cash.order.value,null)
+      }
+    }finally{global.uni.request=send}
+    await cash.refreshOriginal();check(cash)
+    assert.equal(cash.order.value.order.store_id,STORE)
+  }
+  await readFault(cash.record,'paid')
   assert.equal(cash.current.value.settlement_status,'paid')
   assert.deepEqual(await stock(),[3,0,3])
   await p.showOrders();check(p)
@@ -278,7 +331,7 @@ async function run(){
   await s.payProductOrder(id(due.at(-1)));check(cash)
   assert.equal(cash.current.value.final_receivable_amount,'0.00')
   cash.waiverReason.value='Fixture UI waiver'
-  await cash.waive();check(cash)
+  await readFault(cash.waive,'waived')
   assert.equal(cash.current.value.settlement_status,'waived')
   await w.openOrder(oid);check(w)
   await (await staffPage()).click('登记此商品实际退货')

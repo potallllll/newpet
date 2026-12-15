@@ -1,8 +1,8 @@
 import {computed,getCurrentScope,onScopeDispose,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {staffScope} from '../../../../shared/product-sales'
+import {isId,staffScope} from '../../../../shared/product-sales'
 import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
-import {equalsTotal,extendedMethods,newSettlementControls,settlementPosting} from './settlement-posting'
+import {equalsTotal,extendedMethods,matchesReceipt,newSettlementControls,settlementPosting} from './settlement-posting'
 
 type S=components['schemas']
 export const methods=['cash','wechat','alipay','other'] as const
@@ -62,6 +62,9 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
     lastAuthority=actual
   },{flush:'sync'})
   if(getCurrentScope())onScopeDispose(endAuthScope)
+  function originalStore(row:S['StaffOrder'],id:string){
+    return isId(id)&&row?.order?.order_id===id&&row.order.store_id===api.context.value?.staff_context?.store_id
+  }
   async function open(id:string,settlementId?:string){
     reset()
     if(!canAccess())return
@@ -71,42 +74,60 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
     try{
       const row=await api.call<S['StaffOrder']>('/staff/orders/'+id)
       if(seq!==generation)return
+      if(!originalStore(row,id))throw Error('订单或门店不一致，请重新打开原单。')
       const target=row.settlements.find(s=>settlementId?s.settlement_id===settlementId:s.settlement_scope==='whole_order')
       if(!target){
         if(!settlementId && row.order.order_type==='boarding'){if(seq===generation)order.value=row;return}
         throw new Error('此订单没有对应的结算记录。')
       }
+      if(!isId(target.settlement_id)||target.order_id!==id)throw Error('批次与原单不一致，请重新打开原单。')
       posting.bind({orderId:id,settlementId:target.settlement_id})
       const settlement=await api.call<S['Settlement']>('/staff/orders/'+id+'/settlements/'+target.settlement_id)
       if(seq!==generation)return
+      if(settlement?.order_id!==id||settlement.settlement_id!==target.settlement_id)throw Error('结算详情与原批次不一致，请重新打开原单。')
       order.value=row;applySettlement(settlement);posting.checkOriginal(settlement)
       const local=displayTime(new Date().toISOString())
       day.value=local.slice(0,10);time.value=local.slice(11,16)
     }catch(e){if(seq===generation)error.value=(e as Error).message}
     finally{if(seq===generation)busy.value=false}
   }
+  // The standard offline cashier receives the same authoritative settlement
+  // as the optional local wallet workflow. The order read may fail independently.
+  async function keepStandardReceipt(row:S['Settlement'],label:string){
+    posting.confirmed.value=row;posting.receipt.value=label
+    order.value=null;applySettlement(row)
+    await readConfirmed(row.order_id,row.settlement_id,row)
+  }
+  function validPaymentTime(when:string){
+    return !!day.value&&!!time.value&&Number.isFinite(Date.parse(when))&&Date.parse(when)<=Date.now()&&displayTime(when)===day.value+' '+time.value
+  }
   async function record(){
     if(enhanced())return recordEnhanced()
     const settlement=current.value,original=order.value
     if(!settlement || !original || busy.value || settlement.settlement_status!=='pending')return
+    if(settlement.coupon_instance_id){error.value='本批已锁券，不能绕过券锁收款。';return}
     const expected=settlement.final_receivable_amount
     if(!methods[method.value]){error.value='请选择实际收款渠道。';return}
     const received=moneyValue(amount.value)
     if(!received){error.value='请填写实际收到的金额，最多两位小数。';return}
     if(received==='0.00' || received!==expected){error.value='实收合计与应收不一致，请核对原单。';return}
-    if(!expected || !day.value || !time.value){error.value='请核对应收及实际收款时间。';return}
+    const when=day.value+'T'+time.value+':00+08:00'
+    if(!expected||!validPaymentTime(when)){error.value='请核对应收及实际收款时间。';return}
     const draft={day:day.value,time:time.value,method:method.value,amount:amount.value}
     const previous=generation
     busy.value=true;error.value=''
     const path='/staff/orders/'+original.order.order_id+'/settlements/'+settlement.settlement_id
     const body={order_amount_version:settlement.order_amount_version,final_receivable_amount:expected,
       payment_splits:[{payment_method:methods[method.value],payment_amount:received}],
-      payment_occurred_at:day.value+'T'+time.value+':00+08:00'}
-    const identity=[path,body]
+      payment_occurred_at:when}
+    const identity=[staffScope(api),path,body]
     let failure=''
     try{
-      await api.call<S['PaymentResult']>(path+'/payments','POST',body,key(identity))
+      const paid=await api.call<S['PaymentResult']>(path+'/payments','POST',body,key(identity))
+      if(previous!==generation)return
+      if(!matchesReceipt({kind:'record',orderId:original.order.order_id,settlementId:settlement.settlement_id,body},paid))throw Error('收款回执不一致，请核对原单。')
       key(identity,true)
+      return keepStandardReceipt(paid.settlement,'已核实原收款记录 '+paid.payment_record_id)
     }catch(e){failure=(e as Error).message}
     if(previous!==generation)return
     // A lost POST response may have committed. Show the original settlement before another attempt.
@@ -132,8 +153,11 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
     busy.value=true;error.value=''
     let failure=''
     try{
-      await api.call<S['Settlement']>(path,'POST',body,waiveKey(identity))
-      if(seq===generation)waiveKey(identity,true)
+      const waived=await api.call<S['Settlement']>(path,'POST',body,waiveKey(identity))
+      if(seq!==generation)return
+      if(!matchesReceipt({kind:'waive',orderId:row.order_id,settlementId:row.settlement_id,body},waived))throw Error('免单回执不一致，请核对原单。')
+      waiveKey(identity,true)
+      return keepStandardReceipt(waived,'已核实原免单记录')
     }catch(e){failure=(e as Error).message}
     if(seq!==generation)return
     // If the acknowledgement was lost, inspect the same settlement before allowing any retry.
@@ -206,7 +230,7 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
     if(parts.some(p=>!p||p==='0.00')){error.value='每种渠道须填写大于零的实收金额，最多两位小数。';return}
     if(!equalsTotal(parts as string[],expected)){error.value='实收合计与应收不一致，请核对原单。';return}
     const when=chosen.every(m=>m==='wallet')?null:day.value+'T'+time.value+':00+08:00'
-    if(when&&(!day.value||!time.value||!Number.isFinite(Date.parse(when))||Date.parse(when)>Date.now()||displayTime(when)!==day.value+' '+time.value)){
+    if(when&&!validPaymentTime(when)){
       error.value='请填写真实收款时间，不可晚于现在。';return
     }
     const body:S['PaymentConfirm']={order_amount_version:row.order_amount_version,final_receivable_amount:expected,
@@ -227,7 +251,9 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
   }
   async function readConfirmed(orderId:string,settlementId:string,confirmed:S['Settlement']){
     const target=posting.boundTarget()
-    if(!canAccess()||!target||target.orderId!==orderId||target.settlementId!==settlementId)return
+    if(!canAccess()||posting.confirmed.value!==confirmed)return
+    if(enhanced()?(!target||target.orderId!==orderId||target.settlementId!==settlementId)
+      :(current.value?.order_id!==orderId||current.value?.settlement_id!==settlementId))return
     const seq=generation,scope=authority()
     const live=()=>seq===generation&&canAccess()&&authority()===scope
       && posting.confirmed.value===confirmed
@@ -237,7 +263,8 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
       if(!live())return
       const row=await api.call<S['Settlement']>('/staff/orders/'+orderId+'/settlements/'+settlementId)
       if(!live())return
-      if(orderDetail.order.order_id!==orderId||row.order_id!==orderId||row.settlement_id!==settlementId
+      if(!originalStore(orderDetail,orderId)||!orderDetail.settlements.some(s=>s.order_id===orderId&&s.settlement_id===settlementId)
+          ||row.order_id!==orderId||row.settlement_id!==settlementId
           ||row.settlement_status!==confirmed.settlement_status){
         error.value='结算回执已确认，原单详情尚未同步，请再刷新。';return
       }
