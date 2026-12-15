@@ -107,6 +107,8 @@ FROM appointment WHERE store_id=? AND appointment_id=? FOR UPDATE
                     settlements.checkNoCouponLock(state.store(), state.settlement());
                     if (!action.from.equals(state.current().get("service_internal_status")))
                         throw new Fault(409, "STATE_CONFLICT");
+                    if (action == Transition.REOPEN)
+                        ActiveCare.enteringProgress(db, state.store(), state.current());
                     if (check != null) ServiceChecks.before(check, state.current().get("service_type").toString(), true);
                     db.write("""
 UPDATE service_record SET service_internal_status=?,service_record_version=service_record_version+1,
@@ -194,9 +196,11 @@ VALUES(?,?,?,'appointment.cancel_after_service','appointment',?,?,?,?,?,UTC_TIME
                     if (!"wash_groom".equals(state.root().get("order_type"))
                             || !Set.of("not_started", "in_progress", "completed").contains(state.current().get("service_internal_status")))
                         throw new Fault(409, "STATE_CONFLICT");
+                    ActiveCare.lockPet(db, state.store(), state.current().get("pet_id"));
                     var item = quickOrders.item(state.store(), itemId);
                     if (!"other".equals(item.get("business_item_category"))) throw Fault.bad();
                     settlements.checkNoCouponLock(state.store(), state.settlement());
+                    ActiveCare.addingToWash(db, state.store(), state.current(), itemId);
                     quickOrders.insertLine(state.store(), state.root().get("customer_id"), state.order(),
                             state.current().get("pet_id"), price, item);
                     var original = (BigDecimal) db.one("""

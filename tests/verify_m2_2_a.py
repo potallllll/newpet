@@ -150,6 +150,16 @@ def exercise(base, sql):
     assert added["settlements"][0]["original_receivable_amount"] == "65.00"
     assert added["settlements"][0]["final_receivable_amount"] == "60.00"
     assert added["settlements"][0]["manual_adjustment_amount"] == "-5.00"
+    # SVC-02: a new command key must not turn this live add-on into a second care workflow.
+    duplicate = {"customer_id": "910001", "entry_kind": "member",
+                 "items": [entry("910001", care, "15.00", {"check_kind": "independent_care",
+                                            "general": {"result": "no_obvious_issue"}})]}
+    post("createQuickServiceOrder", quick_path, join, "duplicate-active-care", duplicate,
+         want=409, error="STATE_CONFLICT")
+    assert get("getStaffService", service_path)["pre_service_check_items"] == CHECKS
+    assert get("getStaffOrder", order_path) == added
+    assert sql("SELECT COUNT(*) FROM service_record WHERE store_id=910001 AND store_pet_id=910001"
+               " AND service_type='other' AND service_internal_status='in_progress'") == "0"
 
     def complete(service_id, key, summary="已完成", actor=owner):
         path = f"/staff/service-records/{service_id}"

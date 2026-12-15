@@ -233,6 +233,7 @@ WHERE line.store_id=? AND line.order_item_id=? AND i.appointment_revision_id=(
                                 }
                                 var checks = input.get("pre_service_check_items");
                                 ServiceChecks.before(checks, before.get("service_type").toString());
+                                ActiveCare.enteringProgress(db, store, before);
                                 if (parent != null
                                         && "confirmed".equals(parent.get("appointment_status"))) {
                                     db.write(
