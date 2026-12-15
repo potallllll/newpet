@@ -23,9 +23,36 @@ export function imageMime(bytes:ArrayBuffer){
   throw new Error('请选择 JPEG、PNG 或 WebP 图片。')
 }
 
-export function servicePhotos(api:ReturnType<typeof miniapp>){
+export function validMediaRef(value:unknown):value is string{
+  return typeof value==='string' && value.length<=382 && /\S/.test(value) && Array.from(value).length<=191
+}
+export function dated(value:unknown):value is string{
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.test(value))return false
+  const day=value.slice(0,10),midnight=new Date(day+'T00:00:00Z')
+  return Number.isFinite(Date.parse(value))&&Number.isFinite(midnight.valueOf())&&midnight.toISOString().slice(0,10)===day
+}
+function uploadUrl(value:unknown):value is string{
+  // Validate without normalizing/rebuilding a signed capability. DNS-only fallback works in
+  // miniapp runtimes without URL; the issuer/gateway remains authoritative for scope and expiry.
+  if(typeof value!=='string'||/[^\x21-\x7E]|[\\#]/.test(value)||/%(?![a-f0-9]{2})/i.test(value))return false
+  const authority=/^https:\/\/([^/?#]+)/i.exec(value)?.[1]
+  const hostPort=authority?.match(/^(\[[a-f0-9:.]+\]|[a-z0-9.-]+)(?::(\d{1,5}))?$/i)
+  if(!hostPort || (hostPort[2]!==undefined && (+hostPort[2]<1 || +hostPort[2]>65535)))return false
+  const host=hostPort[1]
+  if(host.startsWith('[')){
+    try{return typeof URL!=='undefined' && !!new URL(value).hostname}catch{return false}
+  }
+  const name=host.replace(/\.$/,'')
+  if(name.length>253 || !name.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part)))return false
+  // Numeric hosts must have a canonical IPv4 form, not a browser-dependent short form.
+  return !/^[\d.]+$/.test(name) || (name.split('.').length===4
+    && name.split('.').every(part=>/^(0|[1-9]\d{0,2})$/.test(part)&&+part<=255))
+}
+
+export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>void=()=>{}){
   const drafts=ref<Record<string,Record<string,Draft>>>({})
   const key=actionKey()
+  const pickerTickets=new Map<string,Map<string,object>>()
   type Scope=readonly string[]
   let owner:Scope|null=null,epoch=0,disposed=false,preparing=false
 
@@ -39,15 +66,24 @@ export function servicePhotos(api:ReturnType<typeof miniapp>){
     return [user.platform_user_id,staff.store_id,staff.staff_id,staff.role_key,uni.getAccountInfoSync().miniProgram.appId || '',session]
   }
   const same=(a:Scope|null,b:Scope|null)=>!!a&&!!b&&a.every((value,i)=>value===b[i])
-  function reset(){++epoch;drafts.value={}}
+  function reset(){++epoch;drafts.value={};pickerTickets.clear()}
+  function moveScope(now:Scope|null){
+    const left=!!owner
+    owner=now;reset()
+    if(left)onScopeLost()
+  }
   function bindScope(){
     const now=activeScope()
-    if(now && !same(owner,now)){owner=now;reset()}
+    if(now&&!same(owner,now))moveScope(now)
     return now
   }
-  watch([api.phase,api.context],([phase])=>{
-    if(phase==='ready')bindScope()
-    else if(phase!=='checking'){owner=null;reset()}
+  watch([api.phase,api.context],([phase,context],[previous])=>{
+    if(phase==='ready'){
+      // boot() clears context synchronously before it sets checking. A resolved unassigned
+      // staff session, including a missing final DTO, is different and cannot keep old media.
+      if(context==null&&previous==='ready')return
+      if(!bindScope()&&owner)moveScope(null)
+    }else if(phase!=='checking'&&owner)moveScope(null)
   },{flush:'sync',immediate:true})
   if(getCurrentScope())onScopeDispose(()=>{disposed=true;owner=null;reset()})
   function captureScope(){
@@ -58,19 +94,35 @@ export function servicePhotos(api:ReturnType<typeof miniapp>){
   async function choose(id:string,group:Group,stage:Stage,isCurrent:()=>boolean){
     const active=captureScope()
     if(preparing||!active()||!isCurrent())return
-    let file
-    try{file=await uni.chooseImage({count:1,sourceType:['album','camera'],sizeType:['compressed']})}
-    catch(e){if(String((e as {errMsg?:string}).errMsg).includes('cancel'))return;throw e}
-    const path=file.tempFilePaths[0]
-    if(!path||preparing||!active()||!isCurrent())return
-    const slot=group+':'+stage
-    drafts.value[id]??={}
-    drafts.value[id][slot]={group,stage,attempt:{phase:'selected',path,uploadKey:key([id,slot],true)}}
+    const slot=group+':'+stage,previous=drafts.value[id]?.[slot]?.attempt
+    if(previous?.phase==='confirm')return
+    const tickets=pickerTickets.get(id)||new Map<string,object>()
+    const ticket={}
+    pickerTickets.set(id,tickets);tickets.set(slot,ticket)
+    try{
+      const file=await uni.chooseImage({count:1,sourceType:['album','camera'],sizeType:['compressed']})
+      const path=Array.isArray(file?.tempFilePaths)?file.tempFilePaths[0]:undefined
+      if(typeof path!=='string'||!path||preparing||!active()||!isCurrent()||pickerTickets.get(id)!==tickets
+        ||tickets.get(slot)!==ticket||drafts.value[id]?.[slot]?.attempt!==previous)return
+      drafts.value[id]??={}
+      drafts.value[id][slot]={group,stage,attempt:{phase:'selected',path,uploadKey:key([id,slot],true)}}
+    }catch(e){if(!String((e as {errMsg?:string}|null)?.errMsg).includes('cancel'))throw e}
+    finally{
+      if(pickerTickets.get(id)===tickets&&tickets.get(slot)===ticket){
+        tickets.delete(slot);if(!tickets.size)pickerTickets.delete(id)
+      }
+    }
+  }
+
+  function remove(id:string,group:Group,stage:Stage){
+    const slot=group+':'+stage,tickets=pickerTickets.get(id),row=drafts.value[id]
+    tickets?.delete(slot);if(!tickets?.size)pickerTickets.delete(id)
+    if(row){delete row[slot];if(!Object.keys(row).length)delete drafts.value[id]}
   }
 
   function mediaPath(id:unknown){
     // MediaId is opaque in the frozen contract, not necessarily a numeric database ID.
-    if(typeof id!=='string'||id.length>382||!/\S/.test(id)||Array.from(id).length>191||id==='.'||id==='..')
+    if(!validMediaRef(id)||id==='.'||id==='..')
       throw new Error('图片引用不合法。')
     return '/media/'+encodeURIComponent(id)+'/complete'
   }
@@ -81,6 +133,7 @@ export function servicePhotos(api:ReturnType<typeof miniapp>){
     const result:S['ServicePhoto'][]=[]
     const scoped=()=>{if(!active()||!isCurrent())throw new Error('服务或登录状态已切换，请重新打开。')}
     scoped()
+    pickerTickets.delete(id)
     preparing=true
     try{
       for(const [slot,file] of Object.entries(drafts.value[id] || {})){
@@ -97,7 +150,7 @@ export function servicePhotos(api:ReturnType<typeof miniapp>){
             {media_purpose:'service_photo',mime_type:mime,size_bytes:bytes.byteLength},selected.uploadKey)
           assertDraft()
           mediaPath(intent?.media_id)
-          if(typeof intent.upload_url!=='string'||!/^https:\/\//.test(intent.upload_url))throw new Error('图片上传地址无效。')
+          if(!uploadUrl(intent.upload_url)||!dated(intent.expires_at))throw new Error('图片上传授权响应无效。')
           // Once starting PUT, even an unsuccessful response may leave a staged object.
           // Keep only its original reference and confirmation key, not bytes, file path or URL.
           file.attempt={phase:'confirm',mediaId:intent.media_id,confirmKey:selected.uploadKey+'-verify'}
@@ -119,5 +172,5 @@ export function servicePhotos(api:ReturnType<typeof miniapp>){
       return result
     }finally{preparing=false}
   }
-  return {drafts,choose,prepare,reset,captureScope}
+  return {drafts,choose,remove,prepare,reset,captureScope}
 }

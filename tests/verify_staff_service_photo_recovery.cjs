@@ -27,12 +27,17 @@ async function compile(){
   assert.deepEqual(parsed.errors,[])
   assert.match(parsed.descriptor.template.content,/@click="completeSelected"/)
   const component=compileScript(parsed.descriptor,{id:'staff-recovery-callback'})
-  const callback=component.scriptSetupAst.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='completeSelected')
-  assert.ok(callback&&callback.async,'the actual page handler must be async')
-  const source=parsed.descriptor.scriptSetup.content.slice(callback.start,callback.end)
+  assert.match(parsed.descriptor.template.content,/@click="serviceEdit\('result'\)"/)
+  const source=['completeSelected','serviceEdit'].map(name=>{
+    const callback=component.scriptSetupAst.find(n=>n.type==='FunctionDeclaration'&&n.id.name===name)
+    assert.ok(callback&&callback.async,'the actual page handler must be async: '+name)
+    return parsed.descriptor.scriptSetup.content.slice(callback.start,callback.end)
+  }).join('\n')
   const out=await build({stdin:{contents:
     "export {serviceWork} from './apps/staff-miniapp/src/pages/index/service';export {miniapp} from './apps/shared/k2';"+
-    "export function callback(service,work,cashier){"+source+";return completeSelected}",
+    "export function callbacks(service,work,cashier){const serviceReason={value:''},settlement={value:null},serviceError=work.error;"+
+    "const businessLoaded={value:false},business={load(){throw Error('fixture must not request unrelated history')}};"+
+    source+";return {completeSelected,saveResult:()=>serviceEdit('result')}}",
     resolveDir:root,loader:'ts'},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(apiBase)}})
   const file=path.join(root,'tests','staff-photo-recovery-virtual.cjs'),mod=new Module(file,module)
@@ -42,7 +47,7 @@ async function compile(){
 let compiled
 async function setup({status='in_progress'}={}){
   const calls=[],writes=[],assetCommits=[],storageReads=[],fileReads=[],chosen=[],unexpected=[]
-  const queues={offer:[],put:[],verify:[],attach:[],image:[],read:[]}
+  const queues={offer:[],put:[],verify:[],attach:[],image:[],read:[],choose:[]}
   let credential=T,appId='stub-staff-app',identity=structuredClone(scopeUser)
   const entries=new Map(),found=new Map(),actions=new Map(),mediaOwner=new Map()
   const records=new Map([[A,view(A,status)],[B,view(B)]])
@@ -66,7 +71,7 @@ async function setup({status='in_progress'}={}){
     }}),
     async chooseImage(args){
       assert.deepEqual(args,{count:1,sourceType:['album','camera'],sizeType:['compressed']})
-      const f='fixture-image-'+(chosen.length+1);chosen.push(f);return {tempFilePaths:[f]}
+      const f='fixture-image-'+(chosen.length+1);chosen.push(f);return inject('choose',()=>({tempFilePaths:[f]}),{path:f})
     },
     async request(req){
       const url=new URL(req.url)
@@ -149,9 +154,9 @@ async function setup({status='in_progress'}={}){
   const {api,work}=scope.run(()=>{const api=compiled.miniapp('staff');return {api,work:compiled.serviceWork(api)}})
   await api.boot();await work.openService(A);work.abnormal.value=false
   const cashierReads=[]
-  const completeSelected=compiled.callback(work.record,work,{async open(id){cashierReads.push(id)}})
+  const handlers=compiled.callbacks(work.record,work,{async open(id){cashierReads.push(id)}})
   return {
-    work,api,calls,writes,assetCommits,fileReads,queues,records,found,chosen,completeSelected,cashierReads,
+    work,api,calls,writes,assetCommits,fileReads,queues,records,found,chosen,...handlers,cashierReads,
     stages:()=>calls.filter(c=>c.type!=='read').map(c=>c.type),
     steps:type=>calls.filter(c=>c.type===type),
     draft:(id=A,kind='skin',side='before')=>work.photoDrafts.value[id]?.[kind+':'+side]?.attempt,
@@ -349,7 +354,120 @@ async function main(){
     assert.deepEqual(f.writes[0].body.media,[]);assert.deepEqual(f.cashierReads,['81'])
     assert.equal(f.work.record.value.service_internal_status,'completed');assert.deepEqual(f.assetCommits,[])
   })
-  assert.equal(checks,21)
-  console.log('Staff service-photo recovery: 21/21 groups, in-memory uni only; no real files or calls')
+  await group('22 an outstanding picker cannot replace a photo after verification becomes uncertain',async f=>{
+    await f.work.choosePhoto('skin','before')
+    const gate=deferred();f.queues.choose.push(async normal=>{await gate.wait;return normal()})
+    const picking=f.work.choosePhoto('skin','before');await tick()
+    f.queues.verify.push(normal=>{normal();throw Error('synthetic confirm acknowledgement lost')})
+    await f.completeSelected();verifyOnly(f)
+    gate.release();await picking;verifyOnly(f)
+    await f.completeSelected();assert.equal(f.writes.length,1);sameConfirmation(f)
+    assert.deepEqual(f.stages(),['offer','put','verify','verify','attach'])
+  })
+  await group('23 explicit removal cancels the old slot selection, even if the picker returns later',async f=>{
+    await f.work.choosePhoto('skin','before')
+    const gate=deferred();f.queues.choose.push(async normal=>{await gate.wait;return normal()})
+    const picking=f.work.choosePhoto('skin','before');await tick()
+    f.work.removePhoto('skin','before');assert.equal(f.draft(),undefined)
+    gate.release();await picking;assert.equal(f.draft(),undefined)
+    await f.completeSelected();assert.deepEqual(f.stages(),['attach']);assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('24 latest explicit picker wins the slot; an earlier delayed selection is not uploaded',async f=>{
+    const gate=deferred();f.queues.choose.push(async normal=>{await gate.wait;return normal()})
+    const first=f.work.choosePhoto('skin','before');await tick()
+    await f.work.choosePhoto('skin','before')
+    const latest=f.draft().path;assert.equal(latest,f.chosen.at(-1))
+    gate.release();await first;assert.equal(f.draft().path,latest)
+    await f.completeSelected()
+    assert.deepEqual(f.fileReads,[latest]);assert.deepEqual(f.stages(),['offer','put','verify','attach'])
+  })
+  await group('25 unusable upload capabilities cannot advance the slot or attempt a PUT',async f=>{
+    await f.work.choosePhoto('skin','before')
+    const request=global.uni.request,attempted=[]
+    global.uni.request=async req=>{if(req.method==='PUT')attempted.push(req.url);return request(req)}
+    const bad=[
+      ...['https://','http://objects.fixture.invalid/a','https://me@objects.fixture.invalid/a','https://objects.fixture.invalid:0/a',
+        'https://objects.fixture.invalid:65536/a','https://objects..fixture.invalid/a','https://objects.fixture.invalid/a%QG',
+        'https://objects.fixture.invalid/a#fragment','https://objects.fixture.invalid/with space'].map(upload_url=>({upload_url})),
+      ...[undefined,'2032-02-31T02:45:00Z','2032-02-10T02:45:00','no date'].map(expires_at=>({expires_at})),
+    ]
+    for(const fields of bad){
+      f.queues.offer.push(normal=>{const r=normal();Object.assign(r.data.data,fields);return r})
+      await f.completeSelected();assert.equal(f.draft().phase,'selected');assert.deepEqual(f.cashierReads,[])
+    }
+    assert.deepEqual(attempted,[]);assert.ok(f.steps('offer').every(step=>step.key===f.steps('offer')[0].key))
+    await f.completeSelected();assert.equal(f.writes.length,1);assert.equal(attempted.length,1);assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('26 malformed completion projections fail closed without dropping the original verified slots',async f=>{
+    await f.work.choosePhoto('skin','before')
+    const mutators=[
+      x=>delete x.service_record_version,x=>{x.service_record_version='18446744073709551616'},
+      x=>{x.service_completed_at='invalid-time'},x=>delete x.service_started_at,x=>{x.order_item_id='92'},
+      x=>{x.media.push(payload('skin','before','999'))},
+      x=>{x.media.push(payload('skin','after',idFor(0)))},
+      x=>{x.media.push(payload('undefined-group','before','999'))},
+    ]
+    for(const mutate of mutators){
+      f.queues.attach.push(normal=>{const r=normal();mutate(r.data.data);return r})
+      await f.completeSelected();assert.deepEqual(f.cashierReads,[])
+      assert.deepEqual(f.draft(),{phase:'verified',mediaId:idFor(0)})
+    }
+    await f.completeSelected();assert.equal(f.writes.length,1);assert.equal(f.steps('verify').length,1)
+    const writes=f.steps('attach');assert.ok(writes.every(p=>JSON.stringify(p)===JSON.stringify(writes[0])))
+    assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('27 result PATCH requires the exact original service tuple in the attachment receipt',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.attach.push(normal=>{const r=normal();r.data.data.pet_id='102';return r})
+    await f.saveResult();assert.deepEqual(f.cashierReads,[])
+    assert.deepEqual(f.draft(),{phase:'verified',mediaId:idFor(0)})
+    await f.saveResult();assert.equal(f.writes.length,1);assert.equal(f.steps('verify').length,1)
+    assert.deepEqual(f.steps('attach')[0],f.steps('attach')[1]);assert.deepEqual(f.cashierReads,['81'])
+  },{status:'completed'})
+  await group('28 valid attachment ACK but wrong pet in post-write detail cannot authorize original checkout',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.read.push(normal=>{const r=normal();r.data.data.pet_id='102';return r})
+    await f.completeSelected();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,[])
+    assert.deepEqual(f.work.photoDrafts.value,{});assert.equal(f.work.record.value,null)
+    assert.match(f.work.error.value,/暂时无法核对原服务/)
+  })
+  await group('29 same-token loss of staff assignment clears old record and drafts across the next valid boot',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.verify.push(normal=>{normal();throw Error('synthetic lost response')})
+    await f.completeSelected();verifyOnly(f)
+    const request=global.uni.request
+    global.uni.request=async req=>req.url.endsWith('/auth/session')?{statusCode:200,data:{data:{
+      platform_user_id:'51',entry_mode:'customer',staff_context:null}}}:request(req)
+    await f.scopedRefresh();assert.deepEqual(f.work.photoDrafts.value,{});assert.equal(f.work.record.value,null)
+    await f.completeSelected();assert.deepEqual(f.cashierReads,[]);assert.deepEqual(f.writes,[])
+    global.uni.request=request;await f.scopedRefresh();await f.select();assert.equal(f.draft(),undefined)
+    await f.completeSelected();assert.deepEqual(f.writes[0].body.media,[]);assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('30 actual save-result callback cannot navigate after a legitimate reopen seen in the latest detail',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.read.push(normal=>{const r=normal();Object.assign(r.data.data,{service_internal_status:'in_progress',
+      service_record_version:'5',service_completed_at:null});return r})
+    await f.saveResult();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,[])
+    assert.equal(f.work.record.value.service_internal_status,'in_progress');assert.deepEqual(f.work.photoDrafts.value,{})
+  },{status:'completed'})
+  await group('31 stale read-back version cannot authorize a completed result even with the same service identity',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.read.push(normal=>{const r=normal();r.data.data.service_record_version='2';return r})
+    await f.saveResult();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,[]);assert.equal(f.work.record.value,null)
+    assert.match(f.work.error.value,/暂时无法核对原服务/)
+  },{status:'completed'})
+  await group('32 malformed optional inspection detail may not navigate; a valid frozen precheck still renders',async f=>{
+    await f.work.choosePhoto('skin','before')
+    const check={result:'no_obvious_issue',tags:['观察正常']}
+    const pre={check_kind:'wash_groom',skin:check,ears:check,eyes:check,mouth:check,nails:check,coat:check}
+    f.queues.read.push(normal=>{const r=normal();r.data.data.pre_service_check_items={...pre,skin:{...check,tags:'bad-tags-field'}};return r})
+    await f.completeSelected();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,[])
+    assert.equal(f.work.record.value,null)
+    f.queues.read.push(normal=>{const r=normal();r.data.data.pre_service_check_items=pre;return r})
+    await f.select();assert.equal(f.work.record.value.service_internal_status,'completed')
+    assert.deepEqual(f.work.checks.value.skin,check);assert.deepEqual(f.cashierReads,[])
+  })
+  assert.equal(checks,32)
+  console.log('Staff service-photo recovery: 32/32 groups, in-memory uni only; no real files or calls')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

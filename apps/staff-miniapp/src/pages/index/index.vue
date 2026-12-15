@@ -728,7 +728,7 @@ async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
     if(!(await uni.showModal({title:titles[action]})).confirm)return
   }
   if(service.value?.service_record_id!==row.service_record_id)return
-  if(await work.edit(action,{audit_reason:reason})){
+  if(await work.edit(action,{audit_reason:reason}) && (action!=='result'||work.completedHere(row))){
     serviceReason.value='';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
   }
