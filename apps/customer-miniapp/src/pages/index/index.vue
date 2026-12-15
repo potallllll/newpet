@@ -50,26 +50,47 @@
       </view>
       <view v-if="shop" class="card">
         <view class="heading">提交预约</view>
-        <picker :range="['洗护','美容','寄养']" @change="setType">{{ types[kind] }}</picker>
-        <checkbox-group @change="selected=$event.detail.value">
-          <label v-for="pet in pets" :key="pet.pet_id" class="row"><checkbox :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/>{{ pet.pet_name }}</label>
-        </checkbox-group>
-        <template v-if="kind!=='boarding'">
-          <picker v-for="pet in chosen" :key="pet.pet_id" :range="options" range-key="service_item_name" @change="choices[pet.pet_id]=options[$event.detail.value]?.service_item_id">
-            {{ pet.pet_name }} · {{ serviceLabel(pet.pet_id) }}
-          </picker>
+        <view v-if="submittedId && !busy" class="notice">
+          <template v-if="appointment?.appointment_id===submittedId">
+            <view v-if="submittedPending">预约申请已提交，等待门店确认；实际到店时间以门店确认结果为准</view>
+            <view v-else>原申请当前状态：{{statusLabel(appointment.appointment_status)}}</view>
+          </template>
+          <view v-else-if="detailRetry">预约申请已提交，暂时无法读取这笔预约的状态。请核对原申请，不要重复提交。</view>
+        </view>
+        <view v-if="detailRetry && !busy" class="notice">
+          <view v-if="!submittedId">暂时无法核对这笔预约的状态。请重新查看原预约。</view>
+          <button class="secondary" :disabled="busy" @click="reopenAppointment">重新查看这笔预约</button>
+        </view>
+        <view v-if="appointmentPending" id="appointment-recovery">
+          <view>这次预约的提交结果待核对</view>
+          <view>先查看本店预约。列表里暂时没看到，不能说明没有提交成功。</view>
+          <button class="secondary" :disabled="busy" @click="loadOwnAppointments()">查看本店预约核对</button>
+          <button class="secondary" :disabled="busy" @click="retryAppointment">按原申请重试</button>
+          <view>重试只会发送原申请。如果仍无法核对，请联系门店，不要重新填写提交。</view>
+        </view>
+        <template v-else>
+          <picker :range="['洗护','美容','寄养']" @change="setType">{{ types[kind] }}</picker>
+          <checkbox-group @change="selected=$event.detail.value">
+            <label v-for="pet in pets" :key="pet.pet_id" class="row"><checkbox :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/>{{ pet.pet_name }}</label>
+          </checkbox-group>
+          <template v-if="kind!=='boarding'">
+            <picker v-for="pet in chosen" :key="pet.pet_id" :range="options" range-key="service_item_name" @change="choices[pet.pet_id]=options[$event.detail.value]?.service_item_id">
+              {{ pet.pet_name }} · {{ serviceLabel(pet.pet_id) }}
+            </picker>
+          </template>
+          <picker mode="date" :value="day" @change="day=$event.detail.value">到店日期　{{ day || '请选择' }}</picker>
+          <picker mode="time" :value="time" @change="time=$event.detail.value">到店时间　{{ time || '请选择' }}</picker>
+          <template v-if="kind==='boarding'">
+            <picker mode="date" :value="endDay" @change="endDay=$event.detail.value">离店日期　{{ endDay || '请选择' }}</picker>
+            <picker mode="time" :value="endTime" @change="endTime=$event.detail.value">离店时间　{{ endTime || '请选择' }}</picker>
+          </template>
+          <textarea v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
+          <button :disabled="busy" @click="submit">提交给门店确认</button>
         </template>
-        <picker mode="date" :value="day" @change="day=$event.detail.value">到店日期　{{ day || '请选择' }}</picker>
-        <picker mode="time" :value="time" @change="time=$event.detail.value">到店时间　{{ time || '请选择' }}</picker>
-        <template v-if="kind==='boarding'">
-          <picker mode="date" :value="endDay" @change="endDay=$event.detail.value">离店日期　{{ endDay || '请选择' }}</picker>
-          <picker mode="time" :value="endTime" @change="endTime=$event.detail.value">离店时间　{{ endTime || '请选择' }}</picker>
-        </template>
-        <textarea v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
-        <button :disabled="busy" @click="submit">提交给门店确认</button>
       </view>
       <view v-if="shop" class="card">
         <view class="heading">我的预约</view>
+        <text v-if="apptListError" class="notice">{{apptListError}}</text>
         <button class="secondary" @click="loadOwnAppointments()">查看本店预约</button>
         <button v-for="row in ownAppointments" :key="row.appointment_id" class="secondary" @click="readBack(row.appointment_id)">
           {{displayTime(row.confirmed_start_at || row.requested_start_at)}} · {{statusLabel(row.appointment_status)}}
@@ -197,10 +218,11 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,computed,watch,nextTick} from 'vue'
+import {ref,computed,watch,nextTick,getCurrentScope,onScopeDispose} from 'vue'
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
+import {appointmentSubmission,readableAppointment,readableAppointmentList} from './appointment-submit'
 import K2Login from '../../components/K2Login.vue'
 import {ownBoarding} from './boarding'
 import BoardingSnacks from './BoardingSnacks.vue'
@@ -227,6 +249,7 @@ const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:ch
 const showReschedule=ref(false),replacePets=ref(false),changePets=ref<string[]>([]),changeItems=ref<Record<string,string>>({})
 const ownAppointments=ref<S['AppointmentSummary'][] >([]),apptCursor=ref<string|null>(null)
 const editing=ref<S['OwnerPet']|null>(null)
+const apptListError=ref('')
 let apptSeq=0
 
 const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
@@ -239,6 +262,7 @@ const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][
 const billServices=ref<string[]>([])
 const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const currentStore=()=>shop.value?.store_id || ''
+const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
 const shopRecommendations=ref<S['ProductPublic'][] >([])
@@ -379,7 +403,7 @@ async function openTargetService(){
   const t=target;target=null;await readService(t.store,t.id)
 }
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
-const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref('wash'),adding=ref(false),busy=ref(false),error=ref('')
+const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref<S['AppointmentType']>('wash'),adding=ref(false),busy=ref(false),error=ref('')
 const selected=ref<string[]>([]),choices=ref<Record<string,string>>({})
 const speciesName:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
 const types:Record<string,string>={wash:'洗护',groom:'美容',boarding:'寄养'}
@@ -417,14 +441,19 @@ async function cancelAppointment(){
   if((await uni.showModal({title:'取消这笔预约？'})).confirm)await appointmentAction('cancel')
 }
 async function loadOwnAppointments(more=false){
-  const store=shop.value?.store_id,user=context.value?.platform_user_id
-  if(!store || !user || (more && !apptCursor.value))return
+  const store=currentStore(),user=context.value?.platform_user_id,cursor=more?apptCursor.value:null
+  if(!store || !user || phase.value!=='ready' || (more && !cursor))return
   const seq=++apptSeq
+  const current=()=>seq===apptSeq && context.value?.platform_user_id===user && currentStore()===store && phase.value==='ready'
+  apptListError.value=''
   try{
-    const result=await api.call<S['AppointmentList']>('/customer/stores/'+store+'/appointments'+(more?'?cursor='+encodeURIComponent(apptCursor.value!):''))
-    if(seq!==apptSeq || context.value?.platform_user_id!==user || store!==shop.value?.store_id)return
-    ownAppointments.value=more?[...ownAppointments.value,...result.items]:result.items;apptCursor.value=result.next_cursor
-  }catch(e){if(seq===apptSeq)error.value=(e as Error).message}
+    const page=await api.call<S['AppointmentList']>('/customer/stores/'+store+'/appointments'+(cursor?'?cursor='+encodeURIComponent(cursor):''))
+    if(!current())return
+    if(!readableAppointmentList(page,store,cursor))throw new Error('Invalid appointment list')
+    const rows=more?[...ownAppointments.value,...page.items]:page.items
+    if(new Set(rows.map(row=>row.appointment_id)).size!==rows.length)throw new Error('Duplicate appointment')
+    ownAppointments.value=rows;apptCursor.value=page.next_cursor
+  }catch{if(current())apptListError.value='暂时无法核对本店预约，请重新查看。'}
 }
 function editPet(row:S['OwnerPet']){
   editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
@@ -432,18 +461,18 @@ function editPet(row:S['OwnerPet']){
 function resetPetForm(){
   editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
 }
-const petKey=actionKey(),bookingKey=actionKey()
+const petKey=actionKey()
 let shopLoad=0,loadedUser='',requestedShop=''
 function serviceLabel(pet:string){
   const item=options.value.find(s=>s.service_item_id===choices.value[pet])
   return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
 }
-function setType(e:any){kind.value=['wash','groom','boarding'][Number(e.detail.value)];choices.value={}}
+function setType(e:any){const type=(['wash','groom','boarding'] as const)[Number(e.detail.value)];if(type){kind.value=type;choices.value={}}}
 async function loadShop(id:string){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
-    closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptCursor.value=null;ownAppointments.value=[]
+    closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptListError.value='';apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
   const version=++shopLoad
@@ -454,19 +483,40 @@ async function loadShop(id:string){
 }
 async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
+// Failed details retain only their same-store reference. A reference is not a submission receipt.
+const submittedId=ref('')
+const submittedPending=computed(()=>appointment.value?.appointment_status==='pending')
+const detailRetry=ref<{store:string,id:string}|null>(null)
+watch([currentStore,phase,()=>context.value?.platform_user_id],()=>{
+  submittedId.value='';detailRetry.value=null
+},{flush:'sync'})
+function clearAppointmentDetail(){
+  appointment.value=null;linkedServices.value=[];showReschedule.value=false;changeError.value=''
+}
 let readBackSeq=0
+if(getCurrentScope())onScopeDispose(()=>{readBackSeq++})
 async function readBack(apptId?:string){
+  const user=context.value?.platform_user_id
+  if(!user || phase.value!=='ready')return false
+  const target=apptId?{store:currentStore(),id:apptId}:detailRetry.value ||
+    (submittedId.value?{store:currentStore(),id:submittedId.value}:uni.getStorageSync(receipt()))
+  if(!isId(target?.store) || !isId(target?.id) || (requestedShop && requestedShop!==target.store))return false
+  const store=target.store,id=target.id
   const seq=++readBackSeq
-  if(!context.value)return false
-  const user=context.value.platform_user_id
-  const refId=apptId?{store:shop.value?.store_id,id:apptId}:uni.getStorageSync(receipt())
-  if(!refId?.store || !refId?.id)return
+  const current=()=>seq===readBackSeq && phase.value==='ready' && context.value?.platform_user_id===user
+    && (!requestedShop || requestedShop===store)
+  if(submittedId.value!==id)submittedId.value=''
+  detailRetry.value=null
+  clearAppointmentDetail()
   try{
-    const {data:current,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
-    if(seq===readBackSeq && context.value?.platform_user_id===user && (!requestedShop || requestedShop===refId.store)){
-      appointment.value=current;linkedServices.value=ids;showReschedule.value=false;uni.setStorageSync(receipt(),refId);return true
+    const {data:detail,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+store+'/appointments/'+id,'/customer/stores/'+store)
+    if(current() && detail?.store_id===store && detail.appointment_id===id && readableAppointment(detail)){
+      appointment.value=detail;linkedServices.value=ids
+      try{uni.setStorageSync(receipt(),{store,id})}catch{/* Optional last-opened reference must not invalidate a verified detail. */}
+      return true
     }
-  }catch(e){if(seq===readBackSeq)error.value=(e as Error).message}
+  }catch{/* All detail failures leave the same read-only fallback; do not display raw replies. */}
+  if(current())detailRetry.value={store,id}
   return false
 }
 async function loadPrivate(){
@@ -501,7 +551,7 @@ async function login(){await safe(async()=>{await api.login();await loadPrivate(
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function signOut(){clearResult();closeProducts();await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
+watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
@@ -513,19 +563,30 @@ function savePet(){return safe(async()=>{
   await loadPrivate();selected.value=[...new Set([...selected.value,pet.pet_id])]
 })}
 function submit(){return safe(async()=>{
+  if(appointmentPending.value)return
   if(!shop.value || !chosen.value.length || !day.value || !time.value)throw new Error('请选择宠物及到店时间。')
   if(kind.value!=='boarding' && chosen.value.some(p=>!options.value.some(s=>s.service_item_id===choices.value[p.pet_id]))) throw new Error('请为每只宠物选择服务项目。')
   if(kind.value==='boarding' && (!endDay.value || !endTime.value))throw new Error('请选择离店时间。')
-  const body={appointment_type:kind.value,requested_start_at:day.value+'T'+time.value+':00+08:00',
+  const body:S['AppointmentInput']={appointment_type:kind.value,requested_start_at:day.value+'T'+time.value+':00+08:00',
     items:chosen.value.map(p=>({pet_id:p.pet_id,...(kind.value!=='boarding'?{service_item_id:choices.value[p.pet_id]}:{})})),
     ...(kind.value==='boarding'?{boarding_checkout_at:endDay.value+'T'+endTime.value+':00+08:00'}:{}),
     ...(note.value.trim()?{special_request:note.value.trim()}:{})}
-  const store=shop.value.store_id
-  const result=await api.call<S['AppointmentSummary']>('/customer/stores/'+store+'/appointments','POST',body,bookingKey({store,body}))
-  uni.setStorageSync(receipt(),{store,id:result.appointment_id});bookingKey({store,body},true)
-  selected.value=[];note.value='';await readBack()
-  uni.showToast({title:'已提交，等待门店确认',icon:'none'})
+  submittedId.value=''
+  await showAppointmentReceipt(await booking.start(body),false)
 })}
+function retryAppointment(){return safe(async()=>{await showAppointmentReceipt(await booking.retry(),true)})}
+async function showAppointmentReceipt(result:Awaited<ReturnType<typeof booking.start>>,retry:boolean){
+  if(!result?.current())return
+  try{uni.setStorageSync(receipt(),{store:result.store,id:result.id})}catch{/* Still open the verified exact ID. */}
+  selected.value=[];note.value=''
+  submittedId.value=result.id
+  if(await readBack(result.id) && result.current() && submittedId.value===result.id){
+    uni.showToast({title:retry || !submittedPending.value?'已核实原申请，请查看当前状态':'已提交，等待门店确认',icon:'none'})
+  }
+}
+function reopenAppointment(){
+  return safe(async()=>{if(detailRetry.value?.store===currentStore())await readBack(detailRetry.value.id)})
+}
 function suspendResult(){pageVisible=false;clearResult()}
 onHide(suspendResult)
 onUnload(suspendResult)
