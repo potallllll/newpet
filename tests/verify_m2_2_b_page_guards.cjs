@@ -13,6 +13,111 @@ function source(relative){
   const m=new Module(file,module);m.paths=Module._nodeModulePaths(root);m._compile(code,file+'.test.cjs')
   return m.exports
 }
+// Either an unread query or a read acknowledgement can arrive last. Simulate
+// each order explicitly rather than relying on mobile or CI scheduling.
+async function checkInboxOrdering(messageInbox){
+  const msg=id=>({message_id:String(id),read_status:false,jump_target:null,created_at:'2025-01-05T03:00:00Z'})
+  const page=(items,next_cursor=null)=>({items,next_cursor})
+  const context=ref({entry_mode:'customer',platform_user_id:'1'})
+  const ack={acknowledged:true},errors=[]
+  for(const all of [false,true]){
+    let release,counts=0
+    const posted=[]
+    const box=messageInbox({context,call:async(p,m)=>{
+      if(m==='POST'){posted.push(p);return ack}
+      if(p.includes('unread_only')&&++counts===1)
+        return new Promise(done=>{release=()=>done(page([msg(1),msg(2)]))})
+      return page([msg(1),msg(2)].map(r=>({...r,read_status:posted.includes('/messages/'+r.message_id+'/read?store_id=10')})))
+    }},()=> '10',async()=>true)
+    const old=box.count()
+    await box.list()
+    if(all)await box.markAll()
+    else assert.ok(await box.open(msg(1)))
+    release();await old
+    assert.equal(posted.length,all?2:1)
+    assert.equal(box.rows.value.filter(r=>!r.read_status).length,all?0:1)
+    if(box.unreadCount.value!==(all?0:1))errors.push('stale unread page after '+(all?'mark all':'single read'))
+  }
+  {
+    // A server-side read can precede its response. A newer count already
+    // excludes that message: subtracting it again would hide the other one.
+    let release
+    const box=messageInbox({context,call:async(p,m)=>{
+      if(m==='POST')return new Promise(done=>{release=()=>done(ack)})
+      return page(p.includes('unread_only')?[msg(2)]:[msg(1),msg(2)])
+    }},()=> '10',async()=>true)
+    await box.list()
+    const reading=box.open(msg(1))
+    await box.count();assert.equal(box.unreadCount.value,1)
+    release();await reading
+    if(box.unreadCount.value!==1)errors.push('ack double-decremented a fresher count')
+  }
+  for(const unread of [false,true]){
+    let releaseRead,releasePage,gets=0
+    const box=messageInbox({context,call:async(p,m)=>{
+      if(m==='POST')return new Promise(done=>{releaseRead=()=>done(ack)})
+      if(++gets===1)return page([msg(1),msg(2)])
+      return new Promise(done=>{releasePage=()=>done(page([msg(1),msg(2)]))})
+    }},()=> '10',async()=>true)
+    box.unread.value=unread;await box.list()
+    const reading=box.open(msg(1)),refresh=box.list()
+    releaseRead();await reading
+    releasePage();await refresh
+    const first=box.rows.value.find(r=>r.message_id==='1')
+    if(unread?!!first:first?.read_status!==true)errors.push('stale refresh in '+(unread?'unread':'all'))
+    assert.equal(box.rows.value.find(r=>r.message_id==='2').read_status,false)
+  }
+  {
+    const cursors=['A','B','A']
+    let requests=0
+    const box=messageInbox({context,call:async()=>page([msg(++requests)],cursors.shift()??null)},()=> '10',async()=>true)
+    await box.list();await box.list(true);await box.list(true)
+    if(box.next.value!==null||!box.error.value||box.rows.value.length!==2)errors.push('cycle across manual pages')
+    await box.list();assert.equal(box.error.value,'');assert.equal(box.rows.value.length,1)
+  }
+  {
+    // A capped badge needs another page after a read; decrementing 100
+    // would render "99" although a 101st unread exists.
+    let rows=Array.from({length:101},(_,n)=>msg(n+1)),posts=0
+    const box=messageInbox({context,call:async(p,m)=>{
+      if(m==='POST'){posts++;rows=rows.slice(1);return ack}
+      if(!p.includes('unread_only'))return page(rows.slice(0,2))
+      const start=Number(new URL(p,'http://127.0.0.1').searchParams.get('cursor')||'0')
+      return page(rows.slice(start,start+50),rows.length>start+50?String(start+50):null)
+    }},()=> '10',async()=>true)
+    await box.count();await box.list()
+    assert.equal(box.unreadCount.value,100);assert.ok(await box.open(msg(1)))
+    await new Promise(done=>setImmediate(done))
+    assert.equal(box.unreadCount.value,100);assert.equal(posts,1)
+  }
+  {
+    // An ambiguous response is not evidence of a read. Only a confirmed
+    // replay with the original key may affect a refresh or pending badge.
+    const keys=[]
+    const box=messageInbox({context,call:async(p,m,b,k)=>{
+      if(m==='POST'){keys.push(k);return keys.length===1?{acknowledged:false}:ack}
+      return page([msg(1)])
+    }},()=> '10',async()=>true)
+    await box.count();await box.list()
+    assert.equal(await box.open(msg(1)),false)
+    assert.equal(box.unreadCount.value,1);assert.equal(box.rows.value[0].read_status,false)
+    assert.ok(await box.open(msg(1)))
+    assert.equal(box.unreadCount.value,0);assert.equal(box.rows.value[0].read_status,true)
+    assert.ok(keys[0]);assert.equal(keys.length,2);assert.equal(keys[0],keys[1])
+  }
+  {
+    // No badge should survive a scope switch or a rejected load.
+    let shop='10',release
+    const box=messageInbox({context,call:async(p)=>{
+      if(p.includes('store_id=10'))return new Promise(done=>{release=()=>done(page([msg(1)]))})
+      throw Error('badge unavailable')
+    }},()=>shop,async()=>true)
+    const old=box.count();shop='11';box.reset();await box.count();release();await old
+    assert.equal(box.unreadCount.value,null)
+  }
+  assert.deepEqual(errors,[])
+  console.log('PASS mailbox: late unread snapshots, late read acknowledgements, refresh order, cursor cycles and scope reset.')
+}
 async function run(){
   const {localClock,toInstant,nights,baseFee}=source('apps/shared/boarding-clock.ts')
   const a='2026-01-01 ',b='2026-01-02 '
@@ -120,6 +225,7 @@ async function run(){
   assert.deepEqual(issues,[])
   selected='';listing=inbox.list();finish({items:[],next_cursor:null});await listing
   assert.ok(!requests.at(-1)[1].includes('store_id='))
+  await checkInboxOrdering(messageInbox)
   console.log('PASS production Vue state: Beijing cutoff incl. milliseconds/leap-day, exact fen arithmetic, stale store response dropped, mandatory intake and positive daily rate.')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
