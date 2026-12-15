@@ -209,6 +209,27 @@ async function run(){
   assert.equal(status(p.order.value),'pending')
   const oid=delayed.id
 
+  const biz=s.business
+  await biz.select('orders');check(biz)
+  assert.ok(biz.next.value&&biz.orders.value.length===15)
+  await biz.load(true);check(biz);assert.equal(biz.orders.value.length,30)
+  const end=trace.length
+  biz.filterPhone.value='19900000001'
+  assert.equal(biz.next.value,null,'a changed filter invalidates the old business cursor')
+  assert.equal(biz.orders.value.length,0)
+  await biz.load(true);assert.equal(trace.length,end)
+  const beforePhone=global.uni.request
+  try{
+    global.uni.request=async args=>{
+      const res=await beforePhone(args)
+      if(args.url.includes('/staff/customers?'))biz.filterPhone.value='different filter'
+      return res
+    }
+    await biz.load()
+  }finally{global.uni.request=beforePhone}
+  assert.equal(trace.length,end+1,'stale phone lookup cannot cause a second query')
+  assert.equal(biz.loaded.value,false);assert.equal(biz.busy.value,false)
+  biz.reset();assert.equal(biz.filterPhone.value,'')
   await s.showProductOrders();check(w)
   const pending=w.groups.value.pending,due=w.groups.value.due,history=w.groups.value.history
   assert.equal(pending.length,52)
