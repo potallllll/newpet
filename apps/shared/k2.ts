@@ -85,9 +85,17 @@ export function miniapp(audience: Audience) {
   let authBusy = false
   const rebindKey = actionKey()
 
+  function forgetSession(){
+    // The server has already rejected or revoked this credential. Device storage failure
+    // must not leave the user looking at an authenticated page.
+    generation++;challenge='';context.value=null;phase.value='login'
+    try{uni.removeStorageSync(storage)}catch{message.value='请重新登录。'}
+  }
+
   async function call<T>(path: string, method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE' = 'GET', body?: unknown, key?: string,
                          credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void,
                          ifMatchVersion?: string): Promise<T> {
+    const started=generation
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
     const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
     if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
@@ -112,9 +120,11 @@ export function miniapp(audience: Audience) {
       const until = !after ? NaN : /^\d+$/.test(after) ? Date.now()+Number(after)*1000 : Date.parse(after)
       const error = new ApiError(res.statusCode, packet?.code || 'REQUEST_FAILED', packet?.detail,
         Number.isFinite(until) ? until : undefined,provesProblem(res.data,res.statusCode,res.header||{}))
-      if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) &&
-          credential && credential === uni.getStorageSync(storage)) {
-        generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'; message.value=error.message
+      if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) && credential) {
+        let current:boolean
+        try{current=credential===uni.getStorageSync(storage)}
+        catch{current=started===generation && credential!==challenge}
+        if(current){forgetSession();message.value=error.message}
       }
       throw error
     }
@@ -138,19 +148,22 @@ export function miniapp(audience: Audience) {
   async function boot() {
     const current=++generation
     context.value=null; message.value=''
-    if (!uni.getStorageSync(storage)) {
+    let credential:string
+    try{credential=uni.getStorageSync(storage)}
+    catch{phase.value='retry';message.value='暂时无法读取登录信息，请重试。';return}
+    if (!credential) {
       if (!challenge) phase.value='login'
       return
     }
     phase.value='checking'
     try {
-      const result = await call<Schema['UserContext']>('/auth/session')
+      const result = await call<Schema['UserContext']>('/auth/session','GET',undefined,undefined,credential)
       if(current!==generation)return
       if(!usableSession(result))throw Error('未能确认账号或门店信息，请重试。')
       context.value=result; phase.value='ready'
     } catch(e) {
       if(current!==generation)return
-      phase.value=uni.getStorageSync(storage)?'retry':'login'
+      phase.value='retry'
       message.value=(e as Error).message
     }
   }
@@ -195,7 +208,7 @@ export function miniapp(audience: Audience) {
   }
   async function logout(){
     await call('/auth/session','DELETE')
-    generation++;challenge='';uni.removeStorageSync(storage);context.value=null;phase.value='login'
+    forgetSession()
   }
   async function all<T>(path:string):Promise<T[]> {
     const result:T[]=[],seen=new Set<string>()

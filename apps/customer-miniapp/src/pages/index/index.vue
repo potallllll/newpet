@@ -343,7 +343,9 @@ onLoad((options:any)=>{
 })
 let serviceRead=0,resultToken='',pageVisible=true
 const photoEpoch=ref(0),albumPet=ref('')
-const customerToken=()=>uni.getStorageSync('newpet:customer:token')||''
+const customerToken=()=>{
+  try{return uni.getStorageSync('newpet:customer:token')||''}catch{return ''}
+}
 const photoScope=computed<PhotoScope|null>(()=>{
   const row=ownResult.value,user=context.value
   if(!isWashResult(row)||phase.value!=='ready'||user?.entry_mode!=='customer'||!resultStore.value||
@@ -483,6 +485,9 @@ async function loadShop(id:string){
 }
 async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
+function lastAppointment(){
+  try{return uni.getStorageSync(receipt())}catch{return null}
+}
 // Failed details retain only their same-store reference. A reference is not a submission receipt.
 const submittedId=ref('')
 const submittedPending=computed(()=>appointment.value?.appointment_status==='pending')
@@ -499,7 +504,7 @@ async function readBack(apptId?:string){
   const user=context.value?.platform_user_id
   if(!user || phase.value!=='ready')return false
   const target=apptId?{store:currentStore(),id:apptId}:detailRetry.value ||
-    (submittedId.value?{store:currentStore(),id:submittedId.value}:uni.getStorageSync(receipt()))
+    (submittedId.value?{store:currentStore(),id:submittedId.value}:lastAppointment())
   if(!isId(target?.store) || !isId(target?.id) || (requestedShop && requestedShop!==target.store))return false
   const store=target.store,id=target.id
   const seq=++readBackSeq

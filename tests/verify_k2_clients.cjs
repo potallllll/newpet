@@ -154,6 +154,26 @@ async function main() {
     }
     try{await api.all('/staff/appointments')}catch{aborted=true}
     expect(aborted&&pages===3,'repeated page cursor must stop before the fourth request')
+    global.uni.request=original
+    const {getStorageSync:read,removeStorageSync:remove}=global.uni
+    try{
+      global.uni.getStorageSync=k=>{if(k==='newpet:staff:token')throw Error('synthetic token read failure');return read(k)}
+      let unhandled=false
+      try{await api.boot()}catch{unhandled=true}
+      expect(!unhandled && api.phase.value==='retry'&&!api.context.value&&!!api.message.value,
+        'storage failure on a foreground refresh must remain retryable')
+      global.uni.getStorageSync=read
+      await api.boot()
+      expect(api.phase.value==='ready','a recovered read must restore the session')
+      global.uni.removeStorageSync=k=>{if(k==='newpet:staff:token')throw Error('synthetic token removal failure');remove(k)}
+      // A genuine expired credential must clear private state even on disk errors.
+      storage.set('newpet:staff:token','X'.repeat(43))
+      await api.boot()
+      expect(api.phase.value==='login' && api.context.value===null,'expired on-disk credential cannot keep a live session')
+      global.uni.removeStorageSync=remove
+      storage.set('newpet:staff:token',token)
+      await api.boot()
+    }finally{global.uni.getStorageSync=read;global.uni.removeStorageSync=remove}
     assert.deepEqual(failures,[])
   }finally{global.uni.request=original}
   await retry.onShow();assert.equal(retry.page.phase.value,'ready')

@@ -56,7 +56,9 @@ export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>voi
   type Scope={user:string,store:string,staff:string,role:string,app:string,session:string}
   let owner:Scope|null=null,epoch=0,disposed=false,preparing=false
   const app=()=>uni.getAccountInfoSync().miniProgram.appId || ''
-  const credential=()=>uni.getStorageSync('newpet:staff:token')
+  const credential=()=>{
+    try{return uni.getStorageSync('newpet:staff:token')}catch{return ''}
+  }
   const ownsCredential=()=>!!owner&&owner.session===credential()&&owner.app===app()
 
   function activeScope():Scope|null{
