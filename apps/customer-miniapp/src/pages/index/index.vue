@@ -346,9 +346,19 @@ const photoEpoch=ref(0),albumPet=ref('')
 const customerToken=()=>{
   try{return uni.getStorageSync('newpet:customer:token')||''}catch{return ''}
 }
+// The customer app may receive an employment hint. It is not a staff credential
+// or a store selector. Never consume the staff-only projection for a private result.
+function serviceViewerKey(){
+  const user=context.value,staff=user?.staff_context
+  if(!user || !isId(user.platform_user_id))return ''
+  if(user.entry_mode==='customer')return staff===null?user.platform_user_id:''
+  if(user.entry_mode!=='staff'||!isId(staff?.staff_id)||!isId(staff.store_id)||
+    !['merchant_owner','store_staff'].includes(staff.role_key)||'row_version' in staff||'staff_display_name' in staff)return ''
+  return [user.platform_user_id,staff.store_id,staff.staff_id,staff.role_key].join(':')
+}
 const photoScope=computed<PhotoScope|null>(()=>{
   const row=ownResult.value,user=context.value
-  if(!isWashResult(row)||phase.value!=='ready'||user?.entry_mode!=='customer'||!resultStore.value||
+  if(!isWashResult(row)||phase.value!=='ready'||!user||!serviceViewerKey()||!resultStore.value||
     resultStore.value!==currentStore()||!pets.value.some(p=>p.pet_id===row.pet_id))return null
   return {store:resultStore.value,user:user.platform_user_id,pet:row.pet_id,service:row.service_record_id,version:row.service_result_version!}
 })
@@ -368,6 +378,7 @@ function toggleAlbum(pet:string){
   void readService(s.store,s.service,pet)
 }
 const viewAckFailed=ref(false),viewAckKey=actionKey()
+watch(serviceViewerKey,clearResult,{flush:'sync'})
 async function acknowledgeResult(){
   const row=ownResult.value,store=resultStore.value, seq=serviceRead
   if(!row || row.service_customer_status!=='completed' || !row.service_result_version || !store || store!==currentStore() || !resultToken || resultToken!==customerToken())return
@@ -380,9 +391,9 @@ async function acknowledgeResult(){
 }
 async function readService(store:string,id:string,forAlbumPet?:string){
   clearResult()
-  const seq=serviceRead,user=context.value?.platform_user_id,token=customerToken()
-  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&context.value?.entry_mode==='customer'&&
-    context.value.platform_user_id===user&&!!token&&customerToken()===token&&currentStore()===store
+  const seq=serviceRead,user=serviceViewerKey(),token=customerToken()
+  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&user===serviceViewerKey()&&
+    !!token&&customerToken()===token&&currentStore()===store
   if(!isId(store)||!isId(id)||!user||!current())return
   error.value=''
   try{
