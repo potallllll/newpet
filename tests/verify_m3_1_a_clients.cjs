@@ -130,9 +130,32 @@ async function run(){
     await receipt.arrived();await secondTap
     assert.equal(receipt.records.length,1)
     await w.showProducts();receipt.release();await opening
+    const slot=()=>[...storage].find(([k])=>k.endsWith(':command:POST:/staff/stock-intakes'))?.[1]?.key
+    const set=global.uni.setStorageSync,send=global.uni.request
+    const first=receipt.records[0].key
+    try{
+      for(const row of [{...receipt.records[0].data,stock_intake_id:''},
+                        {...receipt.records[0].data,stock_intake_status:'posted'}]){
+        global.uni.request=async r=>r.url.endsWith('/staff/stock-intakes')&&r.method==='POST'
+          ?{statusCode:201,data:{data:row}}:send(r)
+        await w.start()
+        assert.ok(w.error.value&&!w.draft.value,'a damaged draft head cannot be bound')
+        assert.equal(slot(),first)
+      }
+      global.uni.request=send
+      global.uni.setStorageSync=(k,v)=>{
+        if(k.endsWith(':active'))throw Error('synthetic storage pressure')
+        set(k,v)
+      }
+      await w.start()
+      assert.ok(w.error.value)
+      assert.equal(slot(),first,'retain the create key until the active draft id has actually been saved')
+    }finally{global.uni.request=send;global.uni.setStorageSync=set}
     await w.start();okay()
-    assert.equal(receipt.records.length,2)
+    assert.equal(receipt.records.length,3)
     assert.equal(receipt.records[0].key,receipt.records[1].key)
+    assert.equal(receipt.records[0].key,receipt.records[2].key)
+    assert.equal(slot(),undefined)
     assert.ok(receipt.records[0].key)
     assert.equal(receipt.records[0].data.stock_intake_id,receipt.records[1].data.stock_intake_id)
     assert.equal(w.draft.value.stock_intake_id,receipt.records[0].data.stock_intake_id)
@@ -165,8 +188,22 @@ async function run(){
   } finally {storage.clear();for(const [k,v] of device)storage.set(k,v)}
   const confirm=await stockPanel(flow), countPosts=()=>calls.filter(([m,path])=>m==='POST'&&path.endsWith('/'+lot+'/post')).length
   const initialPosts=countPosts()
-  await Promise.all([confirm.click('确认入库'),confirm.click('确认入库')])
-  assert.equal(flow.error.value,'');assert.equal(countPosts()-initialPosts,1,'Double tap issued two posting calls')
+  const bridge=global.uni.request,keys=[]
+  global.uni.request=async r=>{
+    const reply=await bridge(r)
+    if(r.url.endsWith('/'+lot+'/post')&&r.method==='POST'){
+      keys.push(r.header['Idempotency-Key'])
+      if(keys.length===1)return {...reply,data:{...reply.data,data:{...reply.data.data,items:[]}}}
+    }
+    return reply
+  }
+  try{
+    await Promise.all([confirm.click('确认入库'),confirm.click('确认入库')])
+    assert.ok(flow.error.value&&flow.draft.value?.stock_intake_id===lot)
+    assert.equal(countPosts()-initialPosts,1,'Double tap issued two posting calls')
+    await (await stockPanel(flow)).click('确认入库')
+    assert.equal(flow.error.value,'');assert.ok(keys[0]);assert.deepEqual(keys,[keys[0],keys[0]])
+  }finally{global.uni.request=bridge}
   await fresh();assertStock(flow.products.value.find(x=>x.sku_id===p.sku_id),10)
   assert.match((await stockPanel(flow)).html,/总库存\s*10/)
   await flow.showHistory();await flow.openHistory(lot)
