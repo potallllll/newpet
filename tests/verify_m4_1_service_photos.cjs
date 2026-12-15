@@ -61,7 +61,10 @@ async function setup({reader=true,role='customer',target=null}={}){
       if(p.endsWith('/business-hours'))return data({store_business_hours:[],store_temporary_closures:[]})
       if(p.endsWith('/appointment-services')||p.endsWith('/products'))return data(page([]))
       if(p==='/customer/pets')return data(page(pets()))
-      if(p.endsWith('/appointments/71')){const store=p.split('/')[3];return data({appointment_id:'71',store_id:store,appointment_type:'wash',appointment_status:'completed',requested_start_at:stamp,confirmed_start_at:stamp,items:[],active_proposal:null},
+      if(p.endsWith('/appointments/71')){const store=p.split('/')[3];return data({appointment_id:'71',store_id:store,appointment_type:'wash',
+        appointment_status:'completed',appointment_version:'2',requested_start_at:stamp,confirmed_start_at:stamp,
+        boarding_checkout_at:null,items:[{pet_id:'301',service_item_id:'17'},{pet_id:'302',service_item_id:'17'}],
+        active_proposal:null,store_response_reason:null,appointment_cancel_reason:null,special_request:null},
         {Link:['201','202'].map(id=>resultLink(store,id)).join(',')})}
       if(p.endsWith('/viewed')){assert.equal(method,'POST');assert.ok(r.header['Idempotency-Key']);assert.equal(r.header.Authorization,'Bearer '+token);return data({acknowledged:true})}
       if(/^\/customer\/stores\/\d+\/service-records\/\d+$/.test(p)){assert.equal(method,'GET');assert.equal(r.header.Authorization,'Bearer '+token)

@@ -55,10 +55,11 @@
             <view v-if="submittedPending">预约申请已提交，等待门店确认；实际到店时间以门店确认结果为准</view>
             <view v-else>原申请当前状态：{{statusLabel(appointment.appointment_status)}}</view>
           </template>
-          <template v-else>
-            <view>预约申请已提交，暂时无法读取这笔预约的状态。请核对原申请，不要重复提交。</view>
-            <button class="secondary" :disabled="busy" @click="reopenAppointment">重新查看这笔预约</button>
-          </template>
+          <view v-else-if="detailRetry">预约申请已提交，暂时无法读取这笔预约的状态。请核对原申请，不要重复提交。</view>
+        </view>
+        <view v-if="detailRetry && !busy" class="notice">
+          <view v-if="!submittedId">暂时无法核对这笔预约的状态。请重新查看原预约。</view>
+          <button class="secondary" :disabled="busy" @click="reopenAppointment">重新查看这笔预约</button>
         </view>
         <view v-if="appointmentPending" id="appointment-recovery">
           <view>这次预约的提交结果待核对</view>
@@ -89,6 +90,7 @@
       </view>
       <view v-if="shop" class="card">
         <view class="heading">我的预约</view>
+        <text v-if="apptListError" class="notice">{{apptListError}}</text>
         <button class="secondary" @click="loadOwnAppointments()">查看本店预约</button>
         <button v-for="row in ownAppointments" :key="row.appointment_id" class="secondary" @click="readBack(row.appointment_id)">
           {{displayTime(row.confirmed_start_at || row.requested_start_at)}} · {{statusLabel(row.appointment_status)}}
@@ -220,7 +222,7 @@ import {ref,computed,watch,nextTick,getCurrentScope,onScopeDispose} from 'vue'
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
-import {appointmentSubmission,readableAppointment} from './appointment-submit'
+import {appointmentSubmission,readableAppointment,readableAppointmentList} from './appointment-submit'
 import K2Login from '../../components/K2Login.vue'
 import {ownBoarding} from './boarding'
 import BoardingSnacks from './BoardingSnacks.vue'
@@ -247,6 +249,7 @@ const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:ch
 const showReschedule=ref(false),replacePets=ref(false),changePets=ref<string[]>([]),changeItems=ref<Record<string,string>>({})
 const ownAppointments=ref<S['AppointmentSummary'][] >([]),apptCursor=ref<string|null>(null)
 const editing=ref<S['OwnerPet']|null>(null)
+const apptListError=ref('')
 let apptSeq=0
 
 const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
@@ -438,14 +441,19 @@ async function cancelAppointment(){
   if((await uni.showModal({title:'取消这笔预约？'})).confirm)await appointmentAction('cancel')
 }
 async function loadOwnAppointments(more=false){
-  const store=shop.value?.store_id,user=context.value?.platform_user_id
-  if(!store || !user || (more && !apptCursor.value))return
+  const store=currentStore(),user=context.value?.platform_user_id,cursor=more?apptCursor.value:null
+  if(!store || !user || phase.value!=='ready' || (more && !cursor))return
   const seq=++apptSeq
+  const current=()=>seq===apptSeq && context.value?.platform_user_id===user && currentStore()===store && phase.value==='ready'
+  apptListError.value=''
   try{
-    const result=await api.call<S['AppointmentList']>('/customer/stores/'+store+'/appointments'+(more?'?cursor='+encodeURIComponent(apptCursor.value!):''))
-    if(seq!==apptSeq || context.value?.platform_user_id!==user || store!==shop.value?.store_id)return
-    ownAppointments.value=more?[...ownAppointments.value,...result.items]:result.items;apptCursor.value=result.next_cursor
-  }catch(e){if(seq===apptSeq)error.value=(e as Error).message}
+    const page=await api.call<S['AppointmentList']>('/customer/stores/'+store+'/appointments'+(cursor?'?cursor='+encodeURIComponent(cursor):''))
+    if(!current())return
+    if(!readableAppointmentList(page,store,cursor))throw new Error('Invalid appointment list')
+    const rows=more?[...ownAppointments.value,...page.items]:page.items
+    if(new Set(rows.map(row=>row.appointment_id)).size!==rows.length)throw new Error('Duplicate appointment')
+    ownAppointments.value=rows;apptCursor.value=page.next_cursor
+  }catch{if(current())apptListError.value='暂时无法核对本店预约，请重新查看。'}
 }
 function editPet(row:S['OwnerPet']){
   editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
@@ -464,7 +472,7 @@ async function loadShop(id:string){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
-    closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptCursor.value=null;ownAppointments.value=[]
+    closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptListError.value='';apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
   const version=++shopLoad
@@ -475,32 +483,40 @@ async function loadShop(id:string){
 }
 async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
-// Keep a verified ID available for a GET-only retry even if last-viewed storage failed.
+// Failed details retain only their same-store reference. A reference is not a submission receipt.
 const submittedId=ref('')
 const submittedPending=computed(()=>appointment.value?.appointment_status==='pending')
-watch([currentStore,phase,()=>context.value?.platform_user_id],()=>{submittedId.value=''},{flush:'sync'})
+const detailRetry=ref<{store:string,id:string}|null>(null)
+watch([currentStore,phase,()=>context.value?.platform_user_id],()=>{
+  submittedId.value='';detailRetry.value=null
+},{flush:'sync'})
+function clearAppointmentDetail(){
+  appointment.value=null;linkedServices.value=[];showReschedule.value=false;changeError.value=''
+}
 let readBackSeq=0
 if(getCurrentScope())onScopeDispose(()=>{readBackSeq++})
 async function readBack(apptId?:string){
+  const user=context.value?.platform_user_id
+  if(!user || phase.value!=='ready')return false
+  const target=apptId?{store:currentStore(),id:apptId}:detailRetry.value ||
+    (submittedId.value?{store:currentStore(),id:submittedId.value}:uni.getStorageSync(receipt()))
+  if(!isId(target?.store) || !isId(target?.id) || (requestedShop && requestedShop!==target.store))return false
+  const store=target.store,id=target.id
   const seq=++readBackSeq
-  if(!context.value)return false
-  const user=context.value.platform_user_id
-  const id=apptId || submittedId.value
-  const refId=id?{store:shop.value?.store_id,id}:uni.getStorageSync(receipt())
-  if(!refId?.store || !refId?.id)return
-  const original=!!submittedId.value && submittedId.value===refId.id
+  const current=()=>seq===readBackSeq && phase.value==='ready' && context.value?.platform_user_id===user
+    && (!requestedShop || requestedShop===store)
+  if(submittedId.value!==id)submittedId.value=''
+  detailRetry.value=null
+  clearAppointmentDetail()
   try{
-    const {data:current,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+refId.store+'/appointments/'+refId.id,'/customer/stores/'+refId.store)
-    if(seq===readBackSeq && context.value?.platform_user_id===user && (!requestedShop || requestedShop===refId.store)
-       && current?.store_id===refId.store && current.appointment_id===refId.id
-       && (!original || readableAppointment(current))){
-      if(!original)submittedId.value=''
-      appointment.value=current;linkedServices.value=ids;showReschedule.value=false
-      try{uni.setStorageSync(receipt(),refId)}catch{/* Optional last-opened reference must not invalidate a verified detail. */}
+    const {data:detail,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+store+'/appointments/'+id,'/customer/stores/'+store)
+    if(current() && detail?.store_id===store && detail.appointment_id===id && readableAppointment(detail)){
+      appointment.value=detail;linkedServices.value=ids
+      try{uni.setStorageSync(receipt(),{store,id})}catch{/* Optional last-opened reference must not invalidate a verified detail. */}
       return true
     }
-  }catch(e){if(seq===readBackSeq && !original)error.value=(e as Error).message}
-  if(seq===readBackSeq && original){appointment.value=null;linkedServices.value=[];showReschedule.value=false}
+  }catch{/* All detail failures leave the same read-only fallback; do not display raw replies. */}
+  if(current())detailRetry.value={store,id}
   return false
 }
 async function loadPrivate(){
@@ -535,7 +551,7 @@ async function login(){await safe(async()=>{await api.login();await loadPrivate(
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()})}
 async function signOut(){clearResult();closeProducts();await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
+watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
@@ -563,14 +579,13 @@ async function showAppointmentReceipt(result:Awaited<ReturnType<typeof booking.s
   if(!result?.current())return
   try{uni.setStorageSync(receipt(),{store:result.store,id:result.id})}catch{/* Still open the verified exact ID. */}
   selected.value=[];note.value=''
-  appointment.value=null;linkedServices.value=[];showReschedule.value=false
   submittedId.value=result.id
   if(await readBack(result.id) && result.current() && submittedId.value===result.id){
     uni.showToast({title:retry || !submittedPending.value?'已核实原申请，请查看当前状态':'已提交，等待门店确认',icon:'none'})
   }
 }
 function reopenAppointment(){
-  return safe(async()=>{if(submittedId.value)await readBack(submittedId.value)})
+  return safe(async()=>{if(detailRetry.value?.store===currentStore())await readBack(detailRetry.value.id)})
 }
 function suspendResult(){pageVisible=false;clearResult()}
 onHide(suspendResult)

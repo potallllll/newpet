@@ -57,6 +57,10 @@ function summary(id,overrides={}){
   const {special_request:_,...item}=row(id)
   return {...item,...overrides}
 }
+const proposal={reschedule_proposal_id:'94',reschedule_proposed_by_actor_type:'staff',
+  reschedule_proposal_expires_at:'2032-02-10T00:00:00Z',requested_start_at:'2032-02-10T04:45:00Z',
+  boarding_checkout_at:null,items:[{pet_id:pet,service_item_id:'17'}],store_response_reason:null}
+const actions=['接受新时间','保留原预约','撤回申请','修改预约','取消预约','提交修改']
 const requestId='11111111-1111-4111-8111-111111111111'
 const ok=(data,statusCode=200)=>({statusCode,data:{data,request_id:requestId},header:{'Content-Type':'application/json','X-Request-ID':requestId}})
 const problem=(statusCode,code,verified=true)=>({statusCode,data:verified?
@@ -67,7 +71,8 @@ let component
 async function fixture(options={}){
   let user=firstUser,token='fixture-a',sessionOutage=false,closed=false
   const storage=new Map([[TOKEN,token]]),writes=[],reads=[],requests=[],toasts=[],storageWrites=[],unexpected=[],replies=[]
-  const own=new Map([[A,page([])],[B,page([])]]),details=new Map(),rootNode=n('root')
+  const own=new Map([[A,page([])],[B,page([])]]),details=new Map(options.details),rootNode=n('root'),decisions=[]
+  if(options.stored)storage.set(RECEIPT+user,options.stored)
   global.uni={
     getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>storage.get(k),
     setStorageSync:(k,v)=>{
@@ -94,6 +99,14 @@ async function fixture(options={}){
       }
       if(route==='/auth/session' && request.method==='DELETE')return ok(undefined,204)
       if(route==='/customer/pets')return ok(page(options.pets || [{pet_id:pet,pet_name:'测试宠物',pet_type:'cat'}]))
+      const decision=route.match(/^\/customer\/stores\/(41|42)\/appointments\/([1-9][0-9]*)\/reschedule-proposals\/([1-9][0-9]*)\/decide$/)
+      if(decision && options.onDecision){
+        assert.equal(request.method,'POST');assert.ok(request.header['Idempotency-Key'])
+        assert.equal(request.header.Authorization,'Bearer '+token)
+        const [,store,id,proposalId]=decision
+        const attempt={store,id,proposalId,body:JSON.parse(JSON.stringify(request.data))}
+        decisions.push(attempt);return ok(options.onDecision(attempt,details),200)
+      }
       const appointment=route.match(/^\/customer\/stores\/(41|42)\/appointments(?:\/([1-9][0-9]*))?$/)
       if(appointment){
         const [,store,id]=appointment
@@ -155,7 +168,7 @@ async function fixture(options={}){
   const awaiting=()=>{assert.ok(button(CHECK));assert.ok(button(RETRY));assert.equal(button(NORMAL),undefined)
     assert.match(say(),/提交结果待核对/)}
   const noAck=()=>{assert.deepEqual(toasts,[]);assert.deepEqual(storageWrites,[])}
-  return {storage,writes,reads,requests,toasts,storageWrites,button,fill,tap,press,noteField,choose,awaiting,noAck,say,own,details,
+  return {storage,writes,reads,requests,toasts,storageWrites,button,fill,tap,press,noteField,choose,awaiting,noAck,say,own,details,decisions,
     reply:val=>replies.push(val),scopeOutage:flag=>{sessionOutage=flag},
     async refresh(){await onShow();await tick()},
     async switchIdentity(id,access){
@@ -193,7 +206,7 @@ async function main(){
     const frozen=JSON.stringify(f.writes[0].body)
     assert.equal(f.writes[0].body.special_request,note);assert.deepEqual(f.reads,[])
     await f.tap(CHECK);f.awaiting();assert.deepEqual(f.reads,[[A,null,null]]);f.noAck()
-    f.own.set(A,page([row('89')],'fixture/page+2'));await f.tap(CHECK)
+    f.own.set(A,page([summary('89')],'fixture/page+2'));await f.tap(CHECK)
     f.awaiting();assert.deepEqual(f.reads,[[A,null,null],[A,null,null]])
     assert.equal(f.writes.length,1);f.noAck()
     f.own.set(A,page([]));await f.tap('更多预约')
@@ -284,7 +297,7 @@ async function main(){
     assert.equal(f.storage.has(RECEIPT+firstUser),false);assert.ok(f.button(NORMAL))
   },{failReceiptStorage:true})
   await group('16 authorized manual row click does not accept same-store wrong ID detail as its original',async f=>{
-    await f.fill();f.reply(problem(503,'DEPENDENCY_UNAVAILABLE'));await f.tap(NORMAL);f.own.set(A,page([row('77')]))
+    await f.fill();f.reply(problem(503,'DEPENDENCY_UNAVAILABLE'));await f.tap(NORMAL);f.own.set(A,page([summary('77')]))
     await f.tap(CHECK);f.details.set(A+':77',row('78'))
     await f.tap('2032-02-10 10:45 · 待门店确认')
     f.awaiting();f.noAck();assert.deepEqual(f.reads,[[A,null,null],[A,'77',null]])
@@ -344,7 +357,7 @@ async function main(){
     assert.deepEqual(f.reads,[[A,'106',null]]);assert.ok(f.say().includes(SUBMITTED))
   },{pets})
   await group('21 verified POST and failed GET remove stale detail; exact-ID retry is read only even without storage',async f=>{
-    f.own.set(A,page([row('107')]));await f.tap('查看本店预约')
+    f.own.set(A,page([summary('107')]));await f.tap('查看本店预约')
     f.details.set(A+':107',{...row('107'),store_response_reason:'上一笔预约的信息'})
     await f.tap('2032-02-10 10:45 · 待门店确认');assert.match(f.say(),/上一笔预约的信息/)
     await f.fill();f.reply(ok(summary('108'),201))
@@ -404,7 +417,141 @@ async function main(){
     stall.release(ok(row('115')));await submit;await tick()
     assert.deepEqual(f.toasts,[]);assert.equal(f.storageWrites.length,1);assert.equal(f.writes.length,1)
   })
-  assert.equal(checks,27)
-  console.log('APP-02 Vue recovery: 27/27 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
+  function rejectDetail(f,confirmedReceipt=true){
+    assert.ok(f.button(REOPEN));for(const label of actions)assert.equal(f.button(label),undefined)
+    assert.doesNotMatch(f.say(),/预约详情|原申请当前状态|bogus/)
+    assert.equal(f.say().includes('预约申请已提交'),confirmedReceipt)
+  }
+  await group('28 frozen projection rejects inconsistent status, proposer, no-show or malformed proposal',async f=>{
+    await f.fill();f.reply(ok(summary('150'),201))
+    const invalid=[
+      {appointment_status:'awaiting_customer',active_proposal:null},
+      {appointment_status:'awaiting_store',active_proposal:null},
+      {appointment_status:'awaiting_customer',active_proposal:{...proposal,reschedule_proposed_by_actor_type:'customer'}},
+      {appointment_status:'awaiting_store',active_proposal:proposal},
+      {appointment_status:'awaiting_customer',active_proposal:{...proposal,reschedule_proposed_by_actor_type:'owner'}},
+      {active_proposal:proposal},
+      {appointment_status:'confirmed',active_proposal:proposal},
+      {appointment_status:'pending',appointment_cancel_reason:'no_show'},
+      {appointment_status:'cancelled',appointment_cancel_reason:'arbitrary'},
+      ...[
+        {reschedule_proposal_id:''},{reschedule_proposal_id:'18446744073709551616'},{items:[]},
+        {items:[{pet_id:pet},{pet_id:pet,service_item_id:'17'}]},{items:[{pet_id:pet,service_item_id:null}]},
+        {reschedule_proposal_expires_at:'2032-02-10T00:00:00'},{boarding_checkout_at:'2032-02-11'},
+      ].map(fields=>({appointment_status:'awaiting_customer',active_proposal:{...proposal,...fields}}))
+    ]
+    for(const [i,overrides] of invalid.entries()){
+      f.details.set(A+':150',{...row('150'),...overrides});await f.tap(i?REOPEN:NORMAL)
+      rejectDetail(f);assert.equal(f.writes.length,1);assert.deepEqual(f.toasts,[]);assert.deepEqual(f.decisions,[])
+    }
+    assert.equal(f.reads.length,invalid.length);assert.ok(f.reads.every(x=>x[0]===A&&x[1]==='150'))
+    f.details.set(A+':150',{...row('150',A,starts,'cancelled'),appointment_cancel_reason:'no_show'})
+    await f.tap(REOPEN);assert.match(f.say(),/未到店/);assert.equal(f.button(REOPEN),undefined)
+    for(const label of actions)assert.equal(f.button(label),undefined)
+  })
+  for(const [status,actor,label,decision] of [['awaiting_customer','staff','接受新时间','accept'],
+    ['awaiting_store','customer','撤回申请','withdraw']]){
+    await group('lawful '+actor+' proposal remains actionable through its existing exact-ID route',async f=>{
+      await f.fill();f.reply(ok(summary('151'),201))
+      f.details.set(A+':151',{...row('151'),appointment_status:status,appointment_version:'2',
+        active_proposal:{...proposal,reschedule_proposed_by_actor_type:actor}})
+      await f.tap(NORMAL);assert.ok(f.button(label));assert.equal(f.button(REOPEN),undefined)
+      assert.equal(f.button(decision==='accept'?'撤回申请':'接受新时间'),undefined)
+      assert.equal(!!f.button('保留原预约'),decision==='accept');assert.equal(f.button('修改预约'),undefined)
+      await f.tap(label)
+      assert.deepEqual(f.decisions,[{store:A,id:'151',proposalId:'94',body:{appointment_version:'2',decision}}])
+      assert.deepEqual(f.reads,[[A,'151',null],[A,'151',null],[A,null,null]])
+      assert.equal(f.writes.length,1);assert.equal(f.button(REOPEN),undefined)
+      assert.equal(f.button('接受新时间'),undefined);assert.equal(f.button('撤回申请'),undefined)
+      assert.match(f.say(),/原申请当前状态：已确认/)
+    },{onDecision(attempt,details){const updated={...row(attempt.id,A,starts,'confirmed'),appointment_version:'3'}
+      details.set(attempt.store+':'+attempt.id,updated);return updated}})
+  }
+  await group('31 current and proposed boarding checkout must be usable and later than the effective start',async f=>{
+    await f.fill({boarding:true})
+    const end='2032-02-11T00:30:00Z'
+    const fields={appointment_type:'boarding',boarding_checkout_at:end,items:[{pet_id:pet}]}
+    f.reply(ok(summary('152',fields),201))
+    const valid={...row('152'),...fields}
+    const bad=[
+      {...valid,boarding_checkout_at:null},{...valid,boarding_checkout_at:'not-a-date'},
+      {...valid,boarding_checkout_at:starts},
+      {...valid,appointment_status:'awaiting_customer',active_proposal:{...proposal,items:[{pet_id:pet}],boarding_checkout_at:null}},
+      {...valid,appointment_status:'awaiting_customer',active_proposal:{...proposal,items:[{pet_id:pet}],boarding_checkout_at:proposal.requested_start_at}},
+    ]
+    for(const [i,detail] of bad.entries()){
+      f.details.set(A+':152',detail);await f.tap(i?REOPEN:NORMAL);rejectDetail(f)
+      assert.equal(f.writes.length,1);assert.deepEqual(f.toasts,[])
+    }
+    // A previous arrival may be later than the accepted one; compare with confirmed_start_at.
+    f.details.set(A+':152',{...valid,appointment_status:'confirmed',confirmed_start_at:'2032-02-09T02:45:00Z',
+      boarding_checkout_at:'2032-02-09T05:00:00Z',appointment_version:'2'})
+    await f.tap(REOPEN);assert.match(f.say(),/原申请当前状态：已确认/);assert.ok(f.button('修改预约'))
+    await f.tap('修改预约');assert.match(f.say(),/新离店日期/);assert.match(f.say(),/2032-02-09/)
+    assert.equal(f.writes.length,1);assert.ok(f.reads.every(x=>x[0]===A&&x[1]==='152'))
+  })
+  await group('32 invalid hand-selected history hides stale actions; recovery rereads the selected ID only',async f=>{
+    f.own.set(A,page([summary('153'),summary('154',{requested_start_at:'2032-02-11T02:45:00Z'})]));await f.tap('查看本店预约')
+    f.details.set(A+':153',row('153'));await f.tap('2032-02-10 10:45 · 待门店确认');assert.ok(f.button('修改预约'))
+    f.details.set(A+':154',{...row('154',A,'2032-02-11T02:45:00Z'),active_proposal:proposal})
+    await f.tap('2032-02-11 10:45 · 待门店确认');rejectDetail(f,false)
+    assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'153'})
+    f.details.set(A+':154',row('154',A,'2032-02-11T02:45:00Z'));await f.tap(REOPEN)
+    assert.deepEqual(f.reads,[[A,null,null],[A,'153',null],[A,'154',null],[A,'154',null]])
+    assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'154'})
+    assert.ok(f.button('修改预约'));assert.equal(f.button(REOPEN),undefined);assert.equal(f.writes.length,0)
+  })
+  await group('33 cached reference is not proof and has the same read-only guard after relaunch',async f=>{
+    rejectDetail(f,false);f.noAck()
+    f.details.set(A+':155',row('155'));await f.tap(REOPEN)
+    assert.deepEqual(f.reads,[[A,'155',null],[A,'155',null]]);assert.equal(f.button(REOPEN),undefined)
+    assert.ok(f.button('修改预约'));assert.equal(f.writes.length,0);assert.deepEqual(f.decisions,[])
+  },{stored:{store:A,id:'155'},details:[[A+':155',{...row('155'),appointment_status:'awaiting_customer'}]]})
+  await group('34 exact stale retry cannot be invoked after a store switch',async f=>{
+    await f.fill();f.reply(ok(summary('156'),201));f.details.set(A+':156',{...row('156'),items:[]})
+    await f.tap(NORMAL);rejectDetail(f)
+    const clicked=f.button(REOPEN).props.onClick
+    await f.choose(B);await clicked();await tick()
+    assert.equal(f.button(REOPEN),undefined);assert.equal(f.writes.length,1);assert.deepEqual(f.reads,[[A,'156',null]])
+    assert.doesNotMatch(f.say(),/预约申请已提交|预约详情/)
+  })
+  await group('35 ambiguous submission survives malformed list dates, scope, state, IDs, and cursor',async f=>{
+    await f.fill();f.reply(Error('synthetic client-side timeout'));await f.tap(NORMAL)
+    const bad=[
+      page([summary('251',{requested_start_at:'invalid-time'})]),
+      page([summary('251',{confirmed_start_at:'2032-02-10T02:45:00'})]),
+      page([summary('251',{store_id:B})]),
+      page([summary('251',{appointment_status:'awaiting_customer',active_proposal:null})]),
+      page([summary('18446744073709551616')]),
+      page([summary('251'),summary('251')]),
+      page([],{}),page([],'x'.repeat(2049)),{next_cursor:null,items:null},
+    ]
+    for(const data of bad){
+      f.own.set(A,data);await f.tap(CHECK);f.awaiting();f.noAck()
+      assert.match(f.say(),/暂时无法核对本店预约/);assert.equal(f.button('2032-02-10 10:45 · 待门店确认'),undefined)
+      assert.equal(f.writes.length,1);assert.equal(f.button('更多预约'),undefined)
+    }
+    f.own.set(A,page([summary('251')]));await f.tap(CHECK);f.awaiting();f.noAck()
+    assert.doesNotMatch(f.say(),/暂时无法核对本店预约/)
+    assert.ok(f.button('2032-02-10 10:45 · 待门店确认'))
+    f.reply(ok(summary('252'),201));f.details.set(A+':252',row('252'));await f.tap(RETRY)
+    assert.deepEqual(f.writes[0],f.writes[1]);assert.deepEqual(f.reads.at(-1),[A,'252',null])
+  })
+  await group('36 invalid next page keeps last good rows and opaque cursor until a user retries',async f=>{
+    const cursor='page/token+2=value'
+    f.own.set(A,page([summary('253')],cursor));await f.tap('查看本店预约')
+    f.own.set(A,page([summary('254',{requested_start_at:'2032-02-12T02:45:00Z'})],cursor));await f.tap('更多预约')
+    assert.ok(f.button('2032-02-10 10:45 · 待门店确认'));assert.ok(f.button('更多预约'))
+    assert.equal(f.button('2032-02-12 10:45 · 待门店确认'),undefined);assert.match(f.say(),/暂时无法核对本店预约/)
+    f.own.set(A,page([summary('253')]));await f.tap('更多预约')
+    assert.ok(f.button('更多预约'));assert.match(f.say(),/暂时无法核对本店预约/)
+    f.own.set(A,page([summary('254',{requested_start_at:'2032-02-12T02:45:00Z'})]));await f.tap('更多预约')
+    assert.ok(f.button('2032-02-10 10:45 · 待门店确认'));assert.ok(f.button('2032-02-12 10:45 · 待门店确认'))
+    assert.equal(f.button('更多预约'),undefined);assert.doesNotMatch(f.say(),/暂时无法核对本店预约/)
+    assert.deepEqual(f.reads,[[A,null,null],[A,null,cursor],[A,null,cursor],[A,null,cursor]])
+    assert.equal(f.writes.length,0);f.noAck()
+  })
+  assert.equal(checks,36)
+  console.log('APP-02 Vue recovery: 36/36 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

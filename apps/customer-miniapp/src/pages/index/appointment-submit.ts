@@ -57,16 +57,53 @@ function receiptId(row:S['AppointmentSummary']|undefined,attempt:Attempt){
   return row.appointment_id
 }
 
-// A matching ID alone is not a usable detail. Never render an unreadable date or an arbitrary status.
+const ordinaryAppointmentStates=new Set(['pending','confirmed','cancelled','completed','expired','rejected'])
+
+function textOrNull(value:unknown,limit:number){
+  return value===null || (typeof value==='string' && !!value.length && value.length<=2*limit && Array.from(value).length<=limit)
+}
+
+function readablePets(items:unknown){
+  if(!Array.isArray(items) || !items.length)return false
+  const pets=new Set<string>()
+  for(const item of items){
+    if(!isId(item?.pet_id) || pets.has(item.pet_id) || (item.service_item_id!==undefined && !isId(item.service_item_id)))return false
+    pets.add(item.pet_id)
+  }
+  return true
+}
+
+// Boarding always supplies an expected checkout; accepted changes keep it after the effective arrival.
+function readableCheckout(value:unknown,kind:S['AppointmentType'],arrival:string){
+  return kind==='boarding' ? zoned(value) && Date.parse(value)>Date.parse(arrival) : value===null
+}
+
+// CustomerAppointmentDetail and AppointmentSummary share these frozen projection conditions.
+function readableAppointmentProjection(row:S['AppointmentSummary']){
+  const {appointment_status:status,appointment_type:kind,active_proposal:proposal}=row
+  if(!isId(row.appointment_id) || !isId(row.store_id) || !isId(row.appointment_version) || !['wash','groom','boarding'].includes(kind)
+    || !zoned(row.requested_start_at) || (row.confirmed_start_at!==null && !zoned(row.confirmed_start_at))
+    || !readableCheckout(row.boarding_checkout_at,kind,row.confirmed_start_at ?? row.requested_start_at)
+    || !readablePets(row.items) || !textOrNull(row.store_response_reason,255)
+    || (row.appointment_cancel_reason!==null && (row.appointment_cancel_reason!=='no_show' || status!=='cancelled')))return false
+  if(ordinaryAppointmentStates.has(status))return proposal===null
+  const proposer=status==='awaiting_customer'?'staff':status==='awaiting_store'?'customer':null
+  return !!proposer && proposal?.reschedule_proposed_by_actor_type===proposer
+    && isId(proposal.reschedule_proposal_id) && zoned(proposal.reschedule_proposal_expires_at) && zoned(proposal.requested_start_at)
+    && readableCheckout(proposal.boarding_checkout_at,kind,proposal.requested_start_at)
+    && readablePets(proposal.items) && textOrNull(proposal.store_response_reason,255)
+}
+
+// Do not compare a valid live revision to the original submission or the client clock.
 export function readableAppointment(row:S['CustomerAppointmentDetail']){
-  const proposal=row.active_proposal
-  return isId(row.appointment_version) && ['wash','groom','boarding'].includes(row.appointment_type)
-    && ['pending','confirmed','cancelled','completed','expired','rejected','awaiting_customer','awaiting_store'].includes(row.appointment_status)
-    && zoned(row.requested_start_at) && (row.confirmed_start_at===null || zoned(row.confirmed_start_at))
-    && Array.isArray(row.items) && !!row.items.length && row.items.every(item=>isId(item?.pet_id))
-    && (proposal===null || (!!proposal && zoned(proposal.requested_start_at) && zoned(proposal.reschedule_proposal_expires_at)
-      && (proposal.boarding_checkout_at===null || zoned(proposal.boarding_checkout_at))
-      && Array.isArray(proposal.items) && proposal.items.every(item=>isId(item?.pet_id))))
+  return readableAppointmentProjection(row) && textOrNull(row.special_request,500)
+}
+
+// History is a read aid, never evidence that an ambiguous submission succeeded or failed.
+export function readableAppointmentList(page:S['AppointmentList']|undefined,store:string,cursor:string|null):page is S['AppointmentList']{
+  return !!page && Array.isArray(page.items) && textOrNull(page.next_cursor,2048)
+    && (page.next_cursor===null || page.next_cursor!==cursor)
+    && page.items.every(row=>row?.store_id===store && readableAppointmentProjection(row))
 }
 
 /** An ambiguous outcome is not a blank draft. The original request exists only in this page's memory. */
