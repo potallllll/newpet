@@ -206,7 +206,7 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
     if(parts.some(p=>!p||p==='0.00')){error.value='每种渠道须填写大于零的实收金额，最多两位小数。';return}
     if(!equalsTotal(parts as string[],expected)){error.value='实收合计与应收不一致，请核对原单。';return}
     const when=chosen.every(m=>m==='wallet')?null:day.value+'T'+time.value+':00+08:00'
-    if(when&&(!day.value||!time.value||!Number.isFinite(Date.parse(when))||Date.parse(when)>Date.now())){
+    if(when&&(!day.value||!time.value||!Number.isFinite(Date.parse(when))||Date.parse(when)>Date.now()||displayTime(when)!==day.value+' '+time.value)){
       error.value='请填写真实收款时间，不可晚于现在。';return
     }
     const body:S['PaymentConfirm']={order_amount_version:row.order_amount_version,final_receivable_amount:expected,

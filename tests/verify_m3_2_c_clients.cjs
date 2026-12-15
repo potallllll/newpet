@@ -1,3 +1,4 @@
+const stillUnconfirmed=require('./receipt_faults.cjs')
 // Real local API + the existing staff index and customer wallet/order page logic.
 const assert=require('node:assert/strict')
 const path=require('node:path'),fs=require('node:fs'),Module=require('node:module')
@@ -53,7 +54,7 @@ async function main(){
   assert.equal(off.cashier.extended.value,false);assert.equal(on.cashier.extended.value,true)
   const w=on.cashier,all=[]
   const real=global.uni.request,realLogin=global.uni.login
-  let drop=null,fail=null,confirmed=0,delayed=null
+  let captured,drop=null,fail=null,confirmed=0,delayed=null
   const deferred=()=>{let resolve;const promise=new Promise(ok=>{resolve=ok});return {promise,resolve}}
   global.uni.showModal=async()=>{confirmed++;return{confirm:true,cancel:false}}
   global.uni.request=async r=>{
@@ -63,7 +64,7 @@ async function main(){
     if(['PUT','POST'].includes(r.method)&&u.pathname.includes('/settlements/')){
       all.push({path:u.pathname,key:r.header['Idempotency-Key'],body:r.data,status:res.statusCode,
         payment:res.data?.data?.payment_record_id,code:res.data?.code})
-      if(drop===u.pathname&&res.statusCode>=200&&res.statusCode<300){drop=null;throw Error('C live test: lost committed response')}
+      if(drop===u.pathname&&res.statusCode>=200&&res.statusCode<300){captured=res;drop=null;throw Error('C live test: lost committed response')}
     }
     if(delayed?.path===u.pathname&&!delayed.seen){
       const d=delayed;d.seen={status:res.statusCode,code:res.data?.code}
@@ -113,6 +114,11 @@ async function main(){
     await w.refreshOriginal()
     assert.equal(w.current.value.coupon_instance_id,args.zero.coupon)
     assert.equal(w.quoted.value,false)
+    const locked=captured.data.data.settlement
+    await stillUnconfirmed(w.posting.pending,w.retry,captured,[
+      {settlement:{...locked,settlement_id:args.mixed.settlement}},{coupon_lock_token:''},
+      {settlement:{...locked,coupon_instance_id:null}},{lock_expires_at:'invalid'}])
+    assert.equal(w.quoted.value,false);assert.equal(w.posting.posting.value,false)
     await w.retry()
     assert.equal(w.quoted.value,true)
     const locks=eq(args.zero,'coupon-lock')
@@ -151,7 +157,11 @@ async function main(){
     await w.record();assert.match(w.error.value,/不能重复/);assert.equal(eq(args.mixed,'payments').length,0)
     w.posting.secondMethod.value=0;w.posting.secondAmount.value='4.99'
     await w.record();assert.match(w.error.value,/与应收不一致/);assert.equal(eq(args.mixed,'payments').length,0)
-    w.posting.secondAmount.value='5.00';drop=p(args.mixed,'payments');await w.record()
+    w.posting.secondAmount.value='5.00'
+    const originalDay=w.day.value
+    w.day.value='2021-02-29';await w.record()
+    assert.match(w.error.value,/收款时间/);assert.equal(eq(args.mixed,'payments').length,0)
+    w.day.value=originalDay;drop=p(args.mixed,'payments');await w.record()
     assert.equal(drop,null,'first interrupted payment must have committed before losing response')
     assert.ok(w.posting.pending.value)
     await w.open(args.zero.order,args.zero.settlement)
@@ -160,6 +170,11 @@ async function main(){
     fail=orderPath(args.mixed)
     await w.open(args.mixed.order,args.mixed.settlement)
     assert.ok(w.posting.pending.value);assert.equal(w.current.value,null)
+    const paid=captured.data.data.settlement
+    await stillUnconfirmed(w.posting.pending,w.retry,captured,[
+      {settlement:{...paid,order_id:args.zero.order}},{settlement:{...paid,paid_amount:'0.00'}},
+      {settlement:{...paid,settlement_status:'pending'}},{payment_record_id:''}])
+    assert.equal(w.posting.receipt.value,'');assert.equal(w.posting.posting.value,false)
     await w.retry()
     const mixedReceipt='已核实原收款记录 '+eq(args.mixed,'payments')[0].payment
     await stableReceipt(args.mixed,'paid','15.00',mixedReceipt)

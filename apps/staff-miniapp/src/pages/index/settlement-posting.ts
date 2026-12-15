@@ -1,7 +1,7 @@
 import {computed,ref,shallowRef} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError,displayTime,miniapp} from '../../../../shared/k2'
-import {staffScope} from '../../../../shared/product-sales'
+import {actionKey,displayTime,miniapp,rejectedWrite} from '../../../../shared/k2'
+import {isId,staffScope} from '../../../../shared/product-sales'
 
 type S=components['schemas']
 type Api=ReturnType<typeof miniapp>
@@ -10,6 +10,22 @@ type Attempt={scope:string,base:string,orderId:string,settlementId:string,kind:K
 type Target={orderId:string,settlementId:string}
 type Success=S['CouponLock']|S['Settlement']|S['PaymentResult']
 
+// Do not apply a quote/payment acknowledgement from a different order or batch.
+function matchesReceipt(a:Attempt,value:Success){
+  const row=a.kind==='lock'||a.kind==='record'?(value as S['CouponLock']|S['PaymentResult'])?.settlement:value as S['Settlement']
+  if(!row||row.order_id!==a.orderId||row.settlement_id!==a.settlementId||!isId(row.order_amount_version))return false
+  switch(a.kind){
+    case 'lock':{
+      const q=value as S['CouponLock']
+      return row.settlement_status==='pending'&&row.coupon_instance_id===(a.body as S['CouponLockInput']).coupon_instance_id&&
+        typeof q.coupon_lock_token==='string'&&/^\S{1,512}$/.test(q.coupon_lock_token)&&Number.isFinite(Date.parse(q.lock_expires_at))
+    }
+    case 'release':return row.settlement_status==='pending'&&row.coupon_instance_id===null
+    case 'waive':return row.settlement_status==='waived'&&row.final_receivable_amount==='0.00'&&row.paid_amount==='0.00'
+    case 'record':return isId((value as S['PaymentResult']).payment_record_id)&&row.settlement_status==='paid'&&
+      row.final_receivable_amount===(a.body as S['PaymentConfirm']).final_receivable_amount&&row.paid_amount===row.final_receivable_amount
+  }
+}
 export const newSettlementControls=()=>uni.getAccountInfoSync().miniProgram.envVersion==='develop'
   && import.meta.env?.VITE_NEWPET_LOCAL_SETTLEMENT_POSTING==='true'
 export const extendedMethods=['cash','wechat','alipay','other','wallet'] as const
@@ -108,17 +124,19 @@ export function settlementPosting(api:Api,wiring:Wiring){
     }catch(e){if(live())walletError.value=(e as Error).message}
     finally{if(live())walletLoading.value=false}
   }
-  async function send(attempt:Attempt,error:{value:string}){
+  async function send(attempt:Attempt,error:{value:string},fresh=false){
     if(!allowed()||!target||posting.value||confirming.value||identity(target)!==attempt.scope)return
     const life=seq,t=target,live=()=>allowed()&&seq===life&&identity(t)===attempt.scope
     posting.value=true;error.value=''
     let success:Success
-    try{success=await api.call<Success>(attempt.path,attempt.method,attempt.body,attempt.key)}
-    catch(e){
+    try{
+      success=await api.call<Success>(attempt.path,attempt.method,attempt.body,attempt.key)
+      if(!matchesReceipt(attempt,success))throw Error('结算回执与本次提交不一致。')
+    }catch(e){
       if(!live())return
-      const p=e as ApiError,ambiguous=!p.status||p.status>=500||[401,408,429].includes(p.status)
-      if(!ambiguous){attempts.delete(attempt.scope);pending.value=null}
-      error.value=ambiguous?'结果尚未确认。请核实上次操作，不要重复登记。':p.message
+      if(rejectedWrite(e,fresh)){
+        attempts.delete(attempt.scope);pending.value=null;error.value=e.message
+      }else error.value='结果尚未确认。请核实上次操作，不要重复登记。'
       posting.value=false
       return
     }
@@ -158,7 +176,7 @@ export function settlementPosting(api:Api,wiring:Wiring){
     const base=url(t),suffix={lock:'coupon-lock',release:'release-coupon-lock',record:'payments',waive:'waive'}[kind]
     const a:Attempt={scope:id,base,...t,kind,path:base+'/'+suffix,method:kind==='lock'?'PUT':'POST',body,key:key([base,kind,body],true)}
     attempts.set(id,a);pending.value=a
-    await send(a,error)
+    await send(a,error,true)
   }
   async function retry(error:{value:string}){if(pending.value)await send(pending.value,error)}
   return {mode,secondMethod,secondAmount,coupons,couponNext,couponOpen,couponLoading,couponLoaded,couponError,wallet,walletLoading,walletError,
