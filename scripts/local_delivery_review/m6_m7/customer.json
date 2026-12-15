@@ -1,0 +1,24 @@
+{
+  "format": "M6.1-sim-v1",
+  "source": "75f051d0fba8456160112dbb0cc626d79ea4f333",
+  "audience": "customer",
+  "batch": null,
+  "pair_ref": null,
+  "status": "not_run",
+  "refs": {
+    "subject": null,
+    "appid": null,
+    "category": null,
+    "privacy": null,
+    "agreement": null,
+    "purpose": null,
+    "api_domain": null,
+    "media_use": null,
+    "experience": null,
+    "shortest_path": null,
+    "device": null,
+    "build": null,
+    "version": null
+  },
+  "events": []
+}
