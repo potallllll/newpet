@@ -39,17 +39,22 @@ function controller(){
   active.set(ticket,e);
   const deliver=mode=>kind==='stock'?world.deliverStock(ticket,mode).phase:world.deliverReport(ticket,mode);
   const record=(phase,source)=>{events.push({kind,ticket,binding,source,phase,elapsedMs:Math.round(performance.now()-e.started)});};
-  e.time=set(plan.deadline,()=>{
-   const outcome=deliver('TIMEOUT');
-   e.done=true;e.event=outcome;record(outcome,'deadline');
-   if(!plan.late)stop(e.delivery);
-  });
-  e.delivery=set(plan.delivery,()=>{
-   if(e.done){record(deliver(plan.mode),'late-callback');return;}
-   stop(e.time);
-   const outcome=deliver(plan.mode);
-   e.done=true;e.event=outcome;record(outcome,'callback');
-  });
+  // Some tests need the provider to start after a particular local action, not after a guessed delay.
+  function startTimers(){
+   e.time=set(plan.deadline,()=>{
+    const outcome=deliver('TIMEOUT');
+    e.done=true;e.event=outcome;record(outcome,'deadline');
+    if(!plan.late)stop(e.delivery);
+   });
+   e.delivery=set(plan.delivery,()=>{
+    if(e.done){record(deliver(plan.mode),'late-callback');return;}
+    stop(e.time);
+    const outcome=deliver(plan.mode);
+    e.done=true;e.event=outcome;record(outcome,'callback');
+   });
+  }
+  if(plan.held){plan.entry=e;plan.start=startTimers;}
+  else startTimers();
  }
  const schedule=(name,result,role)=>{
   if(name==='startStockIntake'&&result.stock_intake_method==='ai_photo'){
@@ -64,7 +69,18 @@ function controller(){
   }
  };
  return {
-   get world(){return world;},schedule,enqueue,latest,snapshot,close:clear,
+   get world(){return world;},schedule,enqueue,latest,snapshot,
+   close(){clear();active.clear();},
+   holdNextReport(){ // Only this Node driver can release the lease, never a route or browser.
+    const plan={...options('report'),held:true};
+    plans.report.push(plan);
+    return ticket=>{
+     if(!plan.start||active.get(ticket)!==plan.entry||plan.entry.done)throw Error('not a held report');
+     const start=plan.start;
+     plan.start=null;
+     start();
+    };
+   },
    note(op,status){traces.push({op,status});},
    reset(){clear();world=new FixtureWorld();traces=[];events=[];active=new Map();stockStarted=new Set();plans={stock:[],report:[]};},
    internalRetryStock(role,id){ // for checking callback leases in tests; not reachable from HTTP or the browser.
