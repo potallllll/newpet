@@ -20,7 +20,7 @@ PINS = {
     JAVA + "auth/Sessions.java": "498d5213a59d1cce00da97a3a5fa1c702356ffcce849b96012eeee67702b474c",
     JAVA + "auth/Secrets.java": "e5a612a304057720ae5e11025d3a444f2eed6418a9797e3da45824708c88daa2",
     JAVA + "order/OrderViews.java": "fde2ccd6512d320647ed8de0ab7469df94db1ba198aac682634f7dfc8e707d71",
-    JAVA + "service/ServiceRecords.java": "a5579cae3d334e786b3c4f26577fcc9d7d1b8602cdeb793d5f639553e35af4fe",
+    JAVA + "service/ServiceRecords.java": "23709f8d8b7a89498c979bb25002964e518e48d65f59d069c1a00b783a846e79",
 }
 CANDIDATES = {
     "getOwnOrder": ("/customer/stores/{store_id}/orders/{order_id}", "customer"),
@@ -171,6 +171,10 @@ def negative_controls(record, spec, rows, raw):
     name = JAVA + "web/K2Controller.java"
     changed[name] += b"\n"
     rejected("controller_fingerprint_changed", "source_drift:" + name, lambda: check_pins(changed))
+    changed = dict(raw)
+    name = JAVA + "service/ServiceRecords.java"
+    changed[name] += b"\n"
+    rejected("service_fingerprint_changed", "source_drift:" + name, lambda: check_pins(changed))
     return checks
 
 
