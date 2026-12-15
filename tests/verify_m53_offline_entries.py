@@ -130,11 +130,13 @@ def component(entry, ref):
 
 
 def check_role(role, app, profile):
-    source = app / "src"
-    root = app / "dist/build/mp-weixin"
+    return check_native_entry(role, app / "src", app / "dist/build/mp-weixin", IDS[profile][role])
+
+
+def check_native_entry(role, source, root, expected_id):
     p = read_json(read_file(root, "project.config.json"))
-    # Refuse nonfixture IDs before scanning the package. Do not print the ID or package contents.
-    need(p.get("appid") == IDS[profile][role], "not-the-requested-fixture")
+    # Check the expected audience before scanning. Never print the ID or package contents.
+    need(p.get("appid") == expected_id, "not-the-requested-fixture")
     m = read_json(read_file(source, "manifest.json"))
     native = m.get("mp-weixin")
     need(isinstance(native, dict) and native.get("appid") == IDS["placeholder"][role] and
