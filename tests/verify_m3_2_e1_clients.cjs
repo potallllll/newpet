@@ -177,6 +177,9 @@ async function run(){
     assert.equal(calls.length,1);assert.equal(calls[0].key,pending.key)
     const pendingStorageKey='newpet:order-attribution:'+pending.scope+':'+order
     const savedIntent=JSON.parse(JSON.stringify(storage.get(pendingStorageKey)))
+    await require('./receipt_faults.cjs')(clerkPanel.setup.pending,clerkPanel.setup.retry,
+      {statusCode:200,data:{data:successes.at(-1)}},[{order_amount_version:null},{order_performance_staff_id:receiver}])
+    assert.deepEqual(storage.get(pendingStorageKey),savedIntent)
     const staffBefore=clerkApi.context.value
     // Revoke the real bearer server-side, while leaving this editor/page unaware.
     // Then exercise both a bare gateway-shaped HTTP 401 and the usual structured 401.

@@ -1,6 +1,14 @@
 import type {miniapp} from './k2'
 
 export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) && (id.length<20 || id<='18446744073709551615')
+type ProductQuantity={sku_id:string|null,requested_quantity:number}
+export function matchingOrderLines(items:ProductQuantity[],expected?:ProductQuantity[]){
+  if(!Array.isArray(items) || !items.length || items.some(x=>!isId(x?.sku_id) ||
+    !Number.isInteger(x.requested_quantity)||x.requested_quantity<1))return false
+  const counts=new Map(items.map(x=>[x.sku_id,x.requested_quantity]))
+  return counts.size===items.length && (!expected || expected.length===items.length &&
+    expected.every(x=>counts.get(x.sku_id)===x.requested_quantity))
+}
 export function integer(value:string|number,min=1){
   const raw=String(value).trim()
   if(!/^(0|[1-9]\d{0,9})$/.test(raw) || Number(raw)<min || Number(raw)>2147483647)

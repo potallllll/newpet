@@ -1,7 +1,7 @@
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError,displayTime} from '../../../../shared/k2'
-import {assertLive,compareId,compareTimestamp,integer,isId,listEvery,staffScope} from '../../../../shared/product-sales'
+import {actionKey,rejectedWrite,displayTime} from '../../../../shared/k2'
+import {assertLive,compareId,compareTimestamp,integer,isId,listEvery,matchingOrderLines,staffScope} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 
@@ -45,7 +45,7 @@ export function staffProductOrders(api:Miniapp){
   const returnForm=ref<{id:string,label:string,returned:string,resale:string,day:string,time:string,now:string}|null>(null)
   const returnReceipt=ref<S['ProductReturnResult']|null>(null)
   type CounterIntent={kind:'counter',owner:string,key:string,body:S['QuickProductOrder']}
-  type ReturnIntent={kind:'return',owner:string,key:string,id:string,body:S['ProductReturnInput']}
+  type ReturnIntent={kind:'return',owner:string,key:string,id:string,sku?:string,body:S['ProductReturnInput']}
   type Intent=CounterIntent|ReturnIntent
   const pendingCounter=ref<CounterIntent|null>(null),pendingReturn=ref<ReturnIntent|null>(null)
   const busy=computed(()=>loading.value||saving.value)
@@ -115,15 +115,29 @@ export function staffProductOrders(api:Miniapp){
     assertLive(s);key(sig,true)
     return row
   }
-  async function send<T>(s:OrderScope,intent:Intent,path:string){
+  async function send<T>(s:OrderScope,intent:Intent,path:string,fresh=false){
     assertLive(s)
     if(s.owner!==intent.owner)throw new Error('当前账号不能恢复该提交。')
     try{
       const row=await api.call<T>(path,'POST',intent.body,intent.key)
-      assertLive(s);forget(intent);return row
+      assertLive(s)
+      if(intent.kind==='counter'){
+        const r=row as StaffOrder
+        if(!isId(r?.order?.order_id) || !isId(r.order_amount_version) || r.order.order_type!=='product' ||
+           r.order.store_id!==api.context.value?.staff_context?.store_id || r.customer_id!==intent.body.customer_id ||
+           r.order.final_receivable_amount!==intent.body.final_receivable_amount ||
+           !matchingOrderLines(r.items,intent.body.items))
+          throw Error('柜台回执不一致，请先核实原请求。')
+      }else{
+        const r=row as S['ProductReturnResult']
+        if(!isId(r?.product_return_id) || !isId(r.row_version) || !isId(r.sku_id) ||
+           r.order_id!==intent.id || intent.sku && r.sku_id!==intent.sku ||
+           r.returned_qty!==intent.body.returned_qty || r.resale_qty!==intent.body.resale_qty)
+          throw Error('退货回执不一致，请先核实原请求。')
+      }
+      forget(intent);return row
     }catch(e){
-      if(s.ok()&&e instanceof ApiError&&e.status>=400&&e.status<500&&
-        ![401,403,408,429].includes(e.status)&&e.code!=='IDEMPOTENCY_CONFLICT')forget(intent)
+      if(s.ok()&&rejectedWrite(e,fresh))forget(intent)
       throw e
     }
   }
@@ -277,7 +291,7 @@ export function staffProductOrders(api:Miniapp){
         items:counterLines.value.map(x=>({sku_id:x.id,requested_quantity:integer(x.quantity)})),final_receivable_amount:amount}
       const intent:CounterIntent={kind:'counter',owner:s.owner,key:actionKey()(body),body}
       keep(intent)
-      const result=await send<StaffOrder>(s,intent,base)
+      const result=await send<StaffOrder>(s,intent,base,true)
       await success(s,result,'柜台原单已建立并预占。请回原单登记实际收款或明确免单。')
     })
   }
@@ -308,9 +322,11 @@ export function staffProductOrders(api:Miniapp){
       const time=displayTime(f.now)===f.day+' '+f.time?f.now:f.day+'T'+f.time+':00+08:00'
       const body:S['ProductReturnInput']={order_amount_version:source.order_amount_version,order_item_id:f.id,
         returned_qty:returned,resale_qty:resale,received_at:time}
-      const intent:ReturnIntent={kind:'return',owner:s.owner,id:source.order.order_id,key:actionKey()(body),body}
+      const sku=source.items.find(line=>line.order_item_id===f.id)?.sku_id
+      if(!isId(sku))throw Error('请重新打开原单核对商品。')
+      const intent:ReturnIntent={kind:'return',owner:s.owner,id:source.order.order_id,sku,key:actionKey()(body),body}
       keep(intent)
-      const result=await send<S['ProductReturnResult']>(s,intent,base+'/'+intent.id+'/returns')
+      const result=await send<S['ProductReturnResult']>(s,intent,base+'/'+intent.id+'/returns',true)
       returnReceipt.value=result;returnForm.value=null;notice.value='已登记实际退货。只恢复可再售库存，没有登记退款。'
     })
   }

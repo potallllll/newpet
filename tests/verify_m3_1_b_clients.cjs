@@ -1,5 +1,7 @@
 // Real index page setup, real feature component templates, synthetic device bridge only.
-// Every business request crosses localhost HTTP into the isolated MySQL/Redis backend.
+// Real writes use localhost HTTP to an isolated MySQL/Redis backend. Only receipt
+// fault injection intercepts a client-side replay; never bypass the original write.
+const stillUnconfirmed=require('./receipt_faults.cjs')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild')
@@ -120,7 +122,26 @@ async function run(){
   await p.openProduct(frozen.product_id);check(p)
   assert.equal(p.product.value.sku_id,frozen.sku_id)
   p.quantity.value='2'
-  await (await productPage()).click('加入购物车');check(p)
+  async function dropReceipt(action,method,suffix){
+    const send=global.uni.request
+    let ack
+    try{
+      global.uni.request=async args=>{
+        const resp=await send(args)
+        if(args.method===method && new URL(args.url).pathname.endsWith(suffix)){
+          assert.ok(resp.statusCode>=200 && resp.statusCode<300)
+          ack=resp
+          throw Error('synthetic loss after commit')
+        }
+        return resp
+      }
+      await action();assert.ok(ack);return ack
+    }finally{global.uni.request=send}
+  }
+  const added=await dropReceipt(async()=>(await productPage()).click('加入购物车'),'PUT','/cart')
+  await stillUnconfirmed(p.pendingAdd,p.retryAdd,added,[{items:[]},{row_version:null},
+    {items:[{...added.data.data.items[0],cart_quantity:3}]}])
+  await p.retryAdd();check(p);assert.equal(p.pendingAdd.value,null)
   await p.showCart();check(p)
   const publicCalls=trace.filter(x=>x.path===PUBLIC)
   assert.ok(publicCalls.length>=2 && publicCalls.every(x=>!x.authorized))
@@ -141,7 +162,7 @@ async function run(){
     const reply=await orig(args)
     if(!delayed && args.method==='POST' && new URL(args.url).pathname.endsWith('/product-requests')){
       assert.equal(reply.statusCode,201)
-      delayed={id:id(reply.data.data),key:args.header['Idempotency-Key']}
+      delayed={reply,id:id(reply.data.data),key:args.header['Idempotency-Key']}
       throw Error('Fixture deliberately drops a real response after commit')
     }
     return reply
@@ -149,6 +170,9 @@ async function run(){
   try {await (await productPage()).click('提交购买需求')} finally {global.uni.request=orig}
   assert.ok(delayed && p.pending.value && !p.order.value)
   assert.deepEqual(await stock(),[5,0,5])
+  const snap=delayed.reply.data.data
+  await stillUnconfirmed(p.pending,p.retrySubmission,delayed.reply,[{order:{...snap.order,store_id:'1'}},
+    {order:{...snap.order,order_type:'boarding'}},{items:[{...snap.items[0],requested_quantity:3}]},{items:[]}])
   await (await productPage()).click('核实上次提交');check(p)
   assert.equal(id(p.order.value),delayed.id)
   const requests=trace.filter(x=>x.path===OWN+'/product-requests')
@@ -228,6 +252,21 @@ async function run(){
   cash.waiverReason.value='Fixture UI waiver'
   await cash.waive();check(cash)
   assert.equal(cash.current.value.settlement_status,'waived')
+  await w.openOrder(oid);check(w)
+  await (await staffPage()).click('登记此商品实际退货')
+  w.returnForm.value.returned='1';w.returnForm.value.resale='1'
+  const returned=await dropReceipt(async()=>(await staffPage()).click('登记已收到退货'),'POST','/returns')
+  await stillUnconfirmed(w.pendingReturn,w.retryReturn,returned,[{order_id:'1'},{returned_qty:2},{resale_qty:0},{sku_id:frozen.sku_id==='1'?'2':'1'}])
+  await w.retryReturn();check(w);assert.equal(w.pendingReturn.value,null)
+  assert.equal(w.returnReceipt.value.product_return_id,returned.data.data.product_return_id)
+  assert.deepEqual(await stock(),[4,0,4])
+  await w.showCounter();check(w);w.addCounterSku(frozen.sku_id);w.counterAmount.value='8.00'
+  const counter=await dropReceipt(async()=>(await staffPage()).click('确认柜台开单'),'POST','/staff/product-orders')
+  const src=counter.data.data
+  await stillUnconfirmed(w.pendingCounter,w.retryCounter,counter,[{order:{...src.order,store_id:'1'}},
+    {order:{...src.order,final_receivable_amount:'7.00'}},{customer_id:'1'},{items:[]}])
+  await w.retryCounter();check(w);assert.equal(w.pendingCounter.value,null)
+  assert.equal(id(w.order.value),id(src));assert.deepEqual(await stock(),[4,1,3])
   assert.ok(!trace.some(x=>x.path.includes('/boardings/')&&x.path.endsWith('/product-requests')))
   console.log('PASS real customer/staff index and rendered feature templates: cart and dropped receipt recovery -> 5/2/3 -> cashier -> 3/0/3 -> customer bill, 2+ pages of three sorted groups and explicit phone selection')
 

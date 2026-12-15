@@ -5,6 +5,7 @@ module.exports=async function stillUnconfirmed(pending,retry,reply,mutations,ref
   const first=pending.value
   assert.ok(first?.key&&first.body&&reply?.data?.data)
   const shape=JSON.stringify(first.body),real=global.uni.request
+  for(const fields of mutations)assert.notDeepEqual({...reply.data.data,...fields},reply.data.data,'receipt mutation must alter its source')
   const bad=mutations.map(fields=>({...reply,data:{...reply.data,data:{...reply.data.data,...fields}}}))
   try{
     for(const response of [...bad,{...reply,data:{data:null}},
