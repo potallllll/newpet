@@ -210,13 +210,25 @@ def exercise(base,sql):
                    read("getStaffWorkbench","/staff/workbench",owner)["pending_appointment"])
     decide(staff_changed,owner,"withdraw-pending-offer","withdraw")
     assert any(x["resource_id"]==open_app["appointment_id"] for x in read("getStaffWorkbench","/staff/workbench",owner)["pending_appointment"])
-    pending=propose(open_app,customer,"replace-pending",slot+timedelta(minutes=30))
+    replacement=slot+timedelta(minutes=30)
+    propose(open_app,customer,"no-store-text",replacement,
+            fields={"store_response_reason":"\u3000不能代门店填写 "},want=400,error="INVALID_REQUEST")
+    pending=propose(open_app,customer,"replace-pending",replacement)
     assert pending["active_proposal"] is None and pending["appointment_status"]=="pending"
+    for blank in (None,""," \t\r\n","\u3000","\ufeff\u00a0\u0085"):
+        assert propose(open_app,customer,"replace-pending",replacement,
+                       fields={"store_response_reason":blank})==pending
+    propose(open_app,customer,"replace-pending",replacement,
+            fields={"store_response_reason":"仍不能代门店填写"},want=400,error="INVALID_REQUEST")
+    assert sql(f"""SELECT COUNT(*),COUNT(audit_reason) FROM audit_log
+        WHERE action_key='appointment.propose' AND object_id='{int(open_app["appointment_id"])}'""").split()==["1","0"]
     assert read("getStaffAppointment",staff_path(pending),owner)["items"][0]["pet_name"]=="本人宠物"
     confirmed=confirm(pending,"confirm")
     actual=confirmed["confirmed_start_at"]
     target=slot+timedelta(hours=2)
-    proposal=propose(confirmed,customer,"customer-change",target)
+    proposal=propose(confirmed,customer,"customer-change",target,fields={"store_response_reason":" \u00a0"})
+    assert proposal["active_proposal"]["store_response_reason"] is None
+    assert propose(confirmed,customer,"customer-change",target)==proposal
     assert proposal["confirmed_start_at"]==actual and proposal["appointment_status"]=="awaiting_store"
     update=decide(proposal,owner,"staff-accept","accept")
     assert update["appointment_status"]=="confirmed" and update["confirmed_start_at"]!=actual
