@@ -33,7 +33,16 @@ async function run(){
     assert.equal(convertRequests,1)
   }finally{global.uni.setStorageSync=oldStorage;global.uni.request=real}
   const id=staff.service.value.service_record_id
-  await staff.work.change(true)
+  // Re-enter the not-yet-started service from the original order before starting work.
+  // The list summary contains pet IDs but intentionally omits the customer ID.
+  const originalOrder=await staff.api.call('/staff/orders/'+staff.service.value.order_id)
+  const summary=(await staff.api.all('/staff/appointments?view=confirmed')).find(x=>x.appointment_id===appt)
+  assert.ok(summary && !('customer_id' in summary))
+  staff.selectStaffTab('business')
+  await staff.openBusinessOrder(originalOrder,id)
+  assert.equal(staff.detail.value?.appointment_id,appt,staff.serviceError.value)
+  assert.equal(staff.service.value.service_record_id,id)
+  await staff.startSelected()
   assert.match(staff.serviceError.value,/六项/)
   for(const part of staff.parts)staff.work.choose(part.key,0)
   await staff.work.change(true);assert.equal(staff.serviceError.value,'')

@@ -677,6 +677,7 @@ async function openBusinessOrder(order:S['StaffOrder'],id?:string){
     await work.order(order.service_record_ids,id)
     const row=work.record.value
     if(row?.service_internal_status==='not_started')await openLinkedAppointment(order,row)
+    if(row && work.record.value?.order_id!==order.order.order_id)return
     await cashier.open(order.order.order_id)
   }
   catch(e){serviceError.value=(e as Error).message}
@@ -692,14 +693,23 @@ async function startSelected(){
   serviceError.value='请从原预约确认开工。'
 }
 async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']){
+  const seq=detailRequest
+  const current=()=>seq===detailRequest&&work.record.value===row&&context.value?.staff_context?.store_id===order.order.store_id
   try{
     for(const group of ['confirmed','history']){
       const visits=await api.all<S['StaffAppointmentSummary']>('/staff/appointments?view='+group)
-      for(const visit of visits.filter(v=>v.customer_id===order.customer_id && v.items.some(item=>item.pet_id===row.pet_id))){
-        const {ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+visit.appointment_id,'/staff')
-        if(ids.includes(row.service_record_id)){
-          await open(visit.appointment_id)
-          await work.openService(row.service_record_id)
+      if(!current())return
+      // The list intentionally omits customer_id. Narrow by the shop's pet, then verify
+      // the owner on the detail and the exact related service link, never by display name.
+      for(const visit of visits.filter(v=>v.store_id===order.order.store_id&&v.items.some(item=>item.pet_id===row.pet_id))){
+        const linked=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+visit.appointment_id,'/staff')
+        if(!current())return
+        const {data,ids}=linked
+        if(data?.appointment_id===visit.appointment_id&&data.store_id===order.order.store_id&&
+           data.customer_id===order.customer_id&&ids.includes(row.service_record_id)){
+          await open(visit.appointment_id,linked)
+          if(detail.value?.appointment_id===visit.appointment_id&&work.record.value?.service_record_id!==row.service_record_id)
+            await work.openService(row.service_record_id)
           return
         }
       }
@@ -815,12 +825,12 @@ async function load(){
     }
   }catch(e){error.value=(e as Error).message}finally{if(version===revision)loading.value=false}
 }
-async function open(id:string){
+async function open(id:string,linked?:{data:S['StaffAppointmentDetail'],ids:string[]}){
   const seq=++detailRequest
   boardPanel.value=false;boarding.clearSelection()
   try{
     error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
-    const {data:row,ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
+    const {data:row,ids}=linked??await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq!==detailRequest || !context.value?.staff_context)return
     detail.value=row
     proposalPetNames.value=Object.fromEntries(row.items.map(pet=>[pet.pet_id,pet.pet_name]))
