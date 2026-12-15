@@ -84,7 +84,11 @@ class K2Controller {
     }
 
     private Sessions.Actor writer(String role) {
-        var actor = actor(role);
+        return writer(role, Sessions.Lock.NONE);
+    }
+
+    private Sessions.Actor writer(String role, Sessions.Lock lock) {
+        var actor = sessions.require(authorization(), client(), role, lock);
         traffic.limit("write-" + role, actor.user(), 60, 60, false);
         return actor;
     }
@@ -173,14 +177,18 @@ class K2Controller {
         return result(201, directory.createPet(writer("customer"), body, key, requestId()));
     }
 
+    // APP-02: serialize a customer's first binding from authentication, as in cart/order writes.
+    // Unrelated newcomers must not hold conflicting range locks on missing store_customer rows.
     @PostMapping("/customer/stores/{store}/appointments")
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     ResponseEntity<?> submit(
             @PathVariable String store,
             @RequestBody JsonNode body,
             @RequestHeader("Idempotency-Key") String key) {
         return result(
-                201, appointments.submit(writer("customer"), id(store), body, key, requestId()));
+                201,
+                appointments.submit(
+                        writer("customer", Sessions.Lock.USER), id(store), body, key, requestId()));
     }
 
     @GetMapping("/customer/stores/{store}/appointments/{id}")

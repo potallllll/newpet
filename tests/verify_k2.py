@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -256,6 +257,8 @@ def exercise(base, sql):
     assert sql("SELECT revision_status FROM appointment_revision WHERE appointment_id="+other_booking["appointment_id"])=="expired"
     print("PASS multi-pet reservation, tenant and owner scope, business hours, retry, concurrent confirmation and customer readback",flush=True)
 
+    check_first_bookings(api, sql, start, (customer, "910001"), (newcomer, new_pet["pet_id"]))
+
     sql("UPDATE staff SET staff_status='disabled',staff_session_generation=staff_session_generation+1 WHERE staff_id=910001")
     session(staff,"staff",want=401,error="SESSION_REVOKED")
     sql("UPDATE staff SET staff_status='active',staff_session_generation=staff_session_generation+1 WHERE staff_id=910001")
@@ -273,6 +276,47 @@ def exercise(base, sql):
     session(customer,want=401,error="SESSION_REVOKED")
     assert len(seen)==13, sorted(seen)
     print("PASS disabled / restored staff, expired token; 13/13 operation responses validated",flush=True)
+
+
+def check_first_bookings(api, sql, start, first, second):
+    """APP-02: first submissions must succeed; same-key replays cannot mask a failed first call."""
+    for shop, entrants in ((920001, (first, second)), (920002, (first, first))):
+        sql(f"""INSERT INTO store(store_id,merchant_id,store_name,store_address,registered_mobile,
+                store_business_hours,store_temporary_closures,store_profile_activated_at,created_at)
+                SELECT {shop},{shop},store_name,store_address,registered_mobile,store_business_hours,
+                       JSON_ARRAY(),store_profile_activated_at,created_at FROM store WHERE store_id=910001;
+                INSERT INTO service_item(service_item_id,store_id,business_item_category,service_item_name,reference_price)
+                VALUES({shop},{shop},'wash','APP-02',10.00)""")
+        path = f"/customer/stores/{shop}/appointments"
+        start_line = threading.Barrier(2, timeout=10)
+
+        def book(entrant, *, replay=False):
+            token, pet = entrant
+            body = {"appointment_type": "wash", "requested_start_at": start.isoformat(),
+                    "items": [{"pet_id": pet, "service_item_id": str(shop)}]}
+            if not replay:
+                start_line.wait()
+            return api("createAppointment", "POST", path, token=token, body=body,
+                       key=f"k2-first-{shop}-{pet}", want=201)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            pair = list(pool.map(book, entrants))
+        expected = len(set(entrants))
+        assert len({r["appointment_id"] for r in pair}) == expected
+        for entrant, result in zip(entrants, pair):
+            assert result["appointment_status"] == "pending" and result == book(entrant, replay=True)
+        counts = sql(f"""SELECT
+                (SELECT COUNT(*) FROM store_customer WHERE store_id={shop} AND binding_state='bound'),
+                (SELECT COUNT(*) FROM store_pet WHERE store_id={shop}),
+                (SELECT COUNT(*) FROM appointment WHERE store_id={shop} AND appointment_status='pending'),
+                (SELECT COUNT(*) FROM appointment_revision WHERE store_id={shop}),
+                (SELECT COUNT(*) FROM appointment_revision_item WHERE store_id={shop}),
+                (SELECT COUNT(*) FROM audit_log WHERE store_id={shop} AND action_key='appointment.create'),
+                (SELECT COUNT(*) FROM idempotency_record WHERE scope_kind='store' AND scope_id={shop}
+                     AND action_key='appointment.create'),
+                (SELECT COUNT(*) FROM outbox_event WHERE store_id={shop} AND event_type='appointment.create')""")
+        assert list(map(int, counts.split())) == [expected] * 8
+    print("PASS first bookings: two customers same slot; duplicate submission one receipt, audit and event", flush=True)
 
 
 def port():
