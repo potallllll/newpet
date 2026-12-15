@@ -147,7 +147,7 @@
         <button class="secondary" @click="readBack()">查看最新状态</button>
       </view>
       <view id="own-service" v-if="ownResult" class="card">
-        <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
+        <view class="heading">{{ pets.find(p=>p.pet_id===ownResult?.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
         <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
         <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">

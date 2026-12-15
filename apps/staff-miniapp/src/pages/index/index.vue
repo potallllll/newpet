@@ -168,7 +168,7 @@
         <button :disabled="businessBusy" class="secondary" @click="business.load()">查询</button>
         <template v-if="businessTab==='holds'">
           <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="cashier.open(row.order_id,row.settlement_id)">
-            {{displayTime(row.order_held_at)}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
+            {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
@@ -180,9 +180,9 @@
         </template>
         <template v-else>
           <button v-for="row in businessServices" :key="row.service_record_id" class="secondary" @click="openBusinessService(row)">
-            {{business.orderFor(row.order_id)?displayTime(business.orderFor(row.order_id).order.created_at):''}}
+            {{orderTime(row.order_id)}}
             · {{business.person(business.orderFor(row.order_id))}} / {{business.pet(row)}} · {{itemLabel(row)}}
-            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status] || '待核对'}}
+            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}}
             · 整单应收 ¥{{business.orderFor(row.order_id)?.order.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
@@ -614,7 +614,7 @@ const work=serviceWork(api)
 const stages=['before','after'] as const
 const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
 const hasFlags=computed(()=>Object.values(checks.value).some(c=>c.result!=='no_obvious_issue'))
-const serviceStatus={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
+const serviceStatus:Record<string,string>={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
 const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
 const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
@@ -660,6 +660,10 @@ function toggleQuick(mode:'temporary'|'member'){
 }
 async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}
 async function openQuickOrder(order:S['StaffOrder']){selectStaffTab('business');await openBusinessOrder(order)}
+function orderTime(id:string){
+  const row=business.orderFor(id)
+  return row?displayTime(row.order.created_at):''
+}
 function itemLabel(row:S['StaffService']){
   return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
 }

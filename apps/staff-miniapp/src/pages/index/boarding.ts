@@ -12,7 +12,7 @@ type Check=Input['boarding_admission_check_status']
 type Care=S['BoardingCareInput']
 type View='in_store'|'pending_settlement'|'history'
 type PetDraft={petId:string,name:string,rate:string,check:Check|'',accepted:boolean,checkIn:string,expected:string,
-  notes:string,location:string,belongings:NonNullable<Input['boarding_belongings']>,health:Input['boarding_health_material_status']|'',
+  notes:string,location:string,belongings:NonNullable<Input['boarding_belongings']>,health:NonNullable<Input['boarding_health_material_status']>|'',
   pictures:LocalPhoto[],special:string}
 type Admission={customer:string,customerName:string,appointment:string,version:string,pets:PetDraft[]}
 type CareDraft={id:string,version:string,type:Care['boarding_event_type']|'',content:string,at:string,

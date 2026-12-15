@@ -74,13 +74,13 @@
         <picker :range="['仅本店（顾客不可见）','顾客可见']" @change="care.visibility=Number($event.detail.value)?'customer_visible':'store_internal'">
           可见范围　{{care.visibility==='store_internal'?'仅本店（顾客不可见）':'顾客可见'}}
         </picker>
-        <label class="row">通知顾客 <switch :checked="care.notify" @change="care.notify=$event.detail.value"/></label>
+        <label class="row">通知顾客 <switch :checked="care.notify" @change="care.notify=switchValue($event,care.notify)"/></label>
         <text v-if="care.notify && care.visibility==='store_internal'">仅本店记录不会发送给顾客。</text>
         <label v-if="care.type==='other' || care.wasAbnormal" class="row">异常事项
-          <switch :checked="care.abnormal" :disabled="care.wasAbnormal" @change="setAbnormal($event.detail.value)"/>
+          <switch :checked="care.abnormal" :disabled="care.wasAbnormal" @change="setAbnormal(switchValue($event,care.abnormal))"/>
         </label>
         <template v-if="care.id && care.abnormal">
-          <label class="row">已实际处理 <switch :checked="care.handled" :disabled="care.wasHandled" @change="care.handled=$event.detail.value"/></label>
+          <label class="row">已实际处理 <switch :checked="care.handled" :disabled="care.wasHandled" @change="care.handled=switchValue($event,care.handled)"/></label>
           <textarea v-if="care.handled" v-model="care.outcome" maxlength="500" placeholder="填写实际处理结果"/>
         </template>
         <button class="secondary" size="mini" :disabled="busy" @click="w.pickPhotos()">选照护图片（选填）</button>
@@ -121,6 +121,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import {switchValue} from './input-event'
 import {computed} from 'vue'
 import type {BoardingWork} from './boarding'
 import {displayTime} from '../../../../shared/k2'

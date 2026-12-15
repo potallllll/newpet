@@ -10,7 +10,7 @@
           {{chosen(t.coupon_template_id)?'已选':'选择'}} · {{t.coupon_name}}
         </button>
         <view>{{termsLabel(t.terms)}} · 领取后 {{t.terms.validity_days}} 天有效</view>
-        <input v-if="chosen(t.coupon_template_id)" type="number" :disabled="disabled" :value="String(chosen(t.coupon_template_id)?.coupon_grant_quantity||'')" placeholder="赠送张数" @input="setQuantity(t.coupon_template_id,$event.detail.value)"/>
+        <input v-if="chosen(t.coupon_template_id)" type="number" :disabled="disabled" :value="String(chosen(t.coupon_template_id)?.coupon_grant_quantity||'')" placeholder="赠送张数" @input="setQuantity(t.coupon_template_id,numberInput($event))"/>
       </view>
       <button v-if="next" class="secondary" :disabled="disabled||loading" @click="list.load(true)">更多启用模板</button>
       <button v-if="modelValue.length" class="secondary" :disabled="disabled" @click="emit('update:modelValue',[])">清除已选赠券</button>
@@ -18,6 +18,7 @@
   </view>
 </template>
 <script setup lang="ts">
+import {numberInput} from './input-event'
 import {ref} from 'vue'
 import {useCouponPage,useLifetime,staffScope,termsLabel} from './coupon-tools'
 import type {Api,S} from './coupon-tools'

@@ -7,12 +7,13 @@
     <input v-model="f.spec" maxlength="128" placeholder="单一规格，如 500g（选填）" :disabled="disabled"/>
     <input v-model="f.price" type="digit" placeholder="售价（元，必填）" :disabled="disabled"/>
     <textarea v-model="f.description" maxlength="2000" placeholder="商品介绍（选填）" :disabled="disabled"/>
-    <view class="row"><switch :checked="f.enabled" :disabled="disabled" @change="f.enabled=$event.detail.value"/> 上架</view>
-    <view class="row"><switch :checked="f.recommended" :disabled="disabled" @change="f.recommended=$event.detail.value"/> 推荐展示</view>
-    <view class="row"><switch :checked="f.feed" :disabled="disabled" @change="f.feed=$event.detail.value"/> 可选作寄养加餐</view>
+    <view class="row"><switch :checked="f.enabled" :disabled="disabled" @change="f.enabled=switchValue($event,f.enabled)"/> 上架</view>
+    <view class="row"><switch :checked="f.recommended" :disabled="disabled" @change="f.recommended=switchValue($event,f.recommended)"/> 推荐展示</view>
+    <view class="row"><switch :checked="f.feed" :disabled="disabled" @change="f.feed=switchValue($event,f.feed)"/> 可选作寄养加餐</view>
   </view>
 </template>
 <script setup lang="ts">
+import {switchValue} from './input-event'
 import {computed} from 'vue'
 import type {Category,ProductForm} from './stock-form'
 const props=defineProps<{form:ProductForm,categories:Category[],disabled:boolean}>()
