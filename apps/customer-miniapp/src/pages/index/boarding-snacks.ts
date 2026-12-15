@@ -1,14 +1,14 @@
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
+import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
+import {assertLive,integer,isId,listEvery,matchingOrderLines} from '../../../../shared/product-sales'
 import type {Miniapp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
 type Product=S['ProductPublic']
 type Stay=S['CustomerBoarding']
 type Body=S['ProductRequestInput']
-type Pending={scope:string,boarding:string,body:Body,key:string,conflicted?:true}
+type Pending={scope:string,boarding:string,body:Body,key:string,expected?:S['ProductRequestLine'][],conflicted?:true}
 type Mode=''|'direct'|'cart'
 const eligible=(p:Product)=>p.boarding_feed_enabled===true && p.inventory_status==='available'
 const terminal=new Set(['INVALID_REQUEST','VERSION_CONFLICT','STATE_CONFLICT','INVENTORY_UNAVAILABLE'])
@@ -100,7 +100,8 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
     assertLive(s)
     const result=await api.call<S['CustomerOrder']>(customerPath(s)+'/boardings/'+s.id+'/product-requests','POST',p.body,p.key)
     assertLive(s)
-    if(!isId(result?.order?.order_id) || result.order.store_id!==s.store || result.order.order_type!=='product')
+    if(!isId(result?.order?.order_id) || result.order.store_id!==s.store || result.order.order_type!=='product'||
+       result.order.customer_visible_status!=='pending'||!matchingOrderLines(result.items,'items' in p.body?p.body.items:p.expected))
       throw new Error('未收到匹配的原单回执，请核实。')
     forget(s,p);receipt.value=result;cart.value=null;selected.value=[];note.value='';mode.value=''
     message.value=first?'已提交，待门店确认':'已核实原购买需求'
@@ -127,13 +128,14 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
             throw new Error('请选择本店可售的寄养加餐商品。')
           body={items:selected.value.map(l=>({sku_id:l.sku_id,requested_quantity:integer(l.quantity)})),...(why?{cart_note:why}:{})}
         }else return
-        const intent:Pending={scope:s.owner,boarding:s.id!,body,key:actionKey()([s.owner,body])}
+        const expected=mode.value==='cart'?cart.value?.items.map(x=>({sku_id:x.sku_id,requested_quantity:x.cart_quantity})):undefined
+        const intent:Pending={scope:s.owner,boarding:s.id!,body,key:actionKey()([s.owner,body]),expected}
         keep(s,intent);p=intent
       }
       await verify(s,p!,!retrying)
     }catch(e){
       if(!s.ok())return // includes login reset after 401; never discard the original attempt here
-      if(p && e instanceof ApiError && terminal.has(e.code)){
+      if(p && rejectedWrite(e,!retrying) && terminal.has(e.code)){
         try{forget(s,p)}catch{error.value='无法清除已拒绝的记录，请先刷新核实。';return}
         if(e.code==='VERSION_CONFLICT'&&'cart_id' in p.body){
           cart.value=null
