@@ -136,6 +136,7 @@ class TargetAndBuild(unittest.TestCase):
                                      "VITE_NEWPET_LOCAL_SETTLEMENT_POSTING": "true",
                                      "NODE_OPTIONS": "skip", "NEWPET_TEST_STAFF_APPID": "skip"}):
             env = pair.build_env(self.target.parent, *TARGET[1:])
+        self.assertEqual(env["NEWPET_TEST_PAIR_BUILD"], "1")
         self.assertFalse(set(env) & {"VITE_TEST", "UNI_OUTPUT_DIR", "NODE_OPTIONS"})
         self.assertTrue(all(env[k] == v for k, v in self.env.items()))
         for flag in pair.LOCAL_FLAGS:

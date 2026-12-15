@@ -1,0 +1,83 @@
+// Run with Node 22. Only execute the StaffBoarding render function built here from trusted HEAD.
+const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const fs = require('node:fs')
+const { tmpdir } = require('node:os')
+const { dirname, join, resolve } = require('node:path')
+const vm = require('node:vm')
+
+const root = resolve(__dirname, '..')
+const read = file => fs.readFileSync(file, 'utf8')
+const prefix = name => createHash('sha256').update('pages/index/' + name + '.vue').digest('hex').slice(0, 8)
+
+function checkBindings(dir) {
+  const customer = read(join(dir, 'customer/pages/index/index.wxml'))
+  const ids = Array.from(customer.matchAll(/ u-i="([^"]+)"/g), m => m[1])
+  assert.ok(ids.length > 0)
+  assert.deepEqual(ids, ids.map((_, index) => prefix('index') + '-' + index))
+
+  // Use the emitted script, not a reconstruction of its minified field names.
+  const file = join(dir, 'staff/pages/index/StaffBoarding')
+  const same = x => x
+  const vendor = {
+    defineComponent: same, unref: x => x?.value ?? x, computed: fn => ({ get value() { return fn() } }),
+    t: same, o: same, p: same, localClock: same, e: (...parts) => Object.assign({}, ...parts),
+    f: (items, fn) => items.map((item, index) => fn(item, index, index))
+  }
+  let component
+  vm.runInNewContext(read(file + '.js'), {
+    require(id) { assert.equal(id, '../../common/vendor.js'); return vendor },
+    wx: { createComponent(def) { component = def } }
+  }, { timeout: 2000 })
+  const pets = [1, 2].map(id => ({ id, petId: id, selected: true, belongings: [], pictures: [] }))
+  const render = component.setup({ work: {
+    rows: [], matches: [], admission: { pets }, checkout: { items: pets }, petName: String,
+    siblings: { value: [] }, row: { care_timeline: [] }, order: { settlements: [] }, estimate: String
+  } })
+  const data = render({}, [])
+  const xml = read(file + '.wxml')
+  const loops = Array.from(xml.matchAll(/wx:for="{{(\w+)}}" wx:for-item="p"/g), m => data[m[1]])
+    .filter(rows => rows?.length)
+  assert.equal(loops.length, 2)
+  const bindings = Array.from(xml.matchAll(/<boarding-time [^>]*u-i="([^"]+)"/g), m => m[1])
+  assert.equal(bindings.length, 5)
+  bindings.forEach((binding, index) => {
+    const key = prefix('StaffBoarding') + '-' + index
+    if (index === 2) return assert.equal(binding, key)
+    const field = binding.match(/^{{p\.(\w+)}}$/)[1]
+    const rows = loops[index < 2 ? 0 : 1]
+    assert.equal(rows.length, 2)
+    rows.forEach((row, i) => assert.equal(row[field], key + '-' + i))
+  })
+}
+
+function build(parent, extra) {
+  fs.mkdirSync(parent)
+  const dir = join(parent, 'pair')
+  function run(action, ...args) {
+    return JSON.parse(execFileSync('python', ['-B', 'scripts/miniapp_test_pair.py', action,
+      '--directory', dir, '--synthetic', ...args], { cwd: root, env: { ...process.env, ...extra } }))
+  }
+  const result = run('build')
+  assert.equal(result.release_ready, false)
+  assert.deepEqual(run('verify', '--sha256', result.pair_sha256), result)
+  checkBindings(dir)
+  return result
+}
+
+const cache = fs.realpathSync(tmpdir())
+const temp = fs.mkdtempSync(join(cache, 'newpet-m53-'))
+try {
+  const first = build(join(temp, 'a'), {})
+  const second = build(join(temp, 'another parent'), {
+    VITE_SENTINEL: 'not-for-output', UNI_OUTPUT_DIR: 'ignored', VITE_NEWPET_LOCAL_REFUND_POSTING: 'true'
+  })
+  // Each verify() recomputed the complete file trees, including JS and WXML.
+  assert.deepEqual(second, first)
+  console.log('PASS two clean builds, paired verification and native bindings:', first.pair_sha256)
+} finally {
+  assert.equal(fs.realpathSync(temp), temp)
+  assert.equal(dirname(temp), cache)
+  fs.rmSync(temp, { recursive: true, force: true })
+}

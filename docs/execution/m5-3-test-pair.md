@@ -17,7 +17,7 @@ if ($LASTEXITCODE -ne 0) { throw '双端核验失败，不交付' }
 ```
 
 - `--synthetic` 只用仓库现有合成 AppID 和不可用的 `.invalid` 地址，用于离线复现，**不能用于真机登录或真实联调**。
-- 构建按固定 HEAD 导出输入，在临时目录执行 `npm ci --offline --ignore-scripts --no-audit --no-fund` 和 `npm run build:miniapps`。不沿用本地 `.env`、UNI 输出覆盖或本地业务开关；收款登记、补收登记、退款读写四个本地实验标志均设为 `false`。若离线缓存缺包，先按项目依赖流程备齐，不会自动联网安装。
+- 构建按固定 HEAD 导出输入，在临时目录执行 `npm ci --offline --ignore-scripts --no-audit --no-fund` 和 `npm run build:miniapps`。不沿用本地 `.env`、UNI 输出覆盖或本地业务开关；收款登记、补收登记、退款读写四个本地实验标志均设为 `false`。工具只在配对构建时将无作用域组件的原生绑定 ID 改为按源文件相对路径生成，避免随机目录名改变 JS 与 WXML；普通开发构建不变。若离线缓存缺包，先按项目依赖流程备齐，不会自动联网安装。
 - 两端均通过 AppID、项目配置、API 基址字面值、首页及组件依赖、文件类型和摘要检查后，才一并生成 `customer/`、`staff/` 和 `pair.json`。清单只记录模式、提交、两棵文件树的 SHA-256、文件数和入口统计，`release_ready` 始终为 `false`。不直接记录域名或 AppID；**工程本身含这两者**，仅向获准的测试人员私下交付。
 - 交接时，构建方通过独立可信渠道保留输出的 `source_commit` 和 `pair_sha256`。接收方检出相同提交，按相同模式用原始摘要执行 `verify`，不能从收到的清单就地重算期望摘要。换一端、改文件、混用提交或改清单必须重新打包、复核。摘要能检查交接完整性，不证明来源真实性，也不能代替签名或正式构建回执。
 
@@ -40,4 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw '双端核验失败，不交付' }
 python -B tests/test_miniapp_test_pair.py
 python -B tests/test_m53_offline_entries.py
 python -B tests/verify_release_guard.py
+node tests/verify_m53_pair_build.cjs
 ```
+
+最后一项要求 `python` 在 PATH 上可用。它从当前可信提交在两个不同父目录重新构建，检查全部字节摘要一致，并用合成的两只宠物驱动编译后的店员端寄养渲染函数，核对循环组件动态绑定；不代表微信运行时验收。
