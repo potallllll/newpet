@@ -567,7 +567,12 @@ const boardPanel=ref(false)
 const boarding=boardingWork(api,cashier.open,(_order,source)=>{
   boardPanel.value=true
   if(source && detail.value?.appointment_id===source){++detailRequest;detail.value=null}
-},cashier.reset)
+},cashier.reset,id=>{
+  if(detail.value?.appointment_id===id){++detailRequest;detail.value=null;work.reset();showReschedule.value=false;changeNote.value=''}
+  appointments.value=appointments.value.filter(a=>a.appointment_id!==id)
+  void load()
+  if(desk.value)void manage.loadDesk()
+})
 const perfIdentity=computed(()=>[context.value?.platform_user_id,context.value?.staff_context?.store_id,context.value?.staff_context?.staff_id,context.value?.staff_context?.role_key].join(':'))
 const attributionOrder=computed(()=>{
   if(productOrderPanel.value)return productOrders.view.value==='detail'?productOrders.order.value:null

@@ -2,6 +2,7 @@ import {computed,ref} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,miniapp} from '../../../../shared/k2'
 import {baseFee,localClock,nights,sumMoney,toInstant} from '../../../../shared/boarding-clock'
+import {oneVersionAfter} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 import {choosePictures,preparePictures,type LocalPhoto} from './boarding-media'
 
@@ -11,10 +12,10 @@ type Input=S['BoardingPetInput']
 type Check=Input['boarding_admission_check_status']
 type Care=S['BoardingCareInput']
 type View='in_store'|'pending_settlement'|'history'
-type PetDraft={petId:string,name:string,rate:string,check:Check|'',accepted:boolean,checkIn:string,expected:string,
+type PetDraft={petId:string,name:string,rate:string,check:Check|'',accepted:boolean,declined:boolean,checkIn:string,expected:string,
   notes:string,location:string,belongings:NonNullable<Input['boarding_belongings']>,health:NonNullable<Input['boarding_health_material_status']>|'',
   pictures:LocalPhoto[],special:string}
-type Admission={customer:string,customerName:string,appointment:string,version:string,pets:PetDraft[]}
+type Admission={owner:string,customer:string,customerName:string,appointment:string,version:string,pets:PetDraft[]}
 type CareDraft={id:string,version:string,type:Care['boarding_event_type']|'',content:string,at:string,
   visibility:Care['boarding_event_visibility'],notify:boolean,abnormal:boolean,handled:boolean,outcome:string,
   wasAbnormal:boolean,wasHandled:boolean,refs:string[],pictures:LocalPhoto[]}
@@ -22,12 +23,14 @@ type Times={id:string,selected:boolean,version:string,checkIn:string,checkOut:st
 type Checkout={order:string,settlement:string,version:string,reason:string,items:Times[]}
 
 export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:string,batch:string)=>Promise<void>,
-                             onAdmission:(order:S['StaffOrder'],source:string)=>void,onSelect:()=>void){
+                             onAdmission:(order:S['StaffOrder'],source:string)=>void,onSelect:()=>void,
+                             onDecline:(appointment:string)=>void){
   const rows=ref<Row[]>([]),row=ref<Row|null>(null),siblings=ref<Row[]>([]),order=ref<S['StaffOrder']|null>(null)
   const rate=ref(''),rateReason=ref(''),view=ref<View>('in_store'),next=ref<string|null>(null),loaded=ref(false)
   const loading=ref(false),busy=ref(false),error=ref(''),listError=ref(''),info=ref('')
   const names=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
   const checkout=ref<Checkout|null>(null),matches=ref<S['AppointmentSummary'][]>([])
+  const hasDeclined=computed(()=>admission.value?.pets.some(p=>p.declined)??false)
   let selection=0,listing=0
   const newKey=actionKey(),keys=new Map<string,string>()
   function scope(){const s=api.context.value?.staff_context;return s?s.store_id+':'+s.staff_id:''}
@@ -78,8 +81,8 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   }
   function prepare(customer:string,customerName:string,pets:{pet_id:string,pet_name:string}[],visit?:S['StaffAppointmentDetail']){
     clearSelection();if(!scope() || !pets.length){error.value='请先选择实际到店的顾客和宠物。';return}
-    admission.value={customer,customerName,appointment:visit?.appointment_id || '',version:visit?.appointment_version || '',
-      pets:pets.map(p=>({petId:p.pet_id,name:p.pet_name,rate:'',check:'',accepted:false,checkIn:localClock(),
+    admission.value={owner:scope(),customer,customerName,appointment:visit?.appointment_id || '',version:visit?.appointment_version || '',
+      pets:pets.map(p=>({petId:p.pet_id,name:p.pet_name,rate:'',check:'',accepted:false,declined:false,checkIn:localClock(),
         expected:visit?.boarding_checkout_at?localClock(visit.boarding_checkout_at):'',notes:'',location:'',belongings:[],
         health:'',pictures:[],special:''}))}
   }
@@ -93,10 +96,11 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     prepare(c.customer_id,c.customer_name,c.pets.filter(p=>ids.includes(p.pet_id)))
   }
   // Same action + exact payload reuses its key after a lost response. Never reuse on another person, batch or form.
-  async function write<T>(path:string,method:'POST'|'PUT'|'PATCH',body:unknown){
+  async function write<T>(path:string,method:'POST'|'PUT'|'PATCH',body:unknown,verify?:(result:T)=>boolean){
     const sig=JSON.stringify([scope(),method,path,body])
     const key=keys.get(sig) || newKey(sig,true); keys.set(sig,key)
     const out=await api.call<T>(path,method,body,key)
+    if(verify && !verify(out))throw new Error('未能核对原预约取消结果。请保持检查内容不变，重试核实。')
     keys.delete(sig);return out
   }
   async function run(op:(seq:number,owner:string)=>Promise<void>){
@@ -105,9 +109,39 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     try{await op(seq,owner)}catch(e){if(active(seq,owner))error.value=(e as Error).message || '操作未完成。'}
     finally{if(active(seq,owner))busy.value=false}
   }
+  function declineInput(form:Admission):Pick<Required<S['StaffAppointmentCancelInput']>,'appointment_version'|'declined_boarding_checks'>{
+    if(form.owner!==scope() || !form.appointment || !form.version)throw new Error('请从已确认的原寄养预约记录不接收。')
+    const selected=form.pets.filter(p=>p.declined)
+    if(!selected.length)throw new Error('请明确勾选现场检查后不接收的宠物。')
+    if(form.pets.some(p=>p.accepted))throw new Error('还有宠物勾选了接收入住，不能整笔取消。请先核对原预约。')
+    return {appointment_version:form.version,declined_boarding_checks:selected.map(p=>{
+      if(!p.check)throw new Error('请先填写'+p.name+'的入店检查结果。')
+      const notes=p.notes.trim()
+      if(p.check!=='no_obvious_issue' && !notes)throw new Error('请填写'+p.name+'的检查及沟通说明。')
+      return {pet_id:p.petId,boarding_admission_check_status:p.check,boarding_admission_decision:'declined',
+        ...(notes?{boarding_admission_notes:notes}:{})}
+    })}
+  }
+  // The existing endpoint cancels the WHOLE booking. Do not infer refusal for unchecked pets,
+  // upload health photos, or convert a walk-in into an appointment to store this evidence.
+  function decline(){return run(async(seq,owner)=>{
+    const form=admission.value;if(!form)return
+    const body=declineInput(form),id=form.appointment,store=api.context.value?.staff_context?.store_id
+    if(!store)return
+    const result=await uni.showModal({title:'取消整笔寄养预约？',confirmText:'确认取消',cancelText:'返回核对',
+      content:'本预约共 '+form.pets.length+' 只宠物，只为勾选不接收的 '+body.declined_boarding_checks.length+' 只留存检查记录。整笔预约将取消，不办理入住，也不生成账单。'})
+    if(!result.confirm || !active(seq,owner) || form!==admission.value)return
+    if(form.appointment!==id || JSON.stringify(declineInput(form))!==JSON.stringify(body))throw new Error('检查内容有变化，请重新确认。')
+    await write<S['AppointmentSummary']>('/staff/appointments/'+id+'/cancel','POST',body,
+      receipt=>receipt?.appointment_id===id && receipt.store_id===store && receipt.appointment_type==='boarding' &&
+        receipt.appointment_status==='cancelled' && oneVersionAfter(body.appointment_version,receipt.appointment_version))
+    if(!active(seq,owner) || form!==admission.value)return
+    admission.value=null;info.value='已取消整笔寄养预约，仅为勾选不接收的宠物留存检查记录。'
+    onDecline(id)
+  })}
   function petInput(p:PetDraft):Input{
     const price=moneyValue(p.rate.trim()), checkIn=toInstant(p.checkIn), expected=toInstant(p.expected)
-    if(!p.check || !p.accepted)throw new Error('请逐宠完成入店检查并明确接收入住。')
+    if(!p.check || !p.accepted || p.declined)throw new Error('请逐宠完成入店检查并明确接收入住。')
     if(p.check!=='no_obvious_issue' && !p.notes.trim())throw new Error(p.name+'的检查异常或无法检查，请填写现场沟通说明。')
     if(!price || price==='0.00')throw new Error(p.name+'的本次日价必须大于 0 元。')
     if(Date.parse(checkIn)>Date.now() || Date.parse(expected)<=Date.parse(checkIn))throw new Error('入住不能在未来，预计离店必须晚于实际入住。')
@@ -119,6 +153,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   }
   function admit(){return run(async(seq,owner)=>{
     const form=admission.value;if(!form)return
+    if(hasDeclined.value)throw new Error('有宠物不接收，不能办理入住。')
     const items=form.pets.map(petInput)
     if(!form.appointment){
       const hints=await api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',
@@ -248,6 +283,6 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     if(active(opened,owner)){info.value='本批离店费用已确认。收款请回原批次登记。';await list('pending_settlement')}
   })}
   return {rows,row,siblings,order,view,next,loaded,loading,busy,error,listError,info,rate,rateReason,admission,care,checkout,matches,
-    clearSelection,reset,browse,list,open,petName,prepareVisit,prepareWalkin,admit,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
+    clearSelection,reset,browse,list,open,petName,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
 }
 export type BoardingWork=ReturnType<typeof boardingWork>

@@ -31,11 +31,18 @@
         <button class="secondary" size="mini" :disabled="busy" @click="w.pickPhotos(p)">选择健康资料图片（选填）</button>
         <button v-for="(photo,i) in p.pictures" :key="photo.key" size="mini" class="secondary" :disabled="busy" @click="p.pictures.splice(i,1)">移除资料 {{i+1}}</button>
         <textarea v-model="p.special" maxlength="1000" placeholder="特殊照护、饮食或随带物品补充（选填，不确定可写待核实）"/>
-        <checkbox-group @change="p.accepted=$event.detail.value.includes('yes')">
-          <label><checkbox value="yes" :checked="p.accepted"/>已核实本宠实际到店，门店决定接收入住</label>
+        <checkbox-group @change="p.accepted=checked($event,'yes',p.accepted)">
+          <label><checkbox value="yes" :checked="p.accepted" :disabled="busy || p.declined"/>已核实本宠实际到店，门店决定接收入住</label>
+        </checkbox-group>
+        <checkbox-group v-if="admission.appointment" @change="p.declined=checked($event,'declined',p.declined)">
+          <label><checkbox value="declined" :checked="p.declined" :disabled="busy || p.accepted"/>已现场检查并沟通，门店不接收本宠</label>
         </checkbox-group>
       </view>
-      <button :disabled="busy" @click="w.admit()">确认办理实际入住</button>
+      <template v-if="admission.appointment && hasDeclined">
+        <text class="notice">整笔预约将取消，仅保留勾选不接收的宠物检查记录，不上传图片。若其他宠物需入住，请先核对原预约。</text>
+        <button class="secondary" :disabled="busy" @click="w.decline()">记录不接收并取消整笔预约</button>
+      </template>
+      <button v-else :disabled="busy" @click="w.admit()">确认办理实际入住</button>
       <button class="secondary" :disabled="busy" @click="w.clearSelection()">先不办理（不改变原预约）</button>
       <button v-for="v in matches" :key="v.appointment_id" class="secondary" :disabled="busy" @click="$emit('appointment',v.appointment_id)">打开原预约 {{displayTime(v.confirmed_start_at || v.requested_start_at)}}</button>
     </template>
@@ -130,8 +137,14 @@ import BoardingTime from '../../components/BoardingTime.vue'
 const props=defineProps<{work:BoardingWork}>()
 defineEmits<{(e:'appointment',id:string):void,(e:'pay',order:string,batch:string):void}>()
 const w=props.work
-const {row,rows,order,siblings,admission,checkout,care,view,next,loaded,busy,loading,error,info,listError,rate,rateReason,matches,quote}=w
+const {row,rows,order,siblings,admission,hasDeclined,checkout,care,view,next,loaded,busy,loading,error,info,listError,rate,rateReason,matches,quote}=w
 const tabs=[{key:'in_store',name:'在住'},{key:'pending_settlement',name:'已离店待结'},{key:'history',name:'寄养历史'}] as const
+function checked(event:unknown,key:string,previous:boolean){
+  const values=(event as {detail?:{value?:unknown}} | undefined)?.detail?.value
+  if(!Array.isArray(values))return previous
+  if(!values.length)return false
+  return values.length===1 && values[0]===key?true:previous
+}
 const tabName=computed(()=>tabs.find(t=>t.key===view.value)?.name)
 const status={in_store:'在住',checked_out:'已离店',cancelled:'已取消'}
 const payNames={pending:'待结算',paid:'已收款',waived:'已免单',cancelled:'已取消'}

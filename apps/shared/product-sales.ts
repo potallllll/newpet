@@ -1,6 +1,13 @@
 import type {miniapp} from './k2'
 
 export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) && (id.length<20 || id<='18446744073709551615')
+// Versions are decimal strings and can exceed Number.MAX_SAFE_INTEGER on the device.
+export function oneVersionAfter(old:unknown,current:unknown){
+  if(!isId(old)||!isId(current))return false
+  let i=old.length-1
+  while(i>=0&&old[i]==='9')i--
+  return current===(i<0?'1':old.slice(0,i)+String(Number(old[i])+1))+'0'.repeat(old.length-1-i)
+}
 type ProductQuantity={sku_id:string|null,requested_quantity:number}
 export function matchingOrderLines(items:ProductQuantity[],expected?:ProductQuantity[]){
   if(!Array.isArray(items) || !items.length || items.some(x=>!isId(x?.sku_id) ||

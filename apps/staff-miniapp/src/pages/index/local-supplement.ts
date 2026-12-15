@@ -1,6 +1,6 @@
 import {computed,ref,watch,getCurrentScope,onScopeDispose} from 'vue'
 import {actionKey,ApiError,displayTime,type miniapp} from '../../../../shared/k2'
-import {compareId,isId,staffScope} from '../../../../shared/product-sales'
+import {compareId,isId,oneVersionAfter,staffScope} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 import {equalsTotal} from './settlement-posting'
 import type {components} from '../../api-types'
@@ -29,14 +29,6 @@ const sameAttempt=(a:Pending|null,b:Pending)=>!!a && a.scope===b.scope && a.key=
   a.target.store===b.target.store && a.target.order===b.target.order && a.target.batch===b.target.batch &&
   a.priorPaid===b.priorPaid && JSON.stringify(a.body)===JSON.stringify(b.body)
 const exactMoney=(v:unknown):v is string=>typeof v==='string' && moneyValue(v)===v
-// One committed supplement advances the root exactly once, including on replay of the original snapshot.
-// Versions are decimal strings and can exceed Number.MAX_SAFE_INTEGER on the device.
-function oneVersionAfter(old:string,current:string){
-  if(!isId(old)||!isId(current))return false
-  let i=old.length-1
-  while(i>=0&&old[i]==='9')i--
-  return current===(i<0?'1':old.slice(0,i)+String(Number(old[i])+1))+'0'.repeat(old.length-1-i)
-}
 function receiptMatches(p:Pending,checked:Settlement,result:S['PaymentResult']){
   const row=result?.settlement
   if(!isId(result?.payment_record_id)||!row||!same(row,p.target)||row.settlement_status!=='paid'||
