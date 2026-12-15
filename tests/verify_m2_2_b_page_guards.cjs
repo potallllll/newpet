@@ -93,6 +93,31 @@ async function run(){
   assert.equal(inbox.rows.value[0].read_status,true)
   listing=inbox.list();selected='11';inbox.reset();finish({items:[mail],next_cursor:null});await listing
   assert.deepEqual(inbox.rows.value,[],'late previous-store mailbox must not render on a new store')
+  // A slow acknowledgement and rapid double tap must never decrement the same badge twice.
+  selected='10'
+  const pending=[],plain={...mail,jump_target:null},issues=[]
+  const double=messageInbox({context:api.context,call:async(p,m)=>{
+    if(m==='POST')return new Promise(ok=>pending.push(()=>ok({acknowledged:true})))
+    return {items:[plain,{...plain,message_id:'28'}],next_cursor:null}
+  }},()=>selected,async()=>true)
+  await double.list();await double.count();assert.equal(double.unreadCount.value,2)
+  const first=double.open(plain),second=double.open(plain)
+  for(const finish of pending)finish()
+  await Promise.all([first,second])
+  if(pending.length!==1||double.unreadCount.value!==1||double.busy.value)issues.push('overlapping reads')
+  // Old responses can neither alter a fresh tab after reset nor consume a newly bound badge.
+  double.reset();await double.list();await double.count()
+  const detached=double.open(plain);double.reset();await double.list();await double.count()
+  pending.at(-1)();await detached
+  if(double.unreadCount.value!==2||double.rows.value[0].read_status)issues.push('reset with in-flight acknowledgement')
+  let tries=0
+  const loop=messageInbox({context:api.context,call:async()=>{
+    if(++tries>3)throw Error('cursor ceiling')
+    return {items:[{...mail,jump_target:{...mail.jump_target,store_id:'11'}}],next_cursor:tries===2?'B':'A'}
+  }},()=>selected,async()=>true)
+  await loop.list()
+  if(tries!==3||!loop.error.value||loop.next.value||loop.loaded.value||loop.busy.value)issues.push('filtered cursor cycle')
+  assert.deepEqual(issues,[])
   selected='';listing=inbox.list();finish({items:[],next_cursor:null});await listing
   assert.ok(!requests.at(-1)[1].includes('store_id='))
   console.log('PASS production Vue state: Beijing cutoff incl. milliseconds/leap-day, exact fen arithmetic, stale store response dropped, mandatory intake and positive daily rate.')

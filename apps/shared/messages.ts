@@ -49,14 +49,21 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
     if(!more){rows.value=[];next.value=null;loaded.value=false}
     try{
       let pageAt=cursor
+      const seen=new Set<string>()
+      if(cursor)seen.add(cursor)
       // Empty filtered pages must not be shown as an empty mailbox while another page is available.
       do{
         const p=await api.call<S['MessageList']>('/messages?limit=30'+shopQuery(store)+(unread.value?'&unread_only=true':'')+
           (priority.value?'&message_priority='+priority.value:'')+(pageAt?'&cursor='+encodeURIComponent(pageAt):''))
         if(seq!==listing || owner!==scope())return
+        if(p.next_cursor && seen.has(p.next_cursor)){
+          next.value=null;loaded.value=rows.value.length>0
+          throw Error('消息列表已变化，请刷新后重试。')
+        }
+        if(p.next_cursor)seen.add(p.next_cursor)
         const accepted=p.items.filter(m=>allowed(m,store));rows.value=[...rows.value,...accepted]
         next.value=p.next_cursor;loaded.value=true
-        if(accepted.length || !p.next_cursor || p.next_cursor===pageAt)break
+        if(accepted.length || !p.next_cursor)break
         pageAt=p.next_cursor
       }while(pageAt)
     }catch(e){if(seq===listing && owner===scope())error.value=(e as Error).message}
@@ -66,9 +73,9 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
     const id=owner+':'+m.message_id
     const k=keys.get(id) || key(id,true);keys.set(id,k)
     const ack=await api.call<S['Ack']>('/messages/'+m.message_id+'/read'+(store?'?store_id='+encodeURIComponent(store):''),'POST',undefined,k)
-    if(!ack.acknowledged)throw new Error('已读状态尚未确认，请重试。')
+    if(ack?.acknowledged!==true)throw new Error('已读状态尚未确认，请重试。')
+    if(owner!==scope() || keys.get(id)!==k)return
     keys.delete(id)
-    if(owner!==scope())return
     if(!m.read_status && unreadCount.value!==null){
       if(unreadCount.value>=100)void count()
       else unreadCount.value=Math.max(0,unreadCount.value-1)
@@ -80,7 +87,7 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
   async function open(message:Message){
     const owner=scope(),store=currentStore()
     const m=rows.value.find(r=>r.message_id===message.message_id)
-    if(!owner || !m || !allowed(m,store))return false
+    if(!owner || busy.value || !m || !allowed(m,store))return false
     const seq=++action;listing++;busy.value=true;opened.value=null;error.value=''
     const valid=()=>seq===action && owner===scope()
     try{
