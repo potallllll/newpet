@@ -712,9 +712,8 @@ async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']
   }catch(e){serviceError.value=(e as Error).message}
 }
 async function completeSelected(){
-  const id=service.value?.order_id
-  await work.change(false)
-  if(id && !serviceError.value)await cashier.open(id)
+  const row=service.value
+  if(row && await work.change(false) && work.completedHere(row))await cashier.open(row.order_id)
 }
 async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
   const row=service.value
@@ -729,7 +728,7 @@ async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
     if(!(await uni.showModal({title:titles[action]})).confirm)return
   }
   if(service.value?.service_record_id!==row.service_record_id)return
-  if(await work.edit(action,{audit_reason:reason})){
+  if(await work.edit(action,{audit_reason:reason}) && (action!=='result'||work.completedHere(row))){
     serviceReason.value='';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
   }
@@ -880,7 +879,7 @@ async function confirm(){
     await open(id);error.value=message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 onShow(refresh)
 </script>
