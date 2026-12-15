@@ -1,4 +1,4 @@
-import {ref} from 'vue'
+import {ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,miniapp} from '../../../../shared/k2'
 import {dated,servicePhotos,validMediaRef,type Group,type Stage} from './service-photos'
@@ -15,6 +15,7 @@ export const parts=[
 export const photoParts:{key:Group,label:string}[]=[...parts,{key:'full_body',label:'全身'}]
 export const careTags=['未见明显异常','发现异常','无法检查'] as const
 type Check=S['Inspection']
+type AttachmentProof={version:string,slots:Map<string,string>}
 
 const identifier=(value:unknown)=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)
   &&(value.length<20||value<='18446744073709551615')
@@ -63,10 +64,11 @@ export function serviceWork(api:StaffApi){
   const record=ref<S['StaffService']|null>(null), checks=ref<Record<string,Check>>({})
   const decision=ref(''),abnormal=ref<boolean|null>(null),note=ref(''),summary=ref('')
   const services=ref<string[]>([]), error=ref(''),busy=ref(false)
-  let epoch=0,appointmentId='',appointmentVersion='',recordScope=()=>false
+  let epoch=0,retryEpoch=0,appointmentId='',appointmentVersion='',recordScope=()=>false
+  watch(api.phase,phase=>{if(phase==='retry')retryEpoch++},{flush:'sync'})
   function currentRecord(row:S['StaffService']){
-    const n=epoch,scope=recordScope
-    return ()=>n===epoch&&record.value===row&&scope()
+    const n=epoch,r=retryEpoch,scope=recordScope
+    return ()=>n===epoch&&r===retryEpoch&&record.value===row&&scope()
   }
   const startKey=actionKey(),finishKey=actionKey(),editKey=actionKey()
   function clearSelection(){
@@ -76,17 +78,32 @@ export function serviceWork(api:StaffApi){
   }
   const photos=servicePhotos(api,clearSelection)
   function reset(){photos.reset();clearSelection()}
+  function keepPhotoRecovery(){
+    return photos.canKeepRecovery()&&Object.values(photos.drafts.value)
+      .some(slots=>Object.values(slots).some(draft=>draft.attempt.phase!=='selected'))
+  }
   function storage(id:string){return 'newpet:k3:'+api.context.value?.staff_context?.store_id+':appointment:'+id}
-  async function openService(id:string,original?:S['StaffService'],minimumVersion?:string){
+  async function openService(id:string,original?:S['StaffService'],proof?:AttachmentProof){
     const active=photos.captureScope()
     if(!active())return
-    const n=++epoch
+    const n=++epoch,r=retryEpoch
+    const previous=proof?{row:record.value,check:checks.value,decision:decision.value,
+      abnormal:abnormal.value,note:note.value,summary:summary.value}:null
     record.value=null; checks.value={}; decision.value='';abnormal.value=null;note.value='';summary.value=''
     const [current,visit]=await Promise.all([api.call<S['StaffService']>('/staff/service-records/'+id),
       appointmentId?api.call<S['StaffAppointmentDetail']>('/staff/appointments/'+appointmentId):Promise.resolve(null)])
-    if(n!==epoch||!active()||current?.service_record_id!==id||!staffServiceProjection(current)
-      || (original&&!sameService(current,original))
-      || (minimumVersion&&!atLeastVersion(current.service_record_version,minimumVersion)))return
+    if(n!==epoch||r!==retryEpoch||!active()||current?.service_record_id!==id
+      || (original&&!sameService(current,original)))return
+    const slots=staffServiceProjection(current)
+    if(!slots||(proof&&!atLeastVersion(current.service_record_version,proof.version)))return
+    if(proof&&current.service_record_version===proof.version
+      && (current.service_internal_status!=='completed'||slots.size!==proof.slots.size
+        || [...proof.slots].some(([slot,asset])=>slots.get(slot)!==asset))){
+      // Same version cannot prove two results. Do not release the original same-key draft.
+      if(previous){record.value=previous.row;checks.value=previous.check;decision.value=previous.decision
+        abnormal.value=previous.abnormal;note.value=previous.note;summary.value=previous.summary}
+      return 'contradiction'
+    }
     recordScope=active
     appointmentVersion=visit?.appointment_version || ''
     record.value=current
@@ -102,23 +119,31 @@ export function serviceWork(api:StaffApi){
     note.value=current.new_abnormality_note || '';summary.value=current.service_summary || ''
     return true
   }
-  async function refreshAfterWrite(original:S['StaffService'],completedVersion?:string){
-    const n=epoch+1,scope=recordScope
+  async function refreshAfterWrite(original:S['StaffService'],proof?:AttachmentProof){
+    const n=epoch+1,r=retryEpoch,scope=recordScope
     try{
-      if(await openService(original.service_record_id,original,completedVersion)){
-        if(!completedVersion||record.value?.service_internal_status==='completed')return true
+      const read=await openService(original.service_record_id,original,proof)
+      if(n!==epoch||r!==retryEpoch||!scope())return false
+      if(read==='contradiction'){
+        error.value='同版服务详情与挂接回执不一致，已保留原照片。请重试原提交核对。'
+        return read
+      }
+      if(read===true){
+        if(!proof||record.value?.service_internal_status==='completed')return true
         error.value='原服务状态已变化，请在原服务核对后继续。'
         return false
       }
     }catch{/* Write receipt is known; only the latest detail read failed. */}
-    if(n===epoch&&scope())error.value='操作已提交，暂时无法核对原服务，请重新打开。'
+    if(n===epoch&&r===retryEpoch&&scope())error.value='操作已提交，暂时无法核对原服务，请重新打开。'
     return false
   }
-  function attached(receipt:S['StaffService']|undefined,original:S['StaffService'],expected:S['ServicePhoto'][]){
+  function attachmentProof(receipt:S['StaffService']|undefined,original:S['StaffService'],expected:S['ServicePhoto'][],completing:boolean):AttachmentProof|null{
     const slots=staffServiceProjection(receipt)
-    return !!receipt&&!!slots&&sameService(receipt,original)&&receipt.service_internal_status==='completed'
-      && atLeastVersion(receipt.service_record_version,original.service_record_version)
-      && expected.every(photo=>slots.get(photo.comparison_group+':'+photo.media_stage)===photo.media_asset_ref)
+    if(!receipt||!slots||!sameService(receipt,original)||receipt.service_internal_status!=='completed'
+      || !atLeastVersion(receipt.service_record_version,original.service_record_version)
+      || (completing&&receipt.service_record_version===original.service_record_version)
+      || !expected.every(photo=>slots.get(photo.comparison_group+':'+photo.media_stage)===photo.media_asset_ref))return null
+    return {version:receipt.service_record_version,slots}
   }
   async function appointment(id:string,links:string[]=[]){
     reset();appointmentId=id
@@ -188,11 +213,13 @@ export function serviceWork(api:StaffApi){
       const key=start?startKey:finishKey
       const receipt=await api.call<S['StaffService']>('/staff/service-records/'+id+(start?'/start':'/complete'),'POST',body,key([id,body]))
       if(!isCurrent())return
-      if(!start){
-        if(!attached(receipt,current,media))throw new Error('服务提交结果待核对。请重试原提交，或打开原服务核对。')
-        delete photos.drafts.value[id]
-      }
-      return await refreshAfterWrite(current,start?undefined:receipt.service_record_version)
+      if(start)return await refreshAfterWrite(current)===true
+      const proof=attachmentProof(receipt,current,media,true)
+      if(!proof)throw new Error('服务提交结果待核对。请重试原提交，或打开原服务核对。')
+      const kept=photos.drafts.value[id],scope=recordScope,r=retryEpoch
+      const read=await refreshAfterWrite(current,proof)
+      if(read!=='contradiction'&&scope()&&r===retryEpoch&&photos.drafts.value[id]===kept)delete photos.drafts.value[id]
+      return read===true
     }catch(e){
       if(isCurrent()){
         error.value=(e as Error).message
@@ -241,12 +268,18 @@ export function serviceWork(api:StaffApi){
       const signature=[id,action,body]
       const receipt=await api.call<S['StaffService']>('/staff/service-records/'+id+'/'+action,action==='result'?'PATCH':'POST',body,editKey(signature))
       if(!isCurrent())return
-      if(action==='result'){
-        if(!attached(receipt,row,media))throw new Error('补图结果待核对。请重试原提交，或打开原服务核对。')
-        delete photos.drafts.value[id]
+      if(action!=='result'){
+        editKey(signature,true)
+        return await refreshAfterWrite(row)===true
       }
-      editKey(signature,true)
-      return await refreshAfterWrite(row,action==='result'?receipt.service_record_version:undefined)
+      const proof=attachmentProof(receipt,row,media,false)
+      if(!proof)throw new Error('补图结果待核对。请重试原提交，或打开原服务核对。')
+      const kept=photos.drafts.value[id],scope=recordScope,r=retryEpoch
+      const read=await refreshAfterWrite(row,proof)
+      if(read!=='contradiction'&&scope()&&r===retryEpoch&&photos.drafts.value[id]===kept){
+        delete photos.drafts.value[id];editKey(signature,true)
+      }
+      return read===true
     }catch(e){if(isCurrent())error.value=(e as Error).message}
     finally{busy.value=false}
   }
@@ -254,5 +287,5 @@ export function serviceWork(api:StaffApi){
     const latest=record.value
     return recordScope()&&!!latest&&sameService(latest,original)&&latest.service_internal_status==='completed'
   }
-  return {record,photoDrafts:photos.drafts,choosePhoto,removePhoto,services,checks,decision,abnormal,note,summary,error,busy,appointment,order,convert,change,edit,choose,reset,openService,completedHere}
+  return {record,photoDrafts:photos.drafts,choosePhoto,removePhoto,services,checks,decision,abnormal,note,summary,error,busy,appointment,order,convert,change,edit,choose,reset,openService,completedHere,keepPhotoRecovery}
 }

@@ -28,16 +28,25 @@ async function compile(){
   assert.match(parsed.descriptor.template.content,/@click="completeSelected"/)
   const component=compileScript(parsed.descriptor,{id:'staff-recovery-callback'})
   assert.match(parsed.descriptor.template.content,/@click="serviceEdit\('result'\)"/)
-  const source=['completeSelected','serviceEdit'].map(name=>{
+  const source=['completeSelected','serviceEdit','clearPrivate','refresh'].map(name=>{
     const callback=component.scriptSetupAst.find(n=>n.type==='FunctionDeclaration'&&n.id.name===name)
-    assert.ok(callback&&callback.async,'the actual page handler must be async: '+name)
+    assert.ok(callback,'the actual page handler must exist: '+name)
     return parsed.descriptor.scriptSetup.content.slice(callback.start,callback.end)
   }).join('\n')
+  const phaseWatch=component.scriptSetupAst.find(node=>node.type==='ExpressionStatement'
+    &&node.expression.callee?.name==='watch'&&node.expression.arguments?.[0]?.name==='phase')
+  assert.ok(phaseWatch,'the actual page auth observer must exist')
+  const observer=parsed.descriptor.scriptSetup.content.slice(phaseWatch.start,phaseWatch.end)
   const out=await build({stdin:{contents:
-    "export {serviceWork} from './apps/staff-miniapp/src/pages/index/service';export {miniapp} from './apps/shared/k2';"+
-    "export function callbacks(service,work,cashier){const serviceReason={value:''},settlement={value:null},serviceError=work.error;"+
-    "const businessLoaded={value:false},business={load(){throw Error('fixture must not request unrelated history')}};"+
-    source+";return {completeSelected,saveResult:()=>serviceEdit('result')}}",
+    "import {ref,watch} from 'vue';export {serviceWork} from './apps/staff-miniapp/src/pages/index/service';export {miniapp} from './apps/shared/k2';"+
+    "export function callbacks(service,work,cashier,api){const serviceReason=ref(''),settlement=ref(null),serviceError=work.error;"+
+    "const {context,phase}=api,noop=()=>{},resettable={reset:noop};const load=noop,closeStock=noop,closeProductOrders=noop,closeQuick=noop;"+
+    "const businessLoaded=ref(false),business={reset:noop,load(){throw Error('fixture must not request unrelated history')}};"+
+    "const couponCustomerId=ref(''),walletReceipts=ref({}),walletOpen=ref(false),walletCustomer=ref(null),boardPanel=ref(false),"+
+    "panel=ref(''),staffTab=ref('workbench'),appointments=ref([]),detail=ref(null),proposalPetNames=ref({}),serviceNames=ref({}),"+
+    "stockPanel=ref(false),productOrderPanel=ref(false),error=ref(''),inviteToken=ref('');"+
+    "const boarding=resettable,inbox=resettable,manage=resettable;let revision=0,detailRequest=0,inviteRoute='';"+
+    source+'\n'+observer+";\nreturn {completeSelected,saveResult:()=>serviceEdit('result'),pageRefresh:refresh}}",
     resolveDir:root,loader:'ts'},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(apiBase)}})
   const file=path.join(root,'tests','staff-photo-recovery-virtual.cjs'),mod=new Module(file,module)
@@ -64,7 +73,7 @@ async function setup({status='in_progress'}={}){
     getAccountInfoSync:()=>({miniProgram:{appId,envVersion:'develop'}}),
     getStorageSync(key){assert.equal(key,TOKEN);storageReads.push(key);return credential},
     setStorageSync(){assert.fail('photo state must never be persisted')},
-    removeStorageSync(){assert.fail('fixture does not revoke sessions')},
+    removeStorageSync(key){assert.equal(key,TOKEN);credential=''},
     getFileSystemManager:()=>({readFile({filePath,success,fail}){
       assert.ok(chosen.includes(filePath));fileReads.push(filePath)
       inject('image',()=>success({data:photoBytes.slice(0)}),{success,fail})
@@ -154,7 +163,7 @@ async function setup({status='in_progress'}={}){
   const {api,work}=scope.run(()=>{const api=compiled.miniapp('staff');return {api,work:compiled.serviceWork(api)}})
   await api.boot();await work.openService(A);work.abnormal.value=false
   const cashierReads=[]
-  const handlers=compiled.callbacks(work.record,work,{async open(id){cashierReads.push(id)}})
+  const handlers=scope.run(()=>compiled.callbacks(work.record,work,{reset(){},async open(id){cashierReads.push(id)}},api))
   return {
     work,api,calls,writes,assetCommits,fileReads,queues,records,found,chosen,...handlers,cashierReads,
     stages:()=>calls.filter(c=>c.type!=='read').map(c=>c.type),
@@ -467,7 +476,98 @@ async function main(){
     await f.select();assert.equal(f.work.record.value.service_internal_status,'completed')
     assert.deepEqual(f.work.checks.value.skin,check);assert.deepEqual(f.cashierReads,[])
   })
-  assert.equal(checks,32)
-  console.log('Staff service-photo recovery: 32/32 groups, in-memory uni only; no real files or calls')
+  await group('33 native chooser cancellation is neutral and an obsolete failure cannot override the latest selection',async f=>{
+    await f.work.choosePhoto('skin','before');const saved=f.draft().path
+    f.queues.choose.push(()=>Promise.reject({errMsg:'chooseImage:fail cancel'}))
+    await f.work.choosePhoto('skin','before');assert.equal(f.draft().path,saved);assert.equal(f.work.error.value,'')
+    const gate=deferred()
+    f.queues.choose.push(async ()=>{await gate.wait;throw {errMsg:'chooseImage:fail from older chooser'}})
+    const first=f.work.choosePhoto('skin','before');await tick()
+    await f.work.choosePhoto('skin','before');const newest=f.draft().path
+    gate.release();await first;assert.equal(f.draft().path,newest);assert.equal(f.work.error.value,'')
+    await f.completeSelected();assert.deepEqual(f.fileReads,[newest]);assert.deepEqual(f.cashierReads,['81'])
+  })
+  function disruptSession(verifiedRevocation=false){
+    const origin=global.uni.request
+    global.uni.request=async req=>{
+      if(!req.url.endsWith('/auth/session'))return origin(req)
+      if(verifiedRevocation)return {statusCode:401,data:{code:'SESSION_REVOKED'}}
+      throw Error('synthetic temporary read failure')
+    }
+    return ()=>{global.uni.request=origin}
+  }
+  async function pending(f){
+    await f.work.choosePhoto('skin','before')
+    f.queues.verify.push(normal=>{normal();throw Error('synthetic confirm acknowledgement lost')})
+    await f.completeSelected();verifyOnly(f)
+    return JSON.parse(JSON.stringify(f.draft()))
+  }
+  await group('34 actual staff page retains exact photo confirmation through a transient session timeout only on valid same return',async f=>{
+    const original=await pending(f),restore=disruptSession()
+    await f.pageRefresh();assert.equal(f.api.phase.value,'retry');assert.deepEqual(f.draft(),original)
+    await f.completeSelected();assert.deepEqual(f.stages(),['offer','put','verify']);assert.deepEqual(f.cashierReads,[])
+    restore();await f.pageRefresh();assert.equal(f.api.phase.value,'ready');assert.deepEqual(f.draft(),original)
+    await f.completeSelected();sameConfirmation(f);assert.deepEqual(f.stages(),['offer','put','verify','verify','attach'])
+    assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('35 late confirmation spanning an auth outage cannot auto-resume even after the same session returns',async f=>{
+    await f.work.choosePhoto('skin','before');const gate=deferred()
+    f.queues.verify.push(async normal=>{const recorded=normal();await gate.wait;return recorded})
+    const first=f.completeSelected();await tick();assert.deepEqual(f.stages(),['offer','put','verify'])
+    const restore=disruptSession();await f.pageRefresh();assert.equal(f.api.phase.value,'retry')
+    restore();await f.pageRefresh();assert.equal(f.api.phase.value,'ready')
+    gate.release();await first;verifyOnly(f);assert.deepEqual(f.stages(),['offer','put','verify'])
+    assert.deepEqual(f.cashierReads,[])
+    await f.completeSelected();sameConfirmation(f);assert.deepEqual(f.cashierReads,['81'])
+  })
+  await group('36 confirmed revocation is not a transient pause and clears the original service and its photo draft',async f=>{
+    await pending(f);const restore=disruptSession(true);await f.pageRefresh();restore()
+    assert.equal(f.api.phase.value,'login');assert.equal(f.work.record.value,null);assert.deepEqual(f.work.photoDrafts.value,{})
+    await f.completeSelected();assert.deepEqual(f.stages(),['offer','put','verify']);assert.deepEqual(f.cashierReads,[])
+  })
+  await group('37 completion receipt with the unchanged original service version cannot release the draft',async f=>{
+    await f.work.choosePhoto('skin','before');const before=f.work.record.value.service_record_version
+    f.queues.attach.push(normal=>{const r=normal();r.data.data.service_record_version=before;return r})
+    await f.completeSelected();assert.deepEqual(f.cashierReads,[]);assert.deepEqual(f.draft(),{phase:'verified',mediaId:idFor(0)})
+    assert.equal(f.steps('read').length,1)
+    await f.completeSelected();assert.deepEqual(f.steps('attach')[0],f.steps('attach')[1]);assert.equal(f.writes.length,1)
+    assert.deepEqual(f.cashierReads,['81'])
+  })
+  for(const action of ['complete','result']){
+    await group('same-version '+action+' photo contradiction keeps the original write key and blocks checkout',async f=>{
+      await f.work.choosePhoto('skin','before')
+      const submit=action==='complete'?f.completeSelected:f.saveResult
+      const want=Object.assign({},f.work.record.value)
+      f.queues.read.push(normal=>{const r=normal();r.data.data.media=[];return r})
+      await submit();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,[])
+      assert.deepEqual(f.draft(),{phase:'verified',mediaId:idFor(0)})
+      assert.equal(f.work.record.value.service_record_version,want.service_record_version)
+      assert.match(f.work.error.value,/同版服务详情与挂接回执不一致/)
+      await submit();assert.deepEqual(f.steps('attach')[0],f.steps('attach')[1])
+      assert.equal(f.writes.length,1);assert.equal(f.steps('verify').length,1);assert.deepEqual(f.cashierReads,['81'])
+      assert.deepEqual(f.work.photoDrafts.value,{})
+    },{status:action==='complete'?'in_progress':'completed'})
+  }
+  await group('40 real PATCH no-op may show the same service version and still open the original checkout',async f=>{
+    const before=f.work.record.value.service_record_version
+    f.queues.attach.push(normal=>{
+      const r=normal();r.data.data.service_record_version=before;f.records.set(A,structuredClone(r.data.data));return r
+    })
+    await f.saveResult();assert.equal(f.writes.length,1);assert.deepEqual(f.stages(),['attach'])
+    assert.equal(f.work.record.value.service_record_version,before);assert.deepEqual(f.cashierReads,['81'])
+  },{status:'completed'})
+  await group('41 a legitimate strictly newer completed detail can carry a newer photo mapping',async f=>{
+    await f.work.choosePhoto('skin','before')
+    f.queues.read.push(normal=>{
+      const r=normal()
+      Object.assign(r.data.data,{service_record_version:'4',media:[payload('skin','before','997'),payload('eyes','after','998')]})
+      return r
+    })
+    await f.completeSelected();assert.equal(f.writes.length,1);assert.deepEqual(f.cashierReads,['81'])
+    assert.equal(f.work.record.value.service_record_version,'4')
+    assert.equal(f.work.record.value.media[0].media_asset_ref,'997');assert.deepEqual(f.work.photoDrafts.value,{})
+  })
+  assert.equal(checks,41)
+  console.log('Staff service-photo recovery: 41/41 groups, in-memory uni only; no real files or calls')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

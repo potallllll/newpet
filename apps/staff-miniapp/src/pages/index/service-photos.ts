@@ -53,19 +53,27 @@ export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>voi
   const drafts=ref<Record<string,Record<string,Draft>>>({})
   const key=actionKey()
   const pickerTickets=new Map<string,Map<string,object>>()
-  type Scope=readonly string[]
+  type Scope={user:string,store:string,staff:string,role:string,app:string,session:string}
   let owner:Scope|null=null,epoch=0,disposed=false,preparing=false
+  const app=()=>uni.getAccountInfoSync().miniProgram.appId || ''
+  const credential=()=>uni.getStorageSync('newpet:staff:token')
+  const ownsCredential=()=>!!owner&&owner.session===credential()&&owner.app===app()
 
   function activeScope():Scope|null{
     const user=api.context.value, staff=user?.staff_context
     if(api.phase.value!=='ready'||user?.entry_mode!=='staff'||!user.platform_user_id||!staff?.store_id||!staff.staff_id
       || !['merchant_owner','store_staff'].includes(staff.role_key))return null
     // Compare the existing session in memory only; never copy it into a draft or write storage.
-    const session=uni.getStorageSync('newpet:staff:token')
+    const session=credential()
     if(typeof session!=='string'||!session)return null
-    return [user.platform_user_id,staff.store_id,staff.staff_id,staff.role_key,uni.getAccountInfoSync().miniProgram.appId || '',session]
+    return {user:user.platform_user_id,store:staff.store_id,staff:staff.staff_id,role:staff.role_key,app:app(),session}
   }
-  const same=(a:Scope|null,b:Scope|null)=>!!a&&!!b&&a.every((value,i)=>value===b[i])
+  const same=(a:Scope|null,b:Scope|null)=>!!a&&!!b&&a.user===b.user&&a.store===b.store&&a.staff===b.staff
+    &&a.role===b.role&&a.app===b.app&&a.session===b.session
+  function canKeepRecovery(){
+    const checked=api.phase.value
+    return !disposed&&((checked==='checking'||checked==='retry')?ownsCredential():same(owner,activeScope()))
+  }
   function reset(){++epoch;drafts.value={};pickerTickets.clear()}
   function moveScope(now:Scope|null){
     const left=!!owner
@@ -81,9 +89,12 @@ export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>voi
     if(phase==='ready'){
       // boot() clears context synchronously before it sets checking. A resolved unassigned
       // staff session, including a missing final DTO, is different and cannot keep old media.
-      if(context==null&&previous==='ready')return
+      if(context==null&&previous==='ready'){
+        if(owner&&!ownsCredential())moveScope(null)
+        return
+      }
       if(!bindScope()&&owner)moveScope(null)
-    }else if(phase!=='checking'&&owner)moveScope(null)
+    }else if(owner&&((phase!=='checking'&&phase!=='retry')||!ownsCredential()))moveScope(null)
   },{flush:'sync',immediate:true})
   if(getCurrentScope())onScopeDispose(()=>{disposed=true;owner=null;reset()})
   function captureScope(){
@@ -99,14 +110,15 @@ export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>voi
     const tickets=pickerTickets.get(id)||new Map<string,object>()
     const ticket={}
     pickerTickets.set(id,tickets);tickets.set(slot,ticket)
+    const stillPicking=()=>!preparing&&active()&&isCurrent()&&pickerTickets.get(id)===tickets
+      &&tickets.get(slot)===ticket&&drafts.value[id]?.[slot]?.attempt===previous
     try{
       const file=await uni.chooseImage({count:1,sourceType:['album','camera'],sizeType:['compressed']})
       const path=Array.isArray(file?.tempFilePaths)?file.tempFilePaths[0]:undefined
-      if(typeof path!=='string'||!path||preparing||!active()||!isCurrent()||pickerTickets.get(id)!==tickets
-        ||tickets.get(slot)!==ticket||drafts.value[id]?.[slot]?.attempt!==previous)return
+      if(typeof path!=='string'||!path||!stillPicking())return
       drafts.value[id]??={}
       drafts.value[id][slot]={group,stage,attempt:{phase:'selected',path,uploadKey:key([id,slot],true)}}
-    }catch(e){if(!String((e as {errMsg?:string}|null)?.errMsg).includes('cancel'))throw e}
+    }catch(e){if(stillPicking()&&!String((e as {errMsg?:string}|null)?.errMsg).includes('cancel'))throw e}
     finally{
       if(pickerTickets.get(id)===tickets&&tickets.get(slot)===ticket){
         tickets.delete(slot);if(!tickets.size)pickerTickets.delete(id)
@@ -172,5 +184,5 @@ export function servicePhotos(api:ReturnType<typeof miniapp>,onScopeLost:()=>voi
       return result
     }finally{preparing=false}
   }
-  return {drafts,choose,remove,prepare,reset,captureScope}
+  return {drafts,choose,remove,prepare,reset,captureScope,canKeepRecovery}
 }
