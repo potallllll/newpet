@@ -1,0 +1,133 @@
+name: NewPet candidate checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/candidate-checks.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/**'
+      - 'backend/**'
+      - 'contracts/**'
+      - 'infra/wechat/development-appids.json'
+      - 'docs/execution/templates/m5-3-release-register.csv'
+      - 'scripts/check_miniapp_release.py'
+      - 'scripts/launch_server_test.py'
+      - 'scripts/miniapp_test_pair.py'
+      - 'scripts/package_server_test.py'
+      - 'tests/test_launch_server_test.py'
+      - 'tests/test_m53_offline_entries.py'
+      - 'tests/test_miniapp_test_pair.py'
+      - 'tests/test_server_test_bundle.py'
+      - 'tests/verify_app_02_recovery_page.cjs'
+      - 'tests/verify_m4_1_service_photos.cjs'
+      - 'tests/verify_m53_offline_entries.py'
+      - 'tests/verify_m53_pair_build.cjs'
+      - 'tests/verify_release_guard.py'
+      - 'tests/verify_staff_service_photo_recovery.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newpet-candidates-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: UTC
+  PYTHONUTF8: '1'
+
+jobs:
+  candidate-checks:
+    name: Isolated candidate checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Select the candidate SHA before checkout
+        id: candidate
+        env:
+          CANDIDATE_EVENT: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          case "$CANDIDATE_EVENT" in
+            pull_request) candidate_sha="$PR_HEAD_SHA" ;;
+            workflow_dispatch) candidate_sha="$DISPATCH_SHA" ;;
+            *)
+              echo '::error::Unsupported event for exact candidate checkout.'
+              exit 1
+              ;;
+          esac
+          if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ || "$candidate_sha" == '0000000000000000000000000000000000000000' ]]; then
+            echo '::error::The event does not supply a valid full candidate commit SHA for this checkout.'
+            exit 1
+          fi
+          printf 'sha=%s\n' "$candidate_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the exact candidate revision
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ steps.candidate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Confirm candidate Git revision
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          actual="$(git rev-parse --verify 'HEAD^{commit}')"
+          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ || "$actual" != "$CANDIDATE_SHA" ]]; then
+            echo '::error::The checked-out Git revision does not match the expected candidate SHA.'
+            exit 1
+          fi
+          printf 'Candidate SHA: %s\n' "$actual"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      # Stdlib only; the launch suite replaces the Java process. NewPet CI owns the JDK/Maven matrix.
+      - name: Check offline service bundle
+        run: python -B -u tests/test_server_test_bundle.py
+
+      - name: Check fail-closed launch guard with process substitutes
+        run: python -B -u tests/test_launch_server_test.py
+
+      - name: Check paired project verification
+        run: python -B -u tests/test_miniapp_test_pair.py
+
+      - name: Check native entries and roles
+        run: python -B -u tests/test_m53_offline_entries.py
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      # The one registry-backed install both feeds the Vue fixtures and warms this job's npm cache.
+      - name: Install locked Node dependencies
+        run: npm ci --include=dev --include=optional --ignore-scripts --no-audit --no-fund
+
+      - name: Exercise customer appointment recovery
+        run: node tests/verify_app_02_recovery_page.cjs
+
+      - name: Exercise synthetic staff service-photo recovery
+        run: node tests/verify_staff_service_photo_recovery.cjs
+
+      # The photo regression also checks the just-built JS/WXML bindings, not only Vue fixtures.
+      - name: Build the native customer photo fixture
+        run: |
+          npm run generate:api
+          npm run build --workspace @newpet/customer-miniapp
+
+      - name: Exercise synthetic customer photo viewing
+        run: node tests/verify_m4_1_service_photos.cjs
+
+      # The paired regression owns its two fresh *offline* installs; do not reuse existing dist.
+      - name: Rebuild and compare both synthetic miniapp projects
+        run: node tests/verify_m53_pair_build.cjs
