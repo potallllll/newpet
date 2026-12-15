@@ -4,7 +4,6 @@ import static com.newpet.core.Data.*;
 
 import com.newpet.core.Data;
 
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Component
-@EnableScheduling
 class AppointmentExpiry {
     private final Data db;
 
