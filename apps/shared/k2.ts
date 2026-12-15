@@ -40,6 +40,22 @@ function provesProblem(raw:unknown,status:number,headers:Record<string,unknown>)
     typeof p.code==='string'&&/^[A-Z_]{1,96}$/.test(p.code)&&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request)&&p.request_id===request
 }
+// Only a fresh write can be released on an explicit application rejection.
+// A later refusal says nothing about an earlier attempt whose response was lost.
+export function rejectedWrite(error:unknown, fresh:boolean):error is ApiError {
+  const e=error as ApiError
+  if(!fresh || e?.trustedProblem!==true)return false
+  switch(e.status){
+    case 400:return e.code==='INVALID_REQUEST'
+    case 403:return ['ACTION_FORBIDDEN','OWNER_REQUIRED_FOR_RECHARGE_REFUND'].includes(e.code)
+    case 404:return e.code==='NOT_FOUND'
+    case 409:return ['VERSION_CONFLICT','STATE_CONFLICT','RECEIVABLE_AMOUNT_CONFLICT',
+      'CUSTOMER_LINK_REQUIRED','RECHARGE_REFUND_OWNER_MANUAL_REQUIRED'].includes(e.code)
+    case 422:return ['BUSINESS_RULE_VIOLATION','COUPON_UNAVAILABLE','INSUFFICIENT_BALANCE','INVENTORY_UNAVAILABLE',
+      'PAYMENT_TOTAL_MISMATCH','RECHARGE_REFUND_MODE_INELIGIBLE','REFUND_LIMIT_EXCEEDED','REQUIRED_GIFT_NOTE'].includes(e.code)
+    default:return false
+  }
+}
 export function displayTime(value: string) {
   const china = new Date(Date.parse(value) + 8 * 3600000)
   return china.toISOString().slice(0,16).replace('T',' ')

@@ -27,7 +27,9 @@ global.uni = {
     if (offlineSession && route.pathname.endsWith('/auth/session')) throw new Error('offline')
     const response = await fetch(url, {method,headers:{...header,'Content-Type':'application/json'},
       body: method==='GET' ? undefined : JSON.stringify(data)})
-    return {statusCode:response.status,data:response.status===204?undefined:await response.json(),header:{[header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link')}}
+    return {statusCode:response.status,data:response.status===204?undefined:await response.json(),header:{
+      [header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link'),
+      'Content-Type':response.headers.get('content-type'),'x-request-id':response.headers.get('x-request-id')}}
   }
 }
 global.captureK2Show = fn => { show=fn }

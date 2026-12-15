@@ -1,5 +1,6 @@
 // Compile actual Vue components and exercise their public workflow against isolated local HTTP fixtures.
 const assert=require('node:assert/strict')
+const stillUnconfirmed=require('./receipt_faults.cjs')
 const {mount,mountComponent}=require('./verify_k2_clients.cjs')
 const {nextTick,createSSRApp,proxyRefs,ref,createRenderer,getCurrentInstance}=require('vue')
 const {renderToString}=require('@vue/server-renderer')
@@ -36,7 +37,7 @@ async function renderPage(role,name,props,setup){
 // Capture a genuine server response before delaying its delivery to the component. No forged balances/cursors.
 function testWire(){
   const original=global.uni.request,gates=[],posts=[]
-  let dropFirst=false,smallPages=false
+  let dropFirst=false,smallPages=false,committed,conflict
   global.uni.request=async r=>{
     const u=new URL(r.url),g=gates.find(g=>!g.used&&g.matches(r,u))
     if(g)g.used=true
@@ -47,6 +48,8 @@ function testWire(){
       }
       const reply=await original(r)
       if(r.method==='POST'&&u.pathname.endsWith('/recharges')){
+        if(reply.statusCode===409){conflict=reply;return reply}
+        if(reply.statusCode===201)committed=reply
         posts.push({key:r.header['Idempotency-Key'],body:JSON.stringify(r.data),status:reply.statusCode,id:reply.data?.data?.recharge_id})
         if(dropFirst&&posts.length===1){assert.equal(reply.statusCode,201);throw Error('Test: committed HTTP response lost')}
       }
@@ -55,7 +58,7 @@ function testWire(){
     }catch(err){if(g)g.ready.reject(err);throw err}
   }
   return{
-    posts,dropFirst:()=>{dropFirst=true},smallPages:()=>{smallPages=true},
+    posts,reply:()=>committed,conflict:()=>conflict,dropFirst:()=>{dropFirst=true},smallPages:()=>{smallPages=true},
     hold(matches){const g={matches,ready:defer(),release:defer(),used:false};gates.push(g)
       return {received:()=>timed(g.ready.promise,'expected live HTTP response did not start'),pass:()=>g.release.resolve('pass'),fail:()=>g.release.resolve('fail')}},
     close(){for(const g of gates)g.release.resolve('pass');global.uni.request=original}
@@ -170,6 +173,10 @@ async function run(){
     global.uni.showModal=async settings=>{assert.match(settings.content,/12\.03/);assert.match(settings.content,/14\.07/);return {confirm:true,cancel:false}}
     w.principal.value='12.03';w.bonus.value='2.04';await w.submit();assert.match(w.error.value,/备注/)
     w.note.value='Vue private test note';w.method.value=2
+    const realDay=w.happenedDay.value
+    w.happenedDay.value='2021-02-29';await w.submit()
+    assert.match(w.error.value,/收款时间/);assert.equal(wire.posts.length,0)
+    w.happenedDay.value=realDay
     wire.smallPages();await w.search();assert.ok(w.next.value,'real two-record cursor')
     // Retire both an outstanding pagination and a newer first-page query when the write's refresh is issued.
     const paging=wire.hold((r,u)=>staffList(r,u)&&u.searchParams.has('cursor'))
@@ -178,6 +185,12 @@ async function run(){
     w.mobile.value='19900000019'
     const oldList=w.search();const lReply=await list.received();assert.equal(lReply.data.data.items.length,0)
     w.mobile.value='19900000001'
+    // A fresh stale-version failure is conclusive, unlike a 409 after an unknown result.
+    const liveVersion=w.wallet.value.row_version
+    w.wallet.value.row_version='999999'
+    await w.submit()
+    assert.equal(wire.conflict()?.data.code,'VERSION_CONFLICT')
+    assert.equal(w.pending.value,null);assert.equal(w.wallet.value.row_version,liveVersion)
     wire.dropFirst()
     await w.submit();assert.ok(w.pending.value);assert.equal(w.result.value,null)
     const failure=wire.hold(staffWallet),badRead=w.refresh()
@@ -192,6 +205,14 @@ async function run(){
     const elsewhere=await mountComponent('staff','StaffWallet.vue',{...staffProps,store:T,resume:attempt})
     try{assert.equal(elsewhere.setup.pending.value,null);await elsewhere.setup.retry();assert.equal(wire.posts.length,1)}
     finally{elsewhere.unmount()}
+    // Corrupt only what the component receives. The server has already committed the original.
+    await stillUnconfirmed(w.pending,w.retry,wire.reply(),[
+      {recharge_id:''},{customer_id:T},{recharge_paid_amount:'1.00'},{recharge_bonus_amount:'0.00'},
+      {occurred_at:'2001-02-03T00:00:00Z'},{wallet_note:null},
+      {recharge_bonus_coupon_items:[{coupon_template_id:'1',coupon_grant_quantity:1}]}
+    ],[wire.conflict()])
+    assert.equal(w.result.value,null);assert.equal(s.walletResume.value?.key,attempt.key)
+    assert.equal(s.closeWallet(),false);assert.match(w.error.value,/核实上次提交/)
     await timed(w.retry(),'original receipt recovery/forced refresh blocked by stale reads')
     assert.deepEqual(wire.posts[0],wire.posts[1]);assert.equal(wire.posts.length,2)
     assert.ok(wire.posts[0].id);assert.equal(wire.posts[0].id,w.result.value.recharge_id);assert.equal(w.pending.value,null);assert.equal(s.walletResume.value,null)
