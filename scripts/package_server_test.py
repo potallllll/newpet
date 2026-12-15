@@ -37,13 +37,22 @@ FIXED = {
     "SPRING_SQL_INIT_MODE": "never",
     "SPRING_DATA_REDIS_SSL_ENABLED": "true",
 }
-REQUIRED = (
+COMMON_REQUIRED = (
     "NEWPET_DB_URL", "NEWPET_DB_USER", "NEWPET_DB_PASSWORD",
     "NEWPET_REDIS_HOST", "NEWPET_REDIS_PORT", "SPRING_DATA_REDIS_USERNAME",
     "SPRING_DATA_REDIS_PASSWORD", "NEWPET_AUTH_KEY", "NEWPET_SESSION_EPOCH",
+)
+API_ONLY = (
     "NEWPET_TEST_CUSTOMER_APPID", "NEWPET_TEST_STAFF_APPID",
     "NEWPET_CUSTOMER_APP_SECRET", "NEWPET_STAFF_APP_SECRET", "NEWPET_BACKEND_PORT",
 )
+REQUIRED = COMMON_REQUIRED + API_ONLY
+APPID = re.compile(r"wx[0-9a-f]{16}", re.ASCII)
+# Same known fixtures excluded by miniapp_test_pair.py. Tests pin both source sets.
+SYNTHETIC_APPIDS = frozenset({
+    "wx0000000000000001", "wx0000000000000002", "wx0000000000000003",
+    "wx7100000000000011", "wx7200000000000022",
+})
 HOST = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
 DNS = rf"(?:{HOST}\.)+[a-zA-Z](?:[a-zA-Z0-9-]{{0,61}}[a-zA-Z0-9])?"
 JDBC = re.compile(
@@ -69,25 +78,32 @@ def require(ok, message):
         raise Rejected(message)
 
 
-def check_environment(env):
-    """Check the shape of explicit inputs; never export a value or claim target approval."""
-    require(all(env.get(k) == v for k, v in FIXED.items()), "integration switches")
-    require(all(env.get(k, "").strip() for k in REQUIRED), "missing input")
-    require(all("${" not in env[k] and "\n" not in env[k] and "\r" not in env[k]
-                for k in REQUIRED), "ambiguous input")
-    allowed = FIXED.keys() | set(REQUIRED)
+def check_environment(env, role="integration-api"):
+    """Validate explicit inputs; return only settings needed by the selected child role."""
+    require(role in ("integration-api", "integration-worker"), "unsupported integration role")
+    api = role == "integration-api"
+    fixed = FIXED if api else {
+        **FIXED, "NEWPET_TEST_ROLE": "integration-worker", "NEWPET_TEST_WORKER_ENABLED": "true",
+    }
+    required = REQUIRED if api else COMMON_REQUIRED
+    require(all(env.get(k) == v for k, v in fixed.items()), "integration switches")
+    require(all(env.get(k, "").strip() for k in required), "missing input")
+    require(all(not any(token in env[k] for token in ("${", "\r", "\n", "\0"))
+                for k in required), "ambiguous input")
+    allowed = fixed.keys() | set(required)
     for k in env:
         name = k.upper().replace(".", "_").replace("-", "_")
         if name.startswith(("NEWPET_", "SPRING_", "SERVER_", "MANAGEMENT_", "LOADER_")):
             require(k in allowed, "unexpected override")
-        require(name not in {"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"},
+        require(name not in {"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS",
+                             "JAVA_OPTS", "CLASSPATH"},
                 "unexpected JVM options")
     jdbc = JDBC.fullmatch(env["NEWPET_DB_URL"])
     require(jdbc and 1 <= int(jdbc[1]) <= 65535 and jdbc[2].lower() != "newpet_dev",
             "JDBC profile")
     require(env["NEWPET_DB_USER"].strip().lower() not in {"root", "newpet_dev"}, "DB user")
     require(re.fullmatch(DNS, env["NEWPET_REDIS_HOST"]), "Redis host")
-    for key in ("NEWPET_REDIS_PORT", "NEWPET_BACKEND_PORT"):
+    for key in (("NEWPET_REDIS_PORT", "NEWPET_BACKEND_PORT") if api else ("NEWPET_REDIS_PORT",)):
         require(re.fullmatch(r"[0-9]{1,5}", env[key]) and 1 <= int(env[key]) <= 65535, "port")
     for key, n in (("NEWPET_AUTH_KEY", 32), ("NEWPET_SESSION_EPOCH", 16)):
         try:
@@ -96,12 +112,13 @@ def check_environment(env):
             raise Rejected("key or epoch encoding") from None
         require(len(raw) == n and len(set(raw)) > 1
                 and base64.b64encode(raw).decode("ascii") == env[key], "key or epoch shape")
-    ids = [env[f"NEWPET_TEST_{role}_APPID"] for role in ("CUSTOMER", "STAFF")]
-    require(all(re.fullmatch("wx[0-9A-Fa-f]{16}", v) for v in ids)
-            and ids[0].lower() != ids[1].lower(),
-            "test AppID mapping")
-    require(env["NEWPET_CUSTOMER_APP_SECRET"] != env["NEWPET_STAFF_APP_SECRET"],
-            "app secret separation")
+    if api:
+        ids = (env["NEWPET_TEST_CUSTOMER_APPID"], env["NEWPET_TEST_STAFF_APPID"])
+        require(all(APPID.fullmatch(v) and v not in SYNTHETIC_APPIDS for v in ids)
+                and ids[0] != ids[1], "test AppID mapping")
+        require(env["NEWPET_CUSTOMER_APP_SECRET"] != env["NEWPET_STAFF_APP_SECRET"],
+                "app secret separation")
+    return {k: env[k] for k in sorted(allowed)}
 
 
 def digest(data):
@@ -259,6 +276,16 @@ def git(*args):
                                    cwd=ROOT, env=tool_environment(), stderr=subprocess.PIPE, timeout=60)
 
 
+def checked_resources(revision, *tools):
+    """Pin the Git revision and executable source text as well as fixed archive resources."""
+    require(re.fullmatch("[0-9a-f]{40}", revision) and git("rev-parse", "HEAD").decode().strip() == revision,
+            "revision mismatch")
+    for tool in (Path(__file__), *tools):
+        source = git("show", revision + ":" + tool.resolve().relative_to(ROOT).as_posix())
+        require(tool.read_bytes().replace(b"\r\n", b"\n") == source, "working tool mismatch")
+    return {p: git("show", revision + ":backend/src/main/resources/" + p) for p in RESOURCES}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--revision", required=True, help="Full SHA of the checked-out reviewed commit")
@@ -270,11 +297,7 @@ def main():
     check.add_argument("--check-env", action="store_true", help="Check explicit integration input shape only")
     args = parser.parse_args()
     revision = args.revision
-    require(re.fullmatch("[0-9a-f]{40}", revision) and git("rev-parse", "HEAD").decode().strip() == revision,
-            "revision mismatch")
-    source = git("show", revision + ":scripts/package_server_test.py")
-    require(Path(__file__).read_bytes().replace(b"\r\n", b"\n") == source, "working tool mismatch")
-    resources = {p: git("show", revision + ":backend/src/main/resources/" + p) for p in RESOURCES}
+    resources = checked_resources(revision)
     result = {"source_revision": revision, "command": args.command, "release_ready": False,
               "environment_shape": "not_checked", "service_started": False}
     if args.command == "pack":
