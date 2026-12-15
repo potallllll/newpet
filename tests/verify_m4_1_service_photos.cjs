@@ -55,7 +55,7 @@ async function setup({reader=true,role='customer',target=null}={}){
     request:async r=>{
       const u=new URL(r.url),p=u.pathname.replace(/^\/api\/v1/,'');assert.equal(u.origin,'http://127.0.0.1:9090');assert.equal(r.header['X-Miniapp-Client'],'customer')
       const method=r.method;calls.push([method,p]);totalCalls++
-      if(p==='/auth/session')return data(method==='GET'?{platform_user_id:user,entry_mode:role,staff_context:null}:{})
+      if(p==='/auth/session')return data(method==='GET'?{platform_user_id:user,entry_mode:role,staff_context:role==='staff'?{staff_id:'701',store_id:'41',role_key:'store_staff'}:null}:{})
       if(p==='/stores')return data(page([shop('41'),shop('42')]))
       if(/^\/stores\/\d+$/.test(p))return data(shop(p.split('/')[2]))
       if(p.endsWith('/business-hours'))return data({store_business_hours:[],store_temporary_closures:[]})

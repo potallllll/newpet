@@ -1,8 +1,18 @@
 import { ref } from 'vue'
+import { isId } from './product-sales'
 import type { components } from '../../contracts/generated/openapi'
 type Schema = components['schemas']
 type Audience = 'customer' | 'staff'
 type AuthResult = Schema['ExchangeResult'] | Schema['PhoneResult']
+
+// entry_mode describes the user's membership, not the app used to sign in.
+function usableSession(ctx:Schema['UserContext']){
+  if(!isId(ctx?.platform_user_id))return false
+  const staff=ctx.staff_context
+  if(ctx.entry_mode==='customer')return staff===null
+  return ctx.entry_mode==='staff' && isId(staff?.staff_id) && isId(staff?.store_id) &&
+    (staff.role_key==='merchant_owner'||staff.role_key==='store_staff')
+}
 
 const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
 const messages: Record<string, string> = {
@@ -104,7 +114,7 @@ export function miniapp(audience: Audience) {
         Number.isFinite(until) ? until : undefined,provesProblem(res.data,res.statusCode,res.header||{}))
       if (['SESSION_REVOKED','AUTH_REQUIRED','APP_AUDIENCE_MISMATCH'].includes(error.code) &&
           credential && credential === uni.getStorageSync(storage)) {
-        generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'
+        generation++; uni.removeStorageSync(storage); context.value=null; phase.value='login'; message.value=error.message
       }
       throw error
     }
@@ -135,23 +145,32 @@ export function miniapp(audience: Audience) {
     phase.value='checking'
     try {
       const result = await call<Schema['UserContext']>('/auth/session')
-      if(current===generation){context.value=result; phase.value='ready'}
+      if(current!==generation)return
+      if(!usableSession(result))throw Error('未能确认账号或门店信息，请重试。')
+      context.value=result; phase.value='ready'
     } catch(e) {
-      if(current===generation) phase.value=uni.getStorageSync(storage)?'retry':'login'
+      if(current!==generation)return
+      phase.value=uni.getStorageSync(storage)?'retry':'login'
       message.value=(e as Error).message
     }
   }
-  async function accept(result: AuthResult) {
-    if (result.state==='authenticated') {
+  async function accept(result:AuthResult,expected?:'mobile_required'|'rebind_required') {
+    if(result?.state==='authenticated'){
+      if(result.token_type!=='Bearer' || !/^[A-Za-z0-9_-]{43}$/.test(result.access_token) ||
+          !usableSession(result.context))throw Error('未能确认登录信息，请重新登录。')
       challenge=''; uni.setStorageSync(storage,result.access_token); await boot()
-    } else { challenge=result.challenge_token; phase.value=result.state==='mobile_required'?'phone':'rebind' }
+    }else{
+      if(!expected || result?.state!==expected || typeof result.challenge_token!=='string' ||
+          !/^[A-Za-z0-9_-]{43}$/.test(result.challenge_token))throw Error('微信授权信息不完整，请重新登录。')
+      challenge=result.challenge_token; phase.value=expected==='mobile_required'?'phone':'rebind'
+    }
   }
   async function login() {
     if(authBusy) return
     authBusy=true; message.value=''; challenge=''
     try {
       const {code} = await uni.login({provider:'weixin'})
-      await accept(await call<AuthResult>('/auth/wechat/exchange','POST',{wx_login_code:code},undefined,''))
+      await accept(await call<AuthResult>('/auth/wechat/exchange','POST',{wx_login_code:code},undefined,''),'mobile_required')
     } catch(e){phase.value='login';message.value=(e as Error).message || '微信登录未完成。'}
     finally {authBusy=false}
   }
@@ -159,7 +178,7 @@ export function miniapp(audience: Audience) {
     if(!code){message.value='需要授权微信验证手机号后才能继续。';return}
     if(authBusy) return
     authBusy=true;message.value=''
-    try {await accept(await call<AuthResult>('/auth/wechat/phone','POST',{wx_phone_code:code},undefined,challenge))}
+    try {await accept(await call<AuthResult>('/auth/wechat/phone','POST',{wx_phone_code:code},undefined,challenge),'rebind_required')}
     catch(e){challenge='';phase.value='login';message.value=(e as Error).message}
     finally {authBusy=false}
   }
@@ -179,12 +198,16 @@ export function miniapp(audience: Audience) {
     generation++;challenge='';uni.removeStorageSync(storage);context.value=null;phase.value='login'
   }
   async function all<T>(path:string):Promise<T[]> {
-    const result:T[]=[]
+    const result:T[]=[],seen=new Set<string>()
     let cursor:string|null=null
     do {
       const separator=path.includes('?')?'&':'?'
       const page:{items:T[],next_cursor:string|null}=await call(path+separator+'limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):''))
+      if(!Array.isArray(page?.items) || page.next_cursor!==null &&
+          (typeof page.next_cursor!=='string' || !page.next_cursor || seen.has(page.next_cursor)))
+        throw Error('列表信息异常，请刷新后重试。')
       result.push(...page.items);cursor=page.next_cursor
+      if(cursor)seen.add(cursor)
     }while(cursor)
     return result
   }

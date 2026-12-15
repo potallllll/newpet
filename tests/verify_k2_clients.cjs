@@ -123,6 +123,40 @@ async function main() {
   offlineSession=false
   await retry.onShow()
   assert.equal(retry.page.phase.value,'ready')
+  // A damaged 2xx and out-of-order lifecycle callbacks cannot manufacture a usable session.
+  const original=global.uni.request,api=retry.page.api,good=retry.page.context.value
+  const failures=[]
+  const expect=(ok,reason)=>{if(!ok)failures.push(reason)}
+  try{
+    for(const broken of [null,{}, {...good,entry_mode:'unknown'}, {...good,staff_context:null},
+                          {...good,platform_user_id:'18446744073709551616'}, {...good,staff_context:{...good.staff_context,role_key:'invalid'}},
+                          {...good,staff_context:{...good.staff_context,store_id:''}}]){
+      global.uni.request=async r=>new URL(r.url).pathname.endsWith('/auth/session')
+        ?{statusCode:200,header:{},data:{data:broken}}:original(r)
+      await api.boot()
+      expect(api.phase.value==='retry'&&api.context.value===null&&storage.get('newpet:staff:token')===token,
+        'damaged session must stay retryable')
+    }
+    let failLate
+    global.uni.request=()=>new Promise((_,reject)=>{failLate=reject})
+    const slow=api.boot()
+    global.uni.request=original
+    await api.boot()
+    failLate(Error('old request failed'));await slow
+    expect(api.phase.value==='ready'&&api.message.value===''&&api.context.value?.platform_user_id===good.platform_user_id,
+      'stale failure must not cover an accepted session')
+    // Return a short cursor cycle. The test ceiling keeps the faulty version finite.
+    let pages=0,aborted=false
+    global.uni.request=async()=>{
+      pages++
+      if(pages>3)throw Error('unbounded list')
+      return {statusCode:200,header:{},data:{data:{items:[],next_cursor:pages===2?'B':'A'}}}
+    }
+    try{await api.all('/staff/appointments')}catch{aborted=true}
+    expect(aborted&&pages===3,'repeated page cursor must stop before the fourth request')
+    assert.deepEqual(failures,[])
+  }finally{global.uni.request=original}
+  await retry.onShow();assert.equal(retry.page.phase.value,'ready')
   storage.set('newpet:staff:token','A'.repeat(43))
   await retry.onShow()
   assert.equal(retry.page.phase.value,'login')

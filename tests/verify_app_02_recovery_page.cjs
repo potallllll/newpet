@@ -95,7 +95,7 @@ async function fixture(options={}){
       if(/^\/stores\/(41|42)\/products$/.test(route))return ok(page([]))
       if(route==='/auth/session' && request.method==='GET'){
         if(sessionOutage)throw Error('synthetic session check timeout')
-        assert.equal(request.header.Authorization,'Bearer '+token);return ok({entry_mode:'customer',platform_user_id:user})
+        assert.equal(request.header.Authorization,'Bearer '+token);return ok({entry_mode:'customer',platform_user_id:user,staff_context:null})
       }
       if(route==='/auth/session' && request.method==='DELETE')return ok(undefined,204)
       if(route==='/customer/pets')return ok(page(options.pets || [{pet_id:pet,pet_name:'测试宠物',pet_type:'cat'}]))

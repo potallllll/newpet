@@ -1,6 +1,6 @@
 import type {miniapp} from './k2'
 
-export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id)
+export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) && (id.length<20 || id<='18446744073709551615')
 export function integer(value:string|number,min=1){
   const raw=String(value).trim()
   if(!/^(0|[1-9]\d{0,9})$/.test(raw) || Number(raw)<min || Number(raw)>2147483647)
