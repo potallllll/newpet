@@ -43,6 +43,7 @@ def application(resources):
 
 
 def environment():
+    # Context-only placeholders accepted for syntax tests. Never valid test credentials.
     return {
         "SPRING_PROFILES_ACTIVE": "integration", "NEWPET_AUTH_ENVIRONMENT": "integration",
         "NEWPET_TEST_ROLE": "integration-api", "NEWPET_TEST_WORKER_ENABLED": "false",
@@ -56,8 +57,8 @@ def environment():
         "NEWPET_REDIS_HOST": "redis.fixture.invalid", "NEWPET_REDIS_PORT": "6380",
         "NEWPET_AUTH_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
         "NEWPET_SESSION_EPOCH": base64.b64encode(bytes(range(33, 49))).decode(),
-        "NEWPET_TEST_CUSTOMER_APPID": "wx0000000000000001",
-        "NEWPET_TEST_STAFF_APPID": "wx0000000000000002",
+        "NEWPET_TEST_CUSTOMER_APPID": "wxaaaaaaaaaaaaaaaa",
+        "NEWPET_TEST_STAFF_APPID": "wxbbbbbbbbbbbbbbbb",
         "NEWPET_CUSTOMER_APP_SECRET": "synthetic-customer-private",
         "NEWPET_STAFF_APP_SECRET": "synthetic-staff-private", "NEWPET_BACKEND_PORT": "8080",
     }
@@ -192,6 +193,29 @@ class ServerBundleTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(server.Rejected):
                 server.check_environment({**env, key: value})
 
+    def test_real_tier_appids_match_miniapp_shape_and_exclude_known_synthetic_ids(self):
+        from check_miniapp_release import APPID
+        from verify_m53_offline_entries import IDS
+        from verify_release_guard import CUSTOMER, STAFF, TEST
+
+        self.assertEqual(server.APPID.pattern, APPID.pattern)
+        self.assertEqual(server.SYNTHETIC_APPIDS, {*IDS["synthetic"].values(), CUSTOMER, STAFF, TEST})
+        for fixture in (*server.SYNTHETIC_APPIDS, "wxAAAAAAAAAAAAAAAA"):
+            for key in ("NEWPET_TEST_CUSTOMER_APPID", "NEWPET_TEST_STAFF_APPID"):
+                with self.subTest(key=key, value=fixture), self.assertRaisesRegex(
+                        server.Rejected, "test AppID mapping"):
+                    server.check_environment({**environment(), key: fixture})
+
+    def test_worker_requires_distinct_opt_in_and_never_loads_api_only_inputs(self):
+        sample = {k: v for k, v in environment().items() if k not in server.API_ONLY}
+        worker = {**sample, "NEWPET_TEST_ROLE": "integration-worker", "NEWPET_TEST_WORKER_ENABLED": "true"}
+        self.assertEqual(server.check_environment(worker, "integration-worker"), worker)
+        for override in ({**environment(), **worker}, sample, {**worker, "NEWPET_TEST_WORKER_ENABLED": "false"}):
+            with self.assertRaises(server.Rejected):
+                server.check_environment(override, "integration-worker")
+        with self.assertRaises(server.Rejected):
+            server.check_environment(worker)
+
     def test_sensitive_settings_dont_reach_subprocesses(self):
         with patch.dict(os.environ, environment()):
             self.assertFalse(set(server.tool_environment()) & set(environment()))
@@ -211,7 +235,7 @@ class ServerBundleTests(unittest.TestCase):
             ]:
                 run = subprocess.run(cmd + args, env=env, capture_output=True, timeout=30)
                 self.assertEqual(run.returncode, status, run.stderr)
-                for forbidden in (b"synthetic-", b"fixture.invalid", b"wx0000", b"Traceback"):
+                for forbidden in (b"synthetic-", b"fixture.invalid", b"wxaaaa", b"wxbbbb", b"Traceback"):
                     self.assertNotIn(forbidden, run.stdout + run.stderr)
                 if marker:
                     self.assertEqual(json.loads(run.stdout)["environment_shape"], marker)
