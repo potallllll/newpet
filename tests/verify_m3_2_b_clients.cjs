@@ -1,3 +1,4 @@
+const stillUnconfirmed=require('./receipt_faults.cjs')
 // Compile the B Vue components and exercise their actions against the isolated HTTP server.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -49,13 +50,16 @@ async function main(){
   global.uni.showModal=async()=>({confirm:true,cancel:false})
   const original=global.uni.request
   const receipts=[]
-  let drop=false, failRead=false
+  let giftReceipt,dropGrant=true,drop=false, failRead=false
   global.uni.request=async function(r){
     const u=new URL(r.url)
     if(failRead&&r.method==='GET'&&u.pathname.endsWith('/staff/customers/'+TARGET+'/wallet')){
       throw Error('B acceptance: wallet read failed after committed recharge')
     }
     const res=await original(r)
+    if(dropGrant&&r.method==='POST'&&u.pathname.endsWith('/coupons/grants')&&res.statusCode===201){
+      giftReceipt=res;dropGrant=false;throw Error('test: committed manual gift response lost')
+    }
     if(r.method==='POST'&&u.pathname.endsWith('/staff/customers/'+TARGET+'/recharges')){
       receipts.push({key:r.header['Idempotency-Key'],body:JSON.stringify(r.data),
                       status:res.statusCode,id:res.data?.data?.recharge_id})
@@ -77,6 +81,11 @@ async function main(){
     const staffCoupons=await component('staff','StaffCustomerCoupons.vue',{api:staff.api,store:S,customer:member})
     staffCoupons.gifts.value=gift
     await staffCoupons.grant()
+    assert.ok(staffCoupons.pending.value)
+    await stillUnconfirmed(staffCoupons.pending,staffCoupons.retry,giftReceipt,[
+      {coupon_instance_ids:[]},{coupon_instance_ids:['']},{coupon_instance_ids:['1','1']}])
+    assert.equal(staffCoupons.notice.value,'')
+    await staffCoupons.retry();assert.equal(staffCoupons.pending.value,null)
     const manual=await waitFor(()=>currentRows(staffCoupons).find(x=>x.coupon_source_type==='manual_grant'&&x.coupon_template_id===t.coupon_template_id),'manual grant missing after clicking action')
     assert.equal(manual.coupon_status,'available')
     assert.equal(Object.hasOwn(manual,'coupon_note'),false)

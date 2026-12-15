@@ -1,6 +1,6 @@
 import {computed,getCurrentScope,onScopeDispose,ref,shallowRef,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,displayTime,type ApiError,type miniapp} from '../../../../shared/k2'
+import {actionKey,displayTime,rejectedWrite,type ApiError,type miniapp} from '../../../../shared/k2'
 import {isId,staffScope} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -8,7 +8,7 @@ type Api=ReturnType<typeof miniapp>
 type Method=S['PaymentMethod']
 type Target={kind:'order'|'recharge';parent:string;id:string}
 type Op='create'|'edit'|'close'|'confirm'|'record'
-type Attempt={op:Op;path:string;method:'PUT'|'POST';body:object;key:string}
+type Attempt={op:Op;path:string;method:'PUT'|'POST';body:object;key:string;expectedAmount?:string}
 type Receipt={id:string;amount:string;kind:'order'|'recharge';parent:string;source:string}
 export const channelName:Record<Method,string>={wallet:'会员钱包',wechat:'微信',alipay:'支付宝',cash:'现金',other:'其他原渠道'}
 export const unavailable='暂无法核对原记录，暂不能办理退款。请核对原订单或充值记录后再试。'
@@ -93,7 +93,7 @@ export function refundWork(api:Api){
     finally{if(ok())reading.value=false}
   }
   function restart(){if(!busy.value&&!reading.value&&!pending.value&&!readError.value&&(a.value||b.value)){receipt.value=null;forms();useDraft(draft.value);error.value=''}}
-  async function send(attempt:Attempt){
+  async function send(attempt:Attempt,fresh=false){
     const t=target.value,n=epoch
     if(!actor()||!t||!enabled.value||pending.value!==attempt)return
     const financial=attempt.op==='confirm'||attempt.op==='record'
@@ -103,24 +103,38 @@ export function refundWork(api:Api){
       if(attempt.op==='record'){
         const r=await api.call<S['RechargeRefund']>(attempt.path,attempt.method,attempt.body,attempt.key)
         if(!live(n,t))return
-        if(r.recharge_id!==t.id||!isId(r.recharge_refund_id))throw Error('回执与原充值不一致')
+        const expected=attempt.body as S['RechargeRefundInput']
+        if(r.recharge_id!==t.id||!isId(r.recharge_refund_id)||r.returned_principal!==expected.returned_principal||
+           r.refund_mode!==expected.refund_mode||Date.parse(r.occurred_at)!==Date.parse(expected.occurred_at))throw Error('回执与原充值不一致')
         id=r.recharge_refund_id;amount=r.returned_principal
       }else if(attempt.op==='confirm'){
         const r=await api.call<S['RefundResult']>(attempt.path,attempt.method,attempt.body,attempt.key)
         if(!live(n,t))return
-        if(r.settlement.order_id!==t.parent||r.settlement.settlement_id!==t.id||!isId(r.refund_record_id))throw Error('回执与原结算不一致')
+        if(r.settlement.order_id!==t.parent||r.settlement.settlement_id!==t.id||!isId(r.refund_record_id)||
+           !attempt.expectedAmount||r.refund_requested_amount!==attempt.expectedAmount)throw Error('回执与原结算不一致')
         id=r.refund_record_id;amount=r.refund_requested_amount
-      }else{await api.call(attempt.path,attempt.method,attempt.body,attempt.key)}
+      }else if(attempt.op==='close'){
+        const r=await api.call<S['Ack']>(attempt.path,attempt.method,attempt.body,attempt.key)
+        if(r?.acknowledged!==true)throw Error('未确认关闭原退款草稿')
+      }else{
+        const r=await api.call<S['RefundDraft']>(attempt.path,attempt.method,attempt.body,attempt.key)
+        const expected=(attempt.body as S['RefundDraftCreate']).refund_allocations
+        if(r?.order_id!==t.parent||r.settlement_id!==t.id||!isId(r.refund_request_id)||!isId(r.refund_request_version)||
+           (attempt.op==='edit'&&!attempt.path.endsWith('/'+r.refund_request_id))||
+           r.refund_allocations.length!==expected.length||!expected.every(x=>r.refund_allocations.some(y=>
+             x.refund_method===y.refund_method&&x.refund_method_amount===y.refund_method_amount)))
+          throw Error('未确认原退款草稿')
+      }
       if(!live(n,t))return
       pending.value=null
       if(financial){receipt.value={id,amount,kind:t.kind,parent:t.parent,source:t.id};forms()}
       await refresh() // Never conflate readback failure with the write receipt.
     }catch(e){
       if(!live(n,t))return
-      const p=e as ApiError
-      if(!p.status||p.status>=500||[401,408,429].includes(p.status)){
+      if(!rejectedWrite(e,fresh)){
         error.value='未能取得确定回执，请核实上次提交。不要重新登记或重复在线下退款。'
       }else{
+        const p=e
         pending.value=null
         if(p.code==='VERSION_CONFLICT'){forms();await refresh();if(!live(n,t))return;error.value='原单或钱包版本已变化，请重新核对后再提交。'}
         else if(p.code==='STATE_CONFLICT'){await refresh();if(!live(n,t))return;error.value=t.kind==='recharge'&&b.value?.final_refund_blocked_by_coupon_lock?lockHint:unavailable}
@@ -170,9 +184,10 @@ export function refundWork(api:Api){
       }else return
       if(prompt&&!(await uni.showModal({title,content:prompt})).confirm)return
       if(!live(n,t)||!writable.value||s!==a.value||r!==b.value||d!==draft.value||readError.value)return
-      const attempt:Attempt={op,path:base+suffix,method:op==='edit'?'PUT':'POST',body,key:key([base,suffix,body],true)}
+      const attempt:Attempt={op,path:base+suffix,method:op==='edit'?'PUT':'POST',body,key:key([base,suffix,body],true),
+        expectedAmount:op==='confirm'?d?.refund_requested_amount:undefined}
       pending.value=attempt
-      await send(attempt)
+      await send(attempt,true)
     }catch(e){if(live(n,t))error.value=(e as Error).message}finally{if(live(n,t))busy.value=false}
   }
   async function retry(){if(!busy.value&&pending.value)await send(pending.value)}

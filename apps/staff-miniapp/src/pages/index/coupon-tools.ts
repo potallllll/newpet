@@ -1,5 +1,6 @@
 import {ref,shallowRef,unref,onBeforeUnmount} from 'vue'
-import {actionKey} from '../../../../shared/k2'
+import {isId} from '../../../../shared/product-sales'
+import {actionKey,rejectedWrite} from '../../../../shared/k2'
 import type {miniapp} from '../../../../shared/k2'
 import type {components} from '../../../../../contracts/generated/openapi'
 export type S=components['schemas']
@@ -46,22 +47,37 @@ export function checkLines(items:S['CouponGrantLine'][],required=false):S['Coupo
 // A lost receipt is not permission to issue another write. Keep the exact request in memory by
 // actor/store/customer while the app is alive, including when switching away and back.
 type Saved={path:string,method:'POST'|'PUT',body:object,key:string,description:string}
+function confirmed(a:Saved,value:unknown){
+  if(a.path.startsWith('/owner/coupon-templates')){
+    const t=value as S['CouponTemplate'],b=a.body as S['CouponTemplateEdit']
+    return isId(t?.coupon_template_id)&&isId(t.row_version)&&t.coupon_name===b.coupon_name&&
+      t.coupon_enabled===(b.coupon_enabled??true)&&t.terms?.coupon_type===b.terms.coupon_type&&
+      (a.method==='POST'||a.path==='/owner/coupon-templates/'+t.coupon_template_id)
+  }
+  const ids=(value as S['CouponMutation'])?.coupon_instance_ids
+  if(!Array.isArray(ids)||!ids.length||!ids.every(isId)||new Set(ids).size!==ids.length)return false
+  if(a.path.endsWith('/grants'))return ids.length===(a.body as S['CouponGrant']).items.reduce((n,g)=>n+g.coupon_grant_quantity,0)
+  const removed=(a.body as S['CouponRemove']).coupon_instance_ids
+  return a.path.endsWith('/removals')&&ids.length===removed.length&&removed.every(id=>ids.includes(id))
+}
 const unresolved=new Map<string,Saved>()
 export function useCouponWrite(api:Api,scope:string,current:()=>boolean){
   const pending=shallowRef<Saved|null>(unresolved.get(scope)||null),busy=ref(false),error=ref(''),notice=ref('')
   const key=actionKey()
-  async function send(onSuccess:()=>Promise<void>){
+  async function send(onSuccess:()=>Promise<void>,fresh=false){
     const a=pending.value
     if(!current()||!a||busy.value)return
     busy.value=true;error.value='';notice.value=''
     let ok=false
     try{
-      await api.call(a.path,a.method,a.body,a.key);ok=true
+      const result=await api.call(a.path,a.method,a.body,a.key)
+      if(!confirmed(a,result))throw Error('未取得本次操作的完整回执。')
+      ok=true
       if(unresolved.get(scope)?.key===a.key)unresolved.delete(scope)
       if(current()){pending.value=null;notice.value=a.description+'已确认。';await onSuccess()}
     }catch(e){
       const err=e as {status?:number,message:string,code?:string}
-      const denied=!ok&&err.status!==undefined&&err.status>=400&&err.status<500&&![401,408,429].includes(err.status)
+      const denied=!ok&&rejectedWrite(e,fresh)
       if(denied&&unresolved.get(scope)?.key===a.key)unresolved.delete(scope)
       if(current()){if(denied)pending.value=null;error.value=(denied||ok)?err.message:'提交结果尚未确认。请核实原操作，不要重新发起。'}
     }finally{if(current())busy.value=false}
@@ -70,7 +86,7 @@ export function useCouponWrite(api:Api,scope:string,current:()=>boolean){
     if(!current()||pending.value||busy.value)return
     const a={path,method,body:JSON.parse(JSON.stringify(body)),key:key(body,true),description}
     unresolved.set(scope,a);pending.value=a
-    await send(onSuccess)
+    await send(onSuccess,true)
   }
   return {pending,busy,error,notice,start,retry:send}
 }
