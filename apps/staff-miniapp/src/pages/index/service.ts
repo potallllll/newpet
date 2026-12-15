@@ -1,6 +1,6 @@
 import {ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,miniapp} from '../../../../shared/k2'
+import {actionKey,miniapp,rejectedWrite} from '../../../../shared/k2'
 import {dated,servicePhotos,validMediaRef,type Group,type Stage} from './service-photos'
 type S=components['schemas']
 type StaffApi=ReturnType<typeof miniapp>
@@ -14,6 +14,17 @@ export const parts=[
 ]
 export const photoParts:{key:Group,label:string}[]=[...parts,{key:'full_body',label:'全身'}]
 export const careTags=['未见明显异常','发现异常','无法检查'] as const
+export function matchesServiceOrder(bill:S['StaffOrder'],store:string|undefined,customer:string,
+  pets:Array<{pet_id:string,service_item_id?:string,item_original_unit_price?:string}>){
+  if(!identifier(bill?.order?.order_id)||!store||bill.order.store_id!==store||bill.customer_id!==customer||
+     !['wash_groom','independent_care'].includes(bill.order.order_type)||!pets.length||
+     !Array.isArray(bill.items)||bill.items.length!==pets.length||!Array.isArray(bill.service_record_ids)||
+     !bill.service_record_ids.every(identifier)||bill.service_record_ids.length!==pets.length||
+     new Set(bill.service_record_ids).size!==pets.length)return false
+  return pets.every(p=>bill.items.some(row=>row?.pet_id===p.pet_id &&
+    (!p.service_item_id||row.service_item_id===p.service_item_id) &&
+    (!p.item_original_unit_price||row.item_original_unit_price===p.item_original_unit_price)))
+}
 type Check=S['Inspection']
 type AttachmentProof={version:string,slots:Map<string,string>}
 
@@ -159,18 +170,22 @@ export function serviceWork(api:StaffApi){
     if(busy.value)return
     busy.value=true;error.value=''
     const id=a.appointment_id, receipt=storage(id)
-    const saved=uni.getStorageSync(receipt)
-    const version=saved?.pending || a.appointment_version
-    uni.setStorageSync(receipt,{pending:version})
+    let fresh=false
     try{
+      const saved=uni.getStorageSync(receipt)
+      const version=saved?.pending || a.appointment_version
+      fresh=!saved?.pending
+      uni.setStorageSync(receipt,{pending:version})
       const order=await api.call<S['StaffOrder']>('/staff/appointments/'+id+'/convert','POST',
         {appointment_version:version},'visit-'+id+'-'+version)
       if(appointmentId!==id || receipt!==storage(id))return
+      if(!matchesServiceOrder(order,a.store_id,a.customer_id,a.items))throw Error('请核实原预约的服务单。')
       uni.removeStorageSync(receipt)
       services.value=order.service_record_ids;await openService(services.value[0])
     }catch(e){
-      if((e as {status?:number}).status===409)uni.removeStorageSync(receipt)
-      error.value=(e as Error).message
+      if(appointmentId!==id || receipt!==storage(id))return
+      if(rejectedWrite(e,fresh))uni.removeStorageSync(receipt)
+      error.value=(e as Error)?.message || '请核实本次预约的开单结果。'
     }finally{busy.value=false}
   }
   function choose(key:string,index:number){

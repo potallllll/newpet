@@ -15,6 +15,9 @@ async function run() {
     api:staff.api,mode:'member',onCreated:order=>{opened=staff.openQuickOrder(order)}
   })
   await quick.loadCustomer('910001')
+  await require('vue').nextTick()
+  assert.equal([...storage.keys()].some(name=>name.startsWith('newpet:quick:')),false,
+    'unsubmitted input must not survive a cold start')
   quick.togglePet('910001')
   quick.chooseItem('910001', String(quick.options('910001').findIndex(item=>item.service_item_id==='910001')))
   assert.ok(!quick.selected.value.pets.find(pet=>pet.pet_id==='910001').pet_breed)
@@ -22,8 +25,59 @@ async function run() {
   quick.draft.value.pets['910001'].price='50.00'
   for (const part of quick.inspections('910001')) quick.chooseCheck('910001',part.key,part.tags,0)
   try {
-    await quick.submit(false)
-    if (quick.matches.value.length) await quick.submit(true)
+    const prior=global.uni.request
+    const recover=()=>quick.submit(!!quick.matches.value.length)
+    const marker=()=>[...storage].find(([name])=>name.startsWith('newpet:quick:'))?.[1]?.pending
+    let original,firstKey
+    try{
+      global.uni.request=async r=>{
+        const answer=await prior(r)
+        if(r.url.endsWith('/staff/service-orders')){
+          assert.equal(answer.statusCode,201)
+          original=answer;firstKey=r.header['Idempotency-Key']
+          throw Error('synthetic loss after quick order commit')
+        }
+        return answer
+      }
+      await assert.rejects(async()=>{
+        await recover()
+        if(quick.matches.value.length)await recover()
+      },/未能确认|synthetic loss|网络连接失败/)
+      assert.ok(original);assert.equal(marker()?.key,firstKey)
+      assert.deepEqual(Object.keys([...storage].find(([name])=>name.startsWith('newpet:quick:'))[1]),['pending'])
+      const src=original.data.data
+      for(const answer of [{statusCode:409,data:{code:'STATE_CONFLICT'},header:{}},
+                    ...[{items:[]},{customer_id:'2'},{service_record_ids:[]},
+                       {order:{...src.order,store_id:'2'}},
+                       {items:[{...src.items[0],item_original_unit_price:'49.99'}]}]
+                      .map(fields=>({...original,data:{...original.data,data:{...src,...fields}}}))]){
+        let tries=0
+        global.uni.request=async r=>{
+          assert.ok(r.url.endsWith('/staff/service-orders'))
+          assert.equal(r.header['Idempotency-Key'],firstKey);tries++
+          return answer
+        }
+        await assert.rejects(recover)
+        assert.equal(tries,1);assert.equal(marker()?.key,firstKey)
+        assert.equal(opened,undefined)
+      }
+      // A different draft cannot silently replace the unconfirmed original.
+      quick.draft.value.pets['910001'].price='49.00'
+      let sent
+      global.uni.request=async r=>{if(r.url.endsWith('/staff/service-orders'))sent=r;return prior(r)}
+      staff.closeQuick()
+      assert.equal(marker()?.key,firstKey)
+      const restarted=await mountComponent('staff','QuickServiceForm.vue',{
+        api:staff.api,mode:'member',onCreated:order=>{opened=staff.openQuickOrder(order)}
+      })
+      try{
+        assert.equal(restarted.setup.draft.value.customer,'')
+        assert.equal(restarted.setup.pending.value.key,firstKey)
+        await restarted.setup.submit(false)
+      }finally{restarted.unmount()}
+      assert.equal(sent.header['Idempotency-Key'],firstKey)
+      assert.equal(sent.data.items[0].item_original_unit_price,'50.00')
+    }finally{global.uni.request=prior}
     assert.ok(opened)
     await opened
     assert.equal(staff.service.value.service_internal_status,'in_progress')

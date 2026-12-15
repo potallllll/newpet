@@ -620,11 +620,8 @@ const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
 const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
 const careItems=ref<S['ServiceItem'][] >([])
-let quickCache=''
-function closeQuick(){
-  if(quickCache)uni.removeStorageSync(quickCache)
-  quickCache='';quickMode.value=''
-}
+// Form input belongs to the mounted page. A sent, unconfirmed request is not a draft.
+function closeQuick(){quickMode.value=''}
 async function showStock(){
   selectStaffTab('business');closeProductOrders();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
   stockPanel.value=true;await stock.open()
@@ -659,7 +656,6 @@ function toggleQuick(mode:'temporary'|'member'){
   closeQuick()
   const member=api.context.value?.staff_context
   if(!member)return
-  quickCache='newpet:quick:'+member.store_id+':'+member.staff_id+':'+mode
   quickMode.value=mode
 }
 async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}

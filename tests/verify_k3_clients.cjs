@@ -15,7 +15,23 @@ async function run(){
   await staff.login()
   await staff.open(appt); await staff.confirm()
   assert.equal(staff.detail.value.appointment_status,'confirmed')
-  await staff.convertVisit();assert.equal(staff.serviceError.value,'')
+  const oldStorage=global.uni.setStorageSync
+  let prevented=true,convertRequests=0
+  const real=global.uni.request
+  try{
+    global.uni.setStorageSync=(name,value)=>{
+      if(name.startsWith('newpet:k3:') && prevented)throw Error('store unavailable')
+      return oldStorage(name,value)
+    }
+    global.uni.request=async r=>{if(r.url.endsWith('/convert'))convertRequests++;return real(r)}
+    try{await staff.convertVisit()}catch{}
+    assert.equal(convertRequests,0)
+    assert.equal(staff.serviceBusy.value,false,'a failed local receipt must not lock the convert button')
+    assert.ok(staff.serviceError.value)
+    prevented=false
+    await staff.convertVisit();assert.equal(staff.serviceError.value,'')
+    assert.equal(convertRequests,1)
+  }finally{global.uni.setStorageSync=oldStorage;global.uni.request=real}
   const id=staff.service.value.service_record_id
   await staff.work.change(true)
   assert.match(staff.serviceError.value,/六项/)
