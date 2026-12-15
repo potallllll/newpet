@@ -1,4 +1,4 @@
-import {ref} from 'vue'
+import {ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,displayTime,miniapp} from '../../../../shared/k2'
 
@@ -23,6 +23,13 @@ export function management(api:ReturnType<typeof miniapp>){
   const desk=ref<S['Workbench']|null>(null)
   let generation=0
   const scope=()=>[api.context.value?.platform_user_id,api.context.value?.staff_context?.store_id].join(':')
+  // Reviewing an invitation for one store must never authorize a changed
+  // invitation code. Invalidate synchronously, even on A -> B -> A edits.
+  let previewRevision=0,reviewed=''
+  function clearPreview(){
+    previewRevision++;reviewed='';preview.value=null;inviteName.value=''
+  }
+  watch([scope,()=>inviteToken.value.trim()],clearPreview,{flush:'sync'})
   async function run(fn:()=>Promise<void>){
     if(busy.value)return
     const current=++generation
@@ -31,23 +38,27 @@ export function management(api:ReturnType<typeof miniapp>){
     finally{if(current===generation)busy.value=false}
   }
   async function change<T>(path:string,method:Method,body?:object){
-    const identity=[scope(),path,body]
+    const owner=scope(),seq=generation,identity=[owner,path,body]
     const value=await api.call<T>(path,method,body,key(identity))
+    if(seq!==generation||owner!==scope())throw Error('当前身份已变更，请刷新原记录。')
     key(identity,true)
     return value
   }
   async function readInvite(){
-    const owner=scope()
-    const current=await api.call<S['InvitePreview']>('/staff-invitations/preview','POST',{invite_token:inviteToken.value.trim()})
-    if(scope()===owner){
-      preview.value=current
-      if(!inviteName.value.trim() && current.staff_display_name)inviteName.value=current.staff_display_name
-    }
+    const owner=scope(),token=inviteToken.value.trim(),revision=++previewRevision
+    preview.value=null;reviewed=''
+    if(!token)throw Error('请先填写入职邀请码。')
+    const current=await api.call<S['InvitePreview']>('/staff-invitations/preview','POST',{invite_token:token})
+    if(revision!==previewRevision||scope()!==owner||inviteToken.value.trim()!==token)return
+    if(!current?.store_id||!current.store_name?.trim()||!current.store_address?.trim()||!current.verified_mobile?.trim())
+      throw Error('邀请信息不完整，请重新查看。')
+    preview.value=current;reviewed=token
+    if(!inviteName.value.trim()&&current.staff_display_name)inviteName.value=current.staff_display_name
   }
   async function join(){
-    if(!preview.value || !inviteName.value.trim())throw new Error('请先查看邀请并填写本人称呼。')
-    await change('/staff-invitations/accept','POST',{invite_token:inviteToken.value.trim(),staff_display_name:inviteName.value.trim()})
-    inviteToken.value='';inviteName.value='';preview.value=null;await api.login()
+    if(!reviewed||!preview.value||reviewed!==inviteToken.value.trim()||!inviteName.value.trim())throw new Error('请先查看邀请并填写本人称呼。')
+    await change('/staff-invitations/accept','POST',{invite_token:reviewed,staff_display_name:inviteName.value.trim()})
+    inviteToken.value='';clearPreview();await api.login()
   }
   async function register(){
     await change('/owner/store','POST',{store_name:storeName.value.trim(),store_address:storeAddress.value.trim()})
@@ -167,8 +178,11 @@ export function management(api:ReturnType<typeof miniapp>){
     if(scope()===owner)desk.value=snapshot
   }
   function reset(){
-    generation++;busy.value=false;error.value='';invitation.value=null;preview.value=null;team.value=[];hours.value=null
-    items.value=[];customers.value=[];customer.value=null;desk.value=null;inviteToken.value='';inviteName.value=''
+    generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
+    storeName.value='';storeAddress.value='';customerName.value='';phone.value='';wechat.value=''
+    petName.value='';petBreed.value='';petType.value=0;arrivalDay.value='';arrivalTime.value=''
+    weekday.value=1;from.value='09:00';to.value='20:00';closedDay.value='';closedEndDay.value='';closedFrom.value='09:00';closedTo.value='20:00'
+    items.value=[];customers.value=[];customer.value=null;desk.value=null;inviteToken.value=''
     selectedPets.value=[];matches.value=[];matchReady.value=false;edit(null);newName.value='';query.value=''
   }
   return {busy,error,run,reset,inviteToken,inviteName,storeName,storeAddress,invitation,preview,register,join,readInvite,

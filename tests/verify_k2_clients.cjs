@@ -182,7 +182,60 @@ async function main() {
   assert.equal(retry.page.phase.value,'login')
   assert.equal(storage.has('newpet:staff:token'),false)
   assert.equal(retry.page.context.value,null)
+  await invitationPreview()
   console.log('PASS both Vue pages: login, add pet, book, staff list/detail/confirm, customer cold readback, offline retry, expired credential')
+}
+async function invitationPreview(){
+  // A user may edit an invitation code after reviewing another store, or while
+  // its preview is still loading. Only the latest explicitly reviewed code counts.
+  const login=global.uni.login,send=global.uni.request
+  try{
+    async function staff(code){
+      global.uni.login=async()=>({code:'local-'+code})
+      const page=(await mount('staff')).page
+      await page.login()
+      if(page.phase.value==='phone')await page.phone('local-'+code+'-phone')
+      assert.equal(page.phase.value,'ready')
+      return page
+    }
+    async function invite(page){
+      const m=page.manage
+      await m.run(m.createInvite);assert.equal(m.error.value,'')
+      const token=m.invitation.value.invite_token
+      await page.signOut()
+      return token
+    }
+    const a=await invite(await staff('owner'))
+    const founder=await staff('founder')
+    founder.manage.storeName.value='第二家测试门店';founder.manage.storeAddress.value='合成地址'
+    await founder.manage.run(founder.manage.register);assert.equal(founder.manage.error.value,'')
+    const b=await invite(founder)
+    const joiner=await staff('join'),m=joiner.manage
+    m.inviteToken.value=a;await m.run(m.readInvite);assert.ok(m.preview.value)
+    m.inviteName.value='测试店员';m.inviteToken.value=b
+    const count=()=>calls.filter(c=>c[1].endsWith('/staff-invitations/accept')).length
+    const before=count()
+    await m.run(m.join)
+    assert.equal(count(),before,'changed token cannot use a prior store preview')
+    assert.equal(m.preview.value,null)
+    m.inviteToken.value=a
+    global.uni.request=async args=>{
+      const result=await send(args)
+      if(args.url.endsWith('/staff-invitations/preview'))m.inviteToken.value=b
+      return result
+    }
+    await m.run(m.readInvite);global.uni.request=send
+    assert.equal(m.preview.value,null,'late preview cannot authorize a new code')
+    await m.run(m.readInvite);assert.equal(m.preview.value.store_name,'第二家测试门店')
+    m.inviteName.value='测试店员';await m.run(m.join)
+    assert.equal(count(),before+1);assert.equal(m.error.value,'')
+    assert.equal(joiner.context.value.staff_context.staff_display_name,'测试店员')
+    const drafts=['storeName','storeAddress','customerName','phone','wechat','petName','petBreed','arrivalDay','arrivalTime','closedDay','closedEndDay']
+    for(const field of drafts)m[field].value='synthetic-'+field
+    await joiner.signOut()
+    for(const field of drafts)assert.equal(m[field].value,'',field+' must be cleared on logout')
+    console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
+  }finally{global.uni.login=login;global.uni.request=send}
 }
 module.exports={mount,mountComponent,storage,calls}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

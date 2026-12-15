@@ -424,7 +424,7 @@
     </template>
     <view class="card" v-else-if="phase==='ready'">
       <view class="heading">加入门店</view>
-      <input v-model="inviteToken" placeholder="填写入职邀请码"/>
+      <input v-model="inviteToken" :disabled="manageBusy" placeholder="填写入职邀请码" maxlength="512"/>
       <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.readInvite)">查看邀请</button>
       <view v-if="preview">
         <view>{{preview.store_name}}　{{preview.store_address}}</view>
