@@ -42,6 +42,7 @@ const tick=async()=>{for(let i=0;i<10;i++){await Promise.resolve();await Vue.nex
 const A='41',B='42',firstUser='51',secondUser='52',pet='29'
 const TOKEN='newpet:customer:token',RECEIPT='newpet:customer:last-appointment:'
 const NORMAL='提交给门店确认',CHECK='查看本店预约核对',RETRY='按原申请重试'
+const REOPEN='重新查看这笔预约',SUBMITTED='预约申请已提交，等待门店确认；实际到店时间以门店确认结果为准'
 const date='2032-02-10',time='10:45',starts=date+'T02:45:00Z'
 const note='仅供合成测试的预约备注'
 const stores=[{store_id:A,store_name:'甲店',store_address:'甲'},{store_id:B,store_name:'乙店',store_address:'乙'}]
@@ -51,6 +52,11 @@ const row=(id,store=A,when=starts,status='pending')=>({appointment_id:id,store_i
   appointment_status:status,appointment_version:status==='pending'?'1':'2',requested_start_at:when,
   confirmed_start_at:status==='pending'?null:when,boarding_checkout_at:null,items:[{pet_id:pet,service_item_id:'17'}],
   active_proposal:null,store_response_reason:null,appointment_cancel_reason:null,special_request:null})
+// The successful POST returns a summary, not the private special_request in GET detail.
+function summary(id,overrides={}){
+  const {special_request:_,...item}=row(id)
+  return {...item,...overrides}
+}
 const requestId='11111111-1111-4111-8111-111111111111'
 const ok=(data,statusCode=200)=>({statusCode,data:{data,request_id:requestId},header:{'Content-Type':'application/json','X-Request-ID':requestId}})
 const problem=(statusCode,code,verified=true)=>({statusCode,data:verified?
@@ -80,14 +86,14 @@ async function fixture(options={}){
       if(route==='/stores' && request.method==='GET')return ok(page(stores))
       if(/^\/stores\/(41|42)$/.test(route))return ok(stores.find(s=>s.store_id===route.split('/').at(-1)))
       if(/^\/stores\/(41|42)\/business-hours$/.test(route))return ok({store_business_hours:[],store_temporary_closures:[]})
-      if(/^\/stores\/(41|42)\/appointment-services$/.test(route))return ok(page([svc]))
+      if(/^\/stores\/(41|42)\/appointment-services$/.test(route))return ok(page(options.services || [svc]))
       if(/^\/stores\/(41|42)\/products$/.test(route))return ok(page([]))
       if(route==='/auth/session' && request.method==='GET'){
         if(sessionOutage)throw Error('synthetic session check timeout')
         assert.equal(request.header.Authorization,'Bearer '+token);return ok({entry_mode:'customer',platform_user_id:user})
       }
       if(route==='/auth/session' && request.method==='DELETE')return ok(undefined,204)
-      if(route==='/customer/pets')return ok(page([{pet_id:pet,pet_name:'测试宠物',pet_type:'cat'}]))
+      if(route==='/customer/pets')return ok(page(options.pets || [{pet_id:pet,pet_name:'测试宠物',pet_type:'cat'}]))
       const appointment=route.match(/^\/customer\/stores\/(41|42)\/appointments(?:\/([1-9][0-9]*))?$/)
       if(appointment){
         const [,store,id]=appointment
@@ -104,7 +110,8 @@ async function fixture(options={}){
         reads.push([store,id || null,url.searchParams.get('cursor')])
         if(!id)return ok(own.get(store))
         assert.ok(details.has(store+':'+id),'unexpected appointment ID from customer page')
-        return ok(details.get(store+':'+id))
+        const value=details.get(store+':'+id)
+        return typeof value==='function'?await value():ok(value)
       }
       unexpected.push(route);throw Error('Unexpected fixture route: '+route)
     }
@@ -128,11 +135,18 @@ async function fixture(options={}){
     const field=all().find(v=>v.type==='textarea' && v.props.placeholder==='本次特殊要求（选填）')
     assert.ok(field);assert.equal(typeof field.props['onUpdate:modelValue'],'function');field.props['onUpdate:modelValue'](value)
   }
-  async function fill({when=date,remark=note}={}){
-    change(all().find(v=>v.type==='checkbox-group'),[pet]);await tick()
-    change(all().find(v=>v.type==='picker' && v.props['range-key']==='service_item_name'),0)
-    change(all().find(v=>v.type==='picker' && v.props.mode==='date'),when)
-    change(all().find(v=>v.type==='picker' && v.props.mode==='time'),time)
+  async function fill({when=date,remark=note,ids=[pet],boarding=false}={}){
+    if(boarding){
+      change(all().find(v=>v.type==='picker' && v.props.range?.[2]==='寄养'),2);await tick()
+    }
+    change(all().find(v=>v.type==='checkbox-group'),ids);await tick()
+    const services=all().filter(v=>v.type==='picker' && v.props['range-key']==='service_item_name')
+    assert.equal(services.length,boarding?0:ids.length)
+    services.forEach((v,i)=>change(v,i))
+    const days=all().filter(v=>v.type==='picker' && v.props.mode==='date')
+    const times=all().filter(v=>v.type==='picker' && v.props.mode==='time')
+    change(days[0],when);change(times[0],time)
+    if(boarding){change(days[1],'2032-02-11');change(times[1],'08:30')}
     noteField(remark);await tick()
   }
   async function choose(store){
@@ -167,6 +181,7 @@ async function main(){
     assert.equal(f.writes.length,1);assert.match(f.writes[0].key,/^k2-[a-z0-9-]+$/)
     assert.deepEqual(f.reads,[[A,'71',null]])
     assert.deepEqual(f.toasts,['已提交，等待门店确认'])
+    assert.ok(f.say().includes(SUBMITTED));assert.doesNotMatch(f.say(),/预约成功/)
     assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'71'})
     assert.ok(f.button(NORMAL));assert.equal(f.button(CHECK),undefined)
   })
@@ -175,6 +190,7 @@ async function main(){
     const initial=f.press(NORMAL);await tick();f.noteField('修改中，不是原申请内容');await tick()
     stall.fail(Error('simulated client-side timeout only'))
     await initial;await tick();f.awaiting();f.noAck();assert.equal(f.writes.length,1)
+    const frozen=JSON.stringify(f.writes[0].body)
     assert.equal(f.writes[0].body.special_request,note);assert.deepEqual(f.reads,[])
     await f.tap(CHECK);f.awaiting();assert.deepEqual(f.reads,[[A,null,null]]);f.noAck()
     f.own.set(A,page([row('89')],'fixture/page+2'));await f.tap(CHECK)
@@ -187,6 +203,8 @@ async function main(){
     f.awaiting();assert.deepEqual(f.toasts,[]);assert.equal(f.reads.at(-1)[1],'89')
     f.details.set(A+':72',row('72',A,starts,'confirmed'));f.reply(ok(row('72'),201));await f.tap(RETRY)
     assert.deepEqual(f.writes[0],f.writes[1]);assert.equal(f.reads.at(-1)[1],'72')
+    assert.equal(JSON.stringify(f.writes[1].body),frozen)
+    assert.ok(!f.say().includes(SUBMITTED));assert.match(f.say(),/原申请当前状态：已确认/)
     assert.deepEqual(f.toasts,['已核实原申请，请查看当前状态'])
     assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'72'})
     assert.ok(f.button(NORMAL));assert.equal(f.button(RETRY),undefined)
@@ -278,7 +296,115 @@ async function main(){
     stall.release(ok(row('98'),201));await waiting;await tick()
     f.noAck();assert.deepEqual(f.reads,[])
   })
-  assert.equal(checks,17)
-  console.log('APP-02 Vue recovery: 17/17 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
+  await group('18 same-store receipts must match the frozen time, type, pet, service and pending state',async f=>{
+    await f.fill()
+    const mismatches=[
+      {requested_start_at:'2032-02-11T02:45:00Z'},{requested_start_at:'2032-02-10T02:45:00'},
+      {requested_start_at:'2032-02-10T02:45:00.000001Z'},{appointment_type:'groom'},
+      {items:[{pet_id:'30',service_item_id:'17'}]},{items:[{pet_id:pet,service_item_id:'18'}]},
+      {items:[null]},{items:[{pet_id:pet}]},{boarding_checkout_at:starts},{appointment_status:'confirmed'},{appointment_status:'expired'},
+      {confirmed_start_at:starts},{active_proposal:{}},{store_response_reason:'changed'},{appointment_cancel_reason:'no_show'}
+    ]
+    for(const [index,fields] of mismatches.entries()){
+      f.reply(ok(summary('101',fields),201));await f.tap(index?RETRY:NORMAL)
+      f.awaiting();f.noAck();assert.deepEqual(f.reads,[]);assert.equal(f.writes.length,index+1)
+      assert.deepEqual(f.writes[index],f.writes[0])
+    }
+    f.reply(ok(summary('102',{requested_start_at:'2032-02-10T10:45:00.000+08:00'}),201))
+    f.details.set(A+':102',row('102'));await f.tap(RETRY)
+    assert.deepEqual(f.reads,[[A,'102',null]]);assert.equal(f.button(RETRY),undefined)
+    assert.deepEqual(f.writes.at(-1),f.writes[0]);assert.ok(f.say().includes(SUBMITTED))
+  })
+  const pets=[{pet_id:pet,pet_name:'甲',pet_type:'dog'},{pet_id:'30',pet_name:'乙',pet_type:'cat'}]
+  await group('19 multi-pet receipt may reorder complete pairs, not drop, duplicate, or swap assignments',async f=>{
+    await f.fill({ids:[pet,'30']})
+    const one={pet_id:pet,service_item_id:'17'},two={pet_id:'30',service_item_id:'18'}
+    for(const items of [[one],[one,one],[{...one,service_item_id:'18'},{...two,service_item_id:'17'}]]){
+      f.reply(ok(summary('103',{items}),201));await f.tap(f.writes.length?RETRY:NORMAL)
+      f.awaiting();f.noAck();assert.deepEqual(f.reads,[])
+    }
+    const items=[two,one]
+    f.reply(ok(summary('104',{items}),201));f.details.set(A+':104',{...row('104'),items});await f.tap(RETRY)
+    assert.deepEqual(f.writes[0].body.items,[one,two]);assert.equal(f.writes.length,4)
+    for(const write of f.writes)assert.deepEqual(write,f.writes[0])
+    assert.deepEqual(f.reads,[[A,'104',null]]);assert.ok(f.say().includes(SUBMITTED))
+  },{pets,services:[svc,{...svc,service_item_id:'18',service_item_name:'测试洗护二'}]})
+  await group('20 boarding receipt matches exact checkout instant and pets without service IDs',async f=>{
+    await f.fill({ids:[pet,'30'],boarding:true})
+    const fields={appointment_type:'boarding',boarding_checkout_at:'2032-02-11T00:30:00Z',items:[{pet_id:pet},{pet_id:'30'}]}
+    for(const changes of [{boarding_checkout_at:null},{boarding_checkout_at:'2032-02-11T00:31:00Z'},
+      {items:[{pet_id:pet,service_item_id:'17'},{pet_id:'30'}]}]){
+      f.reply(ok(summary('105',{...fields,...changes}),201));await f.tap(f.writes.length?RETRY:NORMAL)
+      f.awaiting();f.noAck();assert.deepEqual(f.reads,[])
+    }
+    f.reply(ok(summary('106',fields),201));f.details.set(A+':106',{...row('106'),...fields});await f.tap(RETRY)
+    assert.equal(f.writes[0].body.boarding_checkout_at,'2032-02-11T08:30:00+08:00')
+    assert.deepEqual(f.writes[0].body.items,fields.items);assert.equal(f.writes.length,4)
+    for(const write of f.writes)assert.deepEqual(write,f.writes[0])
+    assert.deepEqual(f.reads,[[A,'106',null]]);assert.ok(f.say().includes(SUBMITTED))
+  },{pets})
+  await group('21 verified POST and failed GET remove stale detail; exact-ID retry is read only even without storage',async f=>{
+    f.own.set(A,page([row('107')]));await f.tap('查看本店预约')
+    f.details.set(A+':107',{...row('107'),store_response_reason:'上一笔预约的信息'})
+    await f.tap('2032-02-10 10:45 · 待门店确认');assert.match(f.say(),/上一笔预约的信息/)
+    await f.fill();f.reply(ok(summary('108'),201))
+    f.details.set(A+':108',()=>problem(502,'BAD_GATEWAY',false));await f.tap(NORMAL)
+    assert.match(f.say(),/不要重复提交/);assert.doesNotMatch(f.say(),/预约详情|上一笔预约的信息|untrusted mock detail/)
+    assert.deepEqual(f.toasts,[]);assert.ok(f.button(REOPEN));assert.equal(f.button(RETRY),undefined)
+    assert.equal(f.storage.has(RECEIPT+firstUser),false)
+    f.details.set(A+':108',row('108',A,starts,'confirmed'));await f.tap(REOPEN)
+    assert.deepEqual(f.reads.slice(-2),[[A,'108',null],[A,'108',null]]);assert.equal(f.writes.length,1)
+    assert.equal(f.button(REOPEN),undefined);assert.match(f.say(),/原申请当前状态：已确认/)
+    assert.ok(!f.say().includes(SUBMITTED))
+  },{failReceiptStorage:true})
+  await group('22 a malformed, wrong store, or wrong ID detail does not undo a verified original receipt',async f=>{
+    await f.fill();f.reply(ok(summary('109'),201))
+    for(const value of [row('110'),row('109',B),row('109',A,'invalid'),{...row('109'),appointment_status:'bogus'}]){
+      f.details.set(A+':109',value);await f.tap(f.writes.length?REOPEN:NORMAL)
+      assert.ok(f.button(REOPEN));assert.equal(f.button(RETRY),undefined);assert.doesNotMatch(f.say(),/预约详情|bogus/)
+      assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'109'});assert.deepEqual(f.toasts,[])
+    }
+    f.details.set(A+':109',row('109'));await f.tap(REOPEN)
+    assert.equal(f.writes.length,1);assert.equal(f.reads.length,5);assert.ok(f.say().includes(SUBMITTED))
+    for(const read of f.reads)assert.deepEqual(read,[A,'109',null])
+  })
+  await group('23 a fast decision or amendment is live detail, not the pending replay snapshot',async f=>{
+    await f.fill();f.reply(ok(summary('111'),201))
+    f.details.set(A+':111',row('111',A,'2032-02-11T02:45:00Z','confirmed'));await f.tap(NORMAL)
+    assert.ok(!f.say().includes(SUBMITTED));assert.match(f.say(),/原申请当前状态：已确认/)
+    assert.match(f.say(),/2032-02-11 10:45/)
+    assert.deepEqual(f.toasts,['已核实原申请，请查看当前状态'])
+    assert.equal(f.writes.length,1)
+  })
+  await group('24 a late detail from the previous store cannot leak its receipt or status',async f=>{
+    await f.fill();f.reply(ok(summary('112'),201));const stall=deferred()
+    f.details.set(A+':112',()=>stall.wait);const submit=f.press(NORMAL);await tick()
+    assert.deepEqual(f.reads,[[A,'112',null]]);await f.choose(B)
+    stall.release(ok(row('112')));await submit;await tick()
+    assert.equal(f.button(REOPEN),undefined);assert.doesNotMatch(f.say(),/预约详情|原申请当前状态|预约申请已提交/)
+    assert.deepEqual(f.toasts,[]);assert.equal(f.writes.length,1)
+  })
+  await group('25 an account change cannot inherit an original receipt read retry',async f=>{
+    await f.fill();f.reply(ok(summary('113'),201));f.details.set(A+':113',()=>problem(502,'BAD_GATEWAY',false))
+    await f.tap(NORMAL);assert.ok(f.button(REOPEN));await f.switchIdentity(secondUser,'fixture-b')
+    assert.equal(f.button(REOPEN),undefined);assert.doesNotMatch(f.say(),/预约详情|原申请当前状态|预约申请已提交/)
+    assert.deepEqual(f.reads,[[A,'113',null]]);assert.equal(f.writes.length,1)
+  })
+  await group('26 refresh after confirmed detail cannot keep a stale action panel if the new detail is malformed',async f=>{
+    await f.fill();f.reply(ok(summary('114'),201));f.details.set(A+':114',row('114'));await f.tap(NORMAL)
+    assert.ok(f.say().includes(SUBMITTED));assert.ok(f.button('取消预约'))
+    f.details.set(A+':114',{...row('114'),requested_start_at:'bad-time'});await f.tap('查看最新状态')
+    assert.ok(!f.say().includes(SUBMITTED));assert.equal(f.button('取消预约'),undefined);assert.ok(f.button(REOPEN))
+    assert.deepEqual(f.reads,[[A,'114',null],[A,'114',null]]);assert.equal(f.writes.length,1)
+  })
+  await group('27 unmount between verified receipt and detail prevents late storage or feedback',async f=>{
+    await f.fill();f.reply(ok(summary('115'),201));const stall=deferred()
+    f.details.set(A+':115',()=>stall.wait);const submit=f.press(NORMAL);await tick()
+    assert.deepEqual(f.reads,[[A,'115',null]]);assert.equal(f.storageWrites.length,1);f.close()
+    stall.release(ok(row('115')));await submit;await tick()
+    assert.deepEqual(f.toasts,[]);assert.equal(f.storageWrites.length,1);assert.equal(f.writes.length,1)
+  })
+  assert.equal(checks,27)
+  console.log('APP-02 Vue recovery: 27/27 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

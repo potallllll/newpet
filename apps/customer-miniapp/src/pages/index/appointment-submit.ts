@@ -23,12 +23,50 @@ function definitelyRefused(e:unknown):e is ApiError{
 const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9][0-9]{0,19}$/.test(id)
     && (id.length<20 || id<='18446744073709551615')
 
-function receiptId(row:S['AppointmentSummary']|undefined,store:string){
-  // The create response and all its idempotent replays carry the original pending audit snapshot.
-  return row?.store_id===store && row.appointment_status==='pending' && isId(row.appointment_id)
-    && isId(row.appointment_version) && typeof row.requested_start_at==='string'
-    && Number.isFinite(Date.parse(row.requested_start_at)) && Array.isArray(row.items) && row.items.length
-    ? row.appointment_id : ''
+// Only a zoned date-time can identify an instant across a Beijing picker and UTC responses.
+function zoned(value:unknown):value is string{
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))return false
+  const date=value.slice(0,10)
+  return Number.isFinite(Date.parse(value)) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date
+}
+
+function sameTime(actual:unknown,expected:unknown){
+  // The picker requests whole minutes. Date.parse silently truncates sub-millisecond fractions.
+  return zoned(actual) && zoned(expected) && !/\.\d*[1-9]/.test(actual) && Date.parse(actual)===Date.parse(expected)
+}
+
+function receiptId(row:S['AppointmentSummary']|undefined,attempt:Attempt){
+  // Only a matching pending creation snapshot unlocks the form; even an immediate expiry stays
+  // unresolved. The live GET may already show a different status or an amended appointment.
+  // Summary never echoes special_request: resend the frozen JSON, never infer success from history.
+  const input:S['AppointmentInput']=JSON.parse(attempt.json)
+  if(!row || row.store_id!==attempt.store || row.appointment_status!=='pending' || !isId(row.appointment_id)
+    || !isId(row.appointment_version) || row.confirmed_start_at!==null || row.active_proposal!==null
+    || row.store_response_reason!==null || row.appointment_cancel_reason!==null
+    || row.appointment_type!==input.appointment_type || !sameTime(row.requested_start_at,input.requested_start_at)
+    || !Array.isArray(row.items) || !row.items.length || row.items.length!==input.items.length)return ''
+  const boarding=input.appointment_type==='boarding'
+  if(boarding ? !sameTime(row.boarding_checkout_at,input.boarding_checkout_at) : row.boarding_checkout_at!==null)return ''
+  const remaining=new Map(input.items.map(item=>[item.pet_id,item.service_item_id]))
+  for(const item of row.items){
+    if(!isId(item?.pet_id) || !remaining.has(item.pet_id))return ''
+    if(boarding ? item.service_item_id!==undefined :
+      !isId(item.service_item_id) || remaining.get(item.pet_id)!==item.service_item_id)return ''
+    remaining.delete(item.pet_id)
+  }
+  return row.appointment_id
+}
+
+// A matching ID alone is not a usable detail. Never render an unreadable date or an arbitrary status.
+export function readableAppointment(row:S['CustomerAppointmentDetail']){
+  const proposal=row.active_proposal
+  return isId(row.appointment_version) && ['wash','groom','boarding'].includes(row.appointment_type)
+    && ['pending','confirmed','cancelled','completed','expired','rejected','awaiting_customer','awaiting_store'].includes(row.appointment_status)
+    && zoned(row.requested_start_at) && (row.confirmed_start_at===null || zoned(row.confirmed_start_at))
+    && Array.isArray(row.items) && !!row.items.length && row.items.every(item=>isId(item?.pet_id))
+    && (proposal===null || (!!proposal && zoned(proposal.requested_start_at) && zoned(proposal.reschedule_proposal_expires_at)
+      && (proposal.boarding_checkout_at===null || zoned(proposal.boarding_checkout_at))
+      && Array.isArray(proposal.items) && proposal.items.every(item=>isId(item?.pet_id))))
 }
 
 /** An ambiguous outcome is not a blank draft. The original request exists only in this page's memory. */
@@ -58,7 +96,7 @@ export function appointmentSubmission(api:AppointmentApi,currentStore:()=>string
     try{
       const row=await api.call<S['AppointmentSummary']>('/customer/stores/'+store+'/appointments','POST',
         JSON.parse(attempt.json),attempt.key)
-      const id=receiptId(row,store)
+      const id=receiptId(row,attempt)
       if(id && current() && attempts.get(store)===attempt){
         attempts.delete(store)
         return {store,id,current}
