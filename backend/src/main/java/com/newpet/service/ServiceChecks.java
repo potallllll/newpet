@@ -40,7 +40,7 @@ final class ServiceChecks {
                 throw required();
             if (!result.equals("no_obvious_issue")) {
                 needsDecision = true;
-                if (!entry.path("note").isTextual() || entry.get("note").asText().isBlank())
+                if (!entry.path("note").isTextual() || blankText(entry.get("note").asText()))
                     throw required();
             }
             if (entry.hasNonNull("note")) text(entry, "note", 500);

@@ -59,6 +59,16 @@ class ReasonTest {
         assertNull(Writes.CanonicalRequest.withReason(normalized, in.put(key, " 核对 "), key).previous());
     }
 
+    @Test
+    void requiredTextIsNotSilentlyRewritten() {
+        for (String value : List.of("", "\t", "\u00a0", "\u2007", "\u202f", "\ufeff", " \u3000\u00a0")) {
+            in.put("value", value);
+            assertEquals(400, assertThrows(Fault.class, () -> Data.text(in, "value", 8)).status);
+        }
+        String original = "\u00a0提 示\ufeff";
+        assertEquals(original, Data.text(in.put("value", original), "value", 5));
+    }
+
     private void assertInvalid() {
         var error = assertThrows(Fault.class, () -> Data.requiredReason(in, "reason"));
         assertEquals(400, error.status);

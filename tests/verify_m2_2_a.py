@@ -98,6 +98,9 @@ def exercise(base, sql):
              {**payload, field: None}, want=400, error="INVALID_REQUEST")
     post("createQuickServiceOrder", quick_path, owner, "null-precheck",
          {**payload, "items": [entry("910001", checks=None)]}, want=400, error="INVALID_REQUEST")
+    empty_note = {**CHECKS, "skin": {"result": "abnormal", "note": "\u00a0\ufeff"}, "owner_decision": "continue"}
+    post("createQuickServiceOrder", quick_path, owner, "empty-abnormal-note",
+         {**payload, "items": [entry("910001", checks=empty_note)]}, want=422, error="CHECK_REQUIRED")
     post("createQuickServiceOrder", quick_path, owner, "wrong-customer-pet",
          {**payload, "items": [entry(new_pet)]}, want=404, error="NOT_FOUND")
     barrier = Barrier(2)

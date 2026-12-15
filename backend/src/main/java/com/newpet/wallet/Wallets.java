@@ -171,8 +171,8 @@ GROUP BY i.coupon_template_id ORDER BY i.coupon_template_id
             raw=v.textValue().strip();
         }
         boolean hasGift=giftCount>0||bonus.signum()>0;
-        if(!hasGift&&raw!=null&&raw.isBlank())throw Fault.bad();
-        boolean missingGiftNote=hasGift&&(raw==null||raw.isBlank());
+        if(!hasGift&&raw!=null&&blankText(raw))throw Fault.bad();
+        boolean missingGiftNote=hasGift&&(raw==null||blankText(raw));
         String store=a.store();
         if(missingGiftNote||giftCount>200||!allowWrite){
             // Rejection only: never identify a foreign customer via note, quantity or gate errors.

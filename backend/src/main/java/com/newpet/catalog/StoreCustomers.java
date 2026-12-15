@@ -88,11 +88,11 @@ FROM store_pet WHERE store_id=? AND archived_at IS NULL AND customer_id IN (
         fields(input, "customer_name", "customer_contact_mobile", "customer_contact_wechat");
         String store = actor.store(), name = text(input, "customer_name", 64).strip();
         String mobile =
-                input.hasNonNull("customer_contact_mobile")
+                input.has("customer_contact_mobile")
                         ? text(input, "customer_contact_mobile", 24).strip()
                         : null;
         String wechat =
-                input.hasNonNull("customer_contact_wechat")
+                input.has("customer_contact_wechat")
                         ? text(input, "customer_contact_wechat", 128).strip()
                         : null;
         if (mobile == null && wechat == null) throw Fault.bad();
