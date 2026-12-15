@@ -142,6 +142,13 @@ class TargetAndBuild(unittest.TestCase):
         for flag in pair.LOCAL_FLAGS:
             self.assertEqual(env["VITE_NEWPET_LOCAL_" + flag], "false")
 
+    def test_offline_compiler_suppresses_uni_update_probe(self):
+        for inherited in ({}, {"CI": ""}, {"CI": "from-parent"}):
+            with self.subTest(inherited=inherited), patch.dict(os.environ, inherited, clear=True):
+                env = pair.build_env(self.target.parent, *TARGET[1:])
+                self.assertEqual(env.get("CI"), "true")
+                self.assertEqual(env["npm_config_offline"], "true")
+
     def test_no_implicit_production_mock_or_extra_settings(self):
         for change in ({"auth_environment": "production"}, {"mock_auth_enabled": True},
                        {"mock_auth_enabled": 0}, {"unrecognized": "never-allowed"}):
