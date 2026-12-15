@@ -2,11 +2,12 @@ import {computed,ref,watch,getCurrentScope,onScopeDispose} from 'vue'
 import {actionKey,ApiError,displayTime,type miniapp} from '../../../../shared/k2'
 import {compareId,isId,staffScope} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
+import {equalsTotal} from './settlement-posting'
 import type {components} from '../../api-types'
 type S=components['schemas']
 type Settlement=S['Settlement']
 type Target={store:string,order:string,batch:string}
-type Pending={scope:string,target:Target,key:string,body:S['Supplement'],notBefore?:number}
+type Pending={scope:string,target:Target,key:string,body:S['Supplement'],priorPaid?:string,notBefore?:number}
 type Opt={order:()=>S['StaffOrder']|null,batch:()=>Settlement|null,busy:()=>boolean,onRefresh:(s:Settlement)=>void}
 
 const base=(import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/,'')
@@ -26,7 +27,28 @@ const preWriteRejection=(e:unknown):e is ApiError=>e instanceof ApiError && e.tr
    (e.status===409 && ['VERSION_CONFLICT','RECEIVABLE_AMOUNT_CONFLICT','STATE_CONFLICT'].includes(e.code)))
 const sameAttempt=(a:Pending|null,b:Pending)=>!!a && a.scope===b.scope && a.key===b.key &&
   a.target.store===b.target.store && a.target.order===b.target.order && a.target.batch===b.target.batch &&
-  JSON.stringify(a.body)===JSON.stringify(b.body)
+  a.priorPaid===b.priorPaid && JSON.stringify(a.body)===JSON.stringify(b.body)
+const exactMoney=(v:unknown):v is string=>typeof v==='string' && moneyValue(v)===v
+// One committed supplement advances the root exactly once, including on replay of the original snapshot.
+// Versions are decimal strings and can exceed Number.MAX_SAFE_INTEGER on the device.
+function oneVersionAfter(old:string,current:string){
+  if(!isId(old)||!isId(current))return false
+  let i=old.length-1
+  while(i>=0&&old[i]==='9')i--
+  return current===(i<0?'1':old.slice(0,i)+String(Number(old[i])+1))+'0'.repeat(old.length-1-i)
+}
+function receiptMatches(p:Pending,checked:Settlement,result:S['PaymentResult']){
+  const row=result?.settlement
+  if(!isId(result?.payment_record_id)||!row||!same(row,p.target)||row.settlement_status!=='paid'||
+     !oneVersionAfter(p.body.order_amount_version,row.order_amount_version)||!exactMoney(row.paid_amount)||
+     !exactMoney(row.final_receivable_amount)||row.final_receivable_amount!==checked.final_receivable_amount)return false
+  const cash=p.body.payment_splits[0].payment_amount
+  if(p.priorPaid!==undefined)return equalsTotal([p.priorPaid,cash],row.paid_amount)
+  // Pre-upgrade intents have no saved pre-payment balance. Require the replayed receipt
+  // to agree with the reloaded original batch; never derive success from a balance alone.
+  return checked.settlement_status==='paid' && row.paid_amount===checked.paid_amount &&
+    isId(checked.order_amount_version) && compareId(checked.order_amount_version,row.order_amount_version)>=0
+}
 const stampTime=(d:string,t:string)=>{
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?$/.test(t))return null
   const iso=d+'T'+t+'+08:00', parsed=Date.parse(iso)
@@ -58,10 +80,10 @@ export function localSupplement(api:ReturnType<typeof miniapp>,opt:Opt){
     if(!p)return null
     const body=p.body
     if(p.scope!==scope || p.target?.store!==t.store || p.target.order!==t.order || p.target.batch!==t.batch || !validKey(p.key) ||
-      !isId(body?.order_amount_version) || typeof body.verified_fact_ref!=='string' || !body.verified_fact_ref.trim() ||
+      (p.priorPaid!==undefined&&!exactMoney(p.priorPaid)) || !isId(body?.order_amount_version) || typeof body.verified_fact_ref!=='string' || !body.verified_fact_ref.trim() ||
       !body.payment_occurred_at || !Array.isArray(body.payment_splits) || body.payment_splits.length!==1 ||
-      body.payment_splits[0].payment_method!=='cash' || !isId(body.payment_splits[0].external_collection_id) ||
-      typeof body.payment_splits[0].payment_amount!=='string' || !moneyValue(body.payment_splits[0].payment_amount) ||
+      body.payment_splits[0]?.payment_method!=='cash' || !isId(body.payment_splits[0].external_collection_id) ||
+      !exactMoney(body.payment_splits[0].payment_amount) ||
       body.payment_splits[0].payment_amount==='0.00')
       throw new Error('本批待核实材料不完整；请停止登记。')
     return p
@@ -88,11 +110,12 @@ export function localSupplement(api:ReturnType<typeof miniapp>,opt:Opt){
     form.value=true;receipt.value=null;error.value='';notice.value=''
   }
   function save(p:Pending){
-    uni.setStorageSync(slot(p.scope),p);pending.value=p
+    uni.setStorageSync(slot(p.scope),p)
+    if(!sameAttempt(load(p.scope,p.target),p))throw new Error('本批待核实操作未完整保存。')
+    pending.value=p
   }
   function forget(p:Pending){
-    const saved=uni.getStorageSync(slot(p.scope))
-    if(saved?.key!==p.key)throw new Error('本批待核实操作已变化。')
+    if(!sameAttempt(load(p.scope,p.target),p))throw new Error('本批待核实操作已变化。')
     uni.removeStorageSync(slot(p.scope));pending.value=null
   }
   async function original(s:Capture){
@@ -133,9 +156,9 @@ export function localSupplement(api:ReturnType<typeof miniapp>,opt:Opt){
     try{await original(s)}catch{/* Keep the draft; the next explicit submission re-reads its original first. */}
     return true
   }
-  function settle(s:Capture,p:Pending,result:S['PaymentResult']){
+  function settle(s:Capture,p:Pending,checked:Settlement,result:S['PaymentResult']){
     if(!s.ok())return false
-    if(!isId(result?.payment_record_id)||!same(result.settlement,s.t!))
+    if(!receiptMatches(p,checked,result))
       throw new Error('原流水回执不匹配。')
     forget(p)
     receipt.value=result;form.value=false;notice.value='已核实本批现金补记流水。'
@@ -156,18 +179,20 @@ export function localSupplement(api:ReturnType<typeof miniapp>,opt:Opt){
       const saved=load(s.scope,s.t);if(saved){pending.value=saved;form.value=false;return}
       const fresh=await original(s)
       if(!s.ok()||!fresh)return
-      if(fresh.settlement_status!=='paid'||fresh.order_amount_version!==shown.order_amount_version){
+      if(fresh.settlement_status!=='paid'||!isId(fresh.order_amount_version)||
+         !exactMoney(fresh.paid_amount)||!exactMoney(fresh.final_receivable_amount)||
+         fresh.order_amount_version!==shown.order_amount_version){
         throw new Error('原批或金额版本已变化，请重新核对后登记。')
       }
       const body:S['Supplement']={order_amount_version:shown.order_amount_version,verified_fact_ref:proof,
         payment_occurred_at:occurred,payment_splits:[{payment_method:'cash',payment_amount:cash,external_collection_id:external}],audit_reason:why||null}
-      const intent={scope:s.scope,target:s.t,body,key:actionKey()([s.scope,body])}
+      const intent={scope:s.scope,target:s.t,body,priorPaid:fresh.paid_amount,key:actionKey()([s.scope,body])}
       save(intent);p=intent;form.value=false
       let result:S['PaymentResult']
       try{
         result=await api.call<S['PaymentResult']>(path(s.t)+'/supplements','POST',p.body,p.key)
       }catch(e){if(await releaseRejected(e,s,p))return;throw e}
-      if(!settle(s,p,result))return
+      if(!settle(s,p,fresh,result))return
       try{await original(s)}catch{if(s.ok())error.value='原补收流水已确认，但最新原批读取失败，请刷新原批。'}
     }catch(e){fail(e,s,p)}
     finally{if(s.ok())busy.value=false}
@@ -189,7 +214,7 @@ export function localSupplement(api:ReturnType<typeof miniapp>,opt:Opt){
         error.value='原批版本尚未推进，不能安全核实原流水。请勿重新登记或收款。';return
       }
       const result=await api.call<S['PaymentResult']>(path(s.t)+'/supplements','POST',p.body,p.key)
-      settle(s,p,result)
+      settle(s,p,fresh,result)
     }catch(e){fail(e,s,p)}
     finally{if(s.ok())busy.value=false}
   }
