@@ -712,9 +712,8 @@ async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']
   }catch(e){serviceError.value=(e as Error).message}
 }
 async function completeSelected(){
-  const id=service.value?.order_id
-  await work.change(false)
-  if(id && !serviceError.value)await cashier.open(id)
+  const row=service.value
+  if(row && await work.change(false) && work.completedHere(row))await cashier.open(row.order_id)
 }
 async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
   const row=service.value
