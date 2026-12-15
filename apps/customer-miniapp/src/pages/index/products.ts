@@ -30,16 +30,19 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   const storeKey=(who:string,kind:'submit'|'add')=>'newpet:product:'+who+':'+kind
   function loadPending(){
     const who=owner()
-    pending.value=null;pendingAdd.value=null
+    if(pending.value?.owner!==who)pending.value=null
+    if(pendingAdd.value?.owner!==who)pendingAdd.value=null
     if(!who)return
     try{
       const a=uni.getStorageSync(storeKey(who,'submit')), b=uni.getStorageSync(storeKey(who,'add'))
       const usable=(x:unknown):x is {owner:string,body:object,key:string}=>!!x && typeof x==='object'
         && 'owner' in x && x.owner===who && 'body' in x && !!x.body && typeof x.body==='object'
         && 'key' in x && typeof x.key==='string' && /^k2-[a-z0-9-]+$/.test(x.key)
-      if(usable(a))pending.value=a as Pending
-      if(usable(b))pendingAdd.value=b as PendingAdd
-    }catch{/* Do not expose any other account's storage. Writes require safe storage before submission. */}
+      if((a&&!usable(a))||(b&&!usable(b))||
+         (pending.value&&a?.key!==pending.value.key)||(pendingAdd.value&&b?.key!==pendingAdd.value.key))
+        throw Error()
+      pending.value=a||null;pendingAdd.value=b||null
+    }catch{throw Error('无法确认之前的商品请求，请恢复本机存储后再核实。')}
   }
   function forgetPending(intent:Pending|PendingAdd,kind:'submit'|'add'){
     const key=storeKey(intent.owner,kind)
@@ -54,7 +57,8 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       throw Error('购物车回执不完整，请先核对原请求。')
   }
   function contextReset(){
-    close();query.value='';category.value='';categoryTitle.value='';recommended.value=false;loadPending()
+    close();query.value='';category.value='';categoryTitle.value='';recommended.value=false
+    try{loadPending()}catch(e){error.value=(e as Error).message}
   }
   watch(()=>[currentStore(),user()] as const,contextReset,{flush:'sync',immediate:true})
   function clearStatus(){error.value='';notice.value='';loading.value=false;saving.value=false;loaded.value=false}

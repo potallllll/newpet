@@ -7,6 +7,33 @@ const fs=require('node:fs'),path=require('node:path'),Module=require('node:modul
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild')
 const {createSSRApp}=require('vue'),{renderToString}=require('@vue/server-renderer')
 const {mount,storage}=require('./verify_k2_clients.cjs')
+const markerErrors=[]
+async function protectAttempt(pending,restart,prefix){
+  const original=global.uni,key=pending.value.key,read=original.getStorageSync
+  const markers=new Map(storage)
+  for(const kind of ['unreadable','corrupt']){
+    let calls=0,changed=0
+    try{
+      global.uni={...original,
+        getStorageSync:k=>{
+          if(k.startsWith(prefix)&&read(k)?.key===key){
+            if(kind==='unreadable')throw Error('synthetic read error')
+            return {...read(k),key:''}
+          }
+          return read(k)
+        },
+        setStorageSync:(k,v)=>{if(k.startsWith(prefix))changed++;original.setStorageSync(k,v)},
+        request:async()=>{calls++;throw Error('write should have been blocked')}
+      }
+      await restart()
+      if(calls||changed||pending.value?.key!==key)markerErrors.push([prefix,kind,calls,changed])
+    }finally{
+      global.uni=original
+      for(const [k,v] of markers)storage.set(k,v)
+      pending.value=[...markers.values()].find(v=>v?.key===key)
+    }
+  }
+}
 const base=new URL(process.argv[2])
 assert.equal(base.hostname,'127.0.0.1')
 const STORE='910001',OWN='/customer/stores/'+STORE,PUBLIC='/stores/'+STORE+'/products'
@@ -170,6 +197,7 @@ async function run(){
   try {await (await productPage()).click('提交购买需求')} finally {global.uni.request=orig}
   assert.ok(delayed && p.pending.value && !p.order.value)
   assert.deepEqual(await stock(),[5,0,5])
+  await protectAttempt(p.pending,p.submitCart,'newpet:product:')
   const snap=delayed.reply.data.data
   await stillUnconfirmed(p.pending,p.retrySubmission,delayed.reply,[{order:{...snap.order,store_id:'1'}},
     {order:{...snap.order,order_type:'boarding'}},{items:[{...snap.items[0],requested_quantity:3}]},{items:[]}])
@@ -262,6 +290,8 @@ async function run(){
   assert.deepEqual(await stock(),[4,0,4])
   await w.showCounter();check(w);w.addCounterSku(frozen.sku_id);w.counterAmount.value='8.00'
   const counter=await dropReceipt(async()=>(await staffPage()).click('确认柜台开单'),'POST','/staff/product-orders')
+  await protectAttempt(w.pendingCounter,w.createCounter,'newpet:staff-product:')
+  assert.deepEqual(markerErrors,[],'storage errors must not erase an uncertain order or permit a fresh write')
   const src=counter.data.data
   await stillUnconfirmed(w.pendingCounter,w.retryCounter,counter,[{order:{...src.order,store_id:'1'}},
     {order:{...src.order,final_receivable_amount:'7.00'}},{customer_id:'1'},{items:[]}])

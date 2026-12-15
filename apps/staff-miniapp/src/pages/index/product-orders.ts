@@ -62,18 +62,24 @@ export function staffProductOrders(api:Miniapp){
   const identity=()=>staffScope(api)
   const storage=(owner:string,kind:Intent['kind'])=>'newpet:staff-product:'+owner+':'+kind
   function reloadPending(){
-    pendingCounter.value=null;pendingReturn.value=null
-    const owner=identity();if(!owner)return
+    const owner=identity()
+    if(pendingCounter.value?.owner!==owner)pendingCounter.value=null
+    if(pendingReturn.value?.owner!==owner)pendingReturn.value=null
+    if(!owner)return
     try{
       const read=(kind:Intent['kind'])=>{
         const x=uni.getStorageSync(storage(owner,kind)) as Intent|null
-        return x&&x.kind===kind&&x.owner===owner&&typeof x.key==='string'&&/^k2-[a-z0-9-]+$/.test(x.key)
-          && x.body&&typeof x.body==='object'?x:null
+        if(!x)return null
+        if(x.kind!==kind||x.owner!==owner||typeof x.key!=='string'||!/^k2-[a-z0-9-]+$/.test(x.key)||
+           !x.body||typeof x.body!=='object'||(x.kind==='return'&&!isId(x.id)))throw Error()
+        return x
       }
       const a=read('counter'),b=read('return')
-      if(a?.kind==='counter')pendingCounter.value=a
-      if(b?.kind==='return'&&isId(b.id))pendingReturn.value=b
-    }catch{/* A write will fail closed if its original payload cannot safely be kept for retry. */}
+      if((pendingCounter.value&&a?.key!==pendingCounter.value.key)||(pendingReturn.value&&b?.key!==pendingReturn.value.key))
+        throw Error()
+      pendingCounter.value=a?.kind==='counter'?a:null
+      pendingReturn.value=b?.kind==='return'?b:null
+    }catch{throw Error('原柜台单或退货记录无法读取，请先恢复存储并核实。')}
   }
   function keep(intent:Intent){
     uni.setStorageSync(storage(intent.owner,intent.kind),intent)
@@ -91,7 +97,7 @@ export function staffProductOrders(api:Miniapp){
   function reset(){
     go('queue');group.value='pending';rows.value=[];loaded.value=false;phone.value='';customers.value=[];searched.value=false
     selectedCustomer.value=null;orderNumber.value='';productName.value='';productChoices.value=[];counterLines.value=[];counterAmount.value=''
-    reloadPending()
+    try{reloadPending()}catch(e){error.value=(e as Error).message}
   }
   watch(identity,reset,{flush:'sync',immediate:true})
   function stamp(){
