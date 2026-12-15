@@ -551,7 +551,54 @@ async function main(){
     assert.deepEqual(f.reads,[[A,null,null],[A,null,cursor],[A,null,cursor],[A,null,cursor]])
     assert.equal(f.writes.length,0);f.noAck()
   })
-  assert.equal(checks,36)
-  console.log('APP-02 Vue recovery: 36/36 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
+  await group('37 a manually reopened appointment stays selected after acceptance even when local reference storage fails',async f=>{
+    const a={...row('255'),appointment_status:'awaiting_customer',appointment_version:'2',active_proposal:proposal}
+    f.details.set(A+':255',a);f.own.set(A,page([summary('255')]))
+    await f.tap('查看本店预约');await f.tap('2032-02-10 10:45 · 待门店确认')
+    await f.tap('接受新时间')
+    assert.deepEqual(f.decisions,[{store:A,id:'255',proposalId:'94',body:{appointment_version:'2',decision:'accept'}}])
+    assert.deepEqual(f.reads.slice(-2),[[A,'255',null],[A,null,null]])
+    assert.equal(f.button('接受新时间'),undefined)
+    assert.deepEqual(f.storage.get(RECEIPT+firstUser),{store:A,id:'254'})
+    assert.equal(f.writes.length,0)
+  },{stored:{store:A,id:'254'},details:[[A+':254',row('254')]],failReceiptStorage:true,
+     onDecision(attempt,details){const updated={...row(attempt.id,A,starts,'confirmed'),appointment_version:'3'}
+       details.set(A+':255',updated);return updated}})
+  await group('38 a late proposal success does not refresh or clear the next open detail',async f=>{
+    const gate=deferred(),send=global.uni.request
+    global.uni.request=async req=>{
+      const result=await send(req)
+      if(req.url.endsWith('/decide'))await gate.wait
+      return result
+    }
+    f.details.set(A+':256',{...row('256'),appointment_status:'awaiting_customer',appointment_version:'2',active_proposal:proposal})
+    f.details.set(A+':257',row('257',A,'2032-02-12T02:45:00Z'))
+    f.own.set(A,page([summary('256'),summary('257',{requested_start_at:'2032-02-12T02:45:00Z'})]))
+    await f.tap('查看本店预约');await f.tap('2032-02-10 10:45 · 待门店确认')
+    const old=f.press('接受新时间');await tick()
+    await f.tap('2032-02-12 10:45 · 待门店确认')
+    const afterSelect=f.reads.length
+    gate.release();await old;await tick()
+    assert.equal(f.decisions.length,1)
+    assert.deepEqual(f.reads.slice(afterSelect).filter(([,id])=>id),[])
+    assert.match(f.say(),/到店时间\s+2032-02-12 10:45/)
+    assert.equal(f.writes.length,0)
+  },{onDecision(attempt,details){const updated={...row(attempt.id,A,starts,'confirmed'),appointment_version:'3'}
+       details.set(A+':256',updated);return updated}})
+  await group('39 a delayed cancel confirmation never applies to a different appointment',async f=>{
+    const modal=deferred()
+    global.uni.showModal=()=>modal.wait
+    f.details.set(A+':258',row('258'))
+    f.details.set(A+':259',row('259',A,'2032-02-12T02:45:00Z'))
+    f.own.set(A,page([summary('258'),summary('259',{requested_start_at:'2032-02-12T02:45:00Z'})]))
+    await f.tap('查看本店预约');await f.tap('2032-02-10 10:45 · 待门店确认')
+    const old=f.press('取消预约');await tick()
+    await f.tap('2032-02-12 10:45 · 待门店确认')
+    modal.release({confirm:true});await old;await tick()
+    assert.deepEqual(f.requests.filter(([verb])=>verb==='POST'),[])
+    assert.match(f.say(),/到店时间\s+2032-02-12 10:45/)
+  })
+  assert.equal(checks,39)
+  console.log('APP-02 Vue recovery: 39/39 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

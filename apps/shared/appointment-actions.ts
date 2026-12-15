@@ -14,9 +14,9 @@ export function appointmentActions(api:ReturnType<typeof miniapp>,role:'staff'|'
     const checkout=row.boarding_checkout_at?displayTime(row.boarding_checkout_at):''
     endDay.value=checkout.slice(0,10);endTime.value=checkout.slice(11,16);note.value='';error.value=''
   }
-  async function submit(row:Appointment,store:string,action:string,after:()=>Promise<void>,
+  async function submit(row:Appointment,store:string,action:string,current:()=>boolean,after:()=>Promise<void>,
     items?:{pet_id:string,service_item_id?:string}[]){
-    if(busy.value)return
+    if(busy.value || !current())return
     busy.value=true;error.value=''
     try{
       const root=role==='staff'?'/staff/appointments':'/customer/stores/'+store+'/appointments'
@@ -43,8 +43,8 @@ export function appointmentActions(api:ReturnType<typeof miniapp>,role:'staff'|'
       const path=root+'/'+row.appointment_id+'/'+suffix,identity=[path,body]
       await api.call(path,'POST',body,key(identity))
       key(identity,true)
-      await after()
-    }catch(e){error.value=(e as Error).message}
+      if(current())await after()
+    }catch(e){if(current())error.value=(e as Error).message}
     finally{busy.value=false}
   }
   return {busy,error,day,time,endDay,endTime,note,setDates,submit}

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const { mount } = require('./verify_k2_clients.cjs')
 
 async function run(){
+  require('node:child_process').execFileSync(process.execPath,[require.resolve('./verify_confirmation_scope.cjs')],{stdio:'inherit'})
   const staff = (await mount('staff')).page
   await staff.login()
   await staff.manage.run(staff.manage.loadHours)

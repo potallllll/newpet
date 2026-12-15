@@ -448,10 +448,20 @@ async function appointmentAction(action:string){
     }
     items=changePets.value.map(p=>({pet_id:p,...(row.appointment_type==='boarding'?{}:{service_item_id:changeItems.value[p]})}))
   }
-  await change.submit(row,row.store_id,action,async()=>{await readBack();await loadOwnAppointments()},items)
+  const view=readBackSeq,user=context.value?.platform_user_id
+  const sameOwner=()=>phase.value==='ready' && context.value?.platform_user_id===user && currentStore()===row.store_id
+  const current=()=>view===readBackSeq && appointment.value===row && sameOwner()
+  await change.submit(row,row.store_id,action,current,async()=>{
+    // Optional device storage may still point at another appointment.
+    await readBack(row.appointment_id)
+    if(sameOwner())await loadOwnAppointments()
+  },items)
 }
 async function cancelAppointment(){
-  if((await uni.showModal({title:'取消这笔预约？'})).confirm)await appointmentAction('cancel')
+  const row=appointment.value,view=readBackSeq
+  if(!row || changeBusy.value)return
+  if((await uni.showModal({title:'取消这笔预约？'})).confirm && row===appointment.value && view===readBackSeq
+      && phase.value==='ready' && currentStore()===row.store_id)await appointmentAction('cancel')
 }
 async function loadOwnAppointments(more=false){
   const store=currentStore(),user=context.value?.platform_user_id,cursor=more?apptCursor.value:null

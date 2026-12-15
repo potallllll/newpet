@@ -1,4 +1,4 @@
-import {nextTick,ref} from 'vue'
+import {nextTick,onScopeDispose,ref,watch} from 'vue'
 import type {components} from '../../contracts/generated/openapi'
 import {actionKey,miniapp} from './k2'
 type S=components['schemas']
@@ -126,3 +126,16 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
   return {visible,rows,opened,next,loaded,unread,priority,busy,error,unreadCount,scope,count,reset,list,open,markAll}
 }
 export type Inbox=ReturnType<typeof messageInbox>
+
+// Confirming a native dialog grants no action on the next shop or a remounted inbox.
+export function useInboxConfirmation(inbox:Inbox){
+  let version=0
+  watch([inbox.scope,inbox.visible],()=>{version++},{flush:'sync'})
+  onScopeDispose(()=>{version++})
+  return async function confirmAll(){
+    const owner=inbox.scope(),seq=++version
+    if(!owner || !inbox.visible.value || inbox.busy.value)return
+    const answer=await uni.showModal({title:'将当前可见范围内的未读消息标为已读？'})
+    if(answer.confirm && seq===version && owner===inbox.scope() && inbox.visible.value)await inbox.markAll()
+  }
+}

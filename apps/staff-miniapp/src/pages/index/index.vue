@@ -536,8 +536,11 @@ onShareAppMessage(()=>invitation.value
 function copyInvite(){if(invitation.value)uni.setClipboardData({data:invitation.value.invite_token})}
 function ownerMenu(menu:string,fn:()=>Promise<void>){panel.value=panel.value===menu?'':menu;if(panel.value)manage.run(fn)}
 async function removeEmployee(row:S['StaffDirectoryEntry']){
-  if((await uni.showModal({title:'移出店员',content:'该员工将无法使用本店功能，原业务记录保留。'})).confirm)
-    await manage.run(()=>manage.changeMember(row,'remove'))
+  const actor=context.value?.staff_context,roster=team.value
+  if(!actor || !roster.includes(row) || manageBusy.value)return
+  if((await uni.showModal({title:'移出店员',content:'该员工将无法使用本店功能，原业务记录保留。'})).confirm
+      && phase.value==='ready' && actor===context.value?.staff_context && panel.value==='team'
+      && roster===team.value && roster.includes(row))await manage.run(()=>manage.changeMember(row,'remove'))
 }
 async function openTask(entry:S['WorkflowEntry']){
   if(entry.kind==='appointment')return open(entry.resource_id)
@@ -742,7 +745,7 @@ async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
     const titles={cancel:'取消这只宠物的服务？',interrupt:'中止这只宠物的服务？',reopen:'重新处理这只宠物的服务？'}
     if(!(await uni.showModal({title:titles[action]})).confirm)return
   }
-  if(service.value?.service_record_id!==row.service_record_id)return
+  if(service.value!==row)return
   if(await work.edit(action,{audit_reason:reason}) && (action!=='result'||work.completedHere(row))){
     serviceReason.value='';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
@@ -805,13 +808,23 @@ function beginReschedule(){
   showReschedule.value=!showReschedule.value
   if(showReschedule.value)change.setDates(detail.value)
 }
+function appointmentScope(row:S['StaffAppointmentDetail']){
+  const seq=detailRequest,user=context.value?.platform_user_id
+  return ()=>seq===detailRequest && detail.value===row && phase.value==='ready'
+    && context.value?.platform_user_id===user && context.value?.staff_context?.store_id===row.store_id
+}
 function appointmentAction(action:string){
   const row=detail.value
-  if(!row)return
-  return change.submit(row,row.store_id,action,async()=>{await open(row.appointment_id);await load();if(desk.value)await manage.loadDesk()})
+  if(!row || busy.value)return
+  return change.submit(row,row.store_id,action,appointmentScope(row),async()=>{
+    await open(row.appointment_id);await load();if(desk.value)await manage.loadDesk()
+  })
 }
 async function confirmAppointmentAction(action:string,title:string){
-  if((await uni.showModal({title})).confirm)await appointmentAction(action)
+  const row=detail.value,note=changeNote.value
+  if(!row || changeBusy.value || busy.value)return
+  const current=appointmentScope(row)
+  if((await uni.showModal({title})).confirm && current() && note===changeNote.value)await appointmentAction(action)
 }
 const error=ref(''),busy=ref(false),loading=ref(true),view=ref('pending'),serviceNames=ref<Record<string,string>>({})
 const labels=['待处理','已确认','今日时段','历史预约'],views=['pending','confirmed','day_slots','history']
@@ -849,7 +862,7 @@ async function open(id:string,linked?:{data:S['StaffAppointmentDetail'],ids:stri
       if(seq===detailRequest && context.value?.staff_context)
         proposalPetNames.value={...Object.fromEntries(customer.pets.map(pet=>[pet.pet_id,pet.pet_name])),...proposalPetNames.value}
     }
-  }catch(e){error.value=(e as Error).message}
+  }catch(e){if(seq===detailRequest && context.value?.staff_context)error.value=(e as Error).message}
 }
 async function refresh(){
   const previousUser=context.value?.platform_user_id,previous=context.value?.staff_context
@@ -883,15 +896,18 @@ function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];det
 function filterDate(e:any){dateFilter.value=e.detail.value;detailRequest++;detail.value=null;load()}
 function dial(){if(detail.value?.customer_contact_mobile)uni.makePhoneCall({phoneNumber:detail.value.customer_contact_mobile})}
 async function confirm(){
-  if(busy.value || !detail.value)return
+  if(busy.value || changeBusy.value || !detail.value)return
+  const current=appointmentScope(detail.value),view=detailRequest
+  if(!current())return
   busy.value=true;error.value=''
   const {appointment_id:id,appointment_version:version}=detail.value
   try{
     await api.call('/staff/appointments/'+id+'/confirm','POST',{appointment_version:version},key([id,version]))
-    await open(id);await load()
+    if(current()){await open(id);await load()}
   }catch(e){
-    const message=(e as Error).message
-    await open(id);error.value=message
+    if(!current())return
+    await open(id)
+    if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
 function clearPrivate(keepWalletReceipts=false){couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
