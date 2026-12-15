@@ -287,7 +287,7 @@ WHERE store_id=? AND order_id=? AND order_item_id=? AND reservation_status='held
         int target=integer(input,"on_hand_inventory_qty",0);
         ObjectNode normalized=input.deepCopy(); normalized.put("audit_reason",note);
         var before=new LinkedHashMap<String,Object>();
-        return writes.recorded(actor,store,"inventory.adjust",sku,key,new Writes.CanonicalRequest(normalized,input),
+        return writes.recorded(actor,store,"inventory.adjust",sku,key,Writes.CanonicalRequest.withReason(normalized,input, "audit_reason"),
                 requestId,note,"product_sku",before,row->sku,()->before,()->{
             before.putAll(catalog.staffProduct(store,sku,true));
             versionMatches(version,before.get("row_version"));

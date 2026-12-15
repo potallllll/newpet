@@ -2,6 +2,8 @@ package com.newpet.core;
 
 import static com.newpet.core.Data.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.newpet.auth.Secrets;
 import com.newpet.auth.Sessions;
 
@@ -13,8 +15,39 @@ import java.util.function.Supplier;
 
 @Component
 public class Writes {
-    public record CanonicalRequest(
-            Object value, com.fasterxml.jackson.databind.JsonNode original) {}
+    public record CanonicalRequest(Object value, JsonNode original, Object previous) {
+        public CanonicalRequest(Object value, JsonNode original) {
+            this(value, original, null);
+        }
+
+        // Rebuild the exact pre-upgrade projection, not another request. Only padding can
+        // differ; dates, amounts and all other fields keep their canonical representations.
+        private static String legacyPadding(JsonNode input, String field) {
+            if (!input.hasNonNull(field)) return null;
+            String now = Data.reason(input, field);
+            String old = input.get(field).textValue().strip();
+            return old.isEmpty() || old.equals(now) ? null : old;
+        }
+
+        public static CanonicalRequest withReason(ObjectNode value, JsonNode input, String field) {
+            String old = legacyPadding(input, field);
+            return new CanonicalRequest(value, input, old == null ? null : value.deepCopy().put(field, old));
+        }
+
+        public static CanonicalRequest withAudit(
+                Map<String, Object> value, JsonNode input, String canonicalField) {
+            String old = legacyPadding(input, "audit_reason");
+            if (old == null) return new CanonicalRequest(value, input);
+            var prior = new LinkedHashMap<>(value);
+            prior.put(canonicalField, old);
+            return new CanonicalRequest(value, input, prior);
+        }
+
+        // Routes that never stored raw hashes must not acquire that fallback on upgrade.
+        public CanonicalRequest canonicalOnly() {
+            return new CanonicalRequest(value, null, previous);
+        }
+    }
 
     private final Data db;
 
@@ -54,7 +87,7 @@ SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id
      * the new immutable refund fact. The caller still proves that fact belongs to the
      * currently authorized original object before returning its saved response. */
     public Optional<Map<String,Object>> readOnlyDerivedStaffReplay(Sessions.Actor actor,String store,
-            String action,String target,String key,com.fasterxml.jackson.databind.JsonNode input,
+            String action,String target,String key,CanonicalRequest input,
             String objectType, java.util.function.BiPredicate<String,Map<String,Object>> proof) {
         validateKey(key);
         if (!"staff".equals(actor.audience()) || !Objects.equals(store,actor.store())) throw Fault.missing();
@@ -66,7 +99,7 @@ SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id
                 """,store,actor.staff(),action+"."+target,key);
         if (saved.isEmpty()) return Optional.empty();
         var row=saved.getFirst();
-        if (!MessageDigest.isEqual(digest(input),(byte[])row.get("request_hash")))
+        if (!matches(input, digest(input.value()), (byte[])row.get("request_hash")))
             throw new Fault(409,"IDEMPOTENCY_CONFLICT");
         var audit=db.rows("""
                 SELECT CAST(object_id AS CHAR) object_id,new_state FROM audit_log
@@ -98,7 +131,7 @@ SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id
                                 "appointment_status",
                                 "pending",
                                 "appointment_version",
-                                ((Map<?, ?>) input).get("appointment_version"))
+                                ((Map<?, ?>) canonical(input)).get("appointment_version"))
                         : null;
         return recorded(
                 actor,
@@ -176,8 +209,7 @@ SELECT new_state FROM audit_log WHERE audit_log_id=? AND actor_id=? AND store_id
         String scope = store == null ? "user" : "store", kind = staff ? "staff" : "customer";
         String auditActor = staff && "merchant_owner".equals(actor.role()) ? "owner" : kind;
         String actionScope = target == null ? action : action + "." + target;
-        Object canonical = input instanceof CanonicalRequest request ? request.value() : input;
-        byte[] hash = digest(canonical);
+        byte[] hash = digest(canonical(input));
         db.write(
                 """
 INSERT INTO idempotency_record(scope_kind,scope_id,actor_kind,actor_id,action_key,idempotency_key,
@@ -204,9 +236,7 @@ SELECT * FROM idempotency_record WHERE scope_kind=? AND scope_id=? AND actor_kin
                         actionScope,
                         key);
         byte[] recordedHash = (byte[]) receipt.get("request_hash");
-        if (!MessageDigest.isEqual(hash, recordedHash)
-                && !(input instanceof CanonicalRequest request
-                        && MessageDigest.isEqual(digest(request.original()), recordedHash)))
+        if (!matches(input, hash, recordedHash))
             throw new Fault(409, "IDEMPOTENCY_CONFLICT");
         if ("completed".equals(receipt.get("record_state"))) {
             boolean noop = "NOOP".equals(receipt.get("result_code"));
@@ -266,6 +296,17 @@ UPDATE idempotency_record SET record_state='completed',result_object_type='audit
                 noop ? "NOOP" : "OK",
                 receipt.get("idempotency_record_id"));
         return result;
+    }
+
+    private static Object canonical(Object input) {
+        return input instanceof CanonicalRequest request ? request.value() : input;
+    }
+
+    private boolean matches(Object input, byte[] hash, byte[] saved) {
+        if (MessageDigest.isEqual(hash, saved)) return true;
+        if (!(input instanceof CanonicalRequest request)) return false;
+        return (request.original() != null && MessageDigest.isEqual(digest(request.original()), saved))
+                || (request.previous() != null && MessageDigest.isEqual(digest(request.previous()), saved));
     }
 
     private byte[] digest(Object input) {

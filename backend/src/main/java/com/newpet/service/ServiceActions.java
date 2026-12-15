@@ -64,7 +64,7 @@ FROM appointment WHERE store_id=? AND appointment_id=? FOR UPDATE
     private static Writes.CanonicalRequest withReason(JsonNode input, String reason) {
         ObjectNode normalized = input.deepCopy();
         normalized.put("audit_reason", reason);
-        return new Writes.CanonicalRequest(normalized, input);
+        return Writes.CanonicalRequest.withReason(normalized, input, "audit_reason");
     }
 
     public enum Transition {

@@ -232,13 +232,7 @@ INSERT INTO appointment_revision_item(store_id,customer_id,appointment_revision_
             Sessions.Actor actor, String appointment, JsonNode body, String key, String request) {
         fields(body, "appointment_version", "audit_reason");
         String version = id(text(body, "appointment_version", 20));
-        String reason = null;
-        if (body.hasNonNull("audit_reason")) {
-            if (!body.get("audit_reason").isTextual()
-                    || body.get("audit_reason").asText().length() > 255) throw Fault.bad();
-            reason = body.get("audit_reason").asText().strip();
-            if (reason.isEmpty()) reason = null;
-        }
+        String reason = reason(body, "audit_reason");
         String store = actor.store();
         var shop = shop(store);
         var row =
@@ -255,7 +249,9 @@ WHERE store_id=? AND appointment_id=? FOR UPDATE
                 "appointment.confirm",
                 appointment,
                 key,
-                map("appointment_version", version, "audit_reason", reason),
+                Writes.CanonicalRequest.withAudit(
+                        map("appointment_version", version, "audit_reason", reason), body, "audit_reason")
+                        .canonicalOnly(),
                 request,
                 reason,
                 () -> {

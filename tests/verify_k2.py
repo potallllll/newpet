@@ -223,8 +223,16 @@ def exercise(base, sql):
 
     first = page("pending", 1)
     assert [row["appointment_id"] for row in first["items"]] == ordered_ids[:1] and first["next_cursor"]
-    api("confirmAppointment", "POST", "/staff/appointments/" + ordered_ids[0] + "/confirm", **params,
-        key="k2-paging-confirm", body={"appointment_version": boarded["appointment_version"]})
+    def paging_confirm(why, **expected):
+        return api("confirmAppointment", "POST", "/staff/appointments/" + ordered_ids[0] + "/confirm", **params,
+                   key="k2-paging-confirm", body={"appointment_version": boarded["appointment_version"],
+                   "audit_reason": why}, **expected)
+    # OpenAPI length counts code points, not UTF-16 units. Keep interior spaces intact.
+    note = "🐾" * 250 + "核\u00a0对"
+    paging_confirm(note + "123", want=400, error="INVALID_REQUEST")
+    assert paging_confirm("\ufeff" + note + "\u2007") == paging_confirm(note)
+    assert sql("SELECT HEX(audit_reason) FROM audit_log WHERE action_key='appointment.confirm' AND object_id="
+               + ordered_ids[0]) == note.encode().hex().upper()
     remaining = page("pending", 3, first["next_cursor"])
     assert [row["appointment_id"] for row in remaining["items"]] == ordered_ids[1:]
     assert remaining["next_cursor"] is None

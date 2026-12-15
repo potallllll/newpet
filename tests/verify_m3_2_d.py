@@ -435,7 +435,9 @@ def run():
     # Each call creates and tears down its own independent, randomly named Compose project.
     from verify_m3_2_d_drafts import exercise as drafts
     from verify_m3_2_d_posting import exercise as posting
+    from verify_reason_unicode import reasons
     for name,fn,control in [("drafts",drafts,False),("posting",posting,True),
+                            ("TECH-05 reason normalization",reasons,False),
                             ("source and mandatory cases",evidence,False),("real dual Vue",boarding_and_vue,False),
                             ("audit missing evidence and RFC3339",audit_refusals,False)]:
         print("Running D:",name,flush=True)

@@ -125,8 +125,23 @@ public class Data {
         if (!value.isTextual()
                 || value.textValue().codePointCount(0, value.textValue().length()) > 255)
             throw Fault.bad();
-        String normalized = value.textValue().strip();
-        return normalized.isEmpty() ? null : normalized;
+        // strip() alone misses non-breaking spaces, NEL and the BOM trimmed by miniapp clients.
+        // Limit this rule to reason fields. Tokens and proofs retain their exact original bytes.
+        String text = value.textValue();
+        int start = 0, end = text.length();
+        while (start < end && reasonPadding(text.charAt(start))) start++;
+        while (end > start && reasonPadding(text.charAt(end - 1))) end--;
+        return start == end ? null : text.substring(start, end);
+    }
+
+    private static boolean reasonPadding(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85 || c == 0xfeff;
+    }
+
+    public static String requiredReason(JsonNode input, String name) {
+        String value = reason(input, name);
+        if (value == null) throw Fault.bad();
+        return value;
     }
 
     public static java.math.BigDecimal positiveMoney(JsonNode input, String name) {

@@ -46,7 +46,7 @@ public class BoardingSupport {
     static Writes.CanonicalRequest withReason(JsonNode body, String value) {
         ObjectNode canonical = body.deepCopy();
         if (value == null) canonical.remove("audit_reason"); else canonical.put("audit_reason", value);
-        return new Writes.CanonicalRequest(canonical, body);
+        return Writes.CanonicalRequest.withReason(canonical, body, "audit_reason");
     }
 
     static final Set<String> TYPES = Set.of("feeding", "walking", "cage_cleaning", "other");

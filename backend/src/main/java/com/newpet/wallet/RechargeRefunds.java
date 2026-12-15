@@ -41,7 +41,7 @@ public class RechargeRefunds {
         fields(input,"row_version","returned_principal","wallet_change_reason","occurred_at","refund_mode");
         Writes.validateKey(key);
         String version=version(input,"row_version"), mode=text(input,"refund_mode",16);
-        String reason=text(input,"wallet_change_reason",255).strip();
+        String reason=requiredReason(input,"wallet_change_reason");
         BigDecimal returned=positiveMoney(input,"returned_principal");
         String timestamp=text(input,"occurred_at",64);
         if (!timestamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})"))
@@ -49,8 +49,9 @@ public class RechargeRefunds {
         Instant actual=instant(timestamp);
         if (utc(actual).getYear()<1000||utc(actual).getYear()>9999
                 ||!Set.of("standard","owner_manual").contains(mode)) throw Fault.bad();
-        var canonical=(com.fasterxml.jackson.databind.node.ObjectNode)input.deepCopy();
-        canonical.put("wallet_change_reason",reason).put("occurred_at",actual.toString());
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        normalized.put("wallet_change_reason",reason).put("occurred_at",actual.toString());
+        var canonical = Writes.CanonicalRequest.withReason(normalized, input, "wallet_change_reason").canonicalOnly();
         // Scope and verify the current owner permission before checking any historical receipt.
         summaries.scopeRecharge(actor,customer,recharge);
         if ("owner_manual".equals(mode)&&!"merchant_owner".equals(actor.role()))

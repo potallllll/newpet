@@ -296,7 +296,7 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
         var canonical = ((ObjectNode) input).deepCopy();
         if (why == null) canonical.remove("audit_reason");
         else canonical.put("audit_reason", why);
-        return new Writes.CanonicalRequest(canonical, input);
+        return Writes.CanonicalRequest.withReason(canonical, input, "audit_reason");
     }
 
     public Map<String, Object> submit(Actor actor, String store, JsonNode body, String key, String requestId) {
