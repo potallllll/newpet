@@ -157,13 +157,27 @@ final class MediaBoundaryFixture implements ServicePhotoCapability {
     }
 
     Photo seedPhoto(Auth uploader) {
+        return seedReportedPhoto(uploader, MediaIntentInput.Mime.JPEG, 10);
+    }
+
+    Photo seedReportedPhoto(Auth uploader, MediaIntentInput.Mime mime, int bytes) {
         var intent = new Intent(ASSET, origin(subjects.get(uploader.ref())),
-                new MediaIntentInput(MediaIntentInput.Purpose.SERVICE_PHOTO, MediaIntentInput.Mime.JPEG, 10),
+                new MediaIntentInput(MediaIntentInput.Purpose.SERVICE_PHOTO, mime, bytes),
                 clock.instant().minusSeconds(20), State.VERIFIED);
+        // Treat this as a legacy or inconsistent source claim, with no object, bytes or scan.
+        return syntheticAttachment(new Completion(intent, evidence(intent)));
+    }
+
+    Photo attachCompletedInFixture(String id) {
+        return syntheticAttachment(completed.get(id).ack());
+    }
+
+    private Photo syntheticAttachment(Completion completion) {
+        var intent = completion.intent();
         var slot = new Slot(Group.SKIN, Side.AFTER);
-        return photo = new Photo(intent, evidence(intent),
-                new Attachment("71", STORE, ASSET, "service_record", SERVICE, slot, true),
-                new Original(STORE, SERVICE, "91", "92", slot, ASSET, OWNER, OWNER, true,
+        return photo = new Photo(intent, completion.evidence(),
+                new Attachment("71", STORE, intent.mediaId(), "service_record", SERVICE, slot, true),
+                new Original(STORE, SERVICE, "91", "92", slot, intent.mediaId(), OWNER, OWNER, true,
                         ServiceState.COMPLETED, 1));
     }
 

@@ -19,6 +19,9 @@ import java.util.regex.Pattern;
 public final class ServicePhotoAccess {
     private static final Duration UPLOAD_WINDOW = Duration.ofMinutes(10);
     private static final Duration DOWNLOAD_WINDOW = Duration.ofSeconds(60);
+    // Initial service-photo pilot, matching the current authorized customer reader.
+    // This intentionally does not narrow the shared MediaIntentInput schema.
+    private static final int PILOT_MAX_BYTES = 10 * 1024 * 1024;
     private static final Pattern APPID = Pattern.compile("wx[0-9a-fA-F]{16}");
     private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern NON_WS = Pattern.compile("\\S", Pattern.UNICODE_CHARACTER_CLASS);
@@ -64,6 +67,7 @@ public final class ServicePhotoAccess {
         if (!valid(intent, now) || !mediaId.equals(intent.mediaId()) || !sameOrigin(subject, intent)
                 || intent.state() == State.REVOKED) throw Fault.missing();
         if (intent.state() == State.PENDING && !now.isBefore(deadline(intent))) throw stateConflict();
+        if (!pilotedPhoto(intent.input())) throw new Fault(422, "BUSINESS_RULE_VIOLATION");
         var receipt = call(() -> port.complete(subject, intent, key));
         if (receipt == null || !sameIntent(intent, receipt.intent())
                 || !verified(receipt.intent(), receipt.evidence(), clock.instant())) throw Fault.unavailable();
@@ -126,8 +130,18 @@ public final class ServicePhotoAccess {
         return intent.issuedAt().plus(UPLOAD_WINDOW);
     }
 
+    private static boolean pilotedPhoto(MediaIntentInput input) {
+        if (input.size() > PILOT_MAX_BYTES) return false;
+        return switch (input.mime()) {
+            case JPEG -> input.size() >= 3;
+            case PNG -> input.size() >= 8;
+            case WEBP -> false;
+        };
+    }
+
     private static boolean verified(Intent intent, Verification evidence, Instant now) {
-        return valid(intent, now) && intent.state() == State.VERIFIED && evidence != null
+        return valid(intent, now) && pilotedPhoto(intent.input())
+                && intent.state() == State.VERIFIED && evidence != null
                 && evidence.decoded() && evidence.scanPassed()
                 && evidence.immutableVersion() != null && !evidence.immutableVersion().isBlank()
                 && matches(SHA_256, evidence.sha256()) && evidence.actualMime() == intent.input().mime()

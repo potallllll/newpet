@@ -71,7 +71,11 @@ public interface ServicePhotoCapability {
      */
     Intent reserve(Subject subject, MediaIntentInput input, String key);
 
-    /** Recheck the pending intent/current subject and return only its original upload capability. */
+    /**
+     * Recheck the pending intent/current subject and return only its original
+     * quarantined draft upload capability. A declaration is not eligibility
+     * to verify, attach or download; never sign an already verified intent.
+     */
     Link upload(Subject subject, Intent pending, Instant originalDeadline);
 
     Optional<Intent> ownedIntent(Subject subject, String mediaId);

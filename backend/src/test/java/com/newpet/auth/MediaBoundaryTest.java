@@ -17,6 +17,7 @@ import java.net.URI;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.http.MediaType;
@@ -243,6 +244,51 @@ class MediaBoundaryTest {
                 State.VERIFIED), service.evidence(verified));
         response(finish(user, id, COMPLETE), 503, "DEPENDENCY_UNAVAILABLE");
         assertEquals(0, service.commits);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"image/jpeg", "image/png"})
+    void bothPilotImageTypesConfirmAndReadAtTheReaderMaximum(String type) throws Exception {
+        var id = response(issue(user, KEY, imageInput(type, 10 * 1024 * 1024)), 201, null)
+                .get("media_id").asText();
+        assertTrue(response(finish(user, id, COMPLETE), 200, null).get("acknowledged").asBoolean());
+        service.attachCompletedInFixture(id);
+        response(read(coworker, id), 200, null);
+        response(read(viewer, id), 200, null);
+        assertEquals(1, service.verifications);
+        assertEquals(1, service.commits);
+        assertEquals(2, service.downloads);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"image/webp,10", "image/jpeg,2", "image/png,7",
+            "image/jpeg,10485761", "image/png,10485761", "image/webp,2147483647"})
+    void validGenericDeclarationCanOnlyRemainAnIncompatibleDraft(String type, int bytes) throws Exception {
+        var id = response(issue(user, KEY, imageInput(type, bytes)), 201, null).get("media_id").asText();
+        response(finish(coworker, id, COMPLETE), 404, "NOT_FOUND");
+        response(finish(user, id, COMPLETE), 422, "BUSINESS_RULE_VIOLATION");
+        response(finish(user, id, COMPLETE), 422, "BUSINESS_RULE_VIOLATION");
+        assertEquals(State.PENDING, service.intents.get(id).state());
+        response(read(viewer, id), 404, "NOT_FOUND");
+        assertEquals(0, service.verifications);
+        assertEquals(0, service.commits);
+        assertEquals(0, service.downloads);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEBP,10", "JPEG,10485761", "PNG,10485761", "JPEG,2", "PNG,7"})
+    void inconsistentAttachedVerificationStillCannotIssueAPilotLink(MediaIntentInput.Mime mime, int bytes)
+            throws Exception {
+        service.seedReportedPhoto(user, mime, bytes);
+        var missing = response(read(viewer, "9999"), 404, "NOT_FOUND");
+        assertEquals(missing, response(read(viewer, ASSET), 404, "NOT_FOUND"));
+        assertEquals(missing, response(read(coworker, ASSET), 404, "NOT_FOUND"));
+        assertEquals(0, service.downloads);
+    }
+
+    private static String imageInput(String mime, int bytes) {
+        return """
+                {"media_purpose":"service_photo","mime_type":"%s","size_bytes":%d}
+                """.formatted(mime, bytes);
     }
 
     @Test void currentSameStoreOrOwnOriginalOrderReturnsOnlyUrlAndDeadline() throws Exception {
