@@ -1,8 +1,10 @@
 import {computed,ref} from 'vue'
 import type {components} from '../../api-types'
+import {recordWindow} from '../../../../shared/record-window'
 import {actionKey,miniapp} from '../../../../shared/k2'
 import {baseFee,localClock,nights,sumMoney,toInstant} from '../../../../shared/boarding-clock'
-import {oneVersionAfter} from '../../../../shared/product-sales'
+import {admissionReceipt,batchReceipt,careReceipt,linkedStays,validBoardingOrder,validStay} from './boarding-receipts'
+import {isId,oneVersionAfter} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 import {choosePictures,preparePictures,type LocalPhoto} from './boarding-media'
 
@@ -22,6 +24,15 @@ type CareDraft={id:string,version:string,type:Care['boarding_event_type']|'',con
 type Times={id:string,selected:boolean,version:string,checkIn:string,checkOut:string,rate:string,petId:string}
 type Checkout={order:string,settlement:string,version:string,reason:string,items:Times[]}
 
+// Leave room for the rest of the miniapp and stop scheduling abandoned reads.
+async function relatedReads<T>(ids:string[],active:()=>boolean,read:(id:string)=>Promise<T>){
+  const result:T[]=[]
+  const width=4
+  for(let i=0;i<ids.length&&active();i+=width)
+    result.push(...await Promise.all(ids.slice(i,i+width).map(read)))
+  return result
+}
+
 export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:string,batch:string)=>Promise<void>,
                              onAdmission:(order:S['StaffOrder'],source:string)=>void,onSelect:()=>void,
                              onDecline:(appointment:string)=>void){
@@ -31,53 +42,72 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   const names=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
   const checkout=ref<Checkout|null>(null),matches=ref<S['AppointmentSummary'][]>([])
   const hasDeclined=computed(()=>admission.value?.pets.some(p=>p.declined)??false)
+  const seen=recordWindow()
   let selection=0,listing=0
   const newKey=actionKey(),keys=new Map<string,string>()
-  function scope(){const s=api.context.value?.staff_context;return s?s.store_id+':'+s.staff_id:''}
+  function scope(){
+    const c=api.context.value,s=c?.staff_context
+    return s?[c.platform_user_id,s.store_id,s.staff_id,s.role_key].join(':'):''
+  }
   function active(seq:number,owner:string){return !!owner && seq===selection && owner===scope()}
   function clearSelection(){
     onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';busy.value=false
     admission.value=null;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
   }
   function reset(){
-    clearSelection();listing++;view.value='in_store';rows.value=[];next.value=null;loaded.value=false
+    clearSelection();listing++;seen.reset();view.value='in_store';rows.value=[];next.value=null;loaded.value=false
     loading.value=false;listError.value='';names.value={};keys.clear()
   }
   function petName(id:string){return names.value[id] || '宠物 '+id}
   function remember(c:S['StoreCustomer']){for(const p of c.pets)names.value[p.pet_id]=p.pet_name}
   async function list(v:View=view.value,more=false){
     const cursor=more?next.value:null,owner=scope()
-    if(!owner || (more && (!cursor || loading.value)))return
-    if(!more){rows.value=[];next.value=null;loaded.value=false}
+    if(!owner || (more && (v!==view.value || !cursor || loading.value)))return
+    if(!more){seen.reset();rows.value=[];next.value=null;loaded.value=false}
     view.value=v;const seq=++listing
     loading.value=true;listError.value=''
     const ok=()=>seq===listing && owner===scope()
     try{
       const data=await api.call<S['StoreBoardingList']>('/staff/boardings?view='+v+'&limit=20'+(cursor?'&cursor='+encodeURIComponent(cursor):''))
       if(!ok())return
+      if(!seen.accept(data,r=>validStay(r,r?.boarding_id),r=>r.boarding_id)){
+        next.value=null;listError.value='寄养列表未能核对，请重新读取。';return
+      }
       rows.value=more?[...rows.value,...data.items]:data.items;next.value=data.next_cursor;loaded.value=true
       const ids=[...new Set(data.items.filter(r=>!names.value[r.pet_id]).map(r=>r.customer_id))]
-      await Promise.all(ids.map(async id=>{const c=await api.call<S['StoreCustomer']>('/staff/customers/'+id);if(ok())remember(c)}))
+      await relatedReads(ids,ok,async id=>{
+        const c=await api.call<S['StoreCustomer']>('/staff/customers/'+id)
+        if(!ok())return
+        if(c?.customer_id!==id||!Array.isArray(c.pets))throw Error('无法核对寄养顾客，请重新读取。')
+        remember(c)
+      })
     }catch(e){if(ok())listError.value=(e as Error).message}
     finally{if(ok())loading.value=false}
   }
   function browse(v:View){clearSelection();return list(v)}
   async function open(id:string){
     clearSelection()
-    const seq=selection,owner=scope();if(!owner)return false
+    const seq=selection,owner=scope(),store=api.context.value?.staff_context?.store_id
+    if(!owner||!isId(id)||!isId(store))return false
+    const current=()=>active(seq,owner)
+    const changed='寄养记录和原单未能核对，请重新打开。'
     busy.value=true
     try{
       const original=await api.call<Row>('/staff/boardings/'+id)
-      if(!active(seq,owner))return false
+      if(!current())return false
+      if(!validStay(original,id))throw Error(changed)
       const [bill,c]=await Promise.all([api.call<S['StaffOrder']>('/staff/orders/'+original.order_id),
         api.call<S['StoreCustomer']>('/staff/customers/'+original.customer_id)])
-      if(!active(seq,owner))return false
-      const stays=await Promise.all(bill.boarding_ids.map(k=>k===id?Promise.resolve(original):api.call<Row>('/staff/boardings/'+k)))
-      if(!active(seq,owner))return false
-      row.value=original;order.value=bill;siblings.value=stays;rate.value=original.item_original_unit_price;remember(c)
+      if(!current())return false
+      if(!validBoardingOrder(bill,store,original.customer_id)||bill.order.order_id!==original.order_id||
+        !bill.boarding_ids.includes(id)||c?.customer_id!==original.customer_id||!Array.isArray(c.pets))throw Error(changed)
+      const stays=await relatedReads(bill.boarding_ids,current,k=>k===id?Promise.resolve(original):api.call<Row>('/staff/boardings/'+k))
+      if(!current())return false
+      if(!linkedStays(bill,stays))throw Error(changed)
+      remember(c);row.value=original;order.value=bill;siblings.value=stays;rate.value=original.item_original_unit_price
       return true
-    }catch(e){if(active(seq,owner))error.value=(e as Error).message;return false}
-    finally{if(active(seq,owner))busy.value=false}
+    }catch(e){if(current())error.value=(e as Error).message;return false}
+    finally{if(current())busy.value=false}
   }
   function prepare(customer:string,customerName:string,pets:{pet_id:string,pet_name:string}[],visit?:S['StaffAppointmentDetail']){
     clearSelection();if(!scope() || !pets.length){error.value='请先选择实际到店的顾客和宠物。';return}
@@ -96,11 +126,11 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     prepare(c.customer_id,c.customer_name,c.pets.filter(p=>ids.includes(p.pet_id)))
   }
   // Same action + exact payload reuses its key after a lost response. Never reuse on another person, batch or form.
-  async function write<T>(path:string,method:'POST'|'PUT'|'PATCH',body:unknown,verify?:(result:T)=>boolean){
+  async function write<T>(path:string,method:'POST'|'PUT'|'PATCH',body:unknown,verify:(result:T)=>boolean){
     const sig=JSON.stringify([scope(),method,path,body])
     const key=keys.get(sig) || newKey(sig,true); keys.set(sig,key)
     const out=await api.call<T>(path,method,body,key)
-    if(verify && !verify(out))throw new Error('未能核对原预约取消结果。请保持检查内容不变，重试核实。')
+    if(!verify(out))throw new Error('寄养回执与原请求未能核对。请保持内容不变，重试核实。')
     keys.delete(sig);return out
   }
   async function run(op:(seq:number,owner:string)=>Promise<void>){
@@ -169,7 +199,8 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     if(!active(seq,owner))return
     const path=form.appointment?'/staff/appointments/'+form.appointment+'/convert':'/staff/boarding-orders'
     const body=form.appointment?{appointment_version:form.version,boarded_pets:items}:{customer_id:form.customer,items}
-    const result=await write<S['StaffOrder']>(path,'POST',body)
+    const store=api.context.value!.staff_context!.store_id
+    const result=await write<S['StaffOrder']>(path,'POST',body,r=>admissionReceipt(r,store,form.customer,items))
     if(!active(seq,owner))return
     admission.value=null;onAdmission(result,form.appointment)
     if(result.boarding_ids.length)await open(result.boarding_ids[0])
@@ -185,7 +216,9 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     const r=row.value;if(!r || r.boarding_status!=='in_store' || r.boarding_checkout_confirmed_at)return
     const price=moneyValue(rate.value.trim());if(!price || price==='0.00')throw new Error('日价必须大于 0 元。')
     await write<Row>('/staff/boardings/'+r.boarding_id+'/daily-rate','PATCH',{row_version:r.row_version,
-      order_amount_version:order.value!.order_amount_version,item_original_unit_price:price,audit_reason:rateReason.value.trim() || null})
+      order_amount_version:order.value!.order_amount_version,item_original_unit_price:price,audit_reason:rateReason.value.trim() || null},
+      stay=>validStay(stay,r.boarding_id)&&stay.order_id===r.order_id&&stay.pet_id===r.pet_id&&
+        stay.customer_id===r.customer_id&&stay.order_item_id===r.order_item_id&&stay.item_original_unit_price===price)
     if(active(seq,owner))await open(r.boarding_id)
   })}
   function beginCare(event?:S['BoardingCare']){
@@ -211,9 +244,11 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     const body={boarding_event_type:d.type,boarding_event_visibility:d.visibility,occurred_at:at,
       notify_customer:d.notify,
       ...(d.content.trim()?{boarding_event_content:d.content.trim()}:{}),boarding_event_media_refs:media,
-      ...(d.abnormal?{boarding_abnormal_handling_status:d.handled?'handled':'pending'}:{}),
+      ...(d.abnormal?{boarding_abnormal_handling_status:d.handled?'handled' as const:'pending' as const}:{}),
       ...(d.id?{row_version:d.version,...(d.handled?{boarding_abnormal_handling_result:d.outcome.trim()}: {})}:{})}
-    await write<S['BoardingCare']>('/staff/boardings/'+r.boarding_id+'/care-events'+(d.id?'/'+d.id:''),d.id?'PUT':'POST',body)
+    const id=d.id
+    await write<S['BoardingCare']>('/staff/boardings/'+r.boarding_id+'/care-events'+(id?'/'+id:''),id?'PUT':'POST',body,
+      event=>careReceipt(event,r.boarding_id,id,body))
     if(active(seq,owner))await open(r.boarding_id)
   })}
   async function preview(mediaId:string){
@@ -272,12 +307,18 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
       return {boarding_id:p.id,row_version:p.version,check_in_at:start,actual_checkout_at:end}
     })
     const base='/staff/orders/'+f.order
+    const selected=items.map(p=>p.boarding_id)
     const result=await write<S['Settlement']>(base+(f.settlement?'/settlements/'+f.settlement+'/boarding-times':'/boarding-checkouts'),
-      f.settlement?'PATCH':'POST',{order_amount_version:f.version,items,...(f.settlement?{audit_reason:f.reason.trim() || null}:{})})
+      f.settlement?'PATCH':'POST',{order_amount_version:f.version,items,...(f.settlement?{audit_reason:f.reason.trim() || null}:{})},
+      batch=>batchReceipt(batch,f.order,f.settlement,selected))
     if(!active(seq,owner))return
     // Reload server facts; a time correction with a later actual departure never overwrites first confirmation.
-    await open(chosen[0].id)
-    if(scope()!==owner || row.value?.boarding_id!==chosen[0].id)return
+    if(!await open(selected[0])||scope()!==owner)return
+    const batch=order.value?.settlements.find(b=>b.settlement_id===result.settlement_id)
+    if(!batch||!batchReceipt(batch,f.order,result.settlement_id,selected)||
+       !selected.every(id=>siblings.value.some(r=>r.boarding_id===id&&r.settlement_id===result.settlement_id))){
+      error.value='原批次状态有变化，请从原单核对后再登记收款。';return
+    }
     const opened=selection
     await openCashier(result.order_id,result.settlement_id)
     if(active(opened,owner)){info.value='本批离店费用已确认。收款请回原批次登记。';await list('pending_settlement')}

@@ -118,6 +118,134 @@ async function checkInboxOrdering(messageInbox){
   assert.deepEqual(errors,[])
   console.log('PASS mailbox: late unread snapshots, late read acknowledgements, refresh order, cursor cycles and scope reset.')
 }
+
+// One checkout intent must never resolve to a different pet's settlement,
+// even when the two pets came in together. All calls are in-memory.
+async function checkBoardingLinks(boardingWork,context){
+  const issues=[]
+  let checks=0
+  const check=(ok,why)=>{checks++;if(!ok)issues.push(why)}
+  const when='2025-01-05T03:00:00Z'
+  const stay={boarding_id:'17',order_id:'12',order_item_id:'81',customer_id:'1',pet_id:'2',boarding_status:'in_store',
+    check_in_at:when,expected_checkout_at:'2025-01-07T03:00:00Z',actual_checkout_at:null,boarding_checkout_confirmed_at:null,
+    boarding_billable_nights:null,settlement_id:null,row_version:'1',order_amount_version:'1',item_original_unit_price:'20.00',care_timeline:[]}
+  const other={...stay,boarding_id:'18',order_item_id:'82',pet_id:'3'}
+  const header={order_id:'12',store_id:'10',order_type:'boarding',customer_visible_status:'in_progress'}
+  const pet={pet_id:'2',pet_name:'甲'},customer={customer_id:'1',pets:[pet,{pet_id:'3',pet_name:'乙'}]}
+  const bill={order:header,customer_id:'1',order_amount_version:'1',boarding_ids:['17','18'],settlements:[],
+    items:[{order_item_id:'81',pet_id:'2',item_original_unit_price:'20.00'},{order_item_id:'82',pet_id:'3',item_original_unit_price:'20.00'}]}
+  const cashier=[],admissions=[],writes=[]
+  let first,second,order,cust,writeResult
+  function reset(){first=stay;second=other;order=bill;cust=customer;writes.length=0}
+  const flow=boardingWork({context,call:async(p,method,body,key)=>{
+    if(method&&method!=='GET'){writes.push({p,method,body,key});return writeResult}
+    if(p.startsWith('/staff/boardings?'))return {items:[],next_cursor:null}
+    if(p==='/staff/boardings/17')return first
+    if(p==='/staff/boardings/18')return second
+    if(p==='/staff/orders/12')return order
+    if(p==='/staff/customers/1')return cust
+    throw Error('Unexpected boarding lookup')
+  }},async(...args)=>{cashier.push(args)},r=>admissions.push(r),()=>{},()=>{})
+  for(const [label,change] of [
+    ['wrong stay',()=>{first=other}],
+    ['wrong order',()=>{order={...bill,order:{...header,order_id:'13'}}}],
+    ['wrong store',()=>{order={...bill,order:{...header,store_id:'11'}}}],
+    ['wrong customer',()=>{cust={...customer,customer_id:'2'}}],
+    ['missing requested stay',()=>{order={...bill,boarding_ids:['18']}}],
+    ['duplicate stay',()=>{order={...bill,boarding_ids:['17','17']}}],
+    ['wrong sibling',()=>{second=stay}],
+    ['sibling of another customer',()=>{second={...other,customer_id:'2'}}],
+    ['mixed order versions',()=>{second={...other,order_amount_version:'2'}}]
+  ]){
+    reset();change()
+    check(!await flow.open('17')&&!flow.row.value&&!flow.order.value&&!flow.siblings.value.length&&!!flow.error.value,label)
+  }
+  reset()
+  assert.ok(await flow.open('17'))
+  flow.beginCheckout()
+  const chosen=flow.checkout.value.items[0]
+  chosen.selected=true;chosen.checkOut='2025-01-06 11:00:00'
+  const settlement={order_id:'12',settlement_id:'80',order_amount_version:'2',settlement_scope:'boarding_batch',
+    settlement_status:'pending',boarding_ids:['17']}
+  writeResult={...settlement,boarding_ids:['18']}
+  await flow.submitCheckout()
+  check(!cashier.length&&!!flow.error.value&&!!flow.checkout.value,'wrong batch must keep original checkout intent')
+  writeResult=settlement
+  first={...stay,order_amount_version:'2',row_version:'2',boarding_status:'checked_out',settlement_id:'80',
+    boarding_billable_nights:1,actual_checkout_at:'2025-01-06T03:00:00Z',boarding_checkout_confirmed_at:'2025-01-06T03:00:00Z'}
+  second={...other,order_amount_version:'2'}
+  order={...bill,order_amount_version:'2',settlements:[settlement]}
+  await flow.submitCheckout()
+  check(writes.length===2&&!!writes[0].key&&writes[0].key===writes[1].key&&JSON.stringify(cashier)==='[["12","80"]]','checkout replay')
+  reset();assert.ok(await flow.open('17'));flow.rate.value='20'
+  writeResult=other;await flow.setRate()
+  check(!!flow.error.value&&flow.row.value?.boarding_id==='17','wrong rate receipt')
+  writeResult={...stay,customer_id:'2'};await flow.setRate()
+  check(!!flow.error.value&&flow.row.value?.customer_id==='1','wrong customer for rate')
+  writeResult={...stay,order_item_id:'82'};await flow.setRate()
+  check(!!flow.error.value&&flow.row.value?.order_item_id==='81','wrong line for rate')
+  writeResult=stay;await flow.setRate()
+  check(writes.length===4&&writes.every(w=>w.key===writes[0].key)&&!flow.error.value,'rate NOOP replay')
+  reset();assert.ok(await flow.open('17'));flow.beginCare()
+  Object.assign(flow.care.value,{type:'walking',content:'原检查',at:'2025-01-05 12:00:00',visibility:'store_internal'})
+  const care={boarding_event_id:'33',boarding_id:'17',row_version:'1',boarding_event_type:'walking',boarding_event_content:'原检查',
+    boarding_event_visibility:'store_internal',occurred_at:'2025-01-05T04:00:00Z',boarding_event_media_refs:[],notify_customer:false}
+  writeResult={...care,boarding_event_visibility:'customer_visible'};await flow.saveCare()
+  check(!!flow.care.value&&!!flow.error.value,'unexpected care visibility')
+  writeResult=care;await flow.saveCare()
+  check(writes.length===2&&writes[0].key===writes[1].key&&!flow.error.value&&!flow.care.value,'care replay')
+  const pending={...care,boarding_event_type:'other',notify_customer:true,boarding_abnormal_handling_status:'pending'}
+  const handled={...pending,row_version:'2',boarding_abnormal_handling_status:'handled',boarding_abnormal_handling_result:'完成复查'}
+  reset();first={...stay,care_timeline:[pending]};assert.ok(await flow.open('17'));flow.beginCare(pending)
+  Object.assign(flow.care.value,{handled:true,outcome:'完成复查'})
+  for(const [label,reply] of [['not handled',pending],['other outcome',{...handled,boarding_abnormal_handling_result:'待复查'}],
+      ['changed notification intent',{...handled,notify_customer:false}]]){
+    writeResult=reply;await flow.saveCare()
+    check(flow.care.value?.outcome==='完成复查'&&!!flow.error.value,label)
+  }
+  writeResult=handled;first={...stay,care_timeline:[handled]};await flow.saveCare()
+  check(writes.length===4&&writes.every(w=>w.key===writes[0].key&&w.method==='PUT')&&!flow.error.value&&!flow.care.value,'handled same-key replay')
+  reset()
+  const legacy={...care};delete legacy.notify_customer
+  first={...stay,care_timeline:[legacy]};assert.ok(await flow.open('17'));flow.beginCare(legacy)
+  writeResult=legacy;await flow.saveCare()
+  check(writes.length===1&&!flow.error.value&&!flow.care.value,'historical NOOP without optional notification')
+  reset()
+  flow.prepareVisit({appointment_id:'15',appointment_version:'2',appointment_type:'boarding',appointment_status:'confirmed',
+    confirmed_start_at:when,boarding_checkout_at:stay.expected_checkout_at,customer_id:'1',items:[pet]})
+  Object.assign(flow.admission.value.pets[0],{checkIn:'2025-01-05 11:00:00',expected:'2025-01-07 11:00:00',check:'no_obvious_issue',accepted:true,rate:'20.00'})
+  writeResult=bill;await flow.admit()
+  check(!admissions.length&&!!flow.admission.value&&!!flow.error.value,'other pet in admission')
+  order=writeResult={...bill,boarding_ids:['17'],items:[bill.items[0]]};await flow.admit()
+  check(admissions.length===1&&writes.length===2&&writes[0].key===writes[1].key&&!flow.admission.value,'admission replay')
+
+  const many=Array.from({length:20},(_,i)=>({...stay,boarding_id:String(20+i),customer_id:String(50+i),pet_id:String(70+i)}))
+  let peak=0,active=0,calls=0,abort=false,page={items:many,next_cursor:null}
+  const names=boardingWork({context,call:async p=>{
+    if(p.startsWith('/staff/boardings?'))return page
+    const n=Number(p.split('/').pop())
+    calls++;peak=Math.max(peak,++active)
+    await new Promise(done=>setImmediate(done));active--
+    if(abort)names.reset()
+    return {customer_id:String(n),pets:[{pet_id:String(n+20),pet_name:'测试'+n}]}
+  }},async()=>{},()=>{},()=>{})
+  await names.list()
+  check(calls===20&&peak<=4&&peak>1&&names.petName('89')==='测试69','bounded parallel customer lookups')
+  console.log('Boarding list: '+calls+' distinct customers, peak '+peak+' concurrent requests')
+  abort=true;calls=0;names.reset();await names.list()
+  check(calls<=4&&!names.rows.value.length&&names.petName('89')==='宠物 89','cancel queued reads after leaving')
+  abort=false;calls=0;names.reset()
+  page={items:[stay,{...other,customer_id:''}],next_cursor:null}
+  await names.list()
+  check(!calls&&!names.loaded.value&&!names.rows.value.length&&!!names.listError.value,'no lookups for malformed page')
+  page={items:[many[0]],next_cursor:'a'};await names.list()
+  page={items:[many[1]],next_cursor:'b'};await names.list('in_store',true)
+  page={items:[many[2]],next_cursor:'a'};await names.list('in_store',true)
+  check(calls===2&&names.rows.value.length===2&&!names.next.value&&!!names.listError.value,'no lookups on cursor cycle')
+  console.log('Staff boarding: '+(checks-issues.length)+'/'+checks+' checks passed')
+  assert.deepEqual(issues,[])
+}
+
 async function run(){
   const {localClock,toInstant,nights,baseFee}=source('apps/shared/boarding-clock.ts')
   const a='2026-01-01 ',b='2026-01-02 '
@@ -160,18 +288,22 @@ async function run(){
   pet.check='no_obvious_issue';pet.rate='0.00'
   await staff.admit();assert.match(staff.error.value,/日价/)
   assert.equal(staff.row.value,null)
-  const r={boarding_id:'17',order_id:'12',customer_id:'1',pet_id:'2',boarding_status:'in_store',row_version:'1',
-    order_amount_version:'1',item_original_unit_price:'20.00',check_in_at:'2026-01-01T00:00:00Z',care_timeline:[]}
+  const r={boarding_id:'17',order_id:'12',order_item_id:'81',customer_id:'1',pet_id:'2',boarding_status:'in_store',row_version:'1',
+    order_amount_version:'1',item_original_unit_price:'20.00',check_in_at:'2026-01-01T00:00:00Z',
+    expected_checkout_at:'2026-01-02T00:00:00Z',actual_checkout_at:null,boarding_checkout_confirmed_at:null,
+    boarding_billable_nights:null,settlement_id:null,care_timeline:[]}
   const writes=[]
   const retryApi={context:staffApi.context,call:async(p,method,body,key)=>{
     if(p.endsWith('/care-events')){
       writes.push({p,method,body:JSON.parse(JSON.stringify(body)),key})
       if(writes.length===1)throw Error('已提交但回包丢失')
-      return {}
+      return {boarding_event_id:'21',boarding_id:'17',row_version:'1',...body}
     }
     if(p==='/staff/boardings/17')return r
-    if(p==='/staff/orders/12')return {boarding_ids:['17']}
-    if(p==='/staff/customers/1')return {pets:[{pet_id:'2',pet_name:'甲'}]}
+    if(p==='/staff/orders/12')return {order:{order_id:'12',store_id:'10',order_type:'boarding'},customer_id:'1',
+      order_amount_version:'1',items:[{order_item_id:'81',pet_id:'2',item_original_unit_price:'20.00'}],settlements:[],boarding_ids:['17']}
+    if(p.startsWith('/staff/boardings?'))return {items:[],next_cursor:null}
+    if(p==='/staff/customers/1')return {customer_id:'1',pets:[{pet_id:'2',pet_name:'甲'}]}
     throw Error('Unexpected call '+p)
   }}
   const flow=boardingWork(retryApi,async()=>{},()=>{},()=>{})
@@ -226,6 +358,7 @@ async function run(){
   selected='';listing=inbox.list();finish({items:[],next_cursor:null});await listing
   assert.ok(!requests.at(-1)[1].includes('store_id='))
   await checkInboxOrdering(messageInbox)
+  await checkBoardingLinks(boardingWork,staffApi.context)
   console.log('PASS production Vue state: Beijing cutoff incl. milliseconds/leap-day, exact fen arithmetic, stale store response dropped, mandatory intake and positive daily rate.')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
