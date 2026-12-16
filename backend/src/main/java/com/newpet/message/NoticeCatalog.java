@@ -119,7 +119,7 @@ final class NoticeCatalog {
                 AND e.stable_event_key=CONCAT(e.event_type,':',e.store_id,':',e.subject_id)
                 """);
 
-        final String kind, targetKey, target, subjectTable, subjectCol, from, entitled, eligible;
+        final String kind, targetKey, target, subjectTable, subjectCol, factFrom, from, boundOwner, entitled, eligible;
 
         Source(String kind, String targetKey, String target, String facts, String subjectTable,
                String customer, String petOwner, String eligible) {
@@ -128,11 +128,11 @@ final class NoticeCatalog {
             this.target = target;
             this.subjectTable = subjectTable;
             this.subjectCol = subjectTable + "." + (subjectTable.equals("x") ? "boarding_event_id" : targetKey);
-            this.from = facts + " JOIN store_customer c ON c.store_id=" + subjectTable
-                    + ".store_id AND c.customer_id=" + customer
-                    + " JOIN store st ON st.store_id=c.store_id"
-                    + " LEFT JOIN platform_user u ON u.platform_user_id=c.platform_user_id";
-            this.entitled = "st.store_status='active' AND c.binding_state='bound' AND u.account_status='active' AND " + petOwner;
+            this.factFrom = facts + " JOIN store_customer c ON c.store_id=" + subjectTable
+                    + ".store_id AND c.customer_id=" + customer + " JOIN store st ON st.store_id=c.store_id";
+            this.from = factFrom + " LEFT JOIN platform_user u ON u.platform_user_id=c.platform_user_id";
+            this.boundOwner = "st.store_status='active' AND c.binding_state='bound' AND " + petOwner;
+            this.entitled = boundOwner + " AND u.account_status='active'";
             this.eligible = eligible;
         }
 
@@ -143,12 +143,30 @@ final class NoticeCatalog {
                     + " AND CAST(" + subjectCol + " AS CHAR)=e.subject_id AND " + eligible;
         }
 
+        private String hint(String column) {
+            return "(SELECT " + column + " FROM outbox_event e CROSS JOIN " + factFrom
+                    + " WHERE e.outbox_event_id=? AND " + relation() + " LIMIT 1)";
+        }
+
+        String lockRecipientSql() {
+            // Only the outer identity row is locked. The subquery is a lookup hint, not authority.
+            return "SELECT CAST(u.platform_user_id AS CHAR) user_id,u.account_status FROM platform_user u"
+                    + " WHERE u.platform_user_id=" + hint("c.platform_user_id") + " FOR SHARE OF u";
+        }
+
+        String lockWalletCustomerSql() {
+            return "SELECT current_customer.customer_id FROM store_customer current_customer"
+                    + " WHERE current_customer.customer_id=" + hint("c.customer_id") + " FOR SHARE OF current_customer";
+        }
+
         String factSql() {
-            return "SELECT CAST(IF(" + entitled + ",c.platform_user_id,NULL) AS CHAR) recipient,"
+            // Lock actual business facts and the binding without reaching a new identity while
+            // holding those locks. The projector compares this recipient with the locked identity.
+            return "SELECT CAST(IF(" + boundOwner + ",c.platform_user_id,NULL) AS CHAR) recipient,"
                     + "CAST(" + target + " AS CHAR) target_id"
                     + (this == RECHARGE ? "," + RECHARGE_CREDIT + " credited," + RECHARGE_AFTER
                             + " balance_after," + RECHARGE_GIFTS + " original_gift_count" : "")
-                    + " FROM outbox_event e CROSS JOIN " + from
+                    + " FROM outbox_event e CROSS JOIN " + factFrom
                     + " WHERE e.outbox_event_id=? AND " + relation() + " FOR SHARE";
         }
 

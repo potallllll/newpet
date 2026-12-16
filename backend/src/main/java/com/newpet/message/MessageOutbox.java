@@ -91,22 +91,15 @@ public class MessageOutbox {
             finish(lease);
             return;
         }
-        if ("boarding.checked_in".equals(type)) {
-            // Cart writes lock the platform identity before the store-customer row. The
-            // projection must do the same. Only u is locked here; the nested lookup is
-            // a non-authoritative hint, never a destination or an authorization decision.
-            db.rows("""
-                    SELECT u.platform_user_id FROM platform_user u
-                    WHERE u.platform_user_id=(
-                      SELECT c.platform_user_id FROM outbox_event e
-                      JOIN boarding_stay b ON b.store_id=e.store_id AND b.boarding_id=CAST(e.subject_id AS UNSIGNED)
-                        AND CAST(b.boarding_id AS CHAR)=e.subject_id
-                      JOIN store_customer c ON c.store_id=b.store_id AND c.customer_id=b.customer_id
-                      WHERE e.outbox_event_id=?)
-                    FOR SHARE OF u
-                    """, lease.id());
+        // Customer creation and cart/order writes lock platform_user before store_customer.
+        // Use that order for every source, not just boarding check-in. The identity hint
+        // may change before the authoritative locking recheck; never trust it alone.
+        var identity = db.rows(notice.source().lockRecipientSql(), lease.id()).stream().findFirst().orElse(Map.of());
+        if (notice.source() == NoticeCatalog.Source.RECHARGE) {
+            // Wallet writes consistently lock customer -> wallet. The projection must
+            // not hold a wallet/ledger row while waiting for that same customer.
+            db.rows(notice.source().lockWalletCustomerSql(), lease.id());
         }
-        // Keep the complete locking recheck of the original fact, current binding and pet owner.
         var facts = db.rows(notice.source().factSql(), lease.id());
         if (facts.isEmpty()) {
             // No authorized underlying fact (e.g. internal care carrying a forged notify flag).
@@ -115,14 +108,19 @@ public class MessageOutbox {
             return;
         }
         var fact = facts.getFirst();
+        var recipient = fact.get("recipient");
+        if (recipient != null && !recipient.equals(identity.get("user_id"))) {
+            // The binding changed before the locking reread. Reconsider the original event
+            // later; acquiring a second identity here would reverse the lock order again.
+            waitForBinding(lease, true);
+            return;
+        }
         if ("appointment.create".equals(type))
             projectStaffAppointment(lease, event.get("store_id").toString(), fact.get("target_id"));
-        if (fact.get("recipient") == null) {
+        if (recipient == null || !"active".equals(identity.get("account_status"))) {
             // No safe binding yet. Keep the original outbox identity for later binding, never use
             // a phone lookup. Waiting for an identity is not a failed delivery.
-            guarded("UPDATE outbox_event SET delivery_state='pending',lease_token=NULL,lease_until=NULL,"
-                    + "attempt_count=attempt_count-1,next_attempt_at=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 1 HOUR)",
-                    lease);
+            waitForBinding(lease, false);
             return;
         }
         String store = event.get("store_id").toString();
@@ -136,7 +134,7 @@ public class MessageOutbox {
                   message_priority,visible_payload,created_at)
                 SELECT e.outbox_event_id,e.store_id,?,?,?, ?,e.created_at FROM outbox_event e WHERE e.outbox_event_id=?
                 ON DUPLICATE KEY UPDATE message_id=in_app_message.message_id
-                """, fact.get("recipient"), type, priority, db.encode(visible), lease.id());
+                """, recipient, type, priority, db.encode(visible), lease.id());
         finish(lease);
     }
 
@@ -153,6 +151,13 @@ public class MessageOutbox {
                 WHERE e.outbox_event_id=?
                 ON DUPLICATE KEY UPDATE message_id=in_app_message.message_id
                 """, NoticeCatalog.STAFF_APPOINTMENT_TYPE, notice.priority(), db.encode(visible), lease.id());
+    }
+
+    private void waitForBinding(Lease lease, boolean changed) {
+        String delay = changed ? "2 SECOND" : "1 HOUR";
+        guarded("UPDATE outbox_event SET delivery_state='pending',lease_token=NULL,lease_until=NULL,"
+                + "attempt_count=attempt_count-1,next_attempt_at=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL " + delay + ")",
+                lease);
     }
 
     private void finish(Lease lease) {
