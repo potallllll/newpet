@@ -1,7 +1,8 @@
+import {purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery,matchingOrderLines} from '../../../../shared/product-sales'
+import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -213,8 +214,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     const result=await api.call<S['CustomerOrder']>(route(s)+'/product-requests','POST',intent.body,intent.key)
     assertLive(s)
     const expected='items' in intent.body?intent.body.items:intent.expected
-    if(!isId(result?.order?.order_id) || result.order.store_id!==s.store || result.order.order_type!=='product' ||
-       result.order.customer_visible_status!=='pending' || !matchingOrderLines(result.items,expected))
+    if(!purchaseReceipt(result,s.store,expected))
       throw Error('购买需求回执与本次请求不一致，请核实上次提交。')
     forgetPending(intent,'submit')
     view.value='order';order.value=result;product.value=null;cart.value=null;lines.value=[];cartNote.value='';directNote.value=''
@@ -238,7 +238,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       const original=await deliver(s,intent)
       const latest=await api.call<S['CustomerOrder']>(route(s)+'/orders/'+original.order.order_id)
       assertLive(s)
-      if(latest?.order?.store_id!==s.store || latest.order.order_id!==original.order.order_id ||
+      if(!readableOrder(latest,s.store,original.order.order_id) ||
          latest.order.order_type!=='product')throw Error('请重新打开本店原单。')
       order.value=latest
     })
@@ -274,7 +274,11 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     if(saving.value)return
     openView('orders');orders.value=[]
     await run('read',true,async s=>{
-      orders.value=await listEvery<S['OrderListRow']>(api,s,route(s)+'/orders?order_type=product')
+      const rows=await listEvery<S['OrderListRow']>(api,s,route(s)+'/orders?order_type=product')
+      assertLive(s)
+      if(!rows.every(r=>readableOrderRow(r,s.store)&&r.order_type==='product')||new Set(rows.map(r=>r.order_id)).size!==rows.length)
+        throw Error('暂时无法核对本店商品订单，请重试。')
+      orders.value=rows
     })
   }
   async function openOrder(id:string){
@@ -283,7 +287,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     await run('read',true,async s=>{
       const row=await api.call<S['CustomerOrder']>(route(s)+'/orders/'+id)
       assertLive(s)
-      if(row.order.order_type!=='product')throw new Error('此订单不是商品订单。')
+      if(!readableOrder(row,s.store,id)||row.order.order_type!=='product')throw Error('请重新打开本店原商品订单。')
       order.value=row
     })
   }

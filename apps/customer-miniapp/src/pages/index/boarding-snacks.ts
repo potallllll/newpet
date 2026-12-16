@@ -1,7 +1,8 @@
+import {purchaseReceipt} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery,matchingOrderLines} from '../../../../shared/product-sales'
+import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
 import type {Miniapp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -100,8 +101,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
     assertLive(s)
     const result=await api.call<S['CustomerOrder']>(customerPath(s)+'/boardings/'+s.id+'/product-requests','POST',p.body,p.key)
     assertLive(s)
-    if(!isId(result?.order?.order_id) || result.order.store_id!==s.store || result.order.order_type!=='product'||
-       result.order.customer_visible_status!=='pending'||!matchingOrderLines(result.items,'items' in p.body?p.body.items:p.expected))
+    if(!purchaseReceipt(result,s.store,'items' in p.body?p.body.items:p.expected))
       throw new Error('未收到匹配的原单回执，请核实。')
     forget(s,p);receipt.value=result;cart.value=null;selected.value=[];note.value='';mode.value=''
     message.value=first?'已提交，待门店确认':'已核实原购买需求'

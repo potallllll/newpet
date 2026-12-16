@@ -1,6 +1,8 @@
 import type {miniapp} from './k2'
 
-export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) && (id.length<20 || id<='18446744073709551615')
+import {isId} from './wire-values'
+export {isId} from './wire-values'
+
 // Versions are decimal strings and can exceed Number.MAX_SAFE_INTEGER on the device.
 export function oneVersionAfter(old:unknown,current:unknown){
   if(!isId(old)||!isId(current))return false

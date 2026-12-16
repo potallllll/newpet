@@ -189,6 +189,7 @@
       <view v-if="shop" class="card">
         <view class="heading">我的订单</view>
         <button class="secondary" @click="loadBills()">查看本店订单</button>
+        <text v-if="billListError" class="notice">{{billListError}}</text>
         <view v-if="billsLoaded && !billRows.length">暂无订单</view>
         <button v-for="row in billRows" :key="row.order_id" class="secondary" @click="openBill(row.store_id,row.order_id)">
           {{displayTime(row.created_at)}} · {{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}
@@ -236,6 +237,8 @@ import CustomerHistory from './CustomerHistory.vue'
 import ServicePhotos from './ServicePhotos.vue'
 import {isId,isWashResult} from './service-photos'
 import type {PhotoScope,PhotoSlot} from './service-photos'
+import {readableOrder,readableOrderRow} from './customer-records'
+import {customerRecordList} from './customer-record-list'
 import {customerHistory} from './consumption-history'
 import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
@@ -258,10 +261,12 @@ const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
 const linkedServices=ref<string[]>([])
 const ownResult=ref<S['CustomerService']|null>(null)
 const resultStore=ref('')
-const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][]>([])
+const ownBill=ref<S['CustomerOrder']|null>(null)
 const billServices=ref<string[]>([])
-const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const currentStore=()=>shop.value?.store_id || ''
+const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/customer/stores/'+store+'/orders',
+  readableOrderRow,r=>r.order_id,'订单')
+const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
@@ -293,45 +298,37 @@ const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',
 const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
 const inbox=messageInbox(api,currentStore,async (t,current)=>{
   if(t.store_id!==currentStore())return false
-  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id),'own-stay',current)
-  if(t.kind==='order'){await openBill(t.store_id,t.order_id);return focusOpened(ownBill.value?.order.order_id===t.order_id && ownBill.value.order.store_id===t.store_id,'own-bill',current)}
+  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id,current),'own-stay',
+    ()=>current()&&ownStay.value?.boarding_id===t.boarding_id)
+  if(t.kind==='order')return focusOpened(await openBill(t.store_id,t.order_id,current),'own-bill',
+    ()=>current()&&ownBill.value?.order.order_id===t.order_id)
   if(t.kind==='service'){await readService(t.store_id,t.service_record_id);return focusOpened(ownResult.value?.service_record_id===t.service_record_id && resultStore.value===t.store_id,'own-service',current)}
   return focusOpened(!!await readBack(t.appointment_id),'own-appointment',current)
 })
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
-let listRequest=0,billRequest=0,fromHistory=false
+let billRequest=0,fromHistory=false
 const history=customerHistory(api,currentStore,async(store,id,current)=>{
-  const opened=await openBill(store,id,current)
-  return focusOpened(opened===true,'own-bill',current)
+  const opened=await openBill(store,id,current,true)
+  return focusOpened(opened,'own-bill',()=>current()&&ownBill.value?.order.order_id===id)
 },()=>{if(fromHistory){billRequest++;fromHistory=false;ownBill.value=null;billServices.value=[]}})
 function clearBills(){
-  listRequest++;billRequest++;ownBill.value=null;billServices.value=[];billRows.value=[];billCursor.value=null;billsLoaded.value=false
+  bills.reset();billRequest++;fromHistory=false;ownBill.value=null;billServices.value=[]
 }
-async function loadBills(more=false){
-  const store=shop.value?.store_id,user=context.value?.platform_user_id
-  if(!store || !user || (more && !billCursor.value))return
-  const seq=++listRequest
-  try{
-    const query=more?'?cursor='+encodeURIComponent(billCursor.value!):''
-    const data=await api.call<S['CustomerOrderList']>('/customer/stores/'+store+'/orders'+query)
-    if(seq!==listRequest || shop.value?.store_id!==store || context.value?.platform_user_id!==user)return
-    billRows.value=more?[...billRows.value,...data.items]:data.items;billCursor.value=data.next_cursor;billsLoaded.value=true
-  }catch(e){if(seq===listRequest)error.value=(e as Error).message}
-}
-async function openBill(store:string,id:string,historyCurrent?:()=>boolean){
-  if(historyCurrent && (!historyCurrent() || currentStore()!==store))return false
-  const seq=++billRequest,user=context.value?.platform_user_id
-  fromHistory=!!historyCurrent
-  if(!user || !store)return false
-  ownBill.value=null;billServices.value=[]
+async function openBill(store:string,id:string,current:()=>boolean=()=>true,historyLink=false){
+  const viewer=context.value
+  if(!current()||phase.value!=='ready'||!isId(viewer?.platform_user_id)||!isId(store)||currentStore()!==store||!isId(id))return false
+  const seq=++billRequest
+  fromHistory=historyLink;ownBill.value=null;billServices.value=[]
+  if(!historyLink)error.value=''
+  const active=()=>seq===billRequest&&context.value===viewer&&phase.value==='ready'&&currentStore()===store&&current()
   try{
     const prefix='/customer/stores/'+store
     const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
-    if(seq===billRequest && context.value?.platform_user_id===user && (!historyCurrent || (historyCurrent() && currentStore()===store && data?.order?.store_id===store && data.order.order_id===id))){
-      ownBill.value=data;billServices.value=ids;return true
-    }
-  }catch(e){if(seq===billRequest && !historyCurrent)error.value=(e as Error).message}
+    if(!active())return false
+    if(!readableOrder(data,store,id))throw Error('Unexpected order')
+    ownBill.value=data;billServices.value=ids;return true
+  }catch{if(active()&&!historyLink)error.value='暂时无法核对这笔原订单，请重试。'}
   return false
 }
 const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'服务异常，已终止',interrupted:'服务异常，已终止'}
@@ -385,8 +382,8 @@ async function acknowledgeResult(){
   const path='/customer/stores/'+store+'/service-records/'+row.service_record_id+'/viewed'
   const body={service_result_version:row.service_result_version}
   try{
-    await api.call<S['Ack']>(path,'POST',body,viewAckKey([path,body]))
-    if(seq===serviceRead)viewAckFailed.value=false
+    const reply=await api.call<S['Ack']>(path,'POST',body,viewAckKey([path,body]))
+    if(seq===serviceRead)viewAckFailed.value=reply?.acknowledged!==true
   }catch(e){if(seq===serviceRead)viewAckFailed.value=true}
 }
 async function readService(store:string,id:string,forAlbumPet?:string){
