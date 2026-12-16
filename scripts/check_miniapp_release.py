@@ -12,12 +12,27 @@ ROLES = ("customer", "staff")
 APPID = re.compile(r"wx[0-9a-f]{16}", re.ASCII)
 
 
+# Never accept built-in fixtures as production identities, even if a protected
+# policy accidentally repeats them. Keep in sync with package_server_test.py.
+SYNTHETIC_APPIDS = frozenset({
+    "wx0000000000000001", "wx0000000000000002", "wx0000000000000003",
+    "wx7100000000000011", "wx7200000000000022",
+})
+
+
 class GateError(ValueError):
     pass
 
 
+def unique_object(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise GateError("ambiguous JSON key")
+    return result
+
+
 def read_object(path):
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     if not isinstance(value, dict):
         raise GateError("release inputs must be JSON objects")
     return value
@@ -43,7 +58,22 @@ def inspect_artifact(root):
         if entry.name.lower() == "project.private.config.json":
             raise GateError("compiled artifact contains a private project override")
     project = read_object(root / "project.config.json")
-    read_object(root / "app.json")
+    settings = project.get("setting")
+    if not isinstance(settings, dict) or settings.get("urlCheck") is not True:
+        raise GateError("WeChat domain verification must be enabled")
+    if project.get("miniprogramRoot", "./") not in ("", ".", "./"):
+        raise GateError("the compiled project must use the checked root")
+    app = read_object(root / "app.json")
+    pages = app.get("pages")
+    if (not isinstance(pages, list) or not pages or any(
+            not isinstance(page, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*", page)
+            for page in pages) or len(set(pages)) != len(pages)
+            or app.get("entryPagePath", pages[0]) not in pages):
+        raise GateError("missing or invalid WeChat page registration")
+    for file in ["app.js", *(page + ext for page in pages for ext in (".js", ".wxml"))]:
+        target = root / file
+        if not target.is_file() or not target.read_bytes().strip():
+            raise GateError("missing or empty compiled WeChat entry")
 
     manifest = []
     for entry in entries:
@@ -59,7 +89,7 @@ def inspect_artifact(root):
 
 def check_release(mode, customer_artifact, staff_artifact, release_policy, backend_effective,
                   phase, approved_receipt):
-    if mode != "release":
+    if mode != "release" or phase not in ("build", "upload"):
         raise GateError("upload gate requires release mode")
     policy = read_object(release_policy)
     backend = read_object(backend_effective)
@@ -74,7 +104,7 @@ def check_release(mode, customer_artifact, staff_artifact, release_policy, backe
     ):
         raise GateError("protected policy must list known real test AppIDs")
     registered = read_object(Path(__file__).resolve().parents[1] / "infra/wechat/development-appids.json")["known_test_appids"]
-    if set(official.values()) & (set(test_ids) | set(registered)):
+    if set(official.values()) & (set(test_ids) | set(registered) | SYNTHETIC_APPIDS):
         raise GateError("protected policy allows a known test AppID")
     if appid_pair(backend.get("appids"), "effective backend") != official:
         raise GateError("effective backend role mapping differs from the protected production policy")
