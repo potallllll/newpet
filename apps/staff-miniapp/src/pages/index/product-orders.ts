@@ -1,7 +1,7 @@
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,rejectedWrite,displayTime} from '../../../../shared/k2'
-import {assertLive,compareId,compareTimestamp,integer,isId,listEvery,matchingOrderLines,staffScope} from '../../../../shared/product-sales'
+import {assertLive,checkCatalogue,compareId,compareTimestamp,integer,isId,listEvery,matchingOrderLines,oneVersionAfter,staffScope} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 
@@ -31,6 +31,37 @@ const byCreated=(a:StaffOrder,b:StaffOrder)=>compareTimestamp(a.order.created_at
 const byDue=(a:StaffOrder,b:StaffOrder)=>{
   const x=a.order_hold_expires_at,y=b.order_hold_expires_at
   return (x&&y?compareTimestamp(x,y):Number(!x)-Number(!y)) || compareId(a.order.order_id,b.order.order_id)
+}
+
+type Change=S['AmountVersion']|S['ConfirmProductRequest']|S['ProductRequestEdit']
+function matchesChange(source:StaffOrder,body:Change,result:StaffOrder){
+  if(result.order.order_id!==source.order.order_id||result.customer_id!==source.customer_id||
+    !source.items.length||result.items.length!==source.items.length)return false
+  const lines=new Map(result.items.map(x=>[x.order_item_id,x]))
+  const proposed='items' in body?new Map(body.items.map(x=>[x.order_item_id,x.confirmed_quantity])):null
+  let unchanged=true
+  for(const previous of source.items){
+    const line=lines.get(previous.order_item_id)
+    if(!line||line.sku_id!==previous.sku_id||line.requested_quantity!==previous.requested_quantity)return false
+    if(!proposed)continue
+    const requested=proposed.get(previous.order_item_id)
+    if(requested===undefined||(line.confirmed_quantity??line.requested_quantity)!==requested)return false
+    if(requested!==(previous.confirmed_quantity??previous.requested_quantity))unchanged=false
+  }
+  const confirm='order_performance_staff_id' in body
+  if(confirm&&(result.order_performance_staff_id!==body.order_performance_staff_id||
+    result.items.some(x=>x.confirmed_quantity===null)))return false
+  const cancelled=!proposed||[...proposed.values()].every(x=>x===0)
+  if(active(result)!==(cancelled?'cancelled':confirm?'pending_settlement':active(source)))return false
+  if(!cancelled&&'final_receivable_amount' in body){
+    if(result.order.final_receivable_amount!==body.final_receivable_amount)return false
+    if(source.order.final_receivable_amount!==body.final_receivable_amount)unchanged=false
+  }
+  // An unchanged edit preserves its version (NOOP). Cancellation,
+  // confirmation and edits with new amounts/quantities must advance it.
+  return !cancelled&&!confirm&&unchanged
+    ? result.order_amount_version===source.order_amount_version
+    : oneVersionAfter(source.order_amount_version,result.order_amount_version)
 }
 
 export function staffProductOrders(api:Miniapp){
@@ -114,11 +145,24 @@ export function staffProductOrders(api:Miniapp){
     finally{if(s.ok())flag.value=false}
   }
   async function read<T>(s:Stamp,path:string){assertLive(s);const row=await api.call<T>(path);assertLive(s);return row}
-  async function write<T>(s:OrderScope,key:ReturnType<typeof actionKey>,path:string,method:'POST'|'PATCH',body:object){
+  function validOrder(row:StaffOrder){
+    const store=api.context.value?.staff_context?.store_id
+    return isId(store)&&row?.order?.store_id===store&&row.order.order_type==='product'&&
+      isId(row.order.order_id)&&isId(row.order_amount_version)&&(row.customer_id===null||isId(row.customer_id))&&
+      Array.isArray(row.items)&&row.items.every(x=>isId(x?.order_item_id)&&isId(x.sku_id)&&
+        typeof x.item_name==='string'&&Number.isInteger(x.requested_quantity)&&x.requested_quantity>0&&
+        (x.confirmed_quantity===null||Number.isInteger(x.confirmed_quantity)&&x.confirmed_quantity>=0&&x.confirmed_quantity<=x.requested_quantity))&&
+      new Set(row.items.map(x=>x.order_item_id)).size===row.items.length&&
+      Array.isArray(row.settlements)&&row.settlements.every(x=>x?.order_id===row.order.order_id)
+  }
+  async function write(s:OrderScope,key:ReturnType<typeof actionKey>,path:string,method:'POST'|'PATCH',body:Change,source:StaffOrder){
     assertLive(s)
     const sig=[s.owner,path,body]
-    const row=await api.call<T>(path,method,body,key(sig))
-    assertLive(s);key(sig,true)
+    const row=await api.call<StaffOrder>(path,method,body,key(sig))
+    assertLive(s)
+    if(!validOrder(row)||!matchesChange(source,body,row))
+      throw Error('商品单回执与原请求不一致，请保持原内容重试并核实原单。')
+    key(sig,true)
     return row
   }
   async function send<T>(s:OrderScope,intent:Intent,path:string,fresh=false){
@@ -149,8 +193,12 @@ export function staffProductOrders(api:Miniapp){
   }
   async function fillQueue(s:Stamp){
     const id=selectedCustomer.value?.customer_id
-    rows.value=await listEvery<StaffOrderRead>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
-    loaded.value=true
+    const queue=await listEvery<StaffOrderRead>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
+    assertLive(s)
+    if(!queue.every(row=>validOrder(row)&&(!id||row.customer_id===id))||
+      new Set(queue.map(row=>row.order.order_id)).size!==queue.length)
+      throw Error('商品单列表与当前门店或顾客不一致，请刷新。')
+    rows.value=queue;loaded.value=true
   }
   async function load(){
     if(saving.value)return
@@ -183,14 +231,17 @@ export function staffProductOrders(api:Miniapp){
     if(view.value==='queue')await load()
   }
   function syncOrder(row:StaffOrder){
-    if(row.order.order_type!=='product'||row.order.store_id!==api.context.value?.staff_context?.store_id)return
+    if(!validOrder(row))return
     if(order.value?.order.order_id===row.order.order_id)order.value=row
     if('business_scenario' in row && rows.value.some(x=>x.order.order_id===row.order.order_id))
       rows.value=rows.value.map(x=>x.order.order_id===row.order.order_id?row as StaffOrderRead:x)
   }
   async function getOrder(s:Stamp,id:string){
     const row=await read<StaffOrderRead>(s,'/staff/orders/'+id)
-    if(row.order.order_type!=='product')throw new Error('此原单不是商品需求单。')
+    const previous=order.value
+    if(!validOrder(row)||row.order.order_id!==id||previous&&
+      (row.customer_id!==previous.customer_id||compareId(row.order_amount_version,previous.order_amount_version)<0))
+      throw new Error('商品原单与当前门店、单号或金额版本不一致。')
     order.value=row;syncOrder(row)
   }
   async function openOrder(id:string){
@@ -253,11 +304,11 @@ export function staffProductOrders(api:Miniapp){
         if(!items.some(x=>x.confirmed_quantity>0))throw new Error('确认至少需保留一项商品；整单不要，请取消原单。')
         if(!attribution.value.some(x=>x.id===f.staff))throw new Error('请明确选择一位本店有效归属员工。')
         const body:S['ConfirmProductRequest']={...rest,order_performance_staff_id:f.staff,final_receivable_amount:amount!}
-        const result=await write<StaffOrder>(s,confirmKey,path+'/confirm','POST',body)
+        const result=await write(s,confirmKey,path+'/confirm','POST',body,row)
         await success(s,result,'已确认并预占商品。未登记收款，尚未出库。')
       }else{
         const body:S['ProductRequestEdit']={...rest,...(amount?{final_receivable_amount:amount}:{})}
-        const result=await write<StaffOrder>(s,editKey,path+'/items','PATCH',body)
+        const result=await write(s,editKey,path+'/items','PATCH',body,row)
         await success(s,result,result.order.customer_visible_status==='cancelled'?'全部数量归零，原单已取消。':
           result.order.customer_visible_status==='pending'?'原需求已更新，尚未确认或预占。':'原单已更新，保留截止不延长。')
       }
@@ -269,7 +320,7 @@ export function staffProductOrders(api:Miniapp){
     await run('write',async s=>{
       const row=order.value;if(!row||!['pending','pending_settlement'].includes(active(row)))return
       const body:S['AmountVersion']={order_amount_version:row.order_amount_version,audit_reason:cancelReason.value.trim()||null}
-      const result=await write<StaffOrder>(s,cancelKey,base+'/'+row.order.order_id+'/cancel','POST',body)
+      const result=await write(s,cancelKey,base+'/'+row.order.order_id+'/cancel','POST',body,row)
       await success(s,result,'原单已取消，未成交预占已释放。')
     })
   }
@@ -278,7 +329,10 @@ export function staffProductOrders(api:Miniapp){
     if(saving.value)return
     go('counter');phone.value='';customers.value=[];searched.value=false;selectedCustomer.value=null
     counterLines.value=[];counterAmount.value='';productChoices.value=[]
-    await run('read',async s=>{productChoices.value=await listEvery<Product>(api,s,'/staff/products?product_enabled=true')})
+    await run('read',async s=>{
+      const choices=await listEvery<Product>(api,s,'/staff/products?product_enabled=true')
+      assertLive(s);checkCatalogue(choices);productChoices.value=choices
+    })
   }
   function addCounterSku(id:string){
     if(busy.value||counterLines.value.length>=100||counterLines.value.some(x=>x.id===id))return

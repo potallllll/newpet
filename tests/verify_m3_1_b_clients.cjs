@@ -125,6 +125,127 @@ function hold(match){
   },release,close(){release();global.uni.request=original}}
 }
 
+// Run on both real page controllers, but isolate these mismatched HTTP 200
+// projections from the live HTTP flows below. No synthetic write leaves this bridge.
+async function verifyProductBindings(p,w){
+  const original=uni.request,failures=[]
+  const item={order_item_id:'190',pet_id:null,service_item_id:null,sku_id:'42',item_name:'模拟商品',
+    requested_quantity:2,confirmed_quantity:null,item_original_unit_price:'3.00',item_original_amount:null}
+  const order={order_type:'product',order_id:'185',store_id:STORE,customer_visible_status:'pending',
+    payment_status:'unpaid',original_receivable_amount:null,final_receivable_amount:null,paid_amount:'0.00',
+    refund_amount:'0.00',created_at:'2026-01-01T08:00:00Z'}
+  const current={order,customer_id:'112',order_amount_version:'99',order_performance_staff_id:null,
+    items:[item],settlements:[],service_record_ids:[],boarding_ids:[],order_hold_expires_at:null}
+  const read={...current,business_scenario:'normal'}
+  const changed={...current,order_amount_version:'100',order:{...order,customer_visible_status:'cancelled'}}
+  const product={product_id:'41',sku_id:'42',product_category_id:'43',product_name:'模拟商品',
+    sku_spec_values:null,sale_price:'3.00',inventory_status:'available',product_image_refs:[],
+    product_description:null,is_recommended:false,boarding_feed_enabled:false}
+  let row=read,reply,listing,detail=product,unexpected=0
+  const keys=[],editedKeys=[],confirmKeys=[]
+  const cartItem={cart_item_id:'71',sku_id:'42',cart_quantity:1}
+  const validCart={cart_id:'70',row_version:'72',items:[cartItem],cart_note:null}
+  let cart=validCart
+  const expect=(ok,description)=>{if(!ok)failures.push(description)}
+  const ok=data=>({statusCode:200,header:{},data:{data:structuredClone(data)}})
+  try{
+    uni.request=async req=>{
+      const route=new URL(req.url).pathname.slice('/api/v1'.length)
+      if(req.method==='GET'){
+        if(route==='/customer/stores/'+STORE+'/cart')return ok(cart)
+        if(route==='/owner/staff')return ok({items:[],next_cursor:null})
+        if(route===PUBLIC+'/41')return ok(detail)
+        if(route===PUBLIC||route===staffPath)return ok(listing)
+        if(route===staffPath+'/185')return ok(row)
+      }
+      if(req.method==='POST'&&route==='/staff/product-orders/185/cancel'){
+        keys.push(req.header['Idempotency-Key'])
+        return ok(reply)
+      }
+      if(req.method==='POST'&&route==='/staff/product-orders/185/items'&&req.header['X-HTTP-Method-Override']==='PATCH'){
+        editedKeys.push(req.header['Idempotency-Key']);return ok(reply)
+      }
+      if(req.method==='POST'&&route==='/staff/product-orders/185/confirm'){
+        confirmKeys.push(req.header['Idempotency-Key']);return ok(reply)
+      }
+      unexpected++
+      throw Error('unexpected request in product binding fixture')
+    }
+    for(const bad of [{...product,product_id:'42'},{...product,sku_id:null}]){
+      detail=bad;await p.openProduct('41')
+      expect(!p.product.value&&!p.loaded.value&&!!p.error.value,'wrong or unusable product')
+    }
+    detail=product;await p.openProduct('41')
+    expect(p.product.value?.sku_id==='42'&&!p.error.value,'separate product/SKU IDs accepted')
+    for(const page of [{items:[product]}, {items:[product],next_cursor:false},
+      {items:[product,product],next_cursor:null}]){
+      listing=page;await p.showProducts()
+      expect(!p.loaded.value&&!!p.error.value&&!p.catalog.value.length,'partial or duplicate product page')
+    }
+    listing={items:[product],next_cursor:null};await p.showProducts()
+    detail={...product,sku_id:'39'};await p.openProduct('41')
+    expect(!p.product.value&&!!p.error.value,'catalog SKU changed under same product')
+    for(const bad of [{...validCart,cart_id:null},{...validCart,row_version:null},
+        {...validCart,items:[cartItem,{...cartItem,cart_item_id:'75'}]},
+        {...validCart,items:[{...cartItem,cart_quantity:0}]}]){
+      cart=bad;await p.showCart()
+      expect(!p.cart.value&&!p.loaded.value&&!!p.error.value,'malformed cart blocked before overwrite')
+    }
+    cart=validCart;await p.showCart()
+    expect(p.loaded.value&&p.cart.value?.items.length===1&&!p.error.value,'valid cart')
+    const wrong={...read,order:{...order,order_id:'186'}}
+    for(const bad of [wrong,{...read,order:{...order,store_id:'7'}},{...read,items:null}]){
+      row=bad;await w.openOrder('185')
+      expect(!w.order.value&&!!w.error.value,'mismatched staff order blocked')
+    }
+    for(const bad of [[read,read],[{...read,order:{...order,store_id:'7'}}]]){
+      listing={items:bad,next_cursor:null};await w.load()
+      expect(!w.loaded.value&&!w.rows.value.length&&!!w.error.value,'unsafe staff order queue rejected as a whole')
+    }
+    row=read
+    for(const bad of [{...changed,order:{...changed.order,order_id:'186'}},current,
+        {...changed,order_amount_version:'99'},{...changed,customer_id:'113'}]){
+      await w.openOrder('185')
+      reply=bad;await w.cancelOrder()
+      expect(w.order.value?.order.order_id==='185'&&!!w.error.value&&!w.notice.value,'unconfirmed cancel must not report success')
+    }
+    row=wrong;reply=changed;await w.cancelOrder()
+    expect(keys.length===5&&!!keys[0]&&new Set(keys).size===1,'uncertain cancel must preserve the original key')
+    expect(w.order.value?.order.order_id==='185'&&w.order.value.order.customer_visible_status==='cancelled'&&
+      !!w.notice.value&&!!w.error.value,'late incorrect readback must not replace the accepted receipt')
+    const edited={...current,order_amount_version:'100',items:[{...item,confirmed_quantity:1}]}
+    row=read;await w.openOrder('185');w.beginEdit();w.edit.value.items[0].quantity='1'
+    for(const bad of [current,{...edited,items:[item]},{...edited,items:[{...edited.items[0],sku_id:'43'}]}]){
+      reply=bad;await w.saveEdit()
+      expect(w.edit.value&&!!w.error.value&&!w.notice.value,'uncertain edit retains input')
+    }
+    reply=edited;await w.saveEdit()
+    expect(editedKeys.length===4&&!!editedKeys[0]&&new Set(editedKeys).size===1&&
+      !!w.notice.value&&!!w.error.value&&w.order.value?.order_amount_version==='100','stale edit readback cannot replace verified mutation')
+    row={...edited,business_scenario:'normal'};await w.openOrder('185');w.beginEdit()
+    reply=edited;await w.saveEdit()
+    expect(!w.error.value&&!!w.notice.value&&!w.edit.value,'unchanged edit accepts NOOP version')
+    async function confirm(){
+      await w.openOrder('185');await w.beginConfirm()
+      w.edit.value.staff=w.attribution.value[0].id;w.edit.value.amount='3.00'
+    }
+    await confirm()
+    const confirmed={...edited,order_amount_version:'101',order_performance_staff_id:w.edit.value.staff,
+      order:{...order,customer_visible_status:'pending_settlement',original_receivable_amount:'3.00',final_receivable_amount:'3.00'}}
+    for(const bad of [{...confirmed,order_performance_staff_id:'555'},{...confirmed,order:{...confirmed.order,final_receivable_amount:'5.00'}}]){
+      reply=bad;await w.confirm()
+      expect(!!w.error.value&&!w.notice.value&&w.edit.value,'wrong attribution or amount cannot confirm')
+      if(!w.edit.value)await confirm()
+    }
+    row={...confirmed,business_scenario:'normal'};reply=confirmed;await w.confirm()
+    expect(!w.error.value&&!!w.notice.value&&!w.edit.value&&confirmKeys.length===3&&
+      !!confirmKeys[0]&&new Set(confirmKeys).size===1,'confirmation retains original key through verification')
+    expect(!unexpected,'unexpected product request')
+  }finally{uni.request=original;p.close();w.reset()}
+  assert.deepEqual(failures,[])
+  console.log('PASS product/SKU, cart, queue, detail, confirm/edit/cancel receipts and unchanged edit replay')
+}
+
 async function run(){
   const cust=await mount('customer'),staff=await mount('staff')
   const c=cust.page,s=staff.page
@@ -141,6 +262,7 @@ async function run(){
   const productPage=()=>panel('customer','CustomerProducts',c.products)
   const staffPage=()=>panel('staff','StaffProductOrders',s.productOrders)
   const p=c.products,w=s.productOrders
+  await verifyProductBindings(p,w)
   await c.showProducts();check(p)
   assert.deepEqual(new Set(p.catalog.value.map(p=>p.product_name)),new Set(['M31B Vue freezer','M31B Vue companion']))
   const frozen=p.catalog.value.find(x=>x.product_name==='M31B Vue freezer')

@@ -62,6 +62,20 @@ export function readableStay(row:unknown):row is S['CustomerBoarding']{
     new Set(row.care_timeline.map(c=>c.boarding_event_id)).size===row.care_timeline.length
 }
 
+// Only the server's empty cart can omit the version. An incomplete
+// populated cart must never become an unconditional whole-cart PUT.
+export function checkCart(row:S['Cart']){
+  const items=row?.items
+  if(!Array.isArray(items)||items.length>100||
+    !(isId(row.cart_id)&&isId(row.row_version)||
+      row.cart_id===null&&row.row_version===null&&items.length===0&&row.cart_note===null)||
+    row.cart_note!==null&&typeof row.cart_note!=='string'||
+    !items.every(x=>isId(x?.cart_item_id)&&isId(x.sku_id)&&Number.isInteger(x.cart_quantity)&&
+      x.cart_quantity>=1&&x.cart_quantity<=2147483647)||
+    new Set(items.map(x=>x.cart_item_id)).size!==items.length||new Set(items.map(x=>x.sku_id)).size!==items.length)
+    throw Error('购物车信息不完整，请重新打开购物车。')
+}
+
 // Purchases receive a server-assigned order ID; reconcile the request by store,
 // order type and submitted SKU quantities before discarding the original key.
 export function purchaseReceipt(result:S['CustomerOrder'],store:string,expected?:S['ProductRequestLine'][]){

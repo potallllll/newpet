@@ -36,7 +36,7 @@ uni.request=async r=>{
     if(p==='/stores')return ok(page([store]))
     if(p==='/stores/41')return ok(store)
     if(p.endsWith('/business-hours'))return ok({store_business_hours:[],store_temporary_closures:[]})
-    if(p.endsWith('/products'))return ok(page([{sku_id:'68',boarding_feed_enabled:true,inventory_status:'available'}]))
+    if(p.endsWith('/products'))return ok(page([{product_id:'67',sku_id:'68',boarding_feed_enabled:true,inventory_status:'available'}]))
     if(p.endsWith('/appointment-services'))return ok(page([]))
     if(p==='/customer/pets')return ok(page([{pet_id:'3',pet_name:'测试宠物'}]))
     if(p==='/messages')return ok(page(messages))
@@ -132,9 +132,39 @@ async function run(){
   record={...stay,boarding_status:'boarding',actual_checkout_at:null,boarding_billable_nights:null}
   check(await b.open('21')&&c.snacks.mayStart.value,'in-store stay, nullable nights and actual checkout')
   const snack=c.snacks
+  const realRequest=uni.request
+  try{
+    let badList=false
+    const good={product_id:'67',sku_id:'68',boarding_feed_enabled:true,inventory_status:'available'}
+    const line={cart_item_id:'72',sku_id:'68',cart_quantity:1}
+    uni.request=async req=>{
+      const path=new URL(req.url).pathname
+      if(req.method==='GET'&&path.endsWith('/products'))return ok(page(badList?[good,good]:[good]))
+      if(req.method==='GET'&&path.endsWith('/cart'))
+        return ok({cart_id:'71',row_version:'2',cart_note:null,items:[line,{...line,cart_item_id:'73'}]})
+      return realRequest(req)
+    }
+    await snack.start('cart')
+    check(!snack.cartReady.value&&!snack.cart.value&&!!snack.error.value,'duplicate SKUs cannot enter snack cart review')
+    badList=true;await snack.start('direct')
+    check(!snack.catalogue.value.length&&!!snack.error.value,'duplicate products cannot be selected for a snack')
+  }finally{uni.request=realRequest}
   await snack.start('direct');snack.add('68')
   purchase={...productResult,items:[{...productResult.items[0],order_item_id:null}]};await snack.submit()
   check(!!snack.pending.value&&!snack.receipt.value,'malformed snack receipt retains the original attempt')
+  const get=uni.getStorageSync,priorKey=snack.pending.value?.key
+  try{
+    for(const mode of ['missing','unreadable','replaced']){
+      uni.getStorageSync=k=>{
+        if(!k.startsWith('newpet:boarding-snack:attempt:'))return get(k)
+        if(mode==='unreadable')throw Error('simulated storage failure')
+        return mode==='missing'?'':{...get(k),key:'k2-replaced'}
+      }
+      await snack.retry()
+      check(snack.pending.value?.key===priorKey&&!!snack.error.value&&purchases.length===3,
+        'unresolved snack attempt retained without a new POST: '+mode)
+    }
+  }finally{uni.getStorageSync=get}
   purchase=productResult;await snack.retry()
   const pair=purchases.filter(([p])=>p.endsWith('/boardings/21/product-requests'))
   check(!snack.pending.value&&snack.receipt.value?.order.order_id==='12'&&pair.length===2&&!!pair[0][1]&&

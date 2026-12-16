@@ -1,8 +1,8 @@
-import {purchaseReceipt} from './customer-records'
+import {checkCart,purchaseReceipt} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
+import {assertLive,checkCatalogue,integer,isId,listEvery} from '../../../../shared/product-sales'
 import type {Miniapp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -35,10 +35,13 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
   }
   function loadPending(){
     const who=scope()
-    pending.value=null
+    // Keep an unresolved intent in memory through an unreadable or stale
+    // storage read, but never carry it into another user's store or stay.
+    if(pending.value?.scope!==who)pending.value=null
     if(!who)return
     const p=uni.getStorageSync(keyFor(who)) as Pending|undefined
-    if(p && (p.scope!==who || p.boarding!==currentStay()?.boarding_id || typeof p.key!=='string' ||
+    if((pending.value&&p?.key!==pending.value.key)||
+       p && (p.scope!==who || p.boarding!==currentStay()?.boarding_id || typeof p.key!=='string' ||
              !/^k2-[a-z0-9-]+$/.test(p.key) || !p.body || typeof p.body!=='object'))
       throw new Error('待核实记录无法读取，请勿重复提交。')
     pending.value=p||null
@@ -47,8 +50,9 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
   function reset(){
     ++epoch;mode.value='';products.value=[];selected.value=[];note.value='';cart.value=null;receipt.value=null
     loading.value=false;sending.value=false;error.value='';message.value='';retryBlocked.value=false
-    try{recoveryIds.value=readIndex(accountStore());loadPending()}
-    catch(e){error.value=(e as Error).message;pending.value=null}
+    recoveryIds.value=[]
+    try{loadPending();recoveryIds.value=readIndex(accountStore())}
+    catch(e){error.value=(e as Error).message}
   }
   watch(scope,reset,{flush:'sync',immediate:true})
   watch(accountStore,who=>{try{recoveryIds.value=readIndex(who)}catch{recoveryIds.value=[]}},{flush:'sync'})
@@ -76,7 +80,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
     }catch{/* The pending receipt itself is already resolved. */}
   }
   async function readCart(s:Scope){
-    const data=await api.call<S['Cart']>(customerPath(s)+'/cart');assertLive(s);return data
+    const data=await api.call<S['Cart']>(customerPath(s)+'/cart');assertLive(s);checkCart(data);return data
   }
   async function start(which:'direct'|'cart'){
     if(!mayStart.value||busy.value||pending.value)return
@@ -87,7 +91,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
       const [rows,basket]=await Promise.all([
         listEvery<Product>(api,s,'/stores/'+s.store+'/products',true),
         which==='cart'?readCart(s):null])
-      if(s.ok()){products.value=rows;cart.value=basket;note.value=basket?.cart_note||''}
+      if(s.ok()){checkCatalogue(rows);products.value=rows;cart.value=basket;note.value=basket?.cart_note||''}
     }catch(e){if(s.ok())error.value=(e as Error).message}
     finally{if(s.ok())loading.value=false}
   }

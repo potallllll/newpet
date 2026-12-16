@@ -1,8 +1,8 @@
-import {purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
+import {checkCart,purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
+import {assertLive,checkCatalogue,integer,isId,listEvery,oneVersionAfter} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -52,8 +52,10 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     if(kind==='add'&&pendingAdd.value?.key===intent.key)pendingAdd.value=null
   }
   function confirmCart(row:S['Cart'],body:S['CartInput'],id?:string|null){
-    if(!isId(row?.cart_id) || !isId(row.row_version) || id && row.cart_id!==id ||
-       row.cart_note!==(body.cart_note??null) || !Array.isArray(row.items) || row.items.length!==body.items.length ||
+    checkCart(row)
+    if(!isId(row.cart_id) || id && row.cart_id!==id ||
+       body.row_version && row.row_version!==body.row_version && !oneVersionAfter(body.row_version,row.row_version) ||
+       row.cart_note!==(body.cart_note??null) || row.items.length!==body.items.length ||
        !body.items.every(x=>row.items.some(y=>x.sku_id===y.sku_id && x.cart_quantity===y.cart_quantity)))
       throw Error('购物车回执不完整，请先核对原请求。')
   }
@@ -101,7 +103,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       const args=[query.value.trim()?'q='+encodeURIComponent(query.value.trim()):'',
         category.value?'product_category_id='+encodeURIComponent(category.value):'',recommended.value?'recommended=true':''].filter(Boolean)
       const rows=await listEvery<Product>(api,s,publicRoute(s)+(args.length?'?'+args.join('&'):''),true)
-      remember(s,rows);catalog.value=rows
+      checkCatalogue(rows);remember(s,rows);catalog.value=rows
     })
   }
   async function openProduct(id:string){
@@ -109,6 +111,9 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     openView('product')
     await run('read',false,async s=>{
       const row=await api.call<Product>(publicRoute(s)+'/'+id,'GET',undefined,undefined,'')
+      const listed=catalog.value.find(item=>item.product_id===id)
+      if(row?.product_id!==id||!isId(row.sku_id)||listed&&row.sku_id!==listed.sku_id)
+        throw Error('商品详情与原商品不一致，请刷新本店商品。')
       remember(s,[row]);product.value=row
     })
   }
@@ -124,11 +129,12 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     cart.value=row;lines.value=row.items.map(x=>({sku_id:x.sku_id,quantity:String(x.cart_quantity)}));cartNote.value=row.cart_note||''
   }
   async function readCart(s:ProductScope){
-    assertLive(s);const row=await api.call<S['Cart']>(route(s)+'/cart');assertLive(s);return row
+    assertLive(s);const row=await api.call<S['Cart']>(route(s)+'/cart');assertLive(s);checkCart(row);return row
   }
   async function loadCart(s:ProductScope){
     const [row,publicRows]=await Promise.all([readCart(s),listEvery<Product>(api,s,publicRoute(s),true)])
     assertLive(s)
+    checkCatalogue(publicRows)
     // A current public catalogue, not stale item names/prices for products now off sale.
     lookup.value=Object.fromEntries(publicRows.map(p=>[p.sku_id,p]))
     acceptCart(s,row)
