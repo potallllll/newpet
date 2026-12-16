@@ -9,7 +9,8 @@
   "mp-weixin": {
     "appid": "YOUR_CUSTOMER_APPID",
     "setting": {
-      "urlCheck": true
+      "urlCheck": true,
+      "ignoreDevUnusedFiles": false
     },
     "usingComponents": true
   },

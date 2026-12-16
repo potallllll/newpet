@@ -11,6 +11,38 @@ const root = resolve(__dirname, '..')
 const read = file => fs.readFileSync(file, 'utf8')
 const prefix = name => createHash('sha256').update('pages/index/' + name + '.vue').digest('hex').slice(0, 8)
 
+const checkStartup = require('../apps/shared/check-wechat-startup.cjs')
+
+// Recheck exactly the emitted files and prove that a reverse import, including
+// one hidden behind a helper, fails. Only damage disposable copies of the pair.
+function checkStartupControls(dir) {
+  for (const [role, name] of [['customer', 'CustomerProducts'], ['staff', 'StaffProductOrders']]) {
+    const native = join(dir, role)
+    checkStartup(native)
+    const root = join(dirname(dir), 'negative-' + role)
+    fs.cpSync(native, root, { recursive: true })
+    const folder = join(root, 'pages/index')
+    const component = join(folder, name + '.js')
+    const body = read(component)
+    assert.match(body, /wx\.createComponent\(/)
+    fs.writeFileSync(component, 'require("./index.js");' + body)
+    assert.throws(() => checkStartup(root), /page\/app used as a module/)
+    fs.writeFileSync(component, "require('./helper');" + body)
+    assert.throws(() => checkStartup(root), /Missing WeChat dependency/)
+    const helper = join(folder, 'helper.js')
+    fs.writeFileSync(helper, "require('../index/index')")
+    assert.throws(() => checkStartup(root), /page\/app used as a module/)
+    fs.writeFileSync(helper, '// require("./index.js") is not an import')
+    checkStartup(root)
+    const styles = role === 'customer' ? [name] : [name, 'StaffStock']
+    for (const css of styles) {
+      const value = read(join(folder, css + '.wxss'))
+      assert.doesNotMatch(value, /(?:^|[\s,}>+~])button(?=[.:,{ >])/,
+        'WeChat custom components must use class selectors (' + css + ')')
+    }
+  }
+}
+
 function checkBindings(dir) {
   const customer = read(join(dir, 'customer/pages/index/index.wxml'))
   const ids = Array.from(customer.matchAll(/ u-i="([^"]+)"/g), m => m[1])
@@ -72,6 +104,7 @@ function build(parent, extra) {
   assert.equal(result.release_ready, false)
   assert.deepEqual(run('verify', '--sha256', result.pair_sha256), result)
   checkBindings(dir)
+  checkStartupControls(dir)
   return result
 }
 

@@ -23,7 +23,7 @@
         <view class="stock-title">{{categoryForm.id?'编辑分类':'新增分类'}}</view>
         <input v-model="categoryForm.name" :disabled="busy" maxlength="64" placeholder="分类名称"/>
         <input v-model="categoryForm.sort" :disabled="busy" placeholder="排序整数"/>
-        <view class="actions"><button :disabled="busy" @click="w.saveCategory()">保存分类</button>
+        <view class="actions"><button class="stock-primary" :disabled="busy" @click="w.saveCategory()">保存分类</button>
           <button class="secondary" :disabled="busy" @click="editingCategory=false">收起</button></view>
       </view>
     </template>
@@ -38,7 +38,7 @@
         <view class="stock-title">{{productForm.id?'编辑商品资料':'新增单 SKU 商品'}}</view>
         <text class="muted">{{productForm.id?'本表单不改变库存、预占和历史记录。':'新商品初始库存为 0，请在商品入库登记实际到货。'}}</text>
         <StockProductFields :form="productForm" :categories="categories" :disabled="busy"/>
-        <view class="actions"><button :disabled="busy" @click="w.saveProduct()">保存商品</button>
+        <view class="actions"><button class="stock-primary" :disabled="busy" @click="w.saveProduct()">保存商品</button>
           <button class="secondary" :disabled="busy" @click="editing=false">收起</button></view>
       </view>
       <text v-if="!busy && !visible.length && !error" class="muted">没有匹配的商品</text>
@@ -125,6 +125,6 @@ function lineName(row:Intake['items'][number]){if('new_product' in row)return ro
 <style scoped>
 .stock-title{font-size:34rpx;font-weight:600;margin:18rpx 0 12rpx}.stock-record{padding:18rpx 0;border-bottom:1rpx solid #dde8e1}
 .muted{color:#50675c;font-size:28rpx;display:block;padding:8rpx 0}.success{color:#1d5e43;margin:16rpx 0}
-.stock-nav,.actions{display:flex;flex-wrap:wrap;gap:8rpx}.stock-nav button,.actions button{margin:6rpx 0;flex:1 0 40%;font-size:28rpx}
+.stock-nav,.actions{display:flex;flex-wrap:wrap;gap:8rpx}.stock-nav .secondary,.actions .secondary,.actions .stock-primary{margin:6rpx 0;flex:1 0 40%;font-size:28rpx}
 .stock-form{background:#f6faf6;padding:16rpx;border-radius:14rpx;margin:16rpx 0}
 </style>

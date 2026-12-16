@@ -63,11 +63,11 @@ class Graph(unittest.TestCase):
         self.srcpage = self.app / "src/pages.json"
         title = TITLE["customer"]
         save_json(self.app / "src/manifest.json", {"name": title, "mp-weixin": {
-            "appid": IDS["placeholder"]["customer"], "setting": {"urlCheck": True}}})
+            "appid": IDS["placeholder"]["customer"], "setting": {"urlCheck": True, "ignoreDevUnusedFiles": False}}})
         self.page = {"path": "pages/index/index", "style": {"navigationBarTitleText": title}}
         save_json(self.srcpage, {"pages": [self.page]})
         save_json(self.project, {"appid": IDS["synthetic"]["customer"], "compileType": "miniprogram",
-                                 "projectname": title, "setting": {"urlCheck": True}})
+                                 "projectname": title, "setting": {"urlCheck": True, "ignoreDevUnusedFiles": False}})
         save_json(self.root / "app.json", {"pages": ["pages/index/index"]})
         (self.root / "app.js").write_text("/* fixture */", encoding="utf-8")
         save_json(self.home, {"navigationBarTitleText": title, "usingComponents": {
@@ -107,6 +107,12 @@ class Graph(unittest.TestCase):
     def test_string_urlcheck_is_not_a_boolean(self):
         self.modify(self.project, setting={"urlCheck": "true"})
         self.reject()
+
+    def test_pruning_cannot_be_enabled_omitted_or_stringified(self):
+        for patch in ({}, {"ignoreDevUnusedFiles": True}, {"ignoreDevUnusedFiles": "false"}):
+            with self.subTest(patch=patch):
+                self.modify(self.project, setting={"urlCheck": True, **patch})
+                self.reject()
 
     def test_compiled_route_omitted(self):
         save_json(self.srcpage, {"pages": [self.page, {"path": "pages/extra/index"}]})

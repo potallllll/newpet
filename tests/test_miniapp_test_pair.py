@@ -27,7 +27,7 @@ def write(path, obj):
 
 def make_project(path, role):
     write(path / "project.config.json", {"projectname": TITLE[role], "appid": SYNTHETIC[role],
-          "compileType": "miniprogram", "setting": {"urlCheck": True}})
+          "compileType": "miniprogram", "setting": {"urlCheck": True, "ignoreDevUnusedFiles": False}})
     write(path / "app.json", {"pages": ["pages/index/index"]})
     write(path / "app.js", "App({});")
     write(path / "common/vendor.js", "const api=" + json.dumps(pair.FIXTURE_API))

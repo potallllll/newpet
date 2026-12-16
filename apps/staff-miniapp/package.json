@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "uni build -p mp-weixin"
+    "build": "uni build -p mp-weixin && node ../shared/check-wechat-startup.cjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-alpha-5030820261124002",
