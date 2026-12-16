@@ -83,7 +83,78 @@ async function mountComponent(role,name,props){
   return {setup:bindings,unmount:()=>app.unmount()}
 }
 
+// Drive both actual Vue setup functions. A native phone callback may arrive
+// after confirmation, and device storage can fail independently of HTTP.
+async function nativeLoginRecovery(){
+  const original=global.uni,initial=new Map(storage),failures=[]
+  try{
+    for(const role of ['customer','staff']){
+      storage.clear()
+      const check=(ok,reason)=>{if(!ok)failures.push(role+': '+reason)}
+      const context={platform_user_id:'91',entry_mode:'customer',staff_context:null}
+      const session={state:'authenticated',token_type:'Bearer',access_token:'s'.repeat(43),context}
+      const ok=data=>({statusCode:200,header:{},data:{data}})
+      let fault='',bound=false,phones=0,wrongAuth=false
+      const keys=[]
+      global.uni={...original,
+        getStorageSync(k){if(fault==='read')throw Error('transient device fault');return storage.get(k)},
+        setStorageSync(k,v){if(fault==='write')throw Error('storage quota');storage.set(k,v)},
+        async request({url,header}){
+          const path=new URL(url).pathname
+          if(path.endsWith('/stores'))return ok({items:[],next_cursor:null})
+          if(path.endsWith('/auth/session'))return ok(context)
+          if(path.endsWith('/wechat/exchange'))return ok(bound?session:{state:'mobile_required',challenge_token:'x'.repeat(43)})
+          if(path.endsWith('/wechat/phone')){
+            phones++
+            if(header.Authorization!=='Bearer '+'x'.repeat(43)){
+              wrongAuth=true
+              return {statusCode:401,data:{code:'INVALID_AUTH_PROOF'},header:{}}
+            }
+            return ok({state:'rebind_required',challenge_token:'r'.repeat(43)})
+          }
+          if(path.endsWith('/wechat/rebind')){
+            if(header.Authorization!=='Bearer '+'r'.repeat(43))wrongAuth=true
+            keys.push(header['Idempotency-Key']);bound=true
+            if(fault==='network')throw Error('lost confirmation')
+            return ok(session)
+          }
+          throw Error('Unexpected call in offline login fixture')
+        }}
+      const {page:{api}}=await mount(role)
+      await api.login()
+      check(api.phase.value==='phone','phone verification required')
+      fault='read';await api.boot()
+      check(api.phase.value==='retry','storage read error has an explicit retry')
+      fault='';await api.boot()
+      check(api.phase.value==='phone','retry must recover the open phone challenge')
+      if(api.phase.value!=='phone')await api.login() // independent negative control on old code
+      await api.phone('synthetic-phone')
+      check(api.phase.value==='rebind' && !bound,'explicit consent required')
+      fault='read';await api.boot();fault='';await api.boot()
+      check(api.phase.value==='rebind' && !bound,'retry restores pending consent, never auto-confirms it')
+      if(api.phase.value!=='rebind'){await api.login();await api.phone('synthetic-phone')}
+      fault='network';await api.rebind()
+      check(api.phase.value==='rebind' && !api.context.value,'lost confirmation remains pending')
+      fault='write';await api.rebind();fault=''
+      check(keys.length===2 && !!keys[0] && keys[0]===keys[1],'uncertain confirmation must retain its original key')
+      check(api.phase.value==='login' && !api.context.value && !storage.size &&
+        api.message.value.includes('重新登录'),'confirmed rebind + storage error should offer login, not a dead confirm button')
+      await api.rebind()
+      check(keys.length===2,'a consumed confirmation cannot be repeated')
+      await api.login()
+      check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91','fresh login after storage recovery')
+      const count=phones
+      await api.phone('late-callback');await api.phone()
+      check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91' &&
+        phones===count && !wrongAuth && !api.message.value,'a late phone callback must not change the active session')
+    }
+    assert.deepEqual(failures,[])
+    console.log('PASS login recovery: both Vue audiences, transient storage, lost rebind, explicit retry, late phone callback')
+  }finally{global.uni=original;storage.clear();for(const [key,value] of initial)storage.set(key,value)}
+}
+
 async function main() {
+  await nativeLoginRecovery()
   const customer=await mount('customer')
   assert.equal(customer.page.phase.value,'login')
   assert.equal(customer.page.shop.value.store_id,'910001')
