@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 
 // The native IDE reads project.config.json. Keep role-specific test overrides out of source manifests.
+/** @returns {import('vite').Plugin} */
 export function integrationAppId(role) {
   const customer = process.env.NEWPET_TEST_CUSTOMER_APPID
   const staff = process.env.NEWPET_TEST_STAFF_APPID

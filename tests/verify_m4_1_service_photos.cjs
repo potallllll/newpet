@@ -39,7 +39,7 @@ const two=[photo('coat','after','4'),photo('skin','after','2'),photo('coat','bef
 const resultLink=(store,id)=>'</api/v1/customer/stores/'+store+'/service-records/'+id+'>; rel="related"'
 let mod,groups=0,openedFrames=0,disposedFrames=0,totalCalls=0
 const adapterTotals={authorizations:0,byteLeases:0,localImages:0}
-async function setup({reader=true,role='customer',target=null}={}){
+async function setup({reader=true,role='customer',staffSurface=false,target=null}={}){
   const calls=[],reads=[],frames=[],unknown=[],saves=[],keys=new Map([['newpet:customer:token','synthetic-A']])
   let user='501',token='synthetic-A',epoch=1;let initialTarget=target
   const authLog=[],bytesLog=[],tmpLog=[],held=[]
@@ -55,7 +55,8 @@ async function setup({reader=true,role='customer',target=null}={}){
     request:async r=>{
       const u=new URL(r.url),p=u.pathname.replace(/^\/api\/v1/,'');assert.equal(u.origin,'http://127.0.0.1:9090');assert.equal(r.header['X-Miniapp-Client'],'customer')
       const method=r.method;calls.push([method,p]);totalCalls++
-      if(p==='/auth/session')return data(method==='GET'?{platform_user_id:user,entry_mode:role,staff_context:null}:{})
+      if(p==='/auth/session')return data(method==='GET'?{platform_user_id:user,entry_mode:role,staff_context:role==='staff'?{
+        staff_id:'701',store_id:'42',role_key:'store_staff',...(staffSurface?{row_version:'1',staff_display_name:'本店店员'}:{})}:null}:{})
       if(p==='/stores')return data(page([shop('41'),shop('42')]))
       if(/^\/stores\/\d+$/.test(p))return data(shop(p.split('/')[2]))
       if(p.endsWith('/business-hours'))return data({store_business_hours:[],store_temporary_closures:[]})
@@ -211,9 +212,9 @@ async function run(){
   await group('11 default configuration has no transport and makes no media requests',async h=>{
     h.click('查看服务 1');await h.ok(0,base('201','301',two));assert.ok(h.text().includes('暂不支持预览'));assert.ok(!h.find('查看本组照片'));assert.equal(h.img().length,0)
   },{reader:false})
-  await group('12 mismatched audience must not request private original or media',async h=>{
+  await group('12 staff-only session projection must not request private original or media',async h=>{
     h.click('查看服务 1');await tick();assert.equal(h.reads.length,0);assert.ok(!h.find('本次服务照片'));assert.equal(h.viewed(),0)
-  },{role:'staff'})
+  },{role:'staff',staffSurface:true})
   await group('13 explicit deep link uses its actual catalog store, current pet and parent',async h=>{
     assert.ok(h.text().includes('乙宠的服务'));assert.ok(h.calls.some(c=>c[1]==='/customer/stores/42/service-records/202'));h.click('本次服务照片');await tick();assert.equal(h.reads[0].p,'/customer/stores/42/service-records/202');await h.bad(0)
   },{target:{store:'42',row:base('202','302',two)}})
@@ -236,6 +237,24 @@ async function run(){
     assert.equal(h.img().length,2);assert.deepEqual(authLog.slice(-6).map(r=>[r.viewer.user,r.viewer.epoch,r.slot.version]),Array(6).fill(['502',2,'2']))
     assert.deepEqual(bytesLog.slice(-2).map(x=>x.photo.objectVersion),['v-2','v-2']);h.click('收起本组照片');await tick();assert.ok(tmpLog.every(x=>x.released===1))
   },{reader:'adapter'})
+  await group('16 customer with staff membership in another store can view only her own result',async h=>{
+    h.click('查看服务 1');await tick()
+    assert.equal(h.reads[0]?.p,'/customer/stores/41/service-records/201','a membership hint does not change the customer audience')
+    await h.ok(0,base('201','301',two));assert.equal(h.viewed(),1)
+    h.click('本次服务照片');await tick();assert.equal(h.reads[1].p,h.reads[0].p)
+    await h.ok(1,base('201','301',two));h.click('查看本组照片');await tick()
+    assert.equal(h.viewed(),1);assert.equal(h.img().length,2)
+    assert.ok(h.adapter.authLog.length>0)
+    assert.ok(h.adapter.authLog.every(r=>r.viewer.audience==='customer'&&r.viewer.user==='501'&&r.slot.store==='41'&&r.slot.pet==='301'))
+    h.click('查看服务 2');await h.ok(2,base('202','999',two))
+    assert.equal(h.viewed(),1);assert.equal(h.img().length,0);assert.ok(!h.find('本次服务照片'))
+    assert.equal(h.calls.filter(([,p])=>p.startsWith('/staff/')).length,0)
+  },{role:'staff',reader:'adapter'})
+  await group('17 actual audience rejection clears customer credential before a photo can open',async h=>{
+    h.click('查看服务 1');await tick()
+    h.reads[0].resolve({statusCode:403,data:{code:'APP_AUDIENCE_MISMATCH'},header:{}});await tick()
+    assert.ok(!h.find('查看服务 1'));assert.ok(!h.find('本次服务照片'));assert.equal(h.viewed(),0);assert.equal(h.frames.length,0)
+  },{role:'staff'})
   await compiledBindings();assert.equal(disposedFrames,openedFrames)
   console.log(JSON.stringify({vueHomeGroups:groups,syntheticUniCalls:totalCalls,syntheticFramesReturned:openedFrames,framesReleasedExactlyOnce:disposedFrames,unexpectedOrAiOrGrantCalls:0,defaultPrivateTransport:false,adapterFixture:adapterTotals}))
 }

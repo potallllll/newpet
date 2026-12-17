@@ -1,3 +1,5 @@
+import {isId as id,money,zoned as ts,cursorOK} from '../../../../shared/wire-values'
+import {readableOrderRow} from './customer-records'
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { displayTime } from '../../../../shared/k2'
 import type { miniapp } from '../../../../shared/k2'
@@ -26,12 +28,8 @@ const rec = (v:unknown): v is Dict => !!v && typeof v==='object' && !Array.isArr
 const owns = (obj:object,k:string) => Object.prototype.hasOwnProperty.call(obj,k)
 const named = <T extends Record<string,string>>(m:T,v:unknown): v is Extract<keyof T,string> => typeof v==='string' && owns(m,v)
 const only = (o:Dict,keys:string[]) => Object.keys(o).every(k=>keys.includes(k))
-const id = (v:unknown): v is string => typeof v==='string' && /^[1-9][0-9]{0,19}$/.test(v) && (v.length<20 || v<='18446744073709551615')
-const money = (v:unknown): v is string => typeof v==='string' && /^(0|[1-9][0-9]{0,16})\.[0-9]{2}$/.test(v)
-const ts = (v:unknown): v is string => typeof v==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v))
 const local = (v:string) => displayTime(v)+'（北京时间）'
 const amount = (v:string|null) => v===null?'待确认':'¥'+v
-const cursorOK = (v:unknown): v is string|null => v===null || typeof v==='string'&&v.length>0&&v.length<=2048
 
 function termsLines(t:unknown): string[] {
   if(!rec(t) || !only(t,['coupon_type','minimum_spend','discount_amount','discount_rate','max_discount_amount','applicable_scope','validity_days'])) return invalid()
@@ -64,11 +62,7 @@ function project(v:unknown,store:string,filter:Filter):HistoryRow{
   if(!rec(v))return invalid()
   if(v.history_type==='order'){
     const o=v.order
-    if(!only(v,['history_type','order'])||!rec(o)||!only(o,['order_id','store_id','order_type','customer_visible_status','payment_status','original_receivable_amount','final_receivable_amount','paid_amount','refund_amount','created_at'])
-       ||!id(o.order_id)||o.store_id!==store||!named(orderLabels,o.order_type)||(filter&&filter!==o.order_type)
-       ||!named(visible,o.customer_visible_status)||!named(payments,o.payment_status)||!ts(o.created_at)
-       ||!(o.original_receivable_amount===null||money(o.original_receivable_amount))||!(o.final_receivable_amount===null||money(o.final_receivable_amount))
-       ||!money(o.paid_amount)||!money(o.refund_amount)) return invalid()
+    if(!only(v,['history_type','order'])||!readableOrderRow(o,store)||(filter&&filter!==o.order_type))return invalid()
     return {key:'order:'+o.order_id,title:orderLabels[o.order_type]+'订单 #'+o.order_id,
       when:'下单 '+local(o.created_at),lines:[visible[o.customer_visible_status]+' · '+payments[o.payment_status],
         '原应收 '+amount(o.original_receivable_amount)+'　最终应收 '+amount(o.final_receivable_amount),

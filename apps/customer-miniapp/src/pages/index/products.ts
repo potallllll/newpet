@@ -1,7 +1,8 @@
+import {checkCart,purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
+import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
+import {assertLive,checkCatalogue,integer,isId,listEvery,oneVersionAfter} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
@@ -23,23 +24,26 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   const cartSize=computed(()=>cart.value?.items.length||0)
   let epoch=0
   const cartKey=actionKey(),submissionKey=actionKey()
-  type Pending={owner:string,body:S['ProductRequestInput'],key:string}
-  type PendingAdd={owner:string,body:S['CartInput'],key:string}
+  type Pending={owner:string,body:S['ProductRequestInput'],key:string,expected?:S['ProductRequestLine'][]}
+  type PendingAdd={owner:string,body:S['CartInput'],key:string,cartId?:string|null}
   const pending=ref<Pending|null>(null),pendingAdd=ref<PendingAdd|null>(null)
   const owner=()=>user()&&currentStore()?user()+':'+currentStore():''
   const storeKey=(who:string,kind:'submit'|'add')=>'newpet:product:'+who+':'+kind
   function loadPending(){
     const who=owner()
-    pending.value=null;pendingAdd.value=null
+    if(pending.value?.owner!==who)pending.value=null
+    if(pendingAdd.value?.owner!==who)pendingAdd.value=null
     if(!who)return
     try{
       const a=uni.getStorageSync(storeKey(who,'submit')), b=uni.getStorageSync(storeKey(who,'add'))
       const usable=(x:unknown):x is {owner:string,body:object,key:string}=>!!x && typeof x==='object'
         && 'owner' in x && x.owner===who && 'body' in x && !!x.body && typeof x.body==='object'
         && 'key' in x && typeof x.key==='string' && /^k2-[a-z0-9-]+$/.test(x.key)
-      if(usable(a))pending.value=a as Pending
-      if(usable(b))pendingAdd.value=b as PendingAdd
-    }catch{/* Do not expose any other account's storage. Writes require safe storage before submission. */}
+      if((a&&!usable(a))||(b&&!usable(b))||
+         (pending.value&&a?.key!==pending.value.key)||(pendingAdd.value&&b?.key!==pendingAdd.value.key))
+        throw Error()
+      pending.value=a||null;pendingAdd.value=b||null
+    }catch{throw Error('无法确认之前的商品请求，请恢复本机存储后再核实。')}
   }
   function forgetPending(intent:Pending|PendingAdd,kind:'submit'|'add'){
     const key=storeKey(intent.owner,kind)
@@ -47,12 +51,17 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     if(kind==='submit'&&pending.value?.key===intent.key)pending.value=null
     if(kind==='add'&&pendingAdd.value?.key===intent.key)pendingAdd.value=null
   }
-  function definitive(e:unknown){
-    return e instanceof ApiError && e.status>=400 && e.status<500 &&
-      ![401,403,408,429].includes(e.status) && e.code!=='IDEMPOTENCY_CONFLICT'
+  function confirmCart(row:S['Cart'],body:S['CartInput'],id?:string|null){
+    checkCart(row)
+    if(!isId(row.cart_id) || id && row.cart_id!==id ||
+       body.row_version && row.row_version!==body.row_version && !oneVersionAfter(body.row_version,row.row_version) ||
+       row.cart_note!==(body.cart_note??null) || row.items.length!==body.items.length ||
+       !body.items.every(x=>row.items.some(y=>x.sku_id===y.sku_id && x.cart_quantity===y.cart_quantity)))
+      throw Error('购物车回执不完整，请先核对原请求。')
   }
   function contextReset(){
-    close();query.value='';category.value='';categoryTitle.value='';recommended.value=false;loadPending()
+    close();query.value='';category.value='';categoryTitle.value='';recommended.value=false
+    try{loadPending()}catch(e){error.value=(e as Error).message}
   }
   watch(()=>[currentStore(),user()] as const,contextReset,{flush:'sync',immediate:true})
   function clearStatus(){error.value='';notice.value='';loading.value=false;saving.value=false;loaded.value=false}
@@ -94,7 +103,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       const args=[query.value.trim()?'q='+encodeURIComponent(query.value.trim()):'',
         category.value?'product_category_id='+encodeURIComponent(category.value):'',recommended.value?'recommended=true':''].filter(Boolean)
       const rows=await listEvery<Product>(api,s,publicRoute(s)+(args.length?'?'+args.join('&'):''),true)
-      remember(s,rows);catalog.value=rows
+      checkCatalogue(rows);remember(s,rows);catalog.value=rows
     })
   }
   async function openProduct(id:string){
@@ -102,6 +111,9 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     openView('product')
     await run('read',false,async s=>{
       const row=await api.call<Product>(publicRoute(s)+'/'+id,'GET',undefined,undefined,'')
+      const listed=catalog.value.find(item=>item.product_id===id)
+      if(row?.product_id!==id||!isId(row.sku_id)||listed&&row.sku_id!==listed.sku_id)
+        throw Error('商品详情与原商品不一致，请刷新本店商品。')
       remember(s,[row]);product.value=row
     })
   }
@@ -117,11 +129,12 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     cart.value=row;lines.value=row.items.map(x=>({sku_id:x.sku_id,quantity:String(x.cart_quantity)}));cartNote.value=row.cart_note||''
   }
   async function readCart(s:ProductScope){
-    assertLive(s);const row=await api.call<S['Cart']>(route(s)+'/cart');assertLive(s);return row
+    assertLive(s);const row=await api.call<S['Cart']>(route(s)+'/cart');assertLive(s);checkCart(row);return row
   }
   async function loadCart(s:ProductScope){
     const [row,publicRows]=await Promise.all([readCart(s),listEvery<Product>(api,s,publicRoute(s),true)])
     assertLive(s)
+    checkCatalogue(publicRows)
     // A current public catalogue, not stale item names/prices for products now off sale.
     lookup.value=Object.fromEntries(publicRows.map(p=>[p.sku_id,p]))
     acceptCart(s,row)
@@ -138,7 +151,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     const path=route(s)+'/cart',signature=[owner(),path,body]
     try{
       const changed=await api.call<S['Cart']>(path,'PUT',body,cartKey(signature))
-      acceptCart(s,changed);cartKey(signature,true);return changed
+      confirmCart(changed,body,base.cart_id);acceptCart(s,changed);cartKey(signature,true);return changed
     }catch(e){
       if(s.ok() && e instanceof ApiError && e.code==='VERSION_CONFLICT'){
         acceptCart(s,await readCart(s))
@@ -147,15 +160,15 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       throw e
     }
   }
-  async function sendAdd(s:ProductScope,intent:PendingAdd){
+  async function sendAdd(s:ProductScope,intent:PendingAdd,fresh=false){
     assertLive(s)
     try{
       const row=await api.call<S['Cart']>(route(s)+'/cart','PUT',intent.body,intent.key)
-      assertLive(s);forgetPending(intent,'add')
+      assertLive(s);confirmCart(row,intent.body,intent.cartId);forgetPending(intent,'add')
       acceptCart(s,row);notice.value='加购已确认，没有占用库存。'
       return row
     }catch(e){
-      if(s.ok() && definitive(e))forgetPending(intent,'add')
+      if(s.ok() && rejectedWrite(e,fresh))forgetPending(intent,'add')
       if(s.ok() && e instanceof ApiError && e.code==='VERSION_CONFLICT'){
         acceptCart(s,await readCart(s))
         throw new Error('购物车已有变化，已读取最新内容，请重新核对数量。')
@@ -184,10 +197,10 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       if(!existing)items.push({sku_id:sku,cart_quantity:add})
       if(items.length>100)throw new Error('购物车最多支持 100 种商品。')
       const body:S['CartInput']={items,...(base.row_version?{row_version:base.row_version}:{}),...(base.cart_note?{cart_note:base.cart_note}:{})}
-      const who=owner(),intent={owner:who,body,key:actionKey()([who,body])}
+      const who=owner(),intent={owner:who,body,key:actionKey()([who,body]),cartId:base.cart_id}
       assertLive(s)
       uni.setStorageSync(storeKey(who,'add'),intent);pendingAdd.value=intent
-      await sendAdd(s,intent)
+      await sendAdd(s,intent,true)
     })
   }
   function drop(sku:string){if(!busy.value)lines.value=lines.value.filter(row=>row.sku_id!==sku)}
@@ -205,30 +218,35 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   async function deliver(s:ProductScope,intent:Pending){
     assertLive(s)
     const result=await api.call<S['CustomerOrder']>(route(s)+'/product-requests','POST',intent.body,intent.key)
-    assertLive(s);forgetPending(intent,'submit')
+    assertLive(s)
+    const expected='items' in intent.body?intent.body.items:intent.expected
+    if(!purchaseReceipt(result,s.store,expected))
+      throw Error('购买需求回执与本次请求不一致，请核实上次提交。')
+    forgetPending(intent,'submit')
     view.value='order';order.value=result;product.value=null;cart.value=null;lines.value=[];cartNote.value='';directNote.value=''
     notice.value='已读回原购买需求。没有在线付款。'
     return result
   }
-  async function submit(s:ProductScope,body:S['ProductRequestInput']){
-    const who=owner(),intent={owner:who,body,key:submissionKey([who,body],true)}
+  async function submit(s:ProductScope,body:S['ProductRequestInput'],expected?:S['ProductRequestLine'][]){
+    const who=owner(),intent={owner:who,body,expected,key:submissionKey([who,body],true)}
     assertLive(s)
     // Save the original body and key before network submission, partitioned by account and store.
     // If storage rejects the write, don't send an operation we cannot later recover.
     uni.setStorageSync(storeKey(who,'submit'),intent);pending.value=intent
     try{await deliver(s,intent);notice.value='购买需求已提交，等待门店确认。没有在线付款。'}
-    catch(e){if(s.ok()&&definitive(e))forgetPending(intent,'submit');throw e}
+    catch(e){if(s.ok()&&rejectedWrite(e,true))forgetPending(intent,'submit');throw e}
   }
   async function retrySubmission(){
     await run('write',true,async s=>{
       loadPending()
       const intent=pending.value
       if(intent?.owner!==owner())return
-      try{
-        const original=await deliver(s,intent)
-        const latest=await api.call<S['CustomerOrder']>(route(s)+'/orders/'+original.order.order_id)
-        assertLive(s);order.value=latest
-      }catch(e){if(s.ok()&&definitive(e))forgetPending(intent,'submit');throw e}
+      const original=await deliver(s,intent)
+      const latest=await api.call<S['CustomerOrder']>(route(s)+'/orders/'+original.order.order_id)
+      assertLive(s)
+      if(!readableOrder(latest,s.store,original.order.order_id) ||
+         latest.order.order_type!=='product')throw Error('请重新打开本店原单。')
+      order.value=latest
     })
   }
   async function submitCart(){
@@ -244,7 +262,8 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       const original=base.items.map(x=>({sku_id:x.sku_id,cart_quantity:x.cart_quantity}))
       if(JSON.stringify(original)!==JSON.stringify(items) || (base.cart_note||'')!==note)base=await putCart(s,base,items,note)
       if(!base.cart_id||!base.row_version)throw new Error('购物车版本未读回，请刷新。')
-      await submit(s,{cart_id:base.cart_id,row_version:base.row_version,...(note?{cart_note:note}:{})})
+      await submit(s,{cart_id:base.cart_id,row_version:base.row_version,...(note?{cart_note:note}:{})},
+        items.map(x=>({sku_id:x.sku_id,requested_quantity:x.cart_quantity})))
     })
   }
   async function submitDirect(){
@@ -261,7 +280,11 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     if(saving.value)return
     openView('orders');orders.value=[]
     await run('read',true,async s=>{
-      orders.value=await listEvery<S['OrderListRow']>(api,s,route(s)+'/orders?order_type=product')
+      const rows=await listEvery<S['OrderListRow']>(api,s,route(s)+'/orders?order_type=product')
+      assertLive(s)
+      if(!rows.every(r=>readableOrderRow(r,s.store)&&r.order_type==='product')||new Set(rows.map(r=>r.order_id)).size!==rows.length)
+        throw Error('暂时无法核对本店商品订单，请重试。')
+      orders.value=rows
     })
   }
   async function openOrder(id:string){
@@ -270,7 +293,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     await run('read',true,async s=>{
       const row=await api.call<S['CustomerOrder']>(route(s)+'/orders/'+id)
       assertLive(s)
-      if(row.order.order_type!=='product')throw new Error('此订单不是商品订单。')
+      if(!readableOrder(row,s.store,id)||row.order.order_type!=='product')throw Error('请重新打开本店原商品订单。')
       order.value=row
     })
   }

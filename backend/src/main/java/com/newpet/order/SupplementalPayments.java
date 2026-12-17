@@ -39,7 +39,7 @@ public class SupplementalPayments {
     }
 
     public record Input(String version,String reference,String evidence,BigDecimal amount,Instant occurred,
-                        String reason,JsonNode canonical) {}
+                        String reason,Writes.CanonicalRequest canonical) {}
 
     public static Input parse(JsonNode body,String key) {
         fields(body,"order_amount_version","verified_fact_ref","payment_splits","payment_occurred_at","audit_reason");
@@ -59,7 +59,8 @@ public class SupplementalPayments {
         String evidence=version(tender,"external_collection_id"), reason=reason(body,"audit_reason");
         var canonical=(ObjectNode)body.deepCopy();
         canonical.put("payment_occurred_at",occurred.toString()).put("audit_reason",reason);
-        return new Input(version,ref,evidence,amount,occurred,reason,canonical);
+        return new Input(version,ref,evidence,amount,occurred,reason,
+                Writes.CanonicalRequest.withReason(canonical, body, "audit_reason").canonicalOnly());
     }
 
     public Map<String,Object> record(Actor a,String order,String batch,Input in,String key,String request) {

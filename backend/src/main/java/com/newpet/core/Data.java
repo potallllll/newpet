@@ -109,7 +109,7 @@ public class Data {
     public static String text(JsonNode input, String key, int max) {
         var node = input.path(key);
         if (!node.isTextual()
-                || node.textValue().isBlank()
+                || blankText(node.textValue())
                 || node.textValue().codePointCount(0, node.textValue().length()) > max)
             throw Fault.bad();
         return node.textValue();
@@ -125,8 +125,29 @@ public class Data {
         if (!value.isTextual()
                 || value.textValue().codePointCount(0, value.textValue().length()) > 255)
             throw Fault.bad();
-        String normalized = value.textValue().strip();
-        return normalized.isEmpty() ? null : normalized;
+        // strip() alone misses non-breaking spaces, NEL and the BOM trimmed by miniapp clients.
+        // Limit this rule to reason fields. Tokens and proofs retain their exact original bytes.
+        String text = value.textValue();
+        int start = 0, end = text.length();
+        while (start < end && padding(text.charAt(start))) start++;
+        while (end > start && padding(text.charAt(end - 1))) end--;
+        return start == end ? null : text.substring(start, end);
+    }
+
+    // Validate blank-only input without trimming identifiers, credentials or raw content.
+    public static boolean blankText(String text) {
+        for (int i = 0; i < text.length(); i++) if (!padding(text.charAt(i))) return false;
+        return true;
+    }
+
+    private static boolean padding(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85 || c == 0xfeff;
+    }
+
+    public static String requiredReason(JsonNode input, String name) {
+        String value = reason(input, name);
+        if (value == null) throw Fault.bad();
+        return value;
     }
 
     public static java.math.BigDecimal positiveMoney(JsonNode input, String name) {

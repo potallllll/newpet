@@ -45,7 +45,7 @@ async function setup(){
     pageScrollTo:o=>scroll.push(o.selector),request:async r=>{
       const u=new URL(r.url),p=u.pathname.slice('/api/v1'.length)
       assert.equal(u.origin,'http://127.0.0.1:9000');assert.equal(r.header['X-Miniapp-Client'],'customer');calls.push([r.method,p,u.search])
-      if(p==='/auth/session' && r.method==='GET')return data({platform_user_id:user,entry_mode:'customer'})
+      if(p==='/auth/session' && r.method==='GET')return data({platform_user_id:user,entry_mode:'customer',staff_context:null})
       if(p==='/auth/session' && r.method==='DELETE')return data({})
       if(p==='/stores')return data(page(stores))
       if(p==='/stores/'+S || p==='/stores/'+B)return data(stores.find(x=>x.store_id===p.split('/').pop()))

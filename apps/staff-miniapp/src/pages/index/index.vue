@@ -168,7 +168,7 @@
         <button :disabled="businessBusy" class="secondary" @click="business.load()">查询</button>
         <template v-if="businessTab==='holds'">
           <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="cashier.open(row.order_id,row.settlement_id)">
-            {{displayTime(row.order_held_at)}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
+            {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
@@ -180,9 +180,9 @@
         </template>
         <template v-else>
           <button v-for="row in businessServices" :key="row.service_record_id" class="secondary" @click="openBusinessService(row)">
-            {{business.orderFor(row.order_id)?displayTime(business.orderFor(row.order_id).order.created_at):''}}
+            {{orderTime(row.order_id)}}
             · {{business.person(business.orderFor(row.order_id))}} / {{business.pet(row)}} · {{itemLabel(row)}}
-            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status] || '待核对'}}
+            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}}
             · 整单应收 ¥{{business.orderFor(row.order_id)?.order.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
@@ -424,7 +424,7 @@
     </template>
     <view class="card" v-else-if="phase==='ready'">
       <view class="heading">加入门店</view>
-      <input v-model="inviteToken" placeholder="填写入职邀请码"/>
+      <input v-model="inviteToken" :disabled="manageBusy" placeholder="填写入职邀请码" maxlength="512"/>
       <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.readInvite)">查看邀请</button>
       <view v-if="preview">
         <view>{{preview.store_name}}　{{preview.store_address}}</view>
@@ -536,8 +536,11 @@ onShareAppMessage(()=>invitation.value
 function copyInvite(){if(invitation.value)uni.setClipboardData({data:invitation.value.invite_token})}
 function ownerMenu(menu:string,fn:()=>Promise<void>){panel.value=panel.value===menu?'':menu;if(panel.value)manage.run(fn)}
 async function removeEmployee(row:S['StaffDirectoryEntry']){
-  if((await uni.showModal({title:'移出店员',content:'该员工将无法使用本店功能，原业务记录保留。'})).confirm)
-    await manage.run(()=>manage.changeMember(row,'remove'))
+  const actor=context.value?.staff_context,roster=team.value
+  if(!actor || !roster.includes(row) || manageBusy.value)return
+  if((await uni.showModal({title:'移出店员',content:'该员工将无法使用本店功能，原业务记录保留。'})).confirm
+      && phase.value==='ready' && actor===context.value?.staff_context && panel.value==='team'
+      && roster===team.value && roster.includes(row))await manage.run(()=>manage.changeMember(row,'remove'))
 }
 async function openTask(entry:S['WorkflowEntry']){
   if(entry.kind==='appointment')return open(entry.resource_id)
@@ -567,7 +570,12 @@ const boardPanel=ref(false)
 const boarding=boardingWork(api,cashier.open,(_order,source)=>{
   boardPanel.value=true
   if(source && detail.value?.appointment_id===source){++detailRequest;detail.value=null}
-},cashier.reset)
+},cashier.reset,id=>{
+  if(detail.value?.appointment_id===id){++detailRequest;detail.value=null;work.reset();showReschedule.value=false;changeNote.value=''}
+  appointments.value=appointments.value.filter(a=>a.appointment_id!==id)
+  void load()
+  if(desk.value)void manage.loadDesk()
+})
 const perfIdentity=computed(()=>[context.value?.platform_user_id,context.value?.staff_context?.store_id,context.value?.staff_context?.staff_id,context.value?.staff_context?.role_key].join(':'))
 const attributionOrder=computed(()=>{
   if(productOrderPanel.value)return productOrders.view.value==='detail'?productOrders.order.value:null
@@ -614,17 +622,14 @@ const work=serviceWork(api)
 const stages=['before','after'] as const
 const {record:service,photoDrafts,services:serviceIds,checks,decision,abnormal,note:postNote,summary:serviceSummary,error:serviceError,busy:serviceBusy}=work
 const hasFlags=computed(()=>Object.values(checks.value).some(c=>c.result!=='no_obvious_issue'))
-const serviceStatus={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
+const serviceStatus:Record<string,string>={not_started:'待开始',in_progress:'服务中',completed:'已完成',interrupted:'已中止',cancelled:'已取消'}
 const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
 const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
 const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
 const careItems=ref<S['ServiceItem'][] >([])
-let quickCache=''
-function closeQuick(){
-  if(quickCache)uni.removeStorageSync(quickCache)
-  quickCache='';quickMode.value=''
-}
+// Form input belongs to the mounted page. A sent, unconfirmed request is not a draft.
+function closeQuick(){quickMode.value=''}
 async function showStock(){
   selectStaffTab('business');closeProductOrders();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
   stockPanel.value=true;await stock.open()
@@ -659,11 +664,14 @@ function toggleQuick(mode:'temporary'|'member'){
   closeQuick()
   const member=api.context.value?.staff_context
   if(!member)return
-  quickCache='newpet:quick:'+member.store_id+':'+member.staff_id+':'+mode
   quickMode.value=mode
 }
 async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}
 async function openQuickOrder(order:S['StaffOrder']){selectStaffTab('business');await openBusinessOrder(order)}
+function orderTime(id:string){
+  const row=business.orderFor(id)
+  return row?displayTime(row.order.created_at):''
+}
 function itemLabel(row:S['StaffService']){
   return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
 }
@@ -681,6 +689,7 @@ async function openBusinessOrder(order:S['StaffOrder'],id?:string){
     await work.order(order.service_record_ids,id)
     const row=work.record.value
     if(row?.service_internal_status==='not_started')await openLinkedAppointment(order,row)
+    if(row && work.record.value?.order_id!==order.order.order_id)return
     await cashier.open(order.order.order_id)
   }
   catch(e){serviceError.value=(e as Error).message}
@@ -696,14 +705,23 @@ async function startSelected(){
   serviceError.value='请从原预约确认开工。'
 }
 async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']){
+  const seq=detailRequest
+  const current=()=>seq===detailRequest&&work.record.value===row&&context.value?.staff_context?.store_id===order.order.store_id
   try{
     for(const group of ['confirmed','history']){
       const visits=await api.all<S['StaffAppointmentSummary']>('/staff/appointments?view='+group)
-      for(const visit of visits.filter(v=>v.customer_id===order.customer_id && v.items.some(item=>item.pet_id===row.pet_id))){
-        const {ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+visit.appointment_id,'/staff')
-        if(ids.includes(row.service_record_id)){
-          await open(visit.appointment_id)
-          await work.openService(row.service_record_id)
+      if(!current())return
+      // The list intentionally omits customer_id. Narrow by the shop's pet, then verify
+      // the owner on the detail and the exact related service link, never by display name.
+      for(const visit of visits.filter(v=>v.store_id===order.order.store_id&&v.items.some(item=>item.pet_id===row.pet_id))){
+        const linked=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+visit.appointment_id,'/staff')
+        if(!current())return
+        const {data,ids}=linked
+        if(data?.appointment_id===visit.appointment_id&&data.store_id===order.order.store_id&&
+           data.customer_id===order.customer_id&&ids.includes(row.service_record_id)){
+          await open(visit.appointment_id,linked)
+          if(detail.value?.appointment_id===visit.appointment_id&&work.record.value?.service_record_id!==row.service_record_id)
+            await work.openService(row.service_record_id)
           return
         }
       }
@@ -727,7 +745,7 @@ async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
     const titles={cancel:'取消这只宠物的服务？',interrupt:'中止这只宠物的服务？',reopen:'重新处理这只宠物的服务？'}
     if(!(await uni.showModal({title:titles[action]})).confirm)return
   }
-  if(service.value?.service_record_id!==row.service_record_id)return
+  if(service.value!==row)return
   if(await work.edit(action,{audit_reason:reason}) && (action!=='result'||work.completedHere(row))){
     serviceReason.value='';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
@@ -790,13 +808,23 @@ function beginReschedule(){
   showReschedule.value=!showReschedule.value
   if(showReschedule.value)change.setDates(detail.value)
 }
+function appointmentScope(row:S['StaffAppointmentDetail']){
+  const seq=detailRequest,user=context.value?.platform_user_id
+  return ()=>seq===detailRequest && detail.value===row && phase.value==='ready'
+    && context.value?.platform_user_id===user && context.value?.staff_context?.store_id===row.store_id
+}
 function appointmentAction(action:string){
   const row=detail.value
-  if(!row)return
-  return change.submit(row,row.store_id,action,async()=>{await open(row.appointment_id);await load();if(desk.value)await manage.loadDesk()})
+  if(!row || busy.value)return
+  return change.submit(row,row.store_id,action,appointmentScope(row),async()=>{
+    await open(row.appointment_id);await load();if(desk.value)await manage.loadDesk()
+  })
 }
 async function confirmAppointmentAction(action:string,title:string){
-  if((await uni.showModal({title})).confirm)await appointmentAction(action)
+  const row=detail.value,note=changeNote.value
+  if(!row || changeBusy.value || busy.value)return
+  const current=appointmentScope(row)
+  if((await uni.showModal({title})).confirm && current() && note===changeNote.value)await appointmentAction(action)
 }
 const error=ref(''),busy=ref(false),loading=ref(true),view=ref('pending'),serviceNames=ref<Record<string,string>>({})
 const labels=['待处理','已确认','今日时段','历史预约'],views=['pending','confirmed','day_slots','history']
@@ -819,12 +847,12 @@ async function load(){
     }
   }catch(e){error.value=(e as Error).message}finally{if(version===revision)loading.value=false}
 }
-async function open(id:string){
+async function open(id:string,linked?:{data:S['StaffAppointmentDetail'],ids:string[]}){
   const seq=++detailRequest
   boardPanel.value=false;boarding.clearSelection()
   try{
     error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
-    const {data:row,ids}=await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
+    const {data:row,ids}=linked??await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq!==detailRequest || !context.value?.staff_context)return
     detail.value=row
     proposalPetNames.value=Object.fromEntries(row.items.map(pet=>[pet.pet_id,pet.pet_name]))
@@ -834,7 +862,7 @@ async function open(id:string){
       if(seq===detailRequest && context.value?.staff_context)
         proposalPetNames.value={...Object.fromEntries(customer.pets.map(pet=>[pet.pet_id,pet.pet_name])),...proposalPetNames.value}
     }
-  }catch(e){error.value=(e as Error).message}
+  }catch(e){if(seq===detailRequest && context.value?.staff_context)error.value=(e as Error).message}
 }
 async function refresh(){
   const previousUser=context.value?.platform_user_id,previous=context.value?.staff_context
@@ -868,15 +896,18 @@ function filterType(e:any){typeFilter.value=typeKeys[Number(e.detail.value)];det
 function filterDate(e:any){dateFilter.value=e.detail.value;detailRequest++;detail.value=null;load()}
 function dial(){if(detail.value?.customer_contact_mobile)uni.makePhoneCall({phoneNumber:detail.value.customer_contact_mobile})}
 async function confirm(){
-  if(busy.value || !detail.value)return
+  if(busy.value || changeBusy.value || !detail.value)return
+  const current=appointmentScope(detail.value),view=detailRequest
+  if(!current())return
   busy.value=true;error.value=''
   const {appointment_id:id,appointment_version:version}=detail.value
   try{
     await api.call('/staff/appointments/'+id+'/confirm','POST',{appointment_version:version},key([id,version]))
-    await open(id);await load()
+    if(current()){await open(id);await load()}
   }catch(e){
-    const message=(e as Error).message
-    await open(id);error.value=message
+    if(!current())return
+    await open(id)
+    if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
 function clearPrivate(keepWalletReceipts=false){couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}

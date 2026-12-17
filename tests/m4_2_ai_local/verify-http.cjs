@@ -135,24 +135,32 @@ async function http(run){
   await x.event(e=>e.ticket===j&&e.phase==='needs_review');await assertHeld(j);
  });
  await t('H11 同单两宠、不同键的同单请求只生成一次；普通结果修改不覆盖成功报告',async()=>{
-  d.enqueue('report',{mode:'OK',delivery:75,deadline:400});
+  const release=d.holdNextReport();
+  A.throws(()=>release('not-started'),/not a held report/);
   const a=(await x.service('901')).d,b=(await x.service('902')).d;A.equal(a.order_id,b.order_id);
   const [m,n]=await Promise.all([x.beginReport('701','631','one'),x.beginReport('701','631','two')]);A.equal(m.code,202);A.equal(n.code,202);
   A.equal(d.snapshot().business.reportProviderCalls,1);const t=d.latest('report','701');
+  A.throws(()=>release('other-ticket'),/not a held report/);
+  A.equal((await x.showReport()).d.ai_report_status,'generating');
+  release(t);A.throws(()=>release(t),/not a held report/);
   await x.event(e=>e.ticket===t&&e.phase==='ready');const current=await x.showReport();
   d.recordState('901','edit');A.deepEqual(await x.showReport(),current);
   A.equal(d.snapshot().business.reportProviderCalls,1);A.equal(d.snapshot().business.reportSuccess,1);
  });
  await t('H12 未成功前原服务快照已经变动，旧快照回执不发布',async()=>{
-  d.enqueue('report',{mode:'OK',delivery:90,deadline:400});
+  const beforeReset=d.holdNextReport();await x.beginReport();
+  d.reset();const release=d.holdNextReport();
   await x.beginReport();const j=d.latest('report','701');d.recordState('901','interrupted');
+  A.throws(()=>beforeReset(j),/not a held report/);
+  release(j);
   await x.event(e=>e.ticket===j&&e.phase==='needs_review');A.deepEqual((await x.showReport()).d,held);
   A.equal(d.snapshot().business.adConsumes,0);
  });
  for(const change of ['revoked','other-store'])await t('H13 '+change+' 发布前重验本店资格，旧键、新键都不返回受保护回执',async()=>{
-  d.enqueue('report',{mode:'OK',delivery:180,deadline:800});await x.beginReport();
+  const release=d.holdNextReport();await x.beginReport();
   const ticket=d.latest('report','701'),grant=d.world.grants.get('631');
   if(change==='revoked')grant.active=false;else grant.store='42';
+  release(ticket);
   await x.event(e=>e.ticket===ticket&&e.phase==='needs_review');
   for(const key of ['explicit-user-start','different'])A.equal((await x.beginReport('701','631',key)).code,403);
   A.deepEqual((await x.showReport()).d,held);A.equal(d.snapshot().business.reportProviderCalls,1);

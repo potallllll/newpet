@@ -108,10 +108,9 @@ const availability=(status?:'out_of_stock'|'available')=>status==='available'?'æ
 function toggleRecommended(){recommended.value=!recommended.value;return w.showProducts()}
 </script>
 
-<style src="../../../../shared/k2.css"></style>
 <style scoped>
 .shop-title{font-size:32rpx;font-weight:600;margin:16rpx 0}.shop-row{padding:16rpx 0;border-bottom:1rpx solid #dde8e1}
-.shop-row button{display:block;margin:10rpx 0 2rpx}.shop-result,.shop-muted{display:block;margin:12rpx 0;color:#365b4a}
+.shop-row .secondary{display:block;margin:10rpx 0 2rpx}.shop-result,.shop-muted{display:block;margin:12rpx 0;color:#365b4a}
 .shop-description{white-space:pre-wrap;overflow-wrap:anywhere}.shop-actions{display:flex;flex-wrap:wrap;gap:8rpx}
-.shop-actions button{margin:6rpx 0;flex:1 0 40%;font-size:28rpx}
+.shop-actions .secondary{margin:6rpx 0;flex:1 0 40%;font-size:28rpx}
 </style>

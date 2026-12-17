@@ -1,3 +1,4 @@
+const stillUnconfirmed=require('./receipt_faults.cjs')
 // Compiles the real Vue scripts/templates and talks to the isolated API. Only transport delivery
 // is disrupted: success, identity, row versions, money and receipts all come from the service.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
@@ -40,7 +41,7 @@ async function main(){
   assert.equal(off.refund.enabled.value,false);assert.equal(readonly.refund.enabled.value,true);assert.equal(readonly.refund.writable.value,false)
   const panel=await mountComponent('staff','StaffRefunds.vue',{work:w}),html=()=>render('staff','StaffRefunds',panel.setup,{work:w})
   const real=uni.request,login=uni.login,modal=uni.showModal,posts=[],modals=[]
-  let drop='',failed='',hold=null
+  let captured,refusal,drop='',failed='',hold=null
   uni.showModal=async opts=>{modals.push(opts.content);return {confirm:true}}
   uni.request=async r=>{
     const path=new URL(r.url).pathname
@@ -48,7 +49,8 @@ async function main(){
     const res=await real(r)
     if(/refund-requests|\/refunds$/.test(path)&&r.method!=='GET'){
       const packet=res.data?.data;posts.push({path,body:JSON.stringify(r.data),key:r.header['Idempotency-Key'],status:res.statusCode,code:res.data?.code,id:packet?.refund_record_id||packet?.recharge_refund_id})
-      if(drop&&path.endsWith(drop)&&res.statusCode===201){drop='';throw Error('test: committed response lost')}
+      if(res.statusCode===400)refusal=res
+      if(drop&&path.endsWith(drop)&&res.statusCode===201){captured=res;drop='';throw Error('test: committed response lost')}
     }
     if(hold&&!hold.seen&&path.endsWith(hold.path)&&r.method===hold.method){const g=hold;g.seen=res.statusCode;await g.go.promise}
     return res
@@ -99,13 +101,19 @@ async function main(){
     date(f.order_refund_at_ms);drop=confirm
     await w.act('confirm');unknownAfterCommitted(confirm,'order confirmation receipt loss');assert.match(await html(),/结果未确认/)
     assert.ok(modals.at(-1).includes('1.00')&&modals.at(-1).includes('原渠道实退'))
+    await stillUnconfirmed(w.pending,w.retry,captured,[{refund_requested_amount:'2.00'},{refund_record_id:''}],[refusal])
+    assert.equal(w.receipt.value,null);assert.equal(w.busy.value,false)
     failed=order+'/refund-summary';await w.retry();const orderReceipt=await checkReceipt('confirm',f.settlement_id,confirm,1)
     await guest.openBill(f.store_id,f.order_id);const bill=guest.ownBill.value
     const pennies=s=>BigInt(s.replace('.',''));assert.equal(pennies(bill.order.refund_amount)-pennies(before),100n)
     assert.equal(bill.settlements.find(x=>x.settlement_id===f.settlement_id).refund_amount!=='0.00',true)
     await on.openRechargeRefund(f.customer_id,f.recharge_id);assert.ok(w.b.value,w.readError.value);assert.match(await html(),/本笔充值的退款历史/)
     w.principal.value='1.00';date(f.order_refund_at_ms);drop=recharge+'/refunds';await w.act('record')
-    unknownAfterCommitted(recharge+'/refunds','recharge refund receipt loss');failed=recharge+'/refund-summary';await w.retry()
+    unknownAfterCommitted(recharge+'/refunds','recharge refund receipt loss')
+    await stillUnconfirmed(w.pending,w.retry,captured,[{returned_principal:'2.00'},{refund_mode:'owner_manual'},
+      {occurred_at:'2001-02-03T00:00:00Z'}],[refusal])
+    assert.equal(w.receipt.value,null);assert.equal(w.busy.value,false)
+    failed=recharge+'/refund-summary';await w.retry()
     const rechargeReceipt=await checkReceipt('record',f.recharge_id,recharge+'/refunds')
     assert.ok(w.b.value.refunds.some(r=>r.recharge_refund_id===rechargeReceipt.id));assert.notEqual(w.manual.value,true)
     await wallet.ledger();let limit=10

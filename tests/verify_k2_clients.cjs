@@ -27,7 +27,9 @@ global.uni = {
     if (offlineSession && route.pathname.endsWith('/auth/session')) throw new Error('offline')
     const response = await fetch(url, {method,headers:{...header,'Content-Type':'application/json'},
       body: method==='GET' ? undefined : JSON.stringify(data)})
-    return {statusCode:response.status,data:response.status===204?undefined:await response.json(),header:{[header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link')}}
+    return {statusCode:response.status,data:response.status===204?undefined:await response.json(),header:{
+      [header['X-Miniapp-Client']==='staff'?'Link':'link']:response.headers.get('link'),
+      'Content-Type':response.headers.get('content-type'),'x-request-id':response.headers.get('x-request-id')}}
   }
 }
 global.captureK2Show = fn => { show=fn }
@@ -81,7 +83,78 @@ async function mountComponent(role,name,props){
   return {setup:bindings,unmount:()=>app.unmount()}
 }
 
+// Drive both actual Vue setup functions. A native phone callback may arrive
+// after confirmation, and device storage can fail independently of HTTP.
+async function nativeLoginRecovery(){
+  const original=global.uni,initial=new Map(storage),failures=[]
+  try{
+    for(const role of ['customer','staff']){
+      storage.clear()
+      const check=(ok,reason)=>{if(!ok)failures.push(role+': '+reason)}
+      const context={platform_user_id:'91',entry_mode:'customer',staff_context:null}
+      const session={state:'authenticated',token_type:'Bearer',access_token:'s'.repeat(43),context}
+      const ok=data=>({statusCode:200,header:{},data:{data}})
+      let fault='',bound=false,phones=0,wrongAuth=false
+      const keys=[]
+      global.uni={...original,
+        getStorageSync(k){if(fault==='read')throw Error('transient device fault');return storage.get(k)},
+        setStorageSync(k,v){if(fault==='write')throw Error('storage quota');storage.set(k,v)},
+        async request({url,header}){
+          const path=new URL(url).pathname
+          if(path.endsWith('/stores'))return ok({items:[],next_cursor:null})
+          if(path.endsWith('/auth/session'))return ok(context)
+          if(path.endsWith('/wechat/exchange'))return ok(bound?session:{state:'mobile_required',challenge_token:'x'.repeat(43)})
+          if(path.endsWith('/wechat/phone')){
+            phones++
+            if(header.Authorization!=='Bearer '+'x'.repeat(43)){
+              wrongAuth=true
+              return {statusCode:401,data:{code:'INVALID_AUTH_PROOF'},header:{}}
+            }
+            return ok({state:'rebind_required',challenge_token:'r'.repeat(43)})
+          }
+          if(path.endsWith('/wechat/rebind')){
+            if(header.Authorization!=='Bearer '+'r'.repeat(43))wrongAuth=true
+            keys.push(header['Idempotency-Key']);bound=true
+            if(fault==='network')throw Error('lost confirmation')
+            return ok(session)
+          }
+          throw Error('Unexpected call in offline login fixture')
+        }}
+      const {page:{api}}=await mount(role)
+      await api.login()
+      check(api.phase.value==='phone','phone verification required')
+      fault='read';await api.boot()
+      check(api.phase.value==='retry','storage read error has an explicit retry')
+      fault='';await api.boot()
+      check(api.phase.value==='phone','retry must recover the open phone challenge')
+      if(api.phase.value!=='phone')await api.login() // independent negative control on old code
+      await api.phone('synthetic-phone')
+      check(api.phase.value==='rebind' && !bound,'explicit consent required')
+      fault='read';await api.boot();fault='';await api.boot()
+      check(api.phase.value==='rebind' && !bound,'retry restores pending consent, never auto-confirms it')
+      if(api.phase.value!=='rebind'){await api.login();await api.phone('synthetic-phone')}
+      fault='network';await api.rebind()
+      check(api.phase.value==='rebind' && !api.context.value,'lost confirmation remains pending')
+      fault='write';await api.rebind();fault=''
+      check(keys.length===2 && !!keys[0] && keys[0]===keys[1],'uncertain confirmation must retain its original key')
+      check(api.phase.value==='login' && !api.context.value && !storage.size &&
+        api.message.value.includes('重新登录'),'confirmed rebind + storage error should offer login, not a dead confirm button')
+      await api.rebind()
+      check(keys.length===2,'a consumed confirmation cannot be repeated')
+      await api.login()
+      check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91','fresh login after storage recovery')
+      const count=phones
+      await api.phone('late-callback');await api.phone()
+      check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91' &&
+        phones===count && !wrongAuth && !api.message.value,'a late phone callback must not change the active session')
+    }
+    assert.deepEqual(failures,[])
+    console.log('PASS login recovery: both Vue audiences, transient storage, lost rebind, explicit retry, late phone callback')
+  }finally{global.uni=original;storage.clear();for(const [key,value] of initial)storage.set(key,value)}
+}
+
 async function main() {
+  await nativeLoginRecovery()
   const customer=await mount('customer')
   assert.equal(customer.page.phase.value,'login')
   assert.equal(customer.page.shop.value.store_id,'910001')
@@ -121,12 +194,119 @@ async function main() {
   offlineSession=false
   await retry.onShow()
   assert.equal(retry.page.phase.value,'ready')
+  // A damaged 2xx and out-of-order lifecycle callbacks cannot manufacture a usable session.
+  const original=global.uni.request,api=retry.page.api,good=retry.page.context.value
+  const failures=[]
+  const expect=(ok,reason)=>{if(!ok)failures.push(reason)}
+  try{
+    for(const broken of [null,{}, {...good,entry_mode:'unknown'}, {...good,staff_context:null},
+                          {...good,platform_user_id:'18446744073709551616'}, {...good,staff_context:{...good.staff_context,role_key:'invalid'}},
+                          {...good,staff_context:{...good.staff_context,store_id:''}}]){
+      global.uni.request=async r=>new URL(r.url).pathname.endsWith('/auth/session')
+        ?{statusCode:200,header:{},data:{data:broken}}:original(r)
+      await api.boot()
+      expect(api.phase.value==='retry'&&api.context.value===null&&storage.get('newpet:staff:token')===token,
+        'damaged session must stay retryable')
+    }
+    let failLate
+    global.uni.request=()=>new Promise((_,reject)=>{failLate=reject})
+    const slow=api.boot()
+    global.uni.request=original
+    await api.boot()
+    failLate(Error('old request failed'));await slow
+    expect(api.phase.value==='ready'&&api.message.value===''&&api.context.value?.platform_user_id===good.platform_user_id,
+      'stale failure must not cover an accepted session')
+    // Return a short cursor cycle. The test ceiling keeps the faulty version finite.
+    let pages=0,aborted=false
+    global.uni.request=async()=>{
+      pages++
+      if(pages>3)throw Error('unbounded list')
+      return {statusCode:200,header:{},data:{data:{items:[],next_cursor:pages===2?'B':'A'}}}
+    }
+    try{await api.all('/staff/appointments')}catch{aborted=true}
+    expect(aborted&&pages===3,'repeated page cursor must stop before the fourth request')
+    global.uni.request=original
+    const {getStorageSync:read,removeStorageSync:remove}=global.uni
+    try{
+      global.uni.getStorageSync=k=>{if(k==='newpet:staff:token')throw Error('synthetic token read failure');return read(k)}
+      let unhandled=false
+      try{await api.boot()}catch{unhandled=true}
+      expect(!unhandled && api.phase.value==='retry'&&!api.context.value&&!!api.message.value,
+        'storage failure on a foreground refresh must remain retryable')
+      global.uni.getStorageSync=read
+      await api.boot()
+      expect(api.phase.value==='ready','a recovered read must restore the session')
+      global.uni.removeStorageSync=k=>{if(k==='newpet:staff:token')throw Error('synthetic token removal failure');remove(k)}
+      // A genuine expired credential must clear private state even on disk errors.
+      storage.set('newpet:staff:token','X'.repeat(43))
+      await api.boot()
+      expect(api.phase.value==='login' && api.context.value===null,'expired on-disk credential cannot keep a live session')
+      global.uni.removeStorageSync=remove
+      storage.set('newpet:staff:token',token)
+      await api.boot()
+    }finally{global.uni.getStorageSync=read;global.uni.removeStorageSync=remove}
+    assert.deepEqual(failures,[])
+  }finally{global.uni.request=original}
+  await retry.onShow();assert.equal(retry.page.phase.value,'ready')
   storage.set('newpet:staff:token','A'.repeat(43))
   await retry.onShow()
   assert.equal(retry.page.phase.value,'login')
   assert.equal(storage.has('newpet:staff:token'),false)
   assert.equal(retry.page.context.value,null)
+  await invitationPreview()
   console.log('PASS both Vue pages: login, add pet, book, staff list/detail/confirm, customer cold readback, offline retry, expired credential')
+}
+async function invitationPreview(){
+  // A user may edit an invitation code after reviewing another store, or while
+  // its preview is still loading. Only the latest explicitly reviewed code counts.
+  const login=global.uni.login,send=global.uni.request
+  try{
+    async function staff(code){
+      global.uni.login=async()=>({code:'local-'+code})
+      const page=(await mount('staff')).page
+      await page.login()
+      if(page.phase.value==='phone')await page.phone('local-'+code+'-phone')
+      assert.equal(page.phase.value,'ready')
+      return page
+    }
+    async function invite(page){
+      const m=page.manage
+      await m.run(m.createInvite);assert.equal(m.error.value,'')
+      const token=m.invitation.value.invite_token
+      await page.signOut()
+      return token
+    }
+    const a=await invite(await staff('owner'))
+    const founder=await staff('founder')
+    founder.manage.storeName.value='第二家测试门店';founder.manage.storeAddress.value='合成地址'
+    await founder.manage.run(founder.manage.register);assert.equal(founder.manage.error.value,'')
+    const b=await invite(founder)
+    const joiner=await staff('join'),m=joiner.manage
+    m.inviteToken.value=a;await m.run(m.readInvite);assert.ok(m.preview.value)
+    m.inviteName.value='测试店员';m.inviteToken.value=b
+    const count=()=>calls.filter(c=>c[1].endsWith('/staff-invitations/accept')).length
+    const before=count()
+    await m.run(m.join)
+    assert.equal(count(),before,'changed token cannot use a prior store preview')
+    assert.equal(m.preview.value,null)
+    m.inviteToken.value=a
+    global.uni.request=async args=>{
+      const result=await send(args)
+      if(args.url.endsWith('/staff-invitations/preview'))m.inviteToken.value=b
+      return result
+    }
+    await m.run(m.readInvite);global.uni.request=send
+    assert.equal(m.preview.value,null,'late preview cannot authorize a new code')
+    await m.run(m.readInvite);assert.equal(m.preview.value.store_name,'第二家测试门店')
+    m.inviteName.value='测试店员';await m.run(m.join)
+    assert.equal(count(),before+1);assert.equal(m.error.value,'')
+    assert.equal(joiner.context.value.staff_context.staff_display_name,'测试店员')
+    const drafts=['storeName','storeAddress','customerName','phone','wechat','petName','petBreed','arrivalDay','arrivalTime','closedDay','closedEndDay']
+    for(const field of drafts)m[field].value='synthetic-'+field
+    await joiner.signOut()
+    for(const field of drafts)assert.equal(m[field].value,'',field+' must be cleared on logout')
+    console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
+  }finally{global.uni.login=login;global.uni.request=send}
 }
 module.exports={mount,mountComponent,storage,calls}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

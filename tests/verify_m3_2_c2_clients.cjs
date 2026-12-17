@@ -63,7 +63,16 @@ async function rejectUntrusted(auth,original,batch){
     [{statusCode:409,data:{code:'STATE_CONFLICT'},header:headers}],
     [{statusCode:409,data:problem,header:{...headers,'content-type':'text/html'}}],
     [{statusCode:503,data:{...problem,status:503},header:headers}],
-    [{statusCode:400,data:{...problem,status:400,code:'VERSION_CONFLICT'},header:headers}]
+    [{statusCode:400,data:{...problem,status:400,code:'VERSION_CONFLICT'},header:headers}],
+    // Same order and batch with a plausible success envelope are not enough.
+    // Isolate stale version, wrong total, changed receivable and incompatible state.
+    [{stale:{order_amount_version:batch.order_amount_version}}],
+    [{stale:{paid_amount:batch.paid_amount}}],
+    [{stale:{final_receivable_amount:'0.00'}}],
+    [{stale:{settlement_status:'pending'}}],
+    [{stale:{order_amount_version:String(BigInt(batch.order_amount_version)+2n)}}],
+    [{checkLarge:true,stale:{}}],
+    [{storageLoss:true}]
   ]
   const saved=global.uni.request
   try{
@@ -71,6 +80,8 @@ async function rejectUntrusted(auth,original,batch){
       const syntheticOrder='98999990'+i,syntheticBatch='98999991'+i
       const p=await loadStaff('true')
       const scoped={...batch,order_id:syntheticOrder,settlement_id:syntheticBatch}
+      const stimulus=cases[i][0]
+      if(stimulus.checkLarge)Object.assign(scoped,{order_amount_version:'9007199254740999',paid_amount:'900719925474099.99'})
       p.api.context.value=auth;p.api.phase.value='ready'
       p.cashier.order.value={...original,order:{...original.order,order_id:syntheticOrder}}
       p.cashier.current.value=scoped
@@ -79,14 +90,38 @@ async function rejectUntrusted(auth,original,batch){
       global.uni.request=async req=>{
         const fixturePath='/staff/orders/'+syntheticOrder+'/settlements/'+syntheticBatch
         if(req.method==='GET'&&req.url.endsWith(fixturePath))return {statusCode:200,data:{data:scoped}}
-        if(req.method==='POST'&&req.url.endsWith(fixturePath+'/supplements')){requested++;return cases[i][0]}
+        if(req.method==='POST'&&req.url.endsWith(fixturePath+'/supplements')){
+          requested++
+          const fixture=cases[i][0]
+          if(!fixture.stale)return fixture
+          const sum=cents(scoped.paid_amount)+cents(amount)
+          const value={payment_record_id:'900002',settlement:{...scoped,
+              order_amount_version:String(BigInt(scoped.order_amount_version)+1n),
+              paid_amount:String(sum/100n)+'.'+String(sum%100n).padStart(2,'0'),...fixture.stale}}
+          return {statusCode:201,data:{request_id:id,data:value},header:{'x-request-id':id,'content-type':'application/json'}}
+        }
         throw Error('unexpected outbound path in local Problem classifier test')
       }
       w.begin();w.fact.value=fact;w.voucher.value=voucher;w.amount.value=amount
       const at=new Date(Date.parse(occurredAt)+8*3600000).toISOString()
       w.day.value=at.slice(0,10);w.time.value=at.slice(11,23)
+      if(stimulus.storageLoss){
+        const save=global.uni.setStorageSync
+        global.uni.setStorageSync=(key,value)=>{if(!key.startsWith('newpet:c2:local:'))save(key,value)}
+        try{await w.submit()}finally{global.uni.setStorageSync=save}
+        assert.equal(requested,0);assert.match(w.error.value,/未完整保存/)
+        assert.equal(w.pending.value,null);assert.equal(w.form.value,true)
+        continue
+      }
       await w.submit()
-      assert.equal(requested,1);assert.ok(w.pending.value);assert.equal(w.form.value,false)
+      if(stimulus.checkLarge){
+        assert.equal(requested,1);assert.equal(w.pending.value,null)
+        assert.equal(w.receipt.value.settlement.order_amount_version,'9007199254741000')
+        assert.equal(cents(w.receipt.value.settlement.paid_amount),cents(scoped.paid_amount)+cents(amount))
+        continue
+      }
+      assert.equal(requested,1);assert.ok(w.pending.value,'inconclusive receipt '+i+' released original intent')
+      assert.equal(w.receipt.value,null);assert.equal(w.form.value,false)
       assert.doesNotMatch(w.error.value,/本次未入账/)
       const marker=[...storage.keys()].find(k=>k.startsWith('newpet:c2:local:')&&k.endsWith(':'+syntheticOrder+':'+syntheticBatch))
       assert.ok(marker)
@@ -189,6 +224,10 @@ async function run(){
     assert.equal(revocationSeen,true);assert.equal(seen.length,2);assert.deepEqual(seen[1],seen[0]);assert.equal(staff.phase.value,'login')
     assert.equal(w.pending.value,null);assert.equal(w.visible.value,false)
     await w.verify();assert.equal(seen.length,2)
+    // Recovery after an upgrade: older pending entries do not have the pre-write paid amount.
+    const pendingKey=[...storage.keys()].find(k=>k.startsWith('newpet:c2:local:')&&k.endsWith(':'+order+':'+settlement))
+    const legacy={...storage.get(pendingKey)}
+    assert.equal(legacy.priorPaid,first.paid_amount);delete legacy.priorPaid;storage.set(pendingKey,legacy)
     await staff.login();assert.equal(staff.context.value.platform_user_id,auth.platform_user_id)
     await staff.cashier.open(order,settlement)
     assert.ok(w.pending.value);assert.equal(w.pending.value.key,seen[0][0])

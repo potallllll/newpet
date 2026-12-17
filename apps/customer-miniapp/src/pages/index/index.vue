@@ -147,7 +147,7 @@
         <button class="secondary" @click="readBack()">查看最新状态</button>
       </view>
       <view id="own-service" v-if="ownResult" class="card">
-        <view class="heading">{{ pets.find(p=>p.pet_id===ownResult.pet_id)?.pet_name || '宠物' }}的服务</view>
+        <view class="heading">{{ pets.find(p=>p.pet_id===ownResult?.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
         <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
         <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">
@@ -189,6 +189,7 @@
       <view v-if="shop" class="card">
         <view class="heading">我的订单</view>
         <button class="secondary" @click="loadBills()">查看本店订单</button>
+        <text v-if="billListError" class="notice">{{billListError}}</text>
         <view v-if="billsLoaded && !billRows.length">暂无订单</view>
         <button v-for="row in billRows" :key="row.order_id" class="secondary" @click="openBill(row.store_id,row.order_id)">
           {{displayTime(row.created_at)}} · {{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}
@@ -236,6 +237,8 @@ import CustomerHistory from './CustomerHistory.vue'
 import ServicePhotos from './ServicePhotos.vue'
 import {isId,isWashResult} from './service-photos'
 import type {PhotoScope,PhotoSlot} from './service-photos'
+import {readableOrder,readableOrderRow} from './customer-records'
+import {customerRecordList} from './customer-record-list'
 import {customerHistory} from './consumption-history'
 import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
@@ -258,10 +261,12 @@ const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
 const linkedServices=ref<string[]>([])
 const ownResult=ref<S['CustomerService']|null>(null)
 const resultStore=ref('')
-const ownBill=ref<S['CustomerOrder']|null>(null),billRows=ref<S['OrderListRow'][]>([])
+const ownBill=ref<S['CustomerOrder']|null>(null)
 const billServices=ref<string[]>([])
-const billCursor=ref<string|null>(null),billsLoaded=ref(false)
 const currentStore=()=>shop.value?.store_id || ''
+const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/customer/stores/'+store+'/orders',
+  readableOrderRow,r=>r.order_id,'订单')
+const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
@@ -293,45 +298,37 @@ const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',
 const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
 const inbox=messageInbox(api,currentStore,async (t,current)=>{
   if(t.store_id!==currentStore())return false
-  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id),'own-stay',current)
-  if(t.kind==='order'){await openBill(t.store_id,t.order_id);return focusOpened(ownBill.value?.order.order_id===t.order_id && ownBill.value.order.store_id===t.store_id,'own-bill',current)}
+  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id,current),'own-stay',
+    ()=>current()&&ownStay.value?.boarding_id===t.boarding_id)
+  if(t.kind==='order')return focusOpened(await openBill(t.store_id,t.order_id,current),'own-bill',
+    ()=>current()&&ownBill.value?.order.order_id===t.order_id)
   if(t.kind==='service'){await readService(t.store_id,t.service_record_id);return focusOpened(ownResult.value?.service_record_id===t.service_record_id && resultStore.value===t.store_id,'own-service',current)}
   return focusOpened(!!await readBack(t.appointment_id),'own-appointment',current)
 })
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
-let listRequest=0,billRequest=0,fromHistory=false
+let billRequest=0,fromHistory=false
 const history=customerHistory(api,currentStore,async(store,id,current)=>{
-  const opened=await openBill(store,id,current)
-  return focusOpened(opened===true,'own-bill',current)
+  const opened=await openBill(store,id,current,true)
+  return focusOpened(opened,'own-bill',()=>current()&&ownBill.value?.order.order_id===id)
 },()=>{if(fromHistory){billRequest++;fromHistory=false;ownBill.value=null;billServices.value=[]}})
 function clearBills(){
-  listRequest++;billRequest++;ownBill.value=null;billServices.value=[];billRows.value=[];billCursor.value=null;billsLoaded.value=false
+  bills.reset();billRequest++;fromHistory=false;ownBill.value=null;billServices.value=[]
 }
-async function loadBills(more=false){
-  const store=shop.value?.store_id,user=context.value?.platform_user_id
-  if(!store || !user || (more && !billCursor.value))return
-  const seq=++listRequest
-  try{
-    const query=more?'?cursor='+encodeURIComponent(billCursor.value!):''
-    const data=await api.call<S['CustomerOrderList']>('/customer/stores/'+store+'/orders'+query)
-    if(seq!==listRequest || shop.value?.store_id!==store || context.value?.platform_user_id!==user)return
-    billRows.value=more?[...billRows.value,...data.items]:data.items;billCursor.value=data.next_cursor;billsLoaded.value=true
-  }catch(e){if(seq===listRequest)error.value=(e as Error).message}
-}
-async function openBill(store:string,id:string,historyCurrent?:()=>boolean){
-  if(historyCurrent && (!historyCurrent() || currentStore()!==store))return false
-  const seq=++billRequest,user=context.value?.platform_user_id
-  fromHistory=!!historyCurrent
-  if(!user || !store)return false
-  ownBill.value=null;billServices.value=[]
+async function openBill(store:string,id:string,current:()=>boolean=()=>true,historyLink=false){
+  const viewer=context.value
+  if(!current()||phase.value!=='ready'||!isId(viewer?.platform_user_id)||!isId(store)||currentStore()!==store||!isId(id))return false
+  const seq=++billRequest
+  fromHistory=historyLink;ownBill.value=null;billServices.value=[]
+  if(!historyLink)error.value=''
+  const active=()=>seq===billRequest&&context.value===viewer&&phase.value==='ready'&&currentStore()===store&&current()
   try{
     const prefix='/customer/stores/'+store
     const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
-    if(seq===billRequest && context.value?.platform_user_id===user && (!historyCurrent || (historyCurrent() && currentStore()===store && data?.order?.store_id===store && data.order.order_id===id))){
-      ownBill.value=data;billServices.value=ids;return true
-    }
-  }catch(e){if(seq===billRequest && !historyCurrent)error.value=(e as Error).message}
+    if(!active())return false
+    if(!readableOrder(data,store,id))throw Error('Unexpected order')
+    ownBill.value=data;billServices.value=ids;return true
+  }catch{if(active()&&!historyLink)error.value='暂时无法核对这笔原订单，请重试。'}
   return false
 }
 const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'服务异常，已终止',interrupted:'服务异常，已终止'}
@@ -343,10 +340,22 @@ onLoad((options:any)=>{
 })
 let serviceRead=0,resultToken='',pageVisible=true
 const photoEpoch=ref(0),albumPet=ref('')
-const customerToken=()=>uni.getStorageSync('newpet:customer:token')||''
+const customerToken=()=>{
+  try{return uni.getStorageSync('newpet:customer:token')||''}catch{return ''}
+}
+// The customer app may receive an employment hint. It is not a staff credential
+// or a store selector. Never consume the staff-only projection for a private result.
+function serviceViewerKey(){
+  const user=context.value,staff=user?.staff_context
+  if(!user || !isId(user.platform_user_id))return ''
+  if(user.entry_mode==='customer')return staff===null?user.platform_user_id:''
+  if(user.entry_mode!=='staff'||!isId(staff?.staff_id)||!isId(staff.store_id)||
+    !['merchant_owner','store_staff'].includes(staff.role_key)||'row_version' in staff||'staff_display_name' in staff)return ''
+  return [user.platform_user_id,staff.store_id,staff.staff_id,staff.role_key].join(':')
+}
 const photoScope=computed<PhotoScope|null>(()=>{
   const row=ownResult.value,user=context.value
-  if(!isWashResult(row)||phase.value!=='ready'||user?.entry_mode!=='customer'||!resultStore.value||
+  if(!isWashResult(row)||phase.value!=='ready'||!user||!serviceViewerKey()||!resultStore.value||
     resultStore.value!==currentStore()||!pets.value.some(p=>p.pet_id===row.pet_id))return null
   return {store:resultStore.value,user:user.platform_user_id,pet:row.pet_id,service:row.service_record_id,version:row.service_result_version!}
 })
@@ -366,21 +375,22 @@ function toggleAlbum(pet:string){
   void readService(s.store,s.service,pet)
 }
 const viewAckFailed=ref(false),viewAckKey=actionKey()
+watch(serviceViewerKey,clearResult,{flush:'sync'})
 async function acknowledgeResult(){
   const row=ownResult.value,store=resultStore.value, seq=serviceRead
   if(!row || row.service_customer_status!=='completed' || !row.service_result_version || !store || store!==currentStore() || !resultToken || resultToken!==customerToken())return
   const path='/customer/stores/'+store+'/service-records/'+row.service_record_id+'/viewed'
   const body={service_result_version:row.service_result_version}
   try{
-    await api.call<S['Ack']>(path,'POST',body,viewAckKey([path,body]))
-    if(seq===serviceRead)viewAckFailed.value=false
+    const reply=await api.call<S['Ack']>(path,'POST',body,viewAckKey([path,body]))
+    if(seq===serviceRead)viewAckFailed.value=reply?.acknowledged!==true
   }catch(e){if(seq===serviceRead)viewAckFailed.value=true}
 }
 async function readService(store:string,id:string,forAlbumPet?:string){
   clearResult()
-  const seq=serviceRead,user=context.value?.platform_user_id,token=customerToken()
-  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&context.value?.entry_mode==='customer'&&
-    context.value.platform_user_id===user&&!!token&&customerToken()===token&&currentStore()===store
+  const seq=serviceRead,user=serviceViewerKey(),token=customerToken()
+  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&user===serviceViewerKey()&&
+    !!token&&customerToken()===token&&currentStore()===store
   if(!isId(store)||!isId(id)||!user||!current())return
   error.value=''
   try{
@@ -435,10 +445,20 @@ async function appointmentAction(action:string){
     }
     items=changePets.value.map(p=>({pet_id:p,...(row.appointment_type==='boarding'?{}:{service_item_id:changeItems.value[p]})}))
   }
-  await change.submit(row,row.store_id,action,async()=>{await readBack();await loadOwnAppointments()},items)
+  const view=readBackSeq,user=context.value?.platform_user_id
+  const sameOwner=()=>phase.value==='ready' && context.value?.platform_user_id===user && currentStore()===row.store_id
+  const current=()=>view===readBackSeq && appointment.value===row && sameOwner()
+  await change.submit(row,row.store_id,action,current,async()=>{
+    // Optional device storage may still point at another appointment.
+    await readBack(row.appointment_id)
+    if(sameOwner())await loadOwnAppointments()
+  },items)
 }
 async function cancelAppointment(){
-  if((await uni.showModal({title:'取消这笔预约？'})).confirm)await appointmentAction('cancel')
+  const row=appointment.value,view=readBackSeq
+  if(!row || changeBusy.value)return
+  if((await uni.showModal({title:'取消这笔预约？'})).confirm && row===appointment.value && view===readBackSeq
+      && phase.value==='ready' && currentStore()===row.store_id)await appointmentAction('cancel')
 }
 async function loadOwnAppointments(more=false){
   const store=currentStore(),user=context.value?.platform_user_id,cursor=more?apptCursor.value:null
@@ -483,6 +503,9 @@ async function loadShop(id:string){
 }
 async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
+function lastAppointment(){
+  try{return uni.getStorageSync(receipt())}catch{return null}
+}
 // Failed details retain only their same-store reference. A reference is not a submission receipt.
 const submittedId=ref('')
 const submittedPending=computed(()=>appointment.value?.appointment_status==='pending')
@@ -499,7 +522,7 @@ async function readBack(apptId?:string){
   const user=context.value?.platform_user_id
   if(!user || phase.value!=='ready')return false
   const target=apptId?{store:currentStore(),id:apptId}:detailRetry.value ||
-    (submittedId.value?{store:currentStore(),id:submittedId.value}:uni.getStorageSync(receipt()))
+    (submittedId.value?{store:currentStore(),id:submittedId.value}:lastAppointment())
   if(!isId(target?.store) || !isId(target?.id) || (requestedShop && requestedShop!==target.store))return false
   const store=target.store,id=target.id
   const seq=++readBackSeq

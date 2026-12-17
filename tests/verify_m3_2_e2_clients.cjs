@@ -40,7 +40,7 @@ async function run(){
   const prefix='/customer/stores/'+store, submissions=[]
   const real=global.uni.request, originalLogin=global.uni.login
   const originalCart=await customer.api.call(prefix+'/cart')
-  let missing=true, expired=false, orderId=''
+  let missing=true, expired=false, orderId='', lost
   try{
     global.uni.request=async r=>{
       const isSnack=r.method==='POST' && /\/boardings\/[1-9]\d*\/product-requests$/.test(r.url)
@@ -52,7 +52,7 @@ async function run(){
       const response=await real(r)
       if(isSnack && missing){
         assert.equal(response.statusCode,201);orderId=response.data.data.order.order_id
-        missing=false;throw new Error('simulated browser network loss AFTER real HTTP 201')
+        lost=response;missing=false;throw new Error('simulated browser network loss AFTER real HTTP 201')
       }
       return response
     }
@@ -70,6 +70,9 @@ async function run(){
     assert.deepEqual(submissions[0][2],{items:[{sku_id:snackSku,requested_quantity:1}],cart_note:'本次加餐购买备注'})
     assert.deepEqual(await customer.api.call(prefix+'/cart'),originalCart)
 
+    await require('./receipt_faults.cjs')(w.pending,w.retry,lost,
+      [{items:[]},{items:[{...lost.data.data.items[0],requested_quantity:2}]},
+       {order:{...lost.data.data.order,store_id:'2'}}])
     expired=true;await w.retry()
     assert.equal(customer.phase.value,'login');assert.equal(w.pending.value,null);assert.deepEqual(submissions[1],submissions[0])
     global.uni.login=async()=>({code:'local-new'})

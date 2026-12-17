@@ -125,7 +125,7 @@ WHERE a.store_id=? AND a.appointment_id=?
                 action,
                 appt,
                 key,
-                new Writes.CanonicalRequest(normalized, input),
+                Writes.CanonicalRequest.withReason(normalized, input, reasonField),
                 request,
                 reason,
                 "appointment",
@@ -398,8 +398,9 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                 "items",
                 "boarding_checkout_at",
                 "store_response_reason");
-        if (customer(actor) && input.hasNonNull("store_response_reason")) throw Fault.bad();
         String reason = reason(input, "store_response_reason");
+        // Blank OptionalReason encodings all mean absent; only staff can provide actual text.
+        if (customer(actor) && reason != null) throw Fault.bad();
         String version = version(input, "appointment_version"), action = "appointment.propose";
         Instant requestedStart = instant(text(input, "requested_start_at", 64));
         Instant requestedCheckout =
@@ -419,7 +420,7 @@ SELECT appointment_revision_id id FROM appointment_revision WHERE store_id=? AND
                 action,
                 appt,
                 key,
-                new Writes.CanonicalRequest(normalized, input),
+                Writes.CanonicalRequest.withReason(normalized, input, "store_response_reason"),
                 request,
                 reason,
                 "appointment",

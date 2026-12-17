@@ -1,7 +1,7 @@
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError,displayTime} from '../../../../shared/k2'
-import {assertLive,compareId,compareTimestamp,integer,isId,listEvery,staffScope} from '../../../../shared/product-sales'
+import {actionKey,rejectedWrite,displayTime} from '../../../../shared/k2'
+import {assertLive,checkCatalogue,compareId,compareTimestamp,integer,isId,listEvery,matchingOrderLines,oneVersionAfter,staffScope} from '../../../../shared/product-sales'
 import type {Miniapp,Stamp} from '../../../../shared/product-sales'
 import {moneyValue} from './settlement'
 
@@ -33,6 +33,37 @@ const byDue=(a:StaffOrder,b:StaffOrder)=>{
   return (x&&y?compareTimestamp(x,y):Number(!x)-Number(!y)) || compareId(a.order.order_id,b.order.order_id)
 }
 
+type Change=S['AmountVersion']|S['ConfirmProductRequest']|S['ProductRequestEdit']
+function matchesChange(source:StaffOrder,body:Change,result:StaffOrder){
+  if(result.order.order_id!==source.order.order_id||result.customer_id!==source.customer_id||
+    !source.items.length||result.items.length!==source.items.length)return false
+  const lines=new Map(result.items.map(x=>[x.order_item_id,x]))
+  const proposed='items' in body?new Map(body.items.map(x=>[x.order_item_id,x.confirmed_quantity])):null
+  let unchanged=true
+  for(const previous of source.items){
+    const line=lines.get(previous.order_item_id)
+    if(!line||line.sku_id!==previous.sku_id||line.requested_quantity!==previous.requested_quantity)return false
+    if(!proposed)continue
+    const requested=proposed.get(previous.order_item_id)
+    if(requested===undefined||(line.confirmed_quantity??line.requested_quantity)!==requested)return false
+    if(requested!==(previous.confirmed_quantity??previous.requested_quantity))unchanged=false
+  }
+  const confirm='order_performance_staff_id' in body
+  if(confirm&&(result.order_performance_staff_id!==body.order_performance_staff_id||
+    result.items.some(x=>x.confirmed_quantity===null)))return false
+  const cancelled=!proposed||[...proposed.values()].every(x=>x===0)
+  if(active(result)!==(cancelled?'cancelled':confirm?'pending_settlement':active(source)))return false
+  if(!cancelled&&'final_receivable_amount' in body){
+    if(result.order.final_receivable_amount!==body.final_receivable_amount)return false
+    if(source.order.final_receivable_amount!==body.final_receivable_amount)unchanged=false
+  }
+  // An unchanged edit preserves its version (NOOP). Cancellation,
+  // confirmation and edits with new amounts/quantities must advance it.
+  return !cancelled&&!confirm&&unchanged
+    ? result.order_amount_version===source.order_amount_version
+    : oneVersionAfter(source.order_amount_version,result.order_amount_version)
+}
+
 export function staffProductOrders(api:Miniapp){
   const view=ref<View>('queue'),group=ref<Group>('pending'),rows=ref<StaffOrderRead[]>([])
   const loading=ref(false),saving=ref(false),error=ref(''),notice=ref(''),loaded=ref(false)
@@ -45,7 +76,7 @@ export function staffProductOrders(api:Miniapp){
   const returnForm=ref<{id:string,label:string,returned:string,resale:string,day:string,time:string,now:string}|null>(null)
   const returnReceipt=ref<S['ProductReturnResult']|null>(null)
   type CounterIntent={kind:'counter',owner:string,key:string,body:S['QuickProductOrder']}
-  type ReturnIntent={kind:'return',owner:string,key:string,id:string,body:S['ProductReturnInput']}
+  type ReturnIntent={kind:'return',owner:string,key:string,id:string,sku?:string,body:S['ProductReturnInput']}
   type Intent=CounterIntent|ReturnIntent
   const pendingCounter=ref<CounterIntent|null>(null),pendingReturn=ref<ReturnIntent|null>(null)
   const busy=computed(()=>loading.value||saving.value)
@@ -62,18 +93,24 @@ export function staffProductOrders(api:Miniapp){
   const identity=()=>staffScope(api)
   const storage=(owner:string,kind:Intent['kind'])=>'newpet:staff-product:'+owner+':'+kind
   function reloadPending(){
-    pendingCounter.value=null;pendingReturn.value=null
-    const owner=identity();if(!owner)return
+    const owner=identity()
+    if(pendingCounter.value?.owner!==owner)pendingCounter.value=null
+    if(pendingReturn.value?.owner!==owner)pendingReturn.value=null
+    if(!owner)return
     try{
       const read=(kind:Intent['kind'])=>{
         const x=uni.getStorageSync(storage(owner,kind)) as Intent|null
-        return x&&x.kind===kind&&x.owner===owner&&typeof x.key==='string'&&/^k2-[a-z0-9-]+$/.test(x.key)
-          && x.body&&typeof x.body==='object'?x:null
+        if(!x)return null
+        if(x.kind!==kind||x.owner!==owner||typeof x.key!=='string'||!/^k2-[a-z0-9-]+$/.test(x.key)||
+           !x.body||typeof x.body!=='object'||(x.kind==='return'&&!isId(x.id)))throw Error()
+        return x
       }
       const a=read('counter'),b=read('return')
-      if(a?.kind==='counter')pendingCounter.value=a
-      if(b?.kind==='return'&&isId(b.id))pendingReturn.value=b
-    }catch{/* A write will fail closed if its original payload cannot safely be kept for retry. */}
+      if((pendingCounter.value&&a?.key!==pendingCounter.value.key)||(pendingReturn.value&&b?.key!==pendingReturn.value.key))
+        throw Error()
+      pendingCounter.value=a?.kind==='counter'?a:null
+      pendingReturn.value=b?.kind==='return'?b:null
+    }catch{throw Error('原柜台单或退货记录无法读取，请先恢复存储并核实。')}
   }
   function keep(intent:Intent){
     uni.setStorageSync(storage(intent.owner,intent.kind),intent)
@@ -91,7 +128,7 @@ export function staffProductOrders(api:Miniapp){
   function reset(){
     go('queue');group.value='pending';rows.value=[];loaded.value=false;phone.value='';customers.value=[];searched.value=false
     selectedCustomer.value=null;orderNumber.value='';productName.value='';productChoices.value=[];counterLines.value=[];counterAmount.value=''
-    reloadPending()
+    try{reloadPending()}catch(e){error.value=(e as Error).message}
   }
   watch(identity,reset,{flush:'sync',immediate:true})
   function stamp(){
@@ -108,29 +145,60 @@ export function staffProductOrders(api:Miniapp){
     finally{if(s.ok())flag.value=false}
   }
   async function read<T>(s:Stamp,path:string){assertLive(s);const row=await api.call<T>(path);assertLive(s);return row}
-  async function write<T>(s:OrderScope,key:ReturnType<typeof actionKey>,path:string,method:'POST'|'PATCH',body:object){
+  function validOrder(row:StaffOrder){
+    const store=api.context.value?.staff_context?.store_id
+    return isId(store)&&row?.order?.store_id===store&&row.order.order_type==='product'&&
+      isId(row.order.order_id)&&isId(row.order_amount_version)&&(row.customer_id===null||isId(row.customer_id))&&
+      Array.isArray(row.items)&&row.items.every(x=>isId(x?.order_item_id)&&isId(x.sku_id)&&
+        typeof x.item_name==='string'&&Number.isInteger(x.requested_quantity)&&x.requested_quantity>0&&
+        (x.confirmed_quantity===null||Number.isInteger(x.confirmed_quantity)&&x.confirmed_quantity>=0&&x.confirmed_quantity<=x.requested_quantity))&&
+      new Set(row.items.map(x=>x.order_item_id)).size===row.items.length&&
+      Array.isArray(row.settlements)&&row.settlements.every(x=>x?.order_id===row.order.order_id)
+  }
+  async function write(s:OrderScope,key:ReturnType<typeof actionKey>,path:string,method:'POST'|'PATCH',body:Change,source:StaffOrder){
     assertLive(s)
     const sig=[s.owner,path,body]
-    const row=await api.call<T>(path,method,body,key(sig))
-    assertLive(s);key(sig,true)
+    const row=await api.call<StaffOrder>(path,method,body,key(sig))
+    assertLive(s)
+    if(!validOrder(row)||!matchesChange(source,body,row))
+      throw Error('商品单回执与原请求不一致，请保持原内容重试并核实原单。')
+    key(sig,true)
     return row
   }
-  async function send<T>(s:OrderScope,intent:Intent,path:string){
+  async function send<T>(s:OrderScope,intent:Intent,path:string,fresh=false){
     assertLive(s)
     if(s.owner!==intent.owner)throw new Error('当前账号不能恢复该提交。')
     try{
       const row=await api.call<T>(path,'POST',intent.body,intent.key)
-      assertLive(s);forget(intent);return row
+      assertLive(s)
+      if(intent.kind==='counter'){
+        const r=row as StaffOrder
+        if(!isId(r?.order?.order_id) || !isId(r.order_amount_version) || r.order.order_type!=='product' ||
+           r.order.store_id!==api.context.value?.staff_context?.store_id || r.customer_id!==intent.body.customer_id ||
+           r.order.final_receivable_amount!==intent.body.final_receivable_amount ||
+           !matchingOrderLines(r.items,intent.body.items))
+          throw Error('柜台回执不一致，请先核实原请求。')
+      }else{
+        const r=row as S['ProductReturnResult']
+        if(!isId(r?.product_return_id) || !isId(r.row_version) || !isId(r.sku_id) ||
+           r.order_id!==intent.id || intent.sku && r.sku_id!==intent.sku ||
+           r.returned_qty!==intent.body.returned_qty || r.resale_qty!==intent.body.resale_qty)
+          throw Error('退货回执不一致，请先核实原请求。')
+      }
+      forget(intent);return row
     }catch(e){
-      if(s.ok()&&e instanceof ApiError&&e.status>=400&&e.status<500&&
-        ![401,403,408,429].includes(e.status)&&e.code!=='IDEMPOTENCY_CONFLICT')forget(intent)
+      if(s.ok()&&rejectedWrite(e,fresh))forget(intent)
       throw e
     }
   }
   async function fillQueue(s:Stamp){
     const id=selectedCustomer.value?.customer_id
-    rows.value=await listEvery<StaffOrderRead>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
-    loaded.value=true
+    const queue=await listEvery<StaffOrderRead>(api,s,'/staff/orders?order_type=product'+(id?'&customer_id='+encodeURIComponent(id):''))
+    assertLive(s)
+    if(!queue.every(row=>validOrder(row)&&(!id||row.customer_id===id))||
+      new Set(queue.map(row=>row.order.order_id)).size!==queue.length)
+      throw Error('商品单列表与当前门店或顾客不一致，请刷新。')
+    rows.value=queue;loaded.value=true
   }
   async function load(){
     if(saving.value)return
@@ -163,14 +231,17 @@ export function staffProductOrders(api:Miniapp){
     if(view.value==='queue')await load()
   }
   function syncOrder(row:StaffOrder){
-    if(row.order.order_type!=='product'||row.order.store_id!==api.context.value?.staff_context?.store_id)return
+    if(!validOrder(row))return
     if(order.value?.order.order_id===row.order.order_id)order.value=row
     if('business_scenario' in row && rows.value.some(x=>x.order.order_id===row.order.order_id))
       rows.value=rows.value.map(x=>x.order.order_id===row.order.order_id?row as StaffOrderRead:x)
   }
   async function getOrder(s:Stamp,id:string){
     const row=await read<StaffOrderRead>(s,'/staff/orders/'+id)
-    if(row.order.order_type!=='product')throw new Error('此原单不是商品需求单。')
+    const previous=order.value
+    if(!validOrder(row)||row.order.order_id!==id||previous&&
+      (row.customer_id!==previous.customer_id||compareId(row.order_amount_version,previous.order_amount_version)<0))
+      throw new Error('商品原单与当前门店、单号或金额版本不一致。')
     order.value=row;syncOrder(row)
   }
   async function openOrder(id:string){
@@ -233,11 +304,11 @@ export function staffProductOrders(api:Miniapp){
         if(!items.some(x=>x.confirmed_quantity>0))throw new Error('确认至少需保留一项商品；整单不要，请取消原单。')
         if(!attribution.value.some(x=>x.id===f.staff))throw new Error('请明确选择一位本店有效归属员工。')
         const body:S['ConfirmProductRequest']={...rest,order_performance_staff_id:f.staff,final_receivable_amount:amount!}
-        const result=await write<StaffOrder>(s,confirmKey,path+'/confirm','POST',body)
+        const result=await write(s,confirmKey,path+'/confirm','POST',body,row)
         await success(s,result,'已确认并预占商品。未登记收款，尚未出库。')
       }else{
         const body:S['ProductRequestEdit']={...rest,...(amount?{final_receivable_amount:amount}:{})}
-        const result=await write<StaffOrder>(s,editKey,path+'/items','PATCH',body)
+        const result=await write(s,editKey,path+'/items','PATCH',body,row)
         await success(s,result,result.order.customer_visible_status==='cancelled'?'全部数量归零，原单已取消。':
           result.order.customer_visible_status==='pending'?'原需求已更新，尚未确认或预占。':'原单已更新，保留截止不延长。')
       }
@@ -249,7 +320,7 @@ export function staffProductOrders(api:Miniapp){
     await run('write',async s=>{
       const row=order.value;if(!row||!['pending','pending_settlement'].includes(active(row)))return
       const body:S['AmountVersion']={order_amount_version:row.order_amount_version,audit_reason:cancelReason.value.trim()||null}
-      const result=await write<StaffOrder>(s,cancelKey,base+'/'+row.order.order_id+'/cancel','POST',body)
+      const result=await write(s,cancelKey,base+'/'+row.order.order_id+'/cancel','POST',body,row)
       await success(s,result,'原单已取消，未成交预占已释放。')
     })
   }
@@ -258,7 +329,10 @@ export function staffProductOrders(api:Miniapp){
     if(saving.value)return
     go('counter');phone.value='';customers.value=[];searched.value=false;selectedCustomer.value=null
     counterLines.value=[];counterAmount.value='';productChoices.value=[]
-    await run('read',async s=>{productChoices.value=await listEvery<Product>(api,s,'/staff/products?product_enabled=true')})
+    await run('read',async s=>{
+      const choices=await listEvery<Product>(api,s,'/staff/products?product_enabled=true')
+      assertLive(s);checkCatalogue(choices);productChoices.value=choices
+    })
   }
   function addCounterSku(id:string){
     if(busy.value||counterLines.value.length>=100||counterLines.value.some(x=>x.id===id))return
@@ -277,7 +351,7 @@ export function staffProductOrders(api:Miniapp){
         items:counterLines.value.map(x=>({sku_id:x.id,requested_quantity:integer(x.quantity)})),final_receivable_amount:amount}
       const intent:CounterIntent={kind:'counter',owner:s.owner,key:actionKey()(body),body}
       keep(intent)
-      const result=await send<StaffOrder>(s,intent,base)
+      const result=await send<StaffOrder>(s,intent,base,true)
       await success(s,result,'柜台原单已建立并预占。请回原单登记实际收款或明确免单。')
     })
   }
@@ -308,9 +382,11 @@ export function staffProductOrders(api:Miniapp){
       const time=displayTime(f.now)===f.day+' '+f.time?f.now:f.day+'T'+f.time+':00+08:00'
       const body:S['ProductReturnInput']={order_amount_version:source.order_amount_version,order_item_id:f.id,
         returned_qty:returned,resale_qty:resale,received_at:time}
-      const intent:ReturnIntent={kind:'return',owner:s.owner,id:source.order.order_id,key:actionKey()(body),body}
+      const sku=source.items.find(line=>line.order_item_id===f.id)?.sku_id
+      if(!isId(sku))throw Error('请重新打开原单核对商品。')
+      const intent:ReturnIntent={kind:'return',owner:s.owner,id:source.order.order_id,sku,key:actionKey()(body),body}
       keep(intent)
-      const result=await send<S['ProductReturnResult']>(s,intent,base+'/'+intent.id+'/returns')
+      const result=await send<S['ProductReturnResult']>(s,intent,base+'/'+intent.id+'/returns',true)
       returnReceipt.value=result;returnForm.value=null;notice.value='已登记实际退货。只恢复可再售库存，没有登记退款。'
     })
   }

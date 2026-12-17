@@ -69,7 +69,7 @@ WHERE store_id=? AND coupon_template_id=?
     private static Writes.CanonicalRequest canonical(JsonNode original,String reason){
         ObjectNode normalized=(ObjectNode)original.deepCopy();
         if(reason==null)normalized.remove("audit_reason");else normalized.put("audit_reason",reason);
-        return new Writes.CanonicalRequest(normalized,original);
+        return Writes.CanonicalRequest.withReason(normalized,original, "audit_reason");
     }
     public Map<String,Object> grant(Actor a,String customer,JsonNode body,String key,String rid){
         fields(body,"items","audit_reason");

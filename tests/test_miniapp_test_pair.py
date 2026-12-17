@@ -27,7 +27,7 @@ def write(path, obj):
 
 def make_project(path, role):
     write(path / "project.config.json", {"projectname": TITLE[role], "appid": SYNTHETIC[role],
-          "compileType": "miniprogram", "setting": {"urlCheck": True}})
+          "compileType": "miniprogram", "setting": {"urlCheck": True, "ignoreDevUnusedFiles": False}})
     write(path / "app.json", {"pages": ["pages/index/index"]})
     write(path / "app.js", "App({});")
     write(path / "common/vendor.js", "const api=" + json.dumps(pair.FIXTURE_API))
@@ -141,6 +141,13 @@ class TargetAndBuild(unittest.TestCase):
         self.assertTrue(all(env[k] == v for k, v in self.env.items()))
         for flag in pair.LOCAL_FLAGS:
             self.assertEqual(env["VITE_NEWPET_LOCAL_" + flag], "false")
+
+    def test_offline_compiler_suppresses_uni_update_probe(self):
+        for inherited in ({}, {"CI": ""}, {"CI": "from-parent"}):
+            with self.subTest(inherited=inherited), patch.dict(os.environ, inherited, clear=True):
+                env = pair.build_env(self.target.parent, *TARGET[1:])
+                self.assertEqual(env.get("CI"), "true")
+                self.assertEqual(env["npm_config_offline"], "true")
 
     def test_no_implicit_production_mock_or_extra_settings(self):
         for change in ({"auth_environment": "production"}, {"mock_auth_enabled": True},

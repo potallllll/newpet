@@ -51,7 +51,8 @@
 </template>
 <script setup lang="ts">
 import {ref,unref,onMounted,onBeforeUnmount} from 'vue'
-import {actionKey,type ApiError,displayTime} from '../../../../shared/k2'
+import {isId} from '../../../../shared/product-sales'
+import {actionKey,type ApiError,displayTime,rejectedWrite} from '../../../../shared/k2'
 import type {miniapp} from '../../../../shared/k2'
 import {checkLines} from './coupon-tools'
 import CouponPicker from './CouponPicker.vue'
@@ -156,29 +157,41 @@ async function submit(){
     const gifts=checkLines(bonusItems.value)
     if((/[1-9]/.test(b)||gifts.length)&&!n)throw new Error('赠送余额或优惠券时必须填写备注。')
     const date=new Date(happenedDay.value+'T'+happenedTime.value+':00+08:00')
-    if(!Number.isFinite(+date)||+date>Date.now())throw new Error('请选择真实收款时间，不可晚于现在。')
+    if(!Number.isFinite(+date)||+date>Date.now()||displayTime(date.toISOString())!==happenedDay.value+' '+happenedTime.value)throw new Error('请选择真实收款时间，不可晚于现在。')
     const body:S['RechargeInput']={row_version:wallet.value.row_version,recharge_paid_amount:money(p),
       recharge_bonus_amount:money(b),...(gifts.length?{recharge_bonus_coupon_items:gifts}:{}),payment_method:methods[method.value],occurred_at:date.toISOString(),...(n?{wallet_note:n}:{})}
     const modal=await uni.showModal({title:'确认已实际收款',content:'实收本金 ¥'+money(p)+'，赠送 ¥'+money(b)+'，钱包到账 ¥'+money(sum(p,b))+(gifts.length?'，另赠券 '+gifts.reduce((a,x)=>a+x.coupon_grant_quantity,0)+' 张':'')+'。确认后不可直接修改。'})
     if(!inScope()||!modal.confirm)return
     remember({body,key:makeKey(body,true),scope:mountedScope,customer:props.customer.id},true)
-    await send()
+    await send(true)
   }catch(e){if(inScope())error.value=(e as Error).message}finally{if(inScope())busy.value=false}
 }
-async function send(){
+function matchesRecharge(a:Attempt,r:S['Recharge']){
+  const b=a.body
+  if(!isId(r?.recharge_id)||r.customer_id!==a.customer||r.recharge_paid_amount!==b.recharge_paid_amount||
+      r.recharge_bonus_amount!==(b.recharge_bonus_amount??'0.00')||r.wallet_note!==(b.wallet_note??null)||
+      !Number.isFinite(Date.parse(r.created_at))||Date.parse(r.occurred_at)!==Date.parse(b.occurred_at))return false
+  // The server groups gifts by template ID, independently of the picker's order.
+  const expected=new Map((b.recharge_bonus_coupon_items??[]).map(g=>[g.coupon_template_id,g.coupon_grant_quantity]))
+  return Array.isArray(r.recharge_bonus_coupon_items)&&r.recharge_bonus_coupon_items.every(g=>
+    isId(g?.coupon_template_id)&&expected.get(g.coupon_template_id)===g.coupon_grant_quantity&&
+    expected.delete(g.coupon_template_id))&&expected.size===0
+}
+async function send(fresh=false){
   const attempt=pending.value
   if(!attempt||!inScope()||!props.writable||attempt.scope!==mountedScope||attempt.customer!==props.customer?.id)return
   try{
     const data=await props.api.call<S['Recharge']>('/staff/customers/'+attempt.customer+'/recharges','POST',attempt.body,attempt.key)
     if(!inScope())return
+    if(!matchesRecharge(attempt,data))throw new Error('未取得本次充值的完整回执。')
     remember(attempt,false);result.value=data;principal.value='';bonus.value='';note.value='';bonusItems.value=[]
     await Promise.all([search(),refresh()])
   }catch(e){
     if(!inScope())return
     const p=e as ApiError
-    if(p.code==='RECHARGE_RECORDING_NOT_OPEN'){
+    if(fresh&&p.trustedProblem&&p.status===503&&p.code==='DEPENDENCY_UNAVAILABLE'&&p.message==='RECHARGE_RECORDING_NOT_OPEN'){
       remember(attempt,false);error.value='本环境未开放充值登记。'
-    }else if(p.status>=400&&p.status<500&&![401,408,429].includes(p.status)){
+    }else if(rejectedWrite(p,fresh)){
       remember(attempt,false)
       error.value=p.code==='REQUIRED_GIFT_NOTE'?'有赠送时必须填写备注。':p.message
       if(p.code==='VERSION_CONFLICT')await refresh()

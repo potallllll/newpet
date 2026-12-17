@@ -98,6 +98,9 @@ def exercise(base, sql):
              {**payload, field: None}, want=400, error="INVALID_REQUEST")
     post("createQuickServiceOrder", quick_path, owner, "null-precheck",
          {**payload, "items": [entry("910001", checks=None)]}, want=400, error="INVALID_REQUEST")
+    empty_note = {**CHECKS, "skin": {"result": "abnormal", "note": "\u00a0\ufeff"}, "owner_decision": "continue"}
+    post("createQuickServiceOrder", quick_path, owner, "empty-abnormal-note",
+         {**payload, "items": [entry("910001", checks=empty_note)]}, want=422, error="CHECK_REQUIRED")
     post("createQuickServiceOrder", quick_path, owner, "wrong-customer-pet",
          {**payload, "items": [entry(new_pet)]}, want=404, error="NOT_FOUND")
     barrier = Barrier(2)
@@ -150,6 +153,17 @@ def exercise(base, sql):
     assert added["settlements"][0]["original_receivable_amount"] == "65.00"
     assert added["settlements"][0]["final_receivable_amount"] == "60.00"
     assert added["settlements"][0]["manual_adjustment_amount"] == "-5.00"
+    # SVC-02: a new command key must not turn this live add-on into a second care workflow.
+    duplicate = {"customer_id": "910001", "entry_kind": "member",
+                 "items": [entry("910001", care, "15.00", {"check_kind": "independent_care",
+                                            "general": {"result": "no_obvious_issue"}})]}
+    post("createQuickServiceOrder", quick_path, join, "duplicate-active-care", duplicate,
+         want=409, error="STATE_CONFLICT")
+    assert get("getStaffService", service_path)["pre_service_check_items"] == CHECKS
+    assert "business_scenario" not in added
+    assert get("getStaffOrder", order_path) == {**added, "business_scenario": None}
+    assert sql("SELECT COUNT(*) FROM service_record WHERE store_id=910001 AND store_pet_id=910001"
+               " AND service_type='other' AND service_internal_status='in_progress'") == "0"
 
     def complete(service_id, key, summary="已完成", actor=owner):
         path = f"/staff/service-records/{service_id}"

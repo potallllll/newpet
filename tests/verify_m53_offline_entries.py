@@ -143,6 +143,8 @@ def check_native_entry(role, source, root, expected_id):
          isinstance(native.get("setting"), dict) and native["setting"].get("urlCheck") is True, "source-manifest")
     need(m.get("name") == TITLE[role] == p.get("projectname") and p.get("compileType") == "miniprogram" and
          isinstance(p.get("setting"), dict) and p["setting"].get("urlCheck") is True, "compiled-project")
+    need(native["setting"].get("ignoreDevUnusedFiles") is False and
+         p["setting"].get("ignoreDevUnusedFiles") is False, "dev-dependency-pruning")
     need(p.get("miniprogramRoot", "./") in ("", ".", "./") and
          not (root / "project.private.config.json").exists(), "root-override")
     app_json = read_json(read_file(root, "app.json"))

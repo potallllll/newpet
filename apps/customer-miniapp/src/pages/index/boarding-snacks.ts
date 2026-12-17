@@ -1,14 +1,15 @@
+import {checkCart,purchaseReceipt} from './customer-records'
 import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey,ApiError} from '../../../../shared/k2'
-import {assertLive,integer,isId,listEvery} from '../../../../shared/product-sales'
+import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
+import {assertLive,checkCatalogue,integer,isId,listEvery} from '../../../../shared/product-sales'
 import type {Miniapp} from '../../../../shared/product-sales'
 
 type S=components['schemas']
 type Product=S['ProductPublic']
 type Stay=S['CustomerBoarding']
 type Body=S['ProductRequestInput']
-type Pending={scope:string,boarding:string,body:Body,key:string,conflicted?:true}
+type Pending={scope:string,boarding:string,body:Body,key:string,expected?:S['ProductRequestLine'][],conflicted?:true}
 type Mode=''|'direct'|'cart'
 const eligible=(p:Product)=>p.boarding_feed_enabled===true && p.inventory_status==='available'
 const terminal=new Set(['INVALID_REQUEST','VERSION_CONFLICT','STATE_CONFLICT','INVENTORY_UNAVAILABLE'])
@@ -34,10 +35,13 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
   }
   function loadPending(){
     const who=scope()
-    pending.value=null
+    // Keep an unresolved intent in memory through an unreadable or stale
+    // storage read, but never carry it into another user's store or stay.
+    if(pending.value?.scope!==who)pending.value=null
     if(!who)return
     const p=uni.getStorageSync(keyFor(who)) as Pending|undefined
-    if(p && (p.scope!==who || p.boarding!==currentStay()?.boarding_id || typeof p.key!=='string' ||
+    if((pending.value&&p?.key!==pending.value.key)||
+       p && (p.scope!==who || p.boarding!==currentStay()?.boarding_id || typeof p.key!=='string' ||
              !/^k2-[a-z0-9-]+$/.test(p.key) || !p.body || typeof p.body!=='object'))
       throw new Error('待核实记录无法读取，请勿重复提交。')
     pending.value=p||null
@@ -46,8 +50,9 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
   function reset(){
     ++epoch;mode.value='';products.value=[];selected.value=[];note.value='';cart.value=null;receipt.value=null
     loading.value=false;sending.value=false;error.value='';message.value='';retryBlocked.value=false
-    try{recoveryIds.value=readIndex(accountStore());loadPending()}
-    catch(e){error.value=(e as Error).message;pending.value=null}
+    recoveryIds.value=[]
+    try{loadPending();recoveryIds.value=readIndex(accountStore())}
+    catch(e){error.value=(e as Error).message}
   }
   watch(scope,reset,{flush:'sync',immediate:true})
   watch(accountStore,who=>{try{recoveryIds.value=readIndex(who)}catch{recoveryIds.value=[]}},{flush:'sync'})
@@ -75,7 +80,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
     }catch{/* The pending receipt itself is already resolved. */}
   }
   async function readCart(s:Scope){
-    const data=await api.call<S['Cart']>(customerPath(s)+'/cart');assertLive(s);return data
+    const data=await api.call<S['Cart']>(customerPath(s)+'/cart');assertLive(s);checkCart(data);return data
   }
   async function start(which:'direct'|'cart'){
     if(!mayStart.value||busy.value||pending.value)return
@@ -86,7 +91,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
       const [rows,basket]=await Promise.all([
         listEvery<Product>(api,s,'/stores/'+s.store+'/products',true),
         which==='cart'?readCart(s):null])
-      if(s.ok()){products.value=rows;cart.value=basket;note.value=basket?.cart_note||''}
+      if(s.ok()){checkCatalogue(rows);products.value=rows;cart.value=basket;note.value=basket?.cart_note||''}
     }catch(e){if(s.ok())error.value=(e as Error).message}
     finally{if(s.ok())loading.value=false}
   }
@@ -100,7 +105,7 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
     assertLive(s)
     const result=await api.call<S['CustomerOrder']>(customerPath(s)+'/boardings/'+s.id+'/product-requests','POST',p.body,p.key)
     assertLive(s)
-    if(!isId(result?.order?.order_id) || result.order.store_id!==s.store || result.order.order_type!=='product')
+    if(!purchaseReceipt(result,s.store,'items' in p.body?p.body.items:p.expected))
       throw new Error('未收到匹配的原单回执，请核实。')
     forget(s,p);receipt.value=result;cart.value=null;selected.value=[];note.value='';mode.value=''
     message.value=first?'已提交，待门店确认':'已核实原购买需求'
@@ -127,13 +132,14 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
             throw new Error('请选择本店可售的寄养加餐商品。')
           body={items:selected.value.map(l=>({sku_id:l.sku_id,requested_quantity:integer(l.quantity)})),...(why?{cart_note:why}:{})}
         }else return
-        const intent:Pending={scope:s.owner,boarding:s.id!,body,key:actionKey()([s.owner,body])}
+        const expected=mode.value==='cart'?cart.value?.items.map(x=>({sku_id:x.sku_id,requested_quantity:x.cart_quantity})):undefined
+        const intent:Pending={scope:s.owner,boarding:s.id!,body,key:actionKey()([s.owner,body]),expected}
         keep(s,intent);p=intent
       }
       await verify(s,p!,!retrying)
     }catch(e){
       if(!s.ok())return // includes login reset after 401; never discard the original attempt here
-      if(p && e instanceof ApiError && terminal.has(e.code)){
+      if(p && rejectedWrite(e,!retrying) && terminal.has(e.code)){
         try{forget(s,p)}catch{error.value='无法清除已拒绝的记录，请先刷新核实。';return}
         if(e.code==='VERSION_CONFLICT'&&'cart_id' in p.body){
           cart.value=null

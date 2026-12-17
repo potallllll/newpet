@@ -1,3 +1,4 @@
+import {isId,zoned} from '../../../../shared/wire-values'
 import {computed,getCurrentScope,onScopeDispose,shallowReactive,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey,ApiError} from '../../../../shared/k2'
@@ -18,16 +19,6 @@ function definitelyRefused(e:unknown):e is ApiError{
     case 429:return e.code==='TOO_MANY_REQUESTS'
     default:return false
   }
-}
-
-const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9][0-9]{0,19}$/.test(id)
-    && (id.length<20 || id<='18446744073709551615')
-
-// Only a zoned date-time can identify an instant across a Beijing picker and UTC responses.
-function zoned(value:unknown):value is string{
-  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))return false
-  const date=value.slice(0,10)
-  return Number.isFinite(Date.parse(value)) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date
 }
 
 function sameTime(actual:unknown,expected:unknown){

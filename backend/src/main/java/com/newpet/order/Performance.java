@@ -190,7 +190,9 @@ public class Performance {
         db.one("SELECT order_id FROM consumption_order WHERE store_id=? AND order_id=? FOR UPDATE",store,order);
         var before = views.detail(store,order,null);
         return writes.recorded(a,store,ACTION,order,key,
-                map("version",version,"target",target,"reason",why),rid,why,"consumption_order",
+                Writes.CanonicalRequest.withAudit(
+                        map("version",version,"target",target,"reason",why), body, "reason")
+                        .canonicalOnly(),rid,why,"consumption_order",
                 before,r->order,()->before,()-> {
                     boolean owner = "merchant_owner".equals(a.role());
                     Object old = before.get("order_performance_staff_id");

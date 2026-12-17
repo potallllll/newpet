@@ -93,6 +93,10 @@ WHERE store_id=? AND customer_id=? FOR UPDATE
                     }
                     appointments.verifyQuickMatch(actor, customer, pets, token,
                             input.path("different_visit_confirmed").asBoolean());
+                    if ("independent_care".equals(orderType)) {
+                        for (var line : selected)
+                            ActiveCare.creatingIndependent(db, store, line.pet(), line.service());
+                    }
                     BigDecimal total = selected.stream().map(Line::price).reduce(BigDecimal.ZERO, BigDecimal::add);
                     if (total.precision() > 19) throw Fault.bad();
                     db.write("""

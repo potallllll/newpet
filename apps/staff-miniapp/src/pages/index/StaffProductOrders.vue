@@ -150,9 +150,8 @@ type Pick={detail:{value:string|number}}
 function pickSku(e:Pick){const p=available.value[Number(e.detail.value)-1];if(p)w.addCounterSku(p.sku_id)}
 function pickAttribution(e:Pick){const p=attribution.value[Number(e.detail.value)-1];if(edit.value)edit.value.staff=p?.id||''}
 </script>
-<style src="../../../../shared/k2.css"></style>
 <style scoped>
 .product-title{font-size:32rpx;font-weight:600;margin:14rpx 0}.product-block{padding:14rpx 0;border-bottom:1rpx solid #dde8e1}
 .product-form{background:#f6faf6;padding:16rpx;border-radius:14rpx;margin:16rpx 0}.muted,.result{display:block;color:#3c5c4b;margin:10rpx 0}
-.product-actions{display:flex;flex-wrap:wrap;gap:8rpx}.product-actions button{margin:5rpx 0;flex:1 0 42%;font-size:28rpx}
+.product-actions{display:flex;flex-wrap:wrap;gap:8rpx}.product-actions .active,.product-actions .secondary{margin:5rpx 0;flex:1 0 42%;font-size:28rpx}
 </style>

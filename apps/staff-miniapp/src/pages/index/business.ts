@@ -1,4 +1,4 @@
-import {ref} from 'vue'
+import {ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {miniapp} from '../../../../shared/k2'
 
@@ -14,9 +14,17 @@ export function businessWork(api:ReturnType<typeof miniapp>){
   const holdState=ref<'open'|'released'>('open')
   const next=ref<string|null>(null),busy=ref(false),error=ref(''),loaded=ref(false)
   let generation=0
-  function reset(){
+  function clearRows(){
     generation++;services.value=[];orders.value=[];holds.value=[];people.value={};next.value=null
     busy.value=false;error.value='';loaded.value=false
+  }
+  // A cursor and its rows belong to one exact set of business filters. A
+  // synchronous reset also invalidates a phone search still resolving an ID.
+  watch([view,filterPhone,dateFrom,dateTo,type,status,payment,holdState],clearRows,{flush:'sync'})
+  function reset(){
+    view.value='ready';holdState.value='open'
+    filterPhone.value='';dateFrom.value='';dateTo.value='';type.value='';status.value='';payment.value=''
+    clearRows()
   }
   function query(values:Record<string,string|undefined>){
     return Object.entries(values).filter(([,value])=>value).map(([key,value])=>key+'='+encodeURIComponent(value!)).join('&')
@@ -24,7 +32,7 @@ export function businessWork(api:ReturnType<typeof miniapp>){
   async function load(more=false){
     const cursor=more?next.value:null
     if(more && !cursor)return
-    if(!more)reset()
+    if(!more)clearRows()
     const seq=++generation,active=view.value,staff=api.context.value?.staff_context
     if(!staff)return
     const current=()=>seq===generation && staff.staff_id===api.context.value?.staff_context?.staff_id
@@ -35,6 +43,7 @@ export function businessWork(api:ReturnType<typeof miniapp>){
       let customer:string|undefined
       if(phone && active!=='holds'){
         const candidates=await api.all<S['StoreCustomer']>('/staff/customers?query='+encodeURIComponent(phone))
+        if(!current())return
         const number=(s:string)=>s.replace(/^\+86/,'')
         const rows=candidates.filter(row=>number(row.customer_contact_mobile || '')===number(phone))
         if(rows.length>1)throw new Error('查到多份顾客资料，请从客户查询选择原资料。')

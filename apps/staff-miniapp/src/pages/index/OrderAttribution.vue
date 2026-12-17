@@ -25,7 +25,7 @@
 </template>
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,unref,watch} from 'vue'
-import {ApiError,actionKey,type miniapp} from '../../../../shared/k2'
+import {rejectedWrite,actionKey,type miniapp} from '../../../../shared/k2'
 import {isId} from '../../../../shared/product-sales'
 import type {components} from '../../api-types'
 type S=components['schemas']
@@ -98,7 +98,7 @@ async function submit(){
     const p={scope,order:id,key:key([scope,id,body],true),body}
     uni.setStorageSync(storage,p);pending.value=p
   }catch{error.value='未能保存原单重试凭据，未发起更正。';return}
-  editing.value=false;await retry()
+  editing.value=false;await retry(true)
 }
 function forget(p:Intent){
   const saved=stored()
@@ -106,14 +106,14 @@ function forget(p:Intent){
   if(saved)uni.removeStorageSync(storage)
   pending.value=null
 }
-async function retry(){
+async function retry(fresh=false){
   const p=pending.value
   if(!p||!live()||working.value||p.scope!==scope||p.order!==id)return
   working.value=true;error.value='';notice.value=''
   try{
     const receipt=await props.api.call<S['StaffOrder']>('/staff/orders/'+id+'/performance-attribution','PATCH',p.body,p.key)
     if(!live())return
-    if(receipt?.order.order_id!==id || receipt.order.store_id!==person()?.staff_context?.store_id ||
+    if(!isId(receipt?.order_amount_version) || receipt?.order.order_id!==id || receipt.order.store_id!==person()?.staff_context?.store_id ||
        receipt.order_performance_staff_id!==p.body.order_performance_staff_id)throw Error('归属回执与原操作不一致。')
     forget(p)
     notice.value=receipt.order_amount_version===p.body.order_amount_version?'已核实：归属未改变。':'已核实：本次更正已记录。'
@@ -122,7 +122,7 @@ async function retry(){
   }catch(e){
     if(!live())return
     // A 401 cannot rule out an earlier commit whose response never arrived.
-    if(e instanceof ApiError && e.status>=400 && e.status<500 && ![401,408,425,429].includes(e.status) && e.code!=='IDEMPOTENCY_CONFLICT'){
+    if(rejectedWrite(e,fresh)){
       try{forget(p)}catch{/* keep key for exact replay */}
       error.value=e.message
       if(e.code==='VERSION_CONFLICT')try{await readFresh()}catch{/* retain error; explicit refresh available */}

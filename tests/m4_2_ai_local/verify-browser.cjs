@@ -77,12 +77,13 @@ async function browser(run,pw,chrome){
   good('B15 换到未核实资格的另一单，原报告不外带、不调用 Provider',(await txt('report-content'))===''&&d.snapshot().business.reportProviderCalls===2);
   await select('service','904');await click('service-open');await wait('report-phase','没有 AI 报告入口');
   good('B16 已中止的原服务不提供报告按钮',!(await page.locator('#report-start').isVisible())&&(await txt('ordinary')).includes('无正常完成结果'));
-  d.reset();d.enqueue('report',{mode:'OK',delivery:700,deadline:1800});await get();
+  d.reset();const releaseOld=d.holdNextReport();await get();
   await select('service','901');await click('service-open');await wait('ordinary','原订单 701');
   await click('report-start');await wait('report-phase','生成中');const fromOld=d.latest('report','701');
   await select('service','903');await click('service-open');await wait('ordinary','原订单 702');
   A.ok(!d.snapshot().events.some(e=>e.ticket===fromOld&&e.phase==='ready'),'old fixture callback arrived before the page switch');
-  await x.event(e=>e.ticket===fromOld&&e.phase==='ready');
+  releaseOld(fromOld);
+  await x.event(e=>e.ticket===fromOld&&e.binding==='701'&&e.source==='callback'&&e.phase==='ready');
   await click('report-read');await wait('report-phase','尚未发起');
   good('B17 顾客已切换到另一原服务才收到旧单回执，702 不显示 701 正文', (await txt('report-content'))===''&&(await x.showReport('701')).d.ai_report_status==='ready'&&d.snapshot().business.reportProviderCalls===1);
   d.reset();d.enqueue('report',{mode:'UNAVAILABLE'});await get();

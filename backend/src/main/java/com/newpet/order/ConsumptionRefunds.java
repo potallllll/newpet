@@ -46,14 +46,15 @@ public class ConsumptionRefunds {
         fields(input,"order_amount_version","refund_request_version","refund_reason","refunded_at");
         Writes.validateKey(key);
         String version=version(input,"order_amount_version"), draftVersion=version(input,"refund_request_version");
-        String reason=text(input,"refund_reason",255).strip();
+        String reason=requiredReason(input,"refund_reason");
         String timestamp=text(input,"refunded_at",64);
         if (!timestamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})"))
             throw Fault.bad();
         Instant actual=instant(timestamp);
         if (utc(actual).getYear()<1000||utc(actual).getYear()>9999) throw Fault.bad();
-        var canonical=(com.fasterxml.jackson.databind.node.ObjectNode)input.deepCopy();
-        canonical.put("refund_reason",reason).put("refunded_at",actual.toString());
+        com.fasterxml.jackson.databind.node.ObjectNode normalized = input.deepCopy();
+        normalized.put("refund_reason",reason).put("refunded_at",actual.toString());
+        var canonical = Writes.CanonicalRequest.withReason(normalized, input, "refund_reason").canonicalOnly();
         String store=actor.store();
         if (!enabled) {
             drafts.scope(actor,order,settlement,draft);

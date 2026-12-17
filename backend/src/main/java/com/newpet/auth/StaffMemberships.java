@@ -532,8 +532,8 @@ ORDER BY s.staff_id LIMIT ?
                 "staff." + change,
                 staff,
                 key,
-                new Writes.CanonicalRequest(
-                        map("row_version", version, "audit_reason", reason), input),
+                Writes.CanonicalRequest.withAudit(
+                        map("row_version", version, "audit_reason", reason), input, "audit_reason"),
                 request,
                 reason,
                 "staff",
@@ -601,7 +601,7 @@ ORDER BY s.staff_id LIMIT ?
                 "staff.own_name",
                 staff,
                 key,
-                new Writes.CanonicalRequest(normalized, input),
+                Writes.CanonicalRequest.withAudit(normalized, input, "audit_reason"),
                 request,
                 reason,
                 "staff",

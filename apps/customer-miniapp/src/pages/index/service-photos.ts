@@ -1,3 +1,5 @@
+import {isId} from '../../../../shared/wire-values'
+export {isId} from '../../../../shared/wire-values'
 import type {components} from '../../api-types'
 import type {InjectionKey} from 'vue'
 
@@ -10,7 +12,6 @@ export const parts:ReadonlyArray<[Part,string]>=[
 ]
 export type Group={part:Part,label:string,before?:string,after?:string}
 const validParts=new Set<string>(parts.map(([part])=>part))
-export const isId=(s:unknown): s is string=>typeof s==='string'&&/^[1-9]\d{0,19}$/.test(s)&&(s.length<20||s<='18446744073709551615')
 
 // These are slots on ONE authorized service result, never a pet/date album query.
 // Repeated assets or ambiguous slots cannot safely be paired.

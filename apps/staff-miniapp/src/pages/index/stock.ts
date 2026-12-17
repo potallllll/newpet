@@ -14,7 +14,9 @@ const validId=(v:unknown):v is string=>typeof v==='string' && /^[1-9]\d{0,19}$/.
 const catEmpty=()=>({id:'',name:'',sort:'0'})
 const expired=()=>new Error('门店或页面已切换。')
 
-export function stockWork(api:Api){
+// The shipped page uses manual entry. Any alternate source must supply the actual
+// frozen request before persistence, not rewrite the method after a key was saved.
+export function stockWork(api:Api,newIntake:()=>components['schemas']['StockIntakeStart']=()=>({stock_intake_method:'manual'})){
   const view=ref<View>('products'),busy=ref(false),error=ref(''),note=ref('')
   const categories=ref<Category[]>([]),products=ref<Product[]>([]),choices=ref<Product[]>([])
   const query=ref(''),enabled=ref<'true'|'false'|''>('true'),byCategory=ref('')
@@ -34,7 +36,14 @@ export function stockWork(api:Api){
     editing.value=false;editingCategory.value=false;history.value=[];detail.value=null;activeId.value='';unbind()
   }
   watch(scope,reset,{flush:'sync'})
-  function reloadHint(){const v=scope()?uni.getStorageSync(activeKey(scope())):'';activeId.value=validId(v)?v:''}
+  let hintUnavailable=false
+  function reloadHint(){
+    try{
+      const v=scope()?uni.getStorageSync(activeKey(scope())):''
+      if(v&&!validId(v))throw Error()
+      activeId.value=v||'';hintUnavailable=false
+    }catch{hintUnavailable=true;activeId.value='';error.value='无法读取原入库单，请先检查本机存储。'}
+  }
   function go(v:View){++epoch;busy.value=false;error.value='';note.value='';view.value=v;editing.value=false;editingCategory.value=false;detail.value=null;unbind();reloadHint()}
   function stamp(){const owner=scope(),token=epoch
     return {owner,ok:()=>!!owner && scope()===owner && token===epoch}}
@@ -63,7 +72,7 @@ export function stockWork(api:Api){
   }
   // A lost receipt must not create another SKU/draft/movement. Persist one key per scope + action,
   // using an identical payload on retries (including after relaunch). No credentials are cached.
-  async function write<T>(s:Stamp,path:string,method:'POST'|'PUT'|'DELETE',body?:object,version?:string){
+  async function write<T>(s:Stamp,path:string,method:'POST'|'PUT'|'DELETE',body?:object,version?:string,accept?:(row:T)=>void){
     if(!s.ok())throw expired()
     const slot='newpet:stock:'+s.owner+':command:'+method+':'+path, sig=JSON.stringify([body??null,version??null])
     const previous=uni.getStorageSync(slot),key=previous?.sig===sig && previous.key?previous.key:actionKey()(sig)
@@ -72,6 +81,7 @@ export function stockWork(api:Api){
     // A reply to a page that has closed is still an unacknowledged command on this device.
     // Keep its original key so re-opening the form replays the server receipt instead of a second draft.
     if(!s.ok())throw expired()
+    accept?.(row)
     if(uni.getStorageSync(slot)?.key===key)uni.removeStorageSync(slot)
     return row
   }
@@ -142,8 +152,9 @@ export function stockWork(api:Api){
     }
     const id=row.stock_intake_id
     const cached=uni.getStorageSync(linesKey(s.owner,id))
+    uni.setStorageSync(activeKey(s.owner),id)
     lines.value=Array.isArray(cached)?JSON.parse(JSON.stringify(cached)):[];draft.value=row
-    uni.setStorageSync(activeKey(s.owner),id);activeId.value=id;remembering.value=true
+    activeId.value=id;remembering.value=true
   }
   watch(lines,()=>{
     if(!remembering.value || !scope() || !draft.value)return
@@ -154,10 +165,23 @@ export function stockWork(api:Api){
     if(view.value==='intake' && busy.value)return
     go('intake')
     await run(async s=>{
+      if(hintUnavailable)throw Error('无法读取原入库单，请先检查本机存储。')
       await loadChoices(s)
       const id=activeId.value
-      const row=id?await read<Intake>(s,intakes+'/'+id):await write<Intake>(s,intakes,'POST',{stock_intake_method:'manual'})
-      bind(s,row)
+      if(id){
+        const row=await read<Intake>(s,intakes+'/'+id)
+        if(row?.stock_intake_id!==id)throw Error('请核实原入库单。')
+        bind(s,row)
+      }else{
+        const input=newIntake()
+        await write<Intake>(s,intakes,'POST',input,undefined,row=>{
+          if(!validId(row?.stock_intake_id)||!validId(row.stock_intake_row_version)||
+             row.stock_intake_method!==input.stock_intake_method||row.stock_intake_status!=='editing')
+            throw Error('未收到有效入库单号，请核实原请求。')
+          // Preserve the create key until the device has saved the active header.
+          bind(s,row)
+        })
+      }
     })
   }
   async function resume(){await start()}
@@ -177,14 +201,20 @@ export function stockWork(api:Api){
     const items=lines.value.map(lineBody),body={stock_intake_row_version:d.stock_intake_row_version,items}
     const id=d.stock_intake_id
     let result:Intake
-    try{result=await write<Intake>(s,intakes+'/'+id+'/post','POST',body)}
+    try{result=await write<Intake>(s,intakes+'/'+id+'/post','POST',body,undefined,row=>{
+      if(row?.stock_intake_id!==id||row.stock_intake_status!=='posted'||!row.stock_intake_posted_at||
+         !Array.isArray(row.items)||row.items.length!==items.length||!items.every((sent,i)=>{
+           const received=row.items[i]
+           return !!received&&("sku_id" in received)&&validId(received.sku_id)&&(!('sku_id' in sent)||received.sku_id===sent.sku_id)&&
+             received.stock_intake_quantity===sent.stock_intake_quantity&&received.purchase_unit_price===sent.purchase_unit_price
+         }))throw Error('请核实原入库单及其过账明细。')
+    })}
     catch(e){
       if(!s.ok() || !(e instanceof ApiError) || e.status!==409)throw e
       const row=await read<Intake>(s,intakes+'/'+id)
       if(row.stock_intake_status==='editing')throw e
       bind(s,row);await loadProducts(s);return
     }
-    if(result.stock_intake_status!=='posted')throw new Error('服务端未返回已过账，请核对原入库单。')
     unbind();forget(s,id);detail.value=result
     note.value='入库成功，已记录本次库存变动。'
     await loadProducts(s)

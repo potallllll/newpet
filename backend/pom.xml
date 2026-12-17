@@ -13,6 +13,7 @@
   <version>0.1.0-SNAPSHOT</version>
   <properties>
     <java.version>21</java.version>
+    <argLine/>
   </properties>
   <dependencies>
     <dependency>
@@ -53,6 +54,15 @@
   </dependencies>
   <build>
     <plugins>
+      <!-- The JDK 21 test JVM may not allow dynamic self-attachment (e.g. offline builders).
+           Reuse the test-only Mockito version already supplied by Spring Boot; never add it to server.jar. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>@{argLine} "-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</argLine>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

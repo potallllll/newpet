@@ -1,6 +1,30 @@
 import type {miniapp} from './k2'
 
-export const isId=(id:unknown):id is string=>typeof id==='string' && /^[1-9]\d{0,19}$/.test(id)
+import {cursorOK,isId} from './wire-values'
+export {isId} from './wire-values'
+
+// Versions are decimal strings and can exceed Number.MAX_SAFE_INTEGER on the device.
+export function oneVersionAfter(old:unknown,current:unknown){
+  if(!isId(old)||!isId(current))return false
+  let i=old.length-1
+  while(i>=0&&old[i]==='9')i--
+  return current===(i<0?'1':old.slice(0,i)+String(Number(old[i])+1))+'0'.repeat(old.length-1-i)
+}
+// Both catalogue endpoints expose one SKU per product in the current store.
+// IDs are independent; neither SKU nor product is a surrogate for the other.
+export function checkCatalogue(rows:{product_id:string,sku_id:string}[]){
+  if(!rows.every(p=>isId(p?.product_id)&&isId(p.sku_id))||
+    new Set(rows.map(p=>p.product_id)).size!==rows.length||new Set(rows.map(p=>p.sku_id)).size!==rows.length)
+    throw Error('商品列表不完整或有重复，请刷新本店商品。')
+}
+type ProductQuantity={sku_id:string|null,requested_quantity:number}
+export function matchingOrderLines(items:ProductQuantity[],expected?:ProductQuantity[]){
+  if(!Array.isArray(items) || !items.length || items.some(x=>!isId(x?.sku_id) ||
+    !Number.isInteger(x.requested_quantity)||x.requested_quantity<1))return false
+  const counts=new Map(items.map(x=>[x.sku_id,x.requested_quantity]))
+  return counts.size===items.length && (!expected || expected.length===items.length &&
+    expected.every(x=>counts.get(x.sku_id)===x.requested_quantity))
+}
 export function integer(value:string|number,min=1){
   const raw=String(value).trim()
   if(!/^(0|[1-9]\d{0,9})$/.test(raw) || Number(raw)<min || Number(raw)>2147483647)
@@ -28,8 +52,10 @@ export async function listEvery<T>(api:Miniapp,s:Stamp,path:string,isPublic=fals
     const target=path+(path.includes('?')?'&':'?')+'limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):'')
     const page:{items:T[],next_cursor:string|null}=await api.call(target,'GET',undefined,undefined,isPublic?'':undefined)
     assertLive(s)
+    if(!Array.isArray(page?.items)||!cursorOK(page.next_cursor)||
+      page.next_cursor!==null&&(!page.items.length||seen.has(page.next_cursor)))
+      throw new Error('列表未能完整读取，请重试。')
     rows.push(...page.items);cursor=page.next_cursor
-    if(cursor && seen.has(cursor))throw new Error('列表未能完整读取，请重试。')
     if(cursor)seen.add(cursor)
   }while(cursor)
   return rows

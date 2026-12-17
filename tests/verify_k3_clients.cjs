@@ -15,9 +15,34 @@ async function run(){
   await staff.login()
   await staff.open(appt); await staff.confirm()
   assert.equal(staff.detail.value.appointment_status,'confirmed')
-  await staff.convertVisit();assert.equal(staff.serviceError.value,'')
+  const oldStorage=global.uni.setStorageSync
+  let prevented=true,convertRequests=0
+  const real=global.uni.request
+  try{
+    global.uni.setStorageSync=(name,value)=>{
+      if(name.startsWith('newpet:k3:') && prevented)throw Error('store unavailable')
+      return oldStorage(name,value)
+    }
+    global.uni.request=async r=>{if(r.url.endsWith('/convert'))convertRequests++;return real(r)}
+    try{await staff.convertVisit()}catch{}
+    assert.equal(convertRequests,0)
+    assert.equal(staff.serviceBusy.value,false,'a failed local receipt must not lock the convert button')
+    assert.ok(staff.serviceError.value)
+    prevented=false
+    await staff.convertVisit();assert.equal(staff.serviceError.value,'')
+    assert.equal(convertRequests,1)
+  }finally{global.uni.setStorageSync=oldStorage;global.uni.request=real}
   const id=staff.service.value.service_record_id
-  await staff.work.change(true)
+  // Re-enter the not-yet-started service from the original order before starting work.
+  // The list summary contains pet IDs but intentionally omits the customer ID.
+  const originalOrder=await staff.api.call('/staff/orders/'+staff.service.value.order_id)
+  const summary=(await staff.api.all('/staff/appointments?view=confirmed')).find(x=>x.appointment_id===appt)
+  assert.ok(summary && !('customer_id' in summary))
+  staff.selectStaffTab('business')
+  await staff.openBusinessOrder(originalOrder,id)
+  assert.equal(staff.detail.value?.appointment_id,appt,staff.serviceError.value)
+  assert.equal(staff.service.value.service_record_id,id)
+  await staff.startSelected()
   assert.match(staff.serviceError.value,/六项/)
   for(const part of staff.parts)staff.work.choose(part.key,0)
   await staff.work.change(true);assert.equal(staff.serviceError.value,'')

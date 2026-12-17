@@ -1,5 +1,10 @@
 <template>
   <view class="quick-service">
+    <template v-if="pending">
+      <text>上次开单尚未确认，请先核实原单，不要重复开单。</text>
+      <button :disabled="busy" @click="run(()=>submit(false))">核实上次开单</button>
+    </template>
+    <template v-else-if="!blocked">
     <picker :range="customers" range-key="customer_name" @change="selectCustomer(customers[Number($event.detail.value)]?.customer_id)">
       选择本店顾客　{{selected?.customer_name || '请选择'}}
     </picker>
@@ -54,21 +59,22 @@
       </template>
       <button v-else :disabled="busy" @click="run(()=>submit(false))">开单并开始服务</button>
     </template>
+    </template>
     <text v-if="error" class="notice">{{error}}</text>
   </view>
 </template>
 
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {onBeforeUnmount, onMounted, ref, shallowRef} from 'vue'
 import type {components} from '../../api-types'
-import {actionKey, ApiError, displayTime, miniapp} from '../../../../shared/k2'
-import {careTags, parts} from './service'
+import {actionKey, rejectedWrite, displayTime, miniapp} from '../../../../shared/k2'
+import {careTags, parts, matchesServiceOrder} from './service'
 import {moneyValue} from './settlement'
 
 type S=components['schemas']
 type PetDraft={category:S['ServiceCategory'],item:string,price:string,checks:Record<string,S['Inspection']>,decision:string,breed?:string}
 type Draft={customer:string,pets:Record<string,PetDraft>,name:string,mobile:string,wechat:string,petName:string,petType:number,petBreed:string}
-type Pending={signature:string,key:string,body:S['QuickOrder']}
+type Pending={key:string,body:S['QuickOrder']}
 const props=defineProps<{api:ReturnType<typeof miniapp>,mode:'temporary'|'member'}>()
 const emit=defineEmits<{(e:'created',value:S['StaffOrder']):void,(e:'appointment',id:string):void}>()
 const categories=['洗护','美容','其他'],kinds=['wash','groom','other'] as const
@@ -78,15 +84,28 @@ const decisions=['同意继续','停止']
 const staff=props.api.context.value?.staff_context
 const cache='newpet:quick:'+staff?.store_id+':'+staff?.staff_id+':'+props.mode
 const blank:Draft={customer:'',pets:{},name:'',mobile:'',wechat:'',petName:'',petType:0,petBreed:''}
-const stored=uni.getStorageSync(cache) as {draft?:Draft,pending?:Pending}|undefined
-const draft=ref<Draft>(stored?.draft || blank)
-let pending=stored?.pending, alive=true
+// Never persist or restore unsubmitted input. Only an exact sent attempt can survive a cold start.
+const draft=ref<Draft>(blank)
+const pending=shallowRef<Pending>(),blocked=ref(false)
+let alive=true
 const customers=ref<S['StoreCustomer'][] >([]),selected=ref<S['StoreCustomer']|null>(null)
 const catalog=ref<S['ServiceItem'][] >([]),matches=ref<S['MatchAppointmentHint']['items']>([])
 const query=ref(''),busy=ref(false),error=ref(''),addingPet=ref(false)
 const customerKey=actionKey(),petKey=actionKey(),orderKey=actionKey()
-function saveDraft(){if(alive)uni.setStorageSync(cache,{draft:draft.value,pending})}
-watch(draft,saveDraft,{deep:true})
+function loadAttempt(){
+  const row=uni.getStorageSync(cache)
+  const p=row?.pending as Pending|undefined
+  if(p && (typeof p.key!=='string'||!/^k2-[a-z0-9-]+$/.test(p.key)||
+    p.body?.entry_kind!==props.mode||!p.body.customer_id||!Array.isArray(p.body.items)||!p.body.items.length))
+    throw Error('原开单记录无法读取，请先核实。')
+  if(row?.draft){
+    if(p)uni.setStorageSync(cache,{pending:{key:p.key,body:p.body}})
+    else uni.removeStorageSync(cache)
+  }
+  if(pending.value&&pending.value.key!==p?.key)
+    throw Error('原开单记录已变化，请先核实。')
+  pending.value=p
+}
 onBeforeUnmount(()=>{alive=false})
 async function run(action:()=>Promise<void>){
   if(busy.value)return
@@ -168,8 +187,12 @@ function orderBody():S['QuickOrder']{
 }
 let matchToken:string|null=null,matchSignature=''
 async function submit(confirmed:boolean){
-  const body=orderBody(), signature=JSON.stringify(body)
-  if(pending?.signature!==signature){
+  if(blocked.value||!alive)return
+  loadAttempt()
+  let attempt=pending.value
+  const fresh=!attempt
+  if(!attempt){
+    const body=orderBody(), signature=JSON.stringify(body)
     if(!confirmed || matchSignature!==signature || !matchToken){
       const check=await props.api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',
         {customer_id:body.customer_id,pet_ids:body.items.map(item=>item.pet_id),arrival_at:new Date().toISOString()})
@@ -180,20 +203,28 @@ async function submit(confirmed:boolean){
       body.match_token=matchToken
       body.different_visit_confirmed=true
     }
-    pending={signature,key:orderKey(body,true),body};saveDraft()
+    attempt={key:orderKey(body,true),body}
+    uni.setStorageSync(cache,{pending:attempt})
+    pending.value=attempt
   }
   try{
-    const order=await props.api.call<S['StaffOrder']>('/staff/service-orders','POST',pending.body,pending.key)
-    if(alive){pending=undefined;alive=false;uni.removeStorageSync(cache);emit('created',order)}
+    const order=await props.api.call<S['StaffOrder']>('/staff/service-orders','POST',attempt.body,attempt.key)
+    if(!alive)return
+    if(!matchesServiceOrder(order,staff?.store_id,attempt.body.customer_id,attempt.body.items))
+      throw Error('未收到匹配的开单回执，请核实原单。')
+    if(uni.getStorageSync(cache)?.pending?.key===attempt.key)uni.removeStorageSync(cache)
+    pending.value=undefined;alive=false;emit('created',order)
   }catch(e){
-    if(e instanceof ApiError && e.status<500){
-      pending=undefined;matches.value=[];matchToken=null;saveDraft()
+    if(alive && rejectedWrite(e,fresh) && uni.getStorageSync(cache)?.pending?.key===attempt.key){
+      uni.removeStorageSync(cache);pending.value=undefined;matches.value=[];matchToken=null
     }
     throw e
   }
 }
 function leaveForAppointment(id:string){emit('appointment',id)}
 onMounted(()=>void run(async()=>{
+  try{loadAttempt()}catch{blocked.value=true;throw Error('无法读取原开单记录，请重新打开并核实。')}
+  if(pending.value)return
   const [items]=await Promise.all([props.api.all<S['ServiceItem']>('/staff/service-items'),search()])
   if(!alive)return
   catalog.value=items.filter(row=>row.service_item_enabled)

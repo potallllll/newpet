@@ -188,7 +188,7 @@ ORDER BY audit_log_id DESC LIMIT 1
             }
         }
         var receipt = writes.recorded(
-                actor, store, actionKey, settlement, key, new Writes.CanonicalRequest(normalized, input),
+                actor, store, actionKey, settlement, key, Writes.CanonicalRequest.withReason(normalized, input, reasonField),
                 request, reason, "order_settlement", auditBefore, row -> settlement,
                 action == Action.CONTACT && contacted == null && note == null ? () -> before : null, () -> {
                     checkVersion(root, version);

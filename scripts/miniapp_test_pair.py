@@ -69,7 +69,8 @@ def build_env(work, ids, api):
     env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
     env.update({APP_VARS[role]: ids[role] for role in ROLES})
     env.update({"VITE_NEWPET_LOCAL_" + name: "false" for name in LOCAL_FLAGS})
-    env.update(VITE_NEWPET_API_BASE=api, NEWPET_TEST_PAIR_BUILD="1", npm_config_offline="true",
+    # npm offline mode does not suppress uni-app's independent update/network probe.
+    env.update(CI="true", VITE_NEWPET_API_BASE=api, NEWPET_TEST_PAIR_BUILD="1", npm_config_offline="true",
                npm_config_userconfig=str(work / "empty-user-config"),
                npm_config_globalconfig=str(work / "empty-global-config"),
                npm_config_update_notifier="false")
