@@ -47,6 +47,8 @@
 
 2. **云运维、DBA 和微信管理员：** 核对目标资源、私网链路、正式 HTTPS 域名和双端 AppID，分端核对发布包与后端生效映射。若纳入寄养媒体，店员 `request(PUT)` 与顾客预览链路按实际域名另测。记录证据编号，不记录密钥。[双端发布交接](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/docs/execution/m5-3-offline-release-preparation.md)
 
+   **域名记录（2026-12-20）：** 正式 API 拟使用 `newpet.icu`。腾讯云控制台显示根域名 A 记录状态为「正常」，HTTPS 为「未设置」；公网 DNS、证书和 API 可达性尚未独立验收。证书覆盖该主机名、HTTPS 网关及 `/api/v1` 路由验收通过后，再将 `https://newpet.icu` 登记为微信双端的 request 合法域名，客户端 API 基址使用 `https://newpet.icu/api/v1`。备案和双端真机校验仍待确认；本记录不代表已上线。
+
 3. **DBA 与 QA：** 先跑迁移和恢复演练，再在隔离环境用合成门店 A/B、顾客 A/B 和老板/店员账号测越店拒绝、停用撤销、原单防重、回执丢失、DB/Redis 降级、微信双端冷启动与真机。出现越店可见、重复记账、未知结果盲重投、恢复后旧会话可用，直接停止放量。[G12 准入清单](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/docs/11-stage12-admission.md)
 
 4. **发布负责人：** 获批后才执行独立迁移 → API 受控健康检查 → 核心业务小范围放量 → 逐项批准 Worker 与外部渠道。微信上传、提审、发布分别留回执；一端未过不能用另一端代签。
