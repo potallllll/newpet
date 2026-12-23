@@ -1,0 +1,26 @@
+[Unit]
+Description=NewPet production HTTP API
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=newpet-api
+Group=newpet-api
+WorkingDirectory=/opt/newpet/api/current
+EnvironmentFile=/etc/newpet/api.env
+UnsetEnvironment=JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS
+ExecStart=/usr/bin/env NEWPET_PRODUCTION_ROLE=production-api NEWPET_PRODUCTION_WORKER_ENABLED=false SPRING_PROFILES_ACTIVE=production NEWPET_AUTH_ENVIRONMENT=production NEWPET_MOCK_AUTH_ENABLED=false SPRING_FLYWAY_ENABLED=false SPRING_SQL_INIT_MODE=never SERVER_SHUTDOWN=graceful SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=30s /usr/bin/java -jar /opt/newpet/api/current/newpet-backend.jar
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

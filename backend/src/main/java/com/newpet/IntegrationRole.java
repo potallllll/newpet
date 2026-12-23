@@ -1,7 +1,6 @@
 package com.newpet;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.boot.SpringApplication;
@@ -48,6 +47,12 @@ enum IntegrationRole {
         boolean integration = "integration".equals(env.getProperty("newpet.auth.environment"));
         require(Objects.equals(role, env.getProperty("newpet.test.role"))
                 && Objects.equals(enabled, env.getProperty("newpet.test.worker.enabled")), "role overrides");
+        require(!env.containsProperty("newpet.production.role")
+                && !env.containsProperty("newpet.production.worker.enabled")
+                && !"production".equalsIgnoreCase(env.getProperty("newpet.auth.environment"))
+                && (!env.matchesProfiles("prod", "production")
+                    || profiles.contains("local") && "local".equals(env.getProperty("newpet.auth.environment"))),
+                "explicit production process required");
 
         if (this == STANDALONE) {
             // The local C2 guard regression deliberately varies auth environment with mock off.
@@ -67,33 +72,15 @@ enum IntegrationRole {
         require(this != API || "127.0.0.1".equals(env.getProperty("server.address")), "API loopback binding");
         require(!env.getProperty("NEWPET_AUTH_KEY", "").isBlank()
                 && !env.getProperty("NEWPET_SESSION_EPOCH", "").isBlank(), "session configuration");
-        checkStores(env);
-    }
-
-    // Reject development fallbacks. The independent target allowlist and migration receipt remain mandatory.
-    private static void checkStores(Environment env) {
-        String url = env.getProperty("spring.datasource.url", "");
-        String user = env.getProperty("spring.datasource.username", "").strip();
-        require(url.matches("jdbc:mysql://[a-zA-Z0-9.-]+\\.[a-zA-Z][a-zA-Z0-9-]*:[0-9]{1,5}/[a-zA-Z0-9_]+"
-                        + "\\?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=VERIFY_IDENTITY")
-                && !url.toLowerCase(Locale.ROOT).contains("/newpet_dev?") && !user.isBlank()
-                && !"root".equalsIgnoreCase(user) && !"newpet_dev".equalsIgnoreCase(user)
-                && !env.getProperty("spring.datasource.password", "").isBlank()
-                && !env.containsProperty("spring.datasource.jndi-name")
-                && !env.containsProperty("spring.datasource.hikari.jdbc-url"), "isolated database");
-        var host = env.getProperty("spring.data.redis.host", "");
-        require(host.matches("[a-zA-Z0-9.-]+\\.[a-zA-Z][a-zA-Z0-9-]*")
-                && "true".equals(env.getProperty("spring.data.redis.ssl.enabled"))
-                && !env.containsProperty("spring.data.redis.url")
-                && !env.getProperty("spring.data.redis.username", "").isBlank()
-                && !env.getProperty("spring.data.redis.password", "").isBlank(), "isolated Redis");
+        require(RuntimeDependencies.databaseUsesVerifiedTls(env), "isolated database");
+        require(RuntimeDependencies.redisUsesTls(env), "isolated Redis");
     }
 
     private static void require(boolean valid, String field) {
         if (!valid) throw new IllegalStateException("Integration startup rejected: " + field);
     }
 
-    // A dedicated source, deliberately not a @Component: it must never be scanned into the API.
+    // Shared by both isolated and production Worker roles. Never scan it into the API.
     @EnableAutoConfiguration
     @EnableScheduling
     @ComponentScan(basePackageClasses = NewPetApplication.class, excludeFilters = {
