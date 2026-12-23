@@ -1,0 +1,26 @@
+[Unit]
+Description=NewPet production background Worker
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=newpet-worker
+Group=newpet-worker
+WorkingDirectory=/opt/newpet/worker/current
+EnvironmentFile=/etc/newpet/worker.env
+UnsetEnvironment=JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS
+ExecStart=/usr/bin/env NEWPET_PRODUCTION_ROLE=production-worker NEWPET_PRODUCTION_WORKER_ENABLED=true SPRING_PROFILES_ACTIVE=production NEWPET_AUTH_ENVIRONMENT=production NEWPET_MOCK_AUTH_ENABLED=false SPRING_FLYWAY_ENABLED=false SPRING_SQL_INIT_MODE=never SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=30s /usr/bin/java -jar /opt/newpet/worker/current/newpet-backend.jar
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
