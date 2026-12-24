@@ -94,7 +94,7 @@ export function miniapp(audience: Audience) {
   function forgetSession(){
     // The server has already rejected or revoked this credential. Device storage failure
     // must not leave the user looking at an authenticated page.
-    generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'
+    contextEpoch++;generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'
     try{uni.removeStorageSync(storage)}catch{message.value='请重新登录。'}
   }
 
@@ -205,8 +205,9 @@ export function miniapp(audience: Audience) {
           !usableSession(result.context))throw Error('未能确认登录信息，请重新登录。')
       // The server has accepted this proof. Do not present the consumed rebind
       // button if device storage is full; a fresh login can recover the session.
-      challenge=null
+      challenge=null;contextEpoch++
       try{
+        uni.removeStorageSync(storage)
         uni.removeStorageSync('newpet:'+(audience==='customer'?'staff':'customer')+':token')
         uni.setStorageSync(storage,result.access_token)
       }
@@ -282,7 +283,7 @@ export function miniapp(audience: Audience) {
     }finally{switching=false}
   }
   function detach(){generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'}
-  return {phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout,rotate,detach}
+  return {audience,phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout,rotate,detach}
 }
 
 export function actionKey() {

@@ -4,6 +4,17 @@ const {mount,storage}=require('./verify_k2_clients.cjs')
 const endpoint=new URL(process.argv[2])
 assert.equal(endpoint.hostname,'127.0.0.1')
 async function run(){
+  const compiled=require('esbuild').buildSync({entryPoints:[require.resolve('../apps/shared/launch-target.ts')],bundle:true,
+    platform:'node',format:'cjs',write:false,define:{'import.meta.env.VITE_NEWPET_API_BASE':'""'}})
+  const m=new (require('module'))();m._compile(compiled.outputFiles[0].text,'launch-target.cjs')
+  const parse=m.exports.launchTarget,approved='https://shop.corpdomain.net/api/v1'
+  const q=encodeURIComponent('https://shop.corpdomain.net/newpet/open?message_id=23&store_id=910001&to=workbench')
+  assert.deepEqual(parse({q},approved),{kind:'message',id:'23',store:'910001',workbench:true})
+  assert.equal(parse({q},'https://other.corpdomain.net/api/v1'),null)
+  assert.equal(parse({q,to:'workbench'},approved),null)
+  assert.equal(parse({scene:encodeURIComponent('message_id=1&message_id=2')},approved),null)
+  assert.equal(parse({message_id:'01',to:'workbench'}),null)
+  assert.equal(parse({invite_token:'x'.repeat(43),service_record_id:'2'}),null)
   storage.clear()
   const root=(await mount('customer',{},'same')).page
   assert.equal(root.phase.value,'login');assert.ok(root.shop.value)
@@ -72,10 +83,24 @@ async function run(){
     const r=await fetch(endpoint.href+'/auth/session',{headers:{Authorization:'Bearer '+t}})
     assert.equal(r.status,401);assert.equal((await r.json()).code,'SESSION_REVOKED')
   }
+  const again=(await mount('customer',{},'same')).page
+  await again.enterWorkbench()
+  const work=(await mount('staff',{},'same')).page
+  const notices=await work.api.call('/messages?store_id=910001&limit=50')
+  const msg=notices.items.find(m=>m.jump_target?.kind==='appointment')
+  assert.ok(msg);await work.leaveWorkbench()
+  const link={to:'workbench',store_id:'910001',message_id:msg.message_id}
+  await mount('customer',link,'same')
+  assert.ok(global.lastFixtureRoute.startsWith('/workbench/pages/index/index?message_id='))
+  const notification=(await mount('staff',link,'same')).page
+  assert.equal(notification.inbox.opened.value?.message_id,msg.message_id)
+  const reread=await notification.api.call('/messages?store_id=910001&limit=50')
+  assert.equal(reread.items.find(m=>m.message_id===msg.message_id).read_status,true)
+  await notification.leaveWorkbench()
   const foreign='zz/../../'
   global.lastFixtureRoute=''
   await mount('customer',{invite_token:foreign},'same')
   assert.equal(global.lastFixtureRoute,'')
-  console.log('PASS one-device real Vue + live HTTP: guest browse, no workbench for ordinary customer, owner switch, stale response discarded, role return and cold launch, all spent credentials rejected, invalid link ignored.')
+  console.log('PASS one-device real Vue + live HTTP: guest browse, no workbench for ordinary customer, owner switch, stale response discarded, role return and cold launch, all spent credentials rejected; lost stock write preserved original key/ID across switches; authenticated message route read back the original notice; external/malformed launch targets rejected.')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

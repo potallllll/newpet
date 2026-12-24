@@ -307,9 +307,9 @@ def main():
         require(out.suffix.lower() == ".zip" and not out.is_relative_to(ROOT)
                 and not args.output.is_symlink() and not out.exists(), "choose a new external zip")
         with TemporaryDirectory(prefix="newpet-build-") as tmp:
-            with ZipFile(io.BytesIO(git("archive", "--format=zip", revision, "backend"))) as sources:
+            with ZipFile(io.BytesIO(git("archive", "--format=zip", revision, "backend", "infra/wechat/development-appids.json"))) as sources:
                 names = archive_files(sources)
-                require(all(k.startswith("backend/") and not k.startswith("backend/target/")
+                require(all(k=="infra/wechat/development-appids.json" or k.startswith("backend/") and not k.startswith("backend/target/")
                             for k in names), "unexpected source layout")
                 sources.extractall(tmp)
             stamp = git("show", "-s", "--format=%ct", revision).decode().strip()

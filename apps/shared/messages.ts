@@ -1,5 +1,6 @@
 import {nextTick,onScopeDispose,ref,watch} from 'vue'
 import type {components} from '../../contracts/generated/openapi'
+import {isId} from './product-sales'
 import {actionKey,miniapp} from './k2'
 type S=components['schemas']
 type Message=S['Message']
@@ -23,7 +24,7 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
   let badge:{owner:string,ids:Set<string>,acknowledged:Set<string>}|null=null
   let pageReads:Set<string>|null=null
   const cursors=new Set<string>()
-  function scope(){const c=api.context.value;return c?[c.entry_mode,c.platform_user_id,currentStore()].join(':'):''}
+  function scope(){const c=api.context.value;return c?[api.audience,c.entry_mode,c.platform_user_id,currentStore()].join(':'):''}
   function allowed(m:Message,store:string){return m.jump_target?m.jump_target.store_id===store:true}
   // Current-shop context is explicit on every mailbox read/write; an absent shop means platform-only.
   const shopQuery=(id:string)=>id?'&store_id='+encodeURIComponent(id):''
@@ -146,7 +147,21 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
     }catch(e){if(valid())error.value=(e as Error).message}
     finally{if(valid())busy.value=false}
   }
-  return {visible,rows,opened,next,loaded,unread,priority,busy,error,unreadCount,scope,count,reset,list,open,markAll}
+  async function openReference(id:string){
+    const owner=scope()
+    if(!isId(id)||!owner||busy.value)return false
+    visible.value=true;unread.value=false;priority.value=''
+    await list()
+    const seen=new Set<string>()
+    while(owner===scope() && !error.value){
+      const m=rows.value.find(r=>r.message_id===id)
+      if(m)return open(m)
+      if(!next.value || seen.has(next.value))break
+      seen.add(next.value);await list(true)
+    }
+    return false
+  }
+  return {visible,rows,opened,next,loaded,unread,priority,busy,error,unreadCount,scope,count,reset,list,open,openReference,markAll}
 }
 export type Inbox=ReturnType<typeof messageInbox>
 

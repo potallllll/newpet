@@ -69,6 +69,16 @@ def fresh(base,sql):
     returned=rotate(staff,"customer")
     api("getStaffWorkbench","GET","/staff/workbench",**staff,want=401,error="SESSION_REVOKED")
     assert returned["context"]["platform_user_id"]=="910002"
+    # Generate a real appointment/outbox event for the native-page notification probe.
+    from datetime import datetime,timedelta,timezone
+    from time import monotonic,sleep
+    slot=(datetime.now(timezone(timedelta(hours=8)))+timedelta(days=3)).replace(hour=10,minute=25,second=0,microsecond=0)
+    api("createAppointment","POST","/customer/stores/910001/appointments",**c,key="single-notice-fixture-01",want=201,
+        body={"appointment_type":"wash","requested_start_at":slot.isoformat(),"items":[{"pet_id":"910001","service_item_id":"910001"}]})
+    until=monotonic()+20
+    while sql("SELECT COUNT(*) FROM in_app_message WHERE recipient_user_id=910002 AND message_type='staff.appointment.create'")=="0":
+        if monotonic()>until:raise AssertionError("missing real staff appointment notification")
+        sleep(.15)
     print("PASS guest, customer, owner and context rotation: concurrent consume once, old token revoked, stale workbench cannot read, personal identity preserved.")
 if __name__=="__main__":
     main(upgrade,None,server_control=True,server_env={"SPRING_FLYWAY_TARGET":"3"})

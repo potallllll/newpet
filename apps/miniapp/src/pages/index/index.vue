@@ -224,6 +224,7 @@
 </template>
 <script setup lang="ts">
 import {ref,computed,watch,nextTick,getCurrentScope,onScopeDispose} from 'vue'
+import {launchTarget,messageQuery,type LaunchTarget} from '../../../../shared/launch-target'
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {appointmentActions} from '../../../../shared/appointment-actions'
@@ -338,15 +339,29 @@ async function openBill(store:string,id:string,current:()=>boolean=()=>true,hist
 const resultStatus={pending:'待开始',in_progress:'服务中',completed:'已完成',cancelled:'服务异常，已终止',interrupted:'服务异常，已终止'}
 const partNames={skin:'皮肤',ears:'耳朵',eyes:'眼睛',mouth:'口腔',nails:'趾甲',coat:'被毛',full_body:'全身'}
 let target:{store:string,id:string}|null=null
-let workbenchTarget=false
-async function resumeWorkbench(){if(workbenchTarget&&phase.value==='ready'){workbenchTarget=false;if(context.value?.staff_context)await enterWorkbench();else error.value='当前账号没有有效门店任职，已返回顾客首页。'}}
+let workbenchTarget=false, messageTarget:Extract<LaunchTarget,{kind:'message'}>|null=null
+async function resumeWorkbench(){
+  if(phase.value!=='ready')return
+  if(workbenchTarget){
+    workbenchTarget=false
+    if(context.value?.staff_context)await enterWorkbench()
+    else {messageTarget=null;error.value='当前账号没有有效门店任职，已返回顾客首页。'}
+  }else if(messageTarget && !messageTarget.workbench){
+    const t=messageTarget;messageTarget=null
+    if(t.store&&t.store!==currentStore()||!await inbox.openReference(t.id))error.value='消息已失效或不可访问，请在消息列表核对。'
+  }
+}
 function onboarding(token=''){uni.reLaunch({url:'/workbench/pages/entry/index'+(token?'?invite_token='+encodeURIComponent(token):'')})}
-async function enterWorkbench(){await safe(async()=>{await api.rotate('staff');await uni.reLaunch({url:'/workbench/pages/index/index'})})}
+async function enterWorkbench(){
+  const t=messageTarget?.workbench?messageTarget:null
+  await safe(async()=>{await api.rotate('staff');messageTarget=null;await uni.reLaunch({url:'/workbench/pages/index/index'+(t?'?'+messageQuery(t):'')})})
+}
 onLoad((options:any)=>{
-  workbenchTarget=options?.to==='workbench'
-  if(/^[A-Za-z0-9_-]{43}$/.test(options?.invite_token||'')){onboarding(options.invite_token);return}
-  if(options && /^[1-9][0-9]{0,19}$/.test(options.store_id) && /^[1-9][0-9]{0,19}$/.test(options.service_record_id))
-    target={store:options.store_id,id:options.service_record_id}
+  const t=launchTarget(options)
+  if(t?.kind==='invite'){onboarding(t.token);return}
+  if(t?.kind==='workbench')workbenchTarget=true
+  if(t?.kind==='message'){messageTarget=t;workbenchTarget=t.workbench}
+  if(t?.kind==='service')target={store:t.store,id:t.id}
 })
 let serviceRead=0,resultToken='',pageVisible=true
 const photoEpoch=ref(0),albumPet=ref('')
@@ -572,11 +587,11 @@ async function refresh(){
   const catalog=async()=>{
     const list=await api.all<S['StoreBrief']>('/stores')
     stores.value=list
-    const id=list.find(s=>s.store_id===target?.store)?.store_id || list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
+    const id=list.find(s=>s.store_id===(target?.store||messageTarget?.store))?.store_id || list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
     if(id)await loadShop(id);else {shop.value=null;services.value=[]}
   }
   try{
-    await api.boot();await Promise.all([catalog(),loadPrivate()]);await openTargetService()
+    await api.boot();await catalog();await loadPrivate();await openTargetService()
     if(productPanel.value && currentStore())await products.showProducts()
   }catch(e){error.value=(e as Error).message}
 }

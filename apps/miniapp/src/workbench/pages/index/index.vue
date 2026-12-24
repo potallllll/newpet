@@ -431,6 +431,7 @@
 </template>
 <script setup lang="ts">
 import {ref,watch,computed} from 'vue'
+import {launchTarget,messageQuery,type LaunchTarget} from '../../../../../shared/launch-target'
 import {onShow,onLoad,onUnload,onShareAppMessage} from '@dcloudio/uni-app'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../../shared/k2'
 import type {components} from '../../api-types'
@@ -514,7 +515,11 @@ const change=appointmentActions(api,'staff')
 const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:changeEndDay,endTime:changeEndTime,note:changeNote}=change
 const showReschedule=ref(false)
 let inviteRoute=''
-onLoad(options=>{if(/^[A-Za-z0-9_-]{43}$/.test(options?.invite_token || ''))uni.reLaunch({url:'/workbench/pages/entry/index?invite_token='+encodeURIComponent(options!.invite_token!)})})
+let routeMessage:Extract<LaunchTarget,{kind:'message'}>|null=null
+onLoad(options=>{const t=launchTarget(options)
+  if(t?.kind==='invite')uni.reLaunch({url:'/workbench/pages/entry/index?invite_token='+encodeURIComponent(t.token)})
+  if(t?.kind==='message')routeMessage={...t,workbench:true}
+})
 onShareAppMessage(()=>invitation.value
   ? {title:'门店入职邀请',path:'/pages/index/index?invite_token='+invitation.value.invite_token}
   : {title:'NewPet 店员端',path:'/pages/index/index'})
@@ -900,7 +905,13 @@ watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}
 onUnload(()=>{api.detach();clearPrivate()})
-onShow(async()=>{await refresh();if(phase.value==='login')await uni.reLaunch({url:'/pages/index/index?to=workbench'});else if(phase.value==='ready'&&!context.value?.staff_context)await home()})
+onShow(async()=>{await refresh()
+  if(phase.value==='login')await uni.reLaunch({url:'/pages/index/index?'+(routeMessage?messageQuery(routeMessage):'to=workbench')})
+  else if(phase.value==='ready'&&!context.value?.staff_context)await home()
+  else if(phase.value==='ready'&&routeMessage){const t=routeMessage;routeMessage=null
+    if(t.store&&t.store!==context.value?.staff_context?.store_id||!await inbox.openReference(t.id))error.value='消息已失效或不属于当前门店。'
+  }
+})
 </script>
 <style src="../../../../../shared/k2.css"></style>
 <style scoped>

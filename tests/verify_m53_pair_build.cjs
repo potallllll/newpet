@@ -117,7 +117,7 @@ try {
   })
   // Each verify() recomputed the complete file trees, including JS and WXML.
   assert.deepEqual(second, first)
-  console.log('PASS two clean builds, paired verification and native bindings:', first.manifest_sha256)
+  console.log('PASS two clean unified builds, independent manifest recheck and native bindings:', first.manifest_sha256)
 } finally {
   assert.equal(fs.realpathSync(temp), temp)
   assert.equal(dirname(temp), cache)

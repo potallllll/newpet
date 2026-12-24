@@ -12,7 +12,7 @@
 
 ## 2. API 范围、权限与变更
 
-现有 OpenAPI 3.1 文档版本为 `0.3.0`，统一基址 `/api/v1`。授权矩阵共 **147 个操作**：顾客专用 26、店员端受众专用 105、双受众 16。端别不是角色；105 项含老板专属操作，且不是生产开放数。发布清单按 operation_id 固定端别、角色、对象作用域、幂等、版本、开关、验收证据。[OpenAPI](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/contracts/openapi.batch-a.json) · [授权矩阵](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/contracts/authorization-matrix.csv)
+本规划原审计快照（05d645c）的 OpenAPI 3.1 文档版本为 `0.3.0`，统一基址 `/api/v1`。授权矩阵共 **147 个操作**：顾客专用 26、店员端受众专用 105、双受众 16。端别不是角色；105 项含老板专属操作，且不是生产开放数。发布清单按 operation_id 固定端别、角色、对象作用域、幂等、版本、开关、验收证据。[OpenAPI](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/contracts/openapi.batch-a.json) · [授权矩阵](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/contracts/authorization-matrix.csv)
 
 | API 面 | 已有接口示例（相对基址） | 正式要求 |
 | --- | --- | --- |
@@ -22,6 +22,8 @@
 | 手工账务 | `POST /staff/orders/{order_id}/settlements/{settlement_id}/payments` | 检查本店、原单、结算状态、金额和版本；实收登记与应收调价分开。充值和退款沿原钱包、原充值或原结算单核对。 |
 
 按契约处理 401 未认证、403 无权限、私有对象 404 同形不可见、409 业务状态/版本/幂等冲突、429 限频、503 依赖不可用。返回脱敏 `request_id`。兼容性不能只看新增字段：新枚举、必填字段和金额格式也要跑旧版双端；破坏性变更单独版本化并设迁移期。超时成交补记（A_EVIDENCE）、正式发券、未验收媒体/AI、真实微信订阅按各自门禁关闭，不靠改配置临时放开。
+
+统一应用当前授权矩阵为 148 个操作：顾客上下文专用 29、门店上下文专用 102、可用于两种上下文 17。这不是正式开放数。当前代码与鉴权、签收和回退请看[单 AppID 手册](unified-app-runbook.md)和[完整对照表](unified-api-map.csv)，勿用旧双包签收流程。
 
 ## 3. 数据模型与写入一致性
 
