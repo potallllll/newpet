@@ -18,6 +18,8 @@ async function run(){
   storage.clear()
   const root=(await mount('customer',{},'same')).page
   assert.equal(root.phase.value,'login');assert.ok(root.shop.value)
+  assert.deepEqual(root.customerTabs.map(t=>t.label),['预约','首页','我的'])
+  assert.equal(root.activeTab.value,'home');root.selectTab('me');assert.equal(root.activeTab.value,'me')
   global.uni.login=async()=>({code:'local-customer'});await root.login()
   assert.equal(root.context.value.staff_context,null)
   await assert.rejects(()=>root.api.rotate('staff'),e=>e.code==='ACTION_FORBIDDEN')
@@ -26,6 +28,7 @@ async function run(){
   global.uni.login=async()=>({code:'local-owner'});await root.login()
   const id=root.context.value.platform_user_id,old=storage.get('newpet:customer:token')
   assert.equal(root.context.value.staff_context.role_key,'merchant_owner')
+  root.selectTab('me');assert.equal(root.activeTab.value,'me')
   const request=global.uni.request
   let resolve,started;const ready=new Promise(r=>{started=r})
   global.uni.request=async args=>{

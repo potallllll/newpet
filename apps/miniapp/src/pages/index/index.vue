@@ -6,6 +6,7 @@
   <view v-show="!resumeGate" class="screen">
     <view class="card">
       <view class="heading">预约门店</view>
+      <button v-if="activeTab==='home'" size="mini" class="secondary" @click="openInbox">消息</button>
       <picker :range="stores" range-key="store_name" @change="chooseStore">
         {{ shop?.store_name || '选择门店' }}
       </picker>
@@ -19,15 +20,16 @@
       <button class="secondary" @click="refresh">刷新</button>
     </view>
     <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
-    <view v-if="shop && !productPanel" class="card">
+    <view v-if="shop && !productPanel" v-show="activeTab==='home'" class="card">
       <view class="heading">本店推荐</view>
       <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary" @click="showProducts(p.product_id)">
         {{p.product_name}} · ¥{{p.sale_price}} · {{p.inventory_status==='available'?'有货':'暂时无货'}}
       </button>
       <button class="secondary" @click="showProducts()">查看本店商品</button>
     </view>
-    <CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/>
-    <template v-if="phase==='ready' && !productPanel">
+    <view v-show="activeTab==='home'"><CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/></view>
+    <template v-if="phase==='ready'">
+      <view v-show="activeTab==='me'">
       <MessageCenter :inbox="inbox"/>
       <CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id"/>
       <CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder"/>
@@ -56,6 +58,8 @@
           <button class="secondary" @click="resetPetForm">关闭表单</button>
         </view>
       </view>
+      </view>
+      <view v-show="activeTab==='book'">
       <view v-if="shop" class="card">
         <view class="heading">提交预约</view>
         <view v-if="submittedId && !busy" class="notice">
@@ -154,6 +158,8 @@
         <button class="secondary" v-for="(id,index) in linkedServices" :key="id" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
         <button class="secondary" @click="readBack()">查看最新状态</button>
       </view>
+      </view>
+      <view v-show="activeTab==='home' && !productPanel">
       <view id="own-service" v-if="ownResult" class="card">
         <view class="heading">{{ pets.find(p=>p.pet_id===ownResult?.pet_id)?.pet_name || '宠物' }}的服务</view>
         <view>{{resultStatus[ownResult.service_customer_status]}}</view>
@@ -193,6 +199,8 @@
         </template>
         <text v-if="boardingError" class="notice">{{boardingError}}</text>
       </view>
+      </view>
+      <view v-show="activeTab==='me'">
       <CustomerHistory v-if="shop && context" :work="history"/>
       <view v-if="shop" class="card">
         <view class="heading">我的订单</view>
@@ -221,9 +229,13 @@
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
+      <button class="secondary" @click="signOut">退出登录</button>
+      </view>
     </template>
-    <button v-if="phase==='ready'" class="secondary" @click="signOut">退出登录</button>
     <text class="notice" v-if="error">{{ error }}</text>
+    <view class="customer-nav" aria-label="顾客端一级导航">
+      <button v-for="nav in customerTabs" :key="nav.key" :class="{selected:activeTab===nav.key}" :aria-label="nav.label" @click="selectTab(nav.key)">{{nav.label}}</button>
+    </view>
   </view>
 </template>
 <script setup lang="ts">
@@ -253,6 +265,10 @@ import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
+const customerTabs=[{key:'book',label:'预约'},{key:'home',label:'首页'},{key:'me',label:'我的'}] as const
+type CustomerTab=typeof customerTabs[number]['key']
+const activeTab=ref<CustomerTab>('home')
+function selectTab(tab:CustomerTab){activeTab.value=tab}
 const api=miniapp('customer')
 const {context,phase,message}=api
 const openHours=ref<S['BusinessHours']|null>(null),showHours=ref(false)
@@ -277,6 +293,7 @@ const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/cust
   readableOrderRow,r=>r.order_id,'订单')
 const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
+async function openInbox(){selectTab('me');if(phase.value==='ready')await inbox.list()}
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
 const shopRecommendations=ref<S['ProductPublic'][] >([])
@@ -307,12 +324,17 @@ const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',
 const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
 const inbox=messageInbox(api,currentStore,async (t,current)=>{
   if(t.store_id!==currentStore())return false
-  if(t.kind==='boarding')return focusOpened(await boarding.open(t.boarding_id,current),'own-stay',
-    ()=>current()&&ownStay.value?.boarding_id===t.boarding_id)
+  if(t.kind==='boarding'){
+    const opened=await boarding.open(t.boarding_id,current)
+    if(opened&&current()){productPanel.value=false;selectTab('home')}
+    return focusOpened(opened,'own-stay',()=>current()&&ownStay.value?.boarding_id===t.boarding_id)
+  }
   if(t.kind==='order')return focusOpened(await openBill(t.store_id,t.order_id,current),'own-bill',
     ()=>current()&&ownBill.value?.order.order_id===t.order_id)
   if(t.kind==='service'){await readService(t.store_id,t.service_record_id);return focusOpened(ownResult.value?.service_record_id===t.service_record_id && resultStore.value===t.store_id,'own-service',current)}
-  return focusOpened(!!await readBack(t.appointment_id),'own-appointment',current)
+  const opened=!!await readBack(t.appointment_id)
+  if(opened&&current())selectTab('book')
+  return focusOpened(opened,'own-appointment',current)
 })
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
 const payLabels={unpaid:'未收款',paid:'已收款',waived:'已免单',partially_refunded:'部分退款',refunded:'已退款'}
@@ -336,7 +358,7 @@ async function openBill(store:string,id:string,current:()=>boolean=()=>true,hist
     const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
     if(!active())return false
     if(!readableOrder(data,store,id))throw Error('Unexpected order')
-    ownBill.value=data;billServices.value=ids;return true
+    ownBill.value=data;billServices.value=ids;selectTab('me');return true
   }catch{if(active()&&!historyLink)error.value='暂时无法核对这笔原订单，请重试。'}
   return false
 }
@@ -433,6 +455,7 @@ async function readService(store:string,id:string,forAlbumPet?:string){
       error.value='这条服务记录暂不可查看。';return
     }
     resultToken=token;resultStore.value=store;albumPet.value=forAlbumPet||'';ownResult.value=row
+    if(!forAlbumPet){productPanel.value=false;selectTab('home')}
     await nextTick()
     if(current()&&!forAlbumPet)await acknowledgeResult()
   }catch{if(current())error.value='这条服务记录暂不可查看，请重试。'}
@@ -629,7 +652,7 @@ async function refresh(){
 async function login(){await safe(async()=>{await api.login();await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
-async function signOut(){clearResult();closeProducts();await safe(api.logout)}
+async function signOut(){clearResult();closeProducts();await safe(api.logout);if(phase.value==='login')selectTab('home')}
 watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
@@ -710,3 +733,9 @@ onUnload(()=>{suspendResult();api.detach()})
 onShow(resumeVisible)
 </script>
 <style src="../../../../shared/k2.css"></style>
+<style scoped>
+.screen{padding-bottom:calc(126rpx + env(safe-area-inset-bottom))}
+.customer-nav{position:fixed;z-index:8;left:0;right:0;bottom:0;padding:6rpx 12rpx calc(6rpx + env(safe-area-inset-bottom));display:flex;gap:8rpx;background:#fff;border-top:1rpx solid #e4dbd3}
+.customer-nav button{flex:1;min-height:88rpx;background:#fff;color:#5b4b41;font-size:29rpx;margin:0}
+.customer-nav button.selected{font-weight:700;color:#8a431b;background:#f9eee5}
+</style>
