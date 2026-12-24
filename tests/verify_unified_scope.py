@@ -28,5 +28,11 @@ def check():
     assert old==new
     for p in sorted((ROOT/"backend/src/main/resources/db/migration").glob("V00[123]__*.sql")):
         assert original(p.relative_to(ROOT).as_posix())==p.read_bytes(),p.name
+    # Every versioned migration must materialize byte-for-byte on a fresh clone
+    # (including Windows installations with core.autocrlf=true).
+    for migration in sorted((ROOT/"backend/src/main/resources/db/migration").glob("V*__*.sql")):
+        relative = migration.relative_to(ROOT).as_posix()
+        assert subprocess.check_output(["git","check-attr","text","--",relative],cwd=ROOT,text=True).rstrip().endswith(": text: unset"),relative
+        assert migration.read_bytes() == subprocess.check_output(["git","show","HEAD:"+relative],cwd=ROOT),relative
     print("PASS exact baseline: all",len(old),"original operations, 3 frozen SQL files, financial schemas, owner permissions, object guards and idempotency: unchanged outside the six explicitly enumerated identity/onboarding audience edits.")
 if __name__=="__main__":check()
