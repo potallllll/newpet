@@ -20,6 +20,10 @@ on:
       - 'tests/test_m53_offline_entries.py'
       - 'tests/test_miniapp_test_pair.py'
       - 'tests/test_server_test_bundle.py'
+      - 'tests/fixture_teardown.py'
+      - 'tests/test_owned_fixture_teardown.py'
+      - 'tests/native_fixture.py'
+      - 'tests/verify_k2.py'
       - 'tests/verify_app_02_recovery_page.cjs'
       - 'tests/verify_m4_1_service_photos.cjs'
       - 'tests/verify_customer_native_styles.cjs'
@@ -94,6 +98,9 @@ jobs:
           python-version: '3.12'
 
       # Stdlib only; the launch suite replaces the Java process. NewPet CI owns the JDK/Maven matrix.
+      - name: Verify ownership, escalation and failure reporting of disposable test teardown
+        run: python -B -u tests/test_owned_fixture_teardown.py
+
       - name: Check offline service bundle
         run: python -B -u tests/test_server_test_bundle.py
 

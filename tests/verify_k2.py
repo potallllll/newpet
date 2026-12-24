@@ -20,6 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from jsonschema import Draft202012Validator, FormatChecker
+from fixture_teardown import OwnedChild, cleanup_scope, cleanup_steps
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = json.loads((ROOT / "contracts/openapi.batch-a.json").read_bytes())
@@ -340,7 +341,9 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
     args=parser.parse_args()
     jar=Path(os.environ.get("NEWPET_TEST_JAR",ROOT/"backend/target/newpet-backend-0.1.0-SNAPSHOT.jar")).resolve()
     if not jar.is_file(): parser.error("Build the backend JAR with Maven Wrapper first.")
-    with tempfile.TemporaryDirectory(prefix="newpet-k2-") as folder:
+    directory=tempfile.TemporaryDirectory(prefix="newpet-k2-")
+    with cleanup_scope([("owned fixture directory",directory.cleanup)]):
+        folder=directory.name
         work=Path(folder)
         (work/"infra/seed").mkdir(parents=True)
         (work/"scripts").mkdir()
@@ -387,16 +390,16 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
         sql.snapshot=snapshot
         sql.native=native
         process=None
+        owned_jvm=None
         endpoint=f"http://127.0.0.1:{server}"
         log_path=work/"server.log"
         def stop():
-            if process and process.poll() is None:
-                process.terminate()
-                process.wait(timeout=20)
+            if process is not None:
+                owned_jvm.stop(process)
 
         def start(*, overrides=None, clock=None):
             """Restart only this JVM. Optional fixed session timestamp is for exact-boundary SQL tests."""
-            nonlocal process
+            nonlocal process,owned_jvm
             stop()
             child_env={**env,**(server_env or {}),**(overrides or {})}
             if native:
@@ -406,7 +409,8 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                     raise ValueError("clock must be UNIX seconds")
                 child_env["NEWPET_DB_URL"]+="&sessionVariables=timestamp="+str(clock)
             with log_path.open("wb") as log:
-                process=subprocess.Popen([args.java,"-jar",str(jar)],cwd=work,env=child_env,stdout=log,stderr=subprocess.STDOUT)
+                owned_jvm=OwnedChild.start([args.java,"-jar",str(jar)],cwd=work,env=child_env,stdout=log,stderr=subprocess.STDOUT)
+                process=owned_jvm.handle
                 for _ in range(100):
                     if process.poll() is not None: break
                     try:
@@ -428,6 +432,7 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                     pass
                 raise RuntimeError(f"backend readiness failure (exit={process.poll()}){detail}")
 
+        primary_error=None
         try:
             if native: native.start()
             else: run(cli+["up","-d","--wait"])
@@ -440,13 +445,15 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                 scenario(endpoint+"/api/v1",sql)
             if client_probe is not None:
                 run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
-        except Exception:
-            if log_path.exists(): print_dependency_diagnostics(log_path)
+        except BaseException as exc:
+            primary_error=exc
+            if isinstance(exc,Exception) and log_path.exists(): print_dependency_diagnostics(log_path)
             raise
         finally:
-            stop()
-            if native: native.stop()
-            else: run(cli+["down","--volumes"])
+            # This fixture owns the Popen handle and its unique native directory or Compose project.
+            # A stubborn JVM must never prevent a shutdown attempt for those dependencies.
+            cleanup_steps([("JVM",stop),("isolated dependencies",
+                           native.stop if native else lambda: run(cli+["down","--volumes"]))],primary_error)
 
 
 if __name__=="__main__":
