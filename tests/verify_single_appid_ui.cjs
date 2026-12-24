@@ -97,6 +97,19 @@ async function run(){
   const reread=await notification.api.call('/messages?store_id=910001&limit=50')
   assert.equal(reread.items.find(m=>m.message_id===msg.message_id).read_status,true)
   await notification.leaveWorkbench()
+  // 03g §11.1: preserve only after proof of the same current user and store;
+  // a different user's booking dates must never survive a logout/login cycle.
+  const warm=await mount('customer',{},'same')
+  const d=warm.page
+  d.adding.value=true;d.petName.value='QA unsubmitted';d.day.value='2031-05-19';d.time.value='14:37'
+  d.suspendResult()
+  global.uni.request=async args=>{if(args.url.endsWith('/auth/session'))throw Error('offline');return request(args)}
+  try{await warm.onShow();assert.equal(d.resumeGate.value,'retry')}finally{global.uni.request=request}
+  await d.resumeVisible();assert.equal(d.resumeGate.value,'');assert.ok(d.adding.value)
+  assert.equal(d.petName.value,'QA unsubmitted');assert.equal(d.day.value,'2031-05-19')
+  await d.signOut();global.uni.login=async()=>({code:'local-customer'});await d.login()
+  assert.equal(d.adding.value,false);assert.equal(d.petName.value,'');assert.equal(d.day.value,'');assert.equal(d.time.value,'')
+  console.log('PASS same-session foreground draft survives revalidation and offline retry; different user inherits no pet or appointment draft')
   const foreign='zz/../../'
   global.lastFixtureRoute=''
   await mount('customer',{invite_token:foreign},'same')

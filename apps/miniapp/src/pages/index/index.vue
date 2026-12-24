@@ -1,5 +1,9 @@
 <template>
-  <view class="screen">
+  <view v-if="resumeGate" class="screen">
+    <text>{{resumeGate==='checking'?'正在核验当前身份…':'暂时无法核实身份，草稿尚未提交。'}}</text>
+    <button v-if="resumeGate==='retry'" @click="resumeVisible">重新核验</button>
+  </view>
+  <view v-show="!resumeGate" class="screen">
     <view class="card">
       <view class="heading">预约门店</view>
       <picker :range="stores" range-key="store_name" @change="chooseStore">
@@ -503,6 +507,11 @@ async function loadOwnAppointments(more=false){
 function editPet(row:S['OwnerPet']){
   editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
 }
+function resetBookingDraft(){
+  selected.value=[];choices.value={};note.value='';kind.value='wash';day.value='';time.value='';endDay.value='';endTime.value=''
+  showReschedule.value=false;replacePets.value=false;changePets.value=[];changeItems.value={}
+  changeDay.value='';changeTime.value='';changeEndDay.value='';changeEndTime.value=''
+}
 function resetPetForm(){
   editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
 }
@@ -517,6 +526,7 @@ async function loadShop(id:string){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
+    if(previous){resetBookingDraft();resetPetForm()}
     closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptListError.value='';apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
@@ -526,7 +536,22 @@ async function loadShop(id:string){
     api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services'),api.call<S['BusinessHours']>('/stores/'+id+'/business-hours')])
   if(version===shopLoad){shop.value=store;services.value=items;openHours.value=hours}
 }
-async function chooseStore(e:any){try{target=null;await loadShop(stores.value[Number(e.detail.value)].store_id)}catch(e){error.value=(e as Error).message}}
+function rememberedStore(){
+  const user=context.value?.platform_user_id
+  if(!isId(user))return ''
+  try{const saved=uni.getStorageSync('newpet:customer:last-store:'+user);return isId(saved)?saved:''}catch{return ''}
+}
+async function chooseStore(e:any){
+  try{
+    target=null;messageTarget=null;workbenchTarget=false
+    const id=stores.value[Number(e.detail.value)]?.store_id,user=context.value?.platform_user_id
+    if(!isId(id))return
+    await loadShop(id)
+    if(isId(user)&&user===context.value?.platform_user_id&&id===currentStore()){
+      try{uni.setStorageSync('newpet:customer:last-store:'+user,id)}catch{/* Public navigation still works without a preference. */}
+    }
+  }catch(e){error.value=(e as Error).message}
+}
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
 function lastAppointment(){
   try{return uni.getStorageSync(receipt())}catch{return null}
@@ -587,7 +612,13 @@ async function refresh(){
   const catalog=async()=>{
     const list=await api.all<S['StoreBrief']>('/stores')
     stores.value=list
-    const id=list.find(s=>s.store_id===(target?.store||messageTarget?.store))?.store_id || list.find(s=>s.store_id===shop.value?.store_id)?.store_id || list[0]?.store_id
+    const explicit=target?.store||messageTarget?.store
+    const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
+    if(explicit && !available(explicit)){
+      target=null;messageTarget=null;workbenchTarget=false
+      error.value='目标门店不可用，请从有效门店重新选择。'
+    }
+    const id=available(explicit)||available(shop.value?.store_id)||available(rememberedStore())||list[0]?.store_id
     if(id)await loadShop(id);else {shop.value=null;services.value=[]}
   }
   try{
@@ -599,7 +630,7 @@ async function login(){await safe(async()=>{await api.login();await loadPrivate(
 async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
 async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
 async function signOut(){clearResult();closeProducts();await safe(api.logout)}
-watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
+watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
@@ -635,9 +666,47 @@ async function showAppointmentReceipt(result:Awaited<ReturnType<typeof booking.s
 function reopenAppointment(){
   return safe(async()=>{if(detailRetry.value?.store===currentStore())await readBack(detailRetry.value.id)})
 }
-function suspendResult(){pageVisible=false;clearResult()}
+// Do not discard a same-session form merely because the OS backgrounded the app.
+const resumeGate=ref<''|'checking'|'retry'>('')
+let suspended:{user:string,token:string,store:string}|null=null, resumeSeq=0
+function suspendResult(){
+  pageVisible=false;clearResult();resumeSeq++
+  if(!suspended && phase.value==='ready' && context.value)
+    suspended={user:context.value.platform_user_id,token:customerToken(),store:currentStore()}
+  if(suspended)resumeGate.value='checking'
+}
+async function resumeVisible(){
+  pageVisible=true
+  const stamp=++resumeSeq, same=()=>stamp===resumeSeq && pageVisible
+  const last=suspended
+  if(last && last.token && last.token===customerToken() && last.user===context.value?.platform_user_id && last.store===currentStore()){
+    resumeGate.value='checking'
+    try{
+      const fresh=await api.call<S['UserContext']>('/auth/session')
+      if(!same())return
+      if(JSON.stringify(fresh)===JSON.stringify(context.value)){
+        if(last.store){const shopNow=await api.call<S['StoreBrief']>('/stores/'+last.store)
+          if(shopNow?.store_id!==last.store)throw Error('门店信息尚未核实。')
+        }
+        if(!same())return
+        if(last.token===customerToken() && last.user===context.value?.platform_user_id){
+          suspended=null;resumeGate.value='';await resumeWorkbench();return
+        }
+      }
+    }catch(e){
+      if(!same())return
+      if(last.token===customerToken() && phase.value==='ready' && (e as {status?:number}).status!==404){
+        resumeGate.value='retry';return
+      }
+    }
+  }
+  if(!same())return
+  suspended=null
+  try{await refresh();if(same())await resumeWorkbench()}
+  finally{if(same())resumeGate.value=''}
+}
 onHide(suspendResult)
 onUnload(()=>{suspendResult();api.detach()})
-onShow(async()=>{pageVisible=true;await refresh();await resumeWorkbench()})
+onShow(resumeVisible)
 </script>
 <style src="../../../../shared/k2.css"></style>
