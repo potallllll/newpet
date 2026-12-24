@@ -28,7 +28,7 @@ class DisposableServices:
         self.log=(self.dir/"native.log").open("wb")
         subprocess.run(mysql+["--initialize-insecure"],cwd=self.dir,check=True,timeout=90,stdout=self.log,stderr=self.log)
         self.processes.append(subprocess.Popen(mysql+["--bind-address=127.0.0.1","--port="+str(self.mysql_port),
-            "--mysqlx=OFF","--console","--skip-log-bin","--innodb-buffer-pool-size=64M","--init-file="+str(init)],
+            "--mysqlx=OFF","--default-time-zone=+00:00","--console","--skip-log-bin","--innodb-buffer-pool-size=64M","--init-file="+str(init)],
             cwd=self.dir,stdout=self.log,stderr=self.log))
         self.processes.append(subprocess.Popen([str(self.redis),"--bind","127.0.0.1","--port",str(self.redis_port),
             "--requirepass",self.redis_secret,"--appendonly","no","--save",""],cwd=self.dir,stdout=self.log,stderr=self.log))

@@ -95,6 +95,7 @@ jobs:
           python -B tests/verify_contract.py --standards \
             --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql
           python -B tests/verify_release_guard.py
+          python -B tests/verify_unified_scope.py
           generated_sha="$(sha256sum contracts/generated/openapi.ts)"
           npm run generate:api
           test "$generated_sha" = "$(sha256sum contracts/generated/openapi.ts)"

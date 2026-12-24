@@ -72,4 +72,4 @@ def fresh(base,sql):
     print("PASS guest, customer, owner and context rotation: concurrent consume once, old token revoked, stale workbench cannot read, personal identity preserved.")
 if __name__=="__main__":
     main(upgrade,None,server_control=True,server_env={"SPRING_FLYWAY_TARGET":"3"})
-    main(fresh,None)
+    main(fresh,"verify_single_appid_ui.cjs")

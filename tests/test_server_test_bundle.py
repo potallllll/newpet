@@ -202,7 +202,7 @@ class ServerBundleTests(unittest.TestCase):
         for fixture in (*server.SYNTHETIC_APPIDS, "wxAAAAAAAAAAAAAAAA"):
             for key in ("NEWPET_TEST_APPID",):
                 with self.subTest(key=key, value=fixture), self.assertRaisesRegex(
-                        server.Rejected, "test AppID mapping"):
+                        server.Rejected, "test AppID"):
                     server.check_environment({**environment(), key: fixture})
 
     def test_worker_requires_distinct_opt_in_and_never_loads_api_only_inputs(self):

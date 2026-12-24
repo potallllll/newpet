@@ -49,7 +49,9 @@ global.captureK2Show = fn => { show=fn }
 global.captureK3Load=fn=>{load=fn}
 
 async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':'customer') {
-  const file=path.join(root,'apps','miniapp','src',role==='customer'?'':'workbench','pages',role==='entry'?'entry':'index',name)
+  const file=['../../components/MessageCenter.vue','../../components/K2Login.vue'].includes(name)
+    ?path.join(root,'apps/miniapp/src/components',path.basename(name))
+    :path.join(root,'apps','miniapp','src',role==='customer'?'':'workbench','pages',role==='entry'?'entry':'index',name)
   const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
   const source=compileScript(descriptor,{id:role}).content
   const compiled=await build({
@@ -69,6 +71,17 @@ async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':
   return mod.exports.default
 }
 
+// Shared route driver for every business fixture: a real customer exchange followed by
+// member-checked rotation. It never creates a staff token or changes a response.
+async function signInWorkbench(view,device='staff'){
+  audience='staff'
+  const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
+  await rootPage.api.login()
+  if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
+  await rootPage.enterWorkbench()
+  if(!storage.has('newpet:staff:token'))throw Error('Unable to enter workbench')
+  if(view.refresh)await view.refresh();else await view.api.boot()
+}
 async function mount(role,options={},device=role==='staff'?'staff':'customer') {
   load=undefined;audience=role
   const component=await loadPageFile(role,'index.vue',device)
@@ -79,14 +92,7 @@ async function mount(role,options={},device=role==='staff'?'staff':'customer') {
   if(role==='staff'){
     // Existing business regressions use two fixture people/devices. Log the workbench
     // person in through the real customer root and rotate; never mint or substitute a token.
-    page.login=async()=>{
-      const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
-      await rootPage.api.login()
-      if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
-      await rootPage.enterWorkbench()
-      if(!storage.has('newpet:staff:token'))throw Error('Unable to enter workbench')
-      await page.refresh()
-    }
+    page.login=()=>signInWorkbench(page,device)
   }
   return {page,onShow}
 }
@@ -337,5 +343,5 @@ async function invitationPreview(){
     console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
   }finally{global.uni.login=login;global.uni.request=send}
 }
-module.exports={mount,mountComponent,storage,calls}
+module.exports={mount,mountComponent,storage,calls,signInWorkbench}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

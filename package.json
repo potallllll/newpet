@@ -10,12 +10,14 @@
   "scripts": {
     "generate:api": "openapi-typescript contracts/openapi.batch-a.json -o contracts/generated/openapi.ts",
     "build:miniapps": "npm run build:miniapp",
-    "build:miniapp": "npm run generate:api && tsc --noEmit --strict apps/miniapp/src/api-types.ts apps/miniapp/src/workbench/api-types.ts && npm run build --workspace @newpet/miniapp"
+    "build:miniapp": "npm run generate:api && npm run typecheck:unified && npm run build --workspace @newpet/miniapp",
+    "typecheck:unified": "vue-tsc --noEmit --project tsconfig.unified.json"
   },
   "devDependencies": {
     "@vue/compiler-sfc": "3.4.21",
     "esbuild": "0.20.2",
     "openapi-typescript": "7.13.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vue-tsc": "2.2.12"
   }
 }

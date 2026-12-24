@@ -24,7 +24,7 @@ from verify_m53_offline_entries import (  # noqa: E402
 from verify_release_guard import CUSTOMER, STAFF, TEST  # noqa: E402
 
 SYNTHETIC_IDS = {*IDS["synthetic"].values(), CUSTOMER, STAFF, TEST}
-INPUTS = ("package.json", "package-lock.json", "contracts/openapi.batch-a.json",
+INPUTS = ("package.json", "package-lock.json", "tsconfig.unified.json", "contracts/openapi.batch-a.json",
           "apps/shared", "apps/miniapp")
 FIXTURE_API = "https://api.fixture.invalid/api/v1"
 DOMAIN = re.compile(r"https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})/api/v1")
@@ -59,7 +59,7 @@ def build_env(work, ids, api):
     env.update(NEWPET_TEST_APPID=ids)
     env.update({"VITE_NEWPET_LOCAL_" + name: "false" for name in LOCAL_FLAGS})
     # npm offline mode does not suppress uni-app's independent update/network probe.
-    env.update(CI="true", VITE_NEWPET_API_BASE=api, NEWPET_TEST_PAIR_BUILD="1", npm_config_offline="true",
+    env.update(CI="true", VITE_NEWPET_API_BASE=api, NEWPET_STABLE_COMPONENT_IDS="1", npm_config_offline="true",
                npm_config_userconfig=str(work / "empty-user-config"),
                npm_config_globalconfig=str(work / "empty-global-config"),
                npm_config_update_notifier="false")

@@ -15,7 +15,20 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from check_miniapp_release import GateError, ROLES, appid_pair, inspect_artifact
+from check_miniapp_release import GateError, APPID, inspect_artifact
+ROLES=("customer","staff")
+
+def appid_pair(value, label):
+    if not isinstance(value, dict) or set(value) != set(ROLES):
+        raise GateError(f"{label}: both audience mappings must be defined")
+    if any(not isinstance(appid, str) or not APPID.fullmatch(appid) for appid in value.values()):
+        raise GateError(f"{label}: placeholder, tourist or invalid AppID")
+    if len(set(value.values())) != len(ROLES):
+        raise GateError(f"{label}: customer and staff AppIDs must differ")
+    return value
+
+
+
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -225,4 +238,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit("Historical fixtures only. Use scripts/miniapp_test_pair.py for the current single application.")

@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 
-// The native IDE reads project.config.json. Keep role-specific test overrides out of source manifests.
+// The native IDE reads project.config.json. Keep environment-specific overrides out of source manifests.
 /** @returns {import('vite').Plugin} */
-export function integrationAppId() {
+export function compiledAppIdentity() {
   const test = process.env.NEWPET_TEST_APPID
   const official = process.env.NEWPET_BUILD_APPID
   if (test && official || ['NEWPET_TEST_CUSTOMER_APPID','NEWPET_TEST_STAFF_APPID'].some(k => process.env[k]))
@@ -26,8 +26,8 @@ export function integrationAppId() {
 
 // uni-mp-compiler hashes absolute filenames for unscoped u-i component bindings.
 // Resolve once per SFC, before both WXML and JS generation, never edit compiled files.
-export function testPairOptions() {
-  if (process.env.NEWPET_TEST_PAIR_BUILD !== '1') return {}
+export function nativeCompilerOptions() {
+  if (process.env.NEWPET_STABLE_COMPONENT_IDS !== '1') return {}
   function stableComponentIds(node, context) {
     if (node.type !== 0 || context.scopeId || !context.filename) return // Vue ROOT only
     const input = process.env.UNI_INPUT_DIR

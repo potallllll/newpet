@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import re
 import sys
+import subprocess
 
 
-ROLES = ("customer", "staff")
 APPID = re.compile(r"wx[0-9a-f]{16}", re.ASCII)
 
 
@@ -35,16 +35,6 @@ def read_object(path):
     value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     if not isinstance(value, dict):
         raise GateError("release inputs must be JSON objects")
-    return value
-
-
-def appid_pair(value, label):
-    if not isinstance(value, dict) or set(value) != set(ROLES):
-        raise GateError(f"{label}: both audience mappings must be defined")
-    if any(not isinstance(appid, str) or not APPID.fullmatch(appid) for appid in value.values()):
-        raise GateError(f"{label}: placeholder, tourist or invalid AppID")
-    if len(set(value.values())) != len(ROLES):
-        raise GateError(f"{label}: customer and staff AppIDs must differ")
     return value
 
 
@@ -157,14 +147,14 @@ def inspect_unified(root, base):
     return identity,digest,sizes
 
 
-def check_release(mode, artifact, release_policy, backend_effective, phase, approved_receipt):
+def check_release(mode, artifact, release_policy, backend_effective, phase, approved_receipt, trusted_signoff_key=None, receipt_signature=None):
     required(mode=="release" and phase in {"build","upload"},"release mode required")
     required(release_policy.resolve()!=backend_effective.resolve(),"independent policy and backend evidence required")
     paths=[release_policy,backend_effective]+([approved_receipt] if approved_receipt else [])
     for p in paths:
         required(not p.resolve().is_relative_to(artifact.resolve()) and not p.is_symlink(),"untrusted metadata location")
     policy,backend=map(read_object,[release_policy,backend_effective])
-    required(set(policy)=={"environment","official_appid","known_test_appids","api_base"} and policy["environment"]=="production",
+    required(set(policy)=={"environment","official_appid","known_test_appids","known_test_api_bases","api_base","approval_key_sha256","source_commit"} and policy["environment"]=="production",
              "invalid protected release policy")
     official=policy["official_appid"]; known=policy["known_test_appids"]
     required(isinstance(official,str) and APPID.fullmatch(official) and isinstance(known,list) and
@@ -172,15 +162,29 @@ def check_release(mode, artifact, release_policy, backend_effective, phase, appr
     registry=read_object(Path(__file__).resolve().parents[1]/"infra/wechat/development-appids.json")["known_test_appids"]
     required(set(registry)<=set(known) and official not in SYNTHETIC_APPIDS|set(known),"incomplete inventory or known test AppID")
     base=api_target(policy["api_base"])
-    required(set(backend)=={"auth_environment","mock_auth_enabled","appid","api_base"} and
+    required(isinstance(policy["known_test_api_bases"],list) and all(isinstance(x,str) for x in policy["known_test_api_bases"])
+             and base not in policy["known_test_api_bases"],"known test endpoint or missing inventory")
+    required(isinstance(policy["source_commit"],str) and re.fullmatch("[0-9a-f]{40}",policy["source_commit"])
+             and isinstance(policy["approval_key_sha256"],str) and re.fullmatch("[0-9a-f]{64}",policy["approval_key_sha256"]),
+             "independent approved key and source commit required")
+    required(set(backend)=={"auth_environment","mock_auth_enabled","appid","api_base","source_commit"} and
              backend["auth_environment"]=="production" and backend["mock_auth_enabled"] is False
-             and backend["appid"]==official and backend["api_base"]==base,"effective backend differs from approved identity/base")
+             and backend["appid"]==official and backend["api_base"]==base and backend["source_commit"]==policy["source_commit"],"effective backend differs from approved identity/base")
     identity,digest,sizes=inspect_unified(artifact,base)
     required(identity==official,"compiled AppID differs from approved identity")
     result={"artifact_tree_sha256":digest,"policy_sha256":sha256(release_policy.read_bytes()).hexdigest(),
-            "effective_sha256":sha256(backend_effective.read_bytes()).hexdigest(),"raw_bytes":sizes,"receipt_version":1}
+            "effective_sha256":sha256(backend_effective.read_bytes()).hexdigest(),"raw_bytes":sizes,"receipt_version":1,"source_commit":policy["source_commit"]}
     if phase=="upload":
         required(approved_receipt is not None and read_object(approved_receipt)==result,"approved build receipt missing or changed")
+        required(trusted_signoff_key is not None and receipt_signature is not None,"independent release signature required")
+        for f in (trusted_signoff_key,receipt_signature):
+            required(f.is_file() and not f.is_symlink() and f.stat().st_size<=16384 and not f.resolve().is_relative_to(artifact.resolve()),"invalid signoff input")
+        key=trusted_signoff_key.read_bytes()
+        required(key.startswith(b"-----BEGIN PUBLIC KEY-----") and sha256(key).hexdigest()==policy["approval_key_sha256"],"untrusted signoff key")
+        verified=subprocess.run(["openssl","dgst","-sha256","-verify",str(trusted_signoff_key.resolve()),
+                                 "-signature",str(receipt_signature.resolve()),str(approved_receipt.resolve())],
+                                stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
+        required(verified.returncode==0,"release signoff signature invalid")
     return result
 
 
@@ -192,6 +196,8 @@ def main():
     parser.add_argument("--artifact",type=Path,required=True)
     parser.add_argument("--release-policy", type=Path, required=True)
     parser.add_argument("--backend-effective", type=Path, required=True)
+    parser.add_argument("--trusted-signoff-key",type=Path)
+    parser.add_argument("--receipt-signature",type=Path)
     args = parser.parse_args()
     try:
         result = check_release(**vars(args))

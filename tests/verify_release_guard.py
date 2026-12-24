@@ -29,8 +29,13 @@ def main():
     with TemporaryDirectory() as t:
         w=Path(t); app=w/"native";app.mkdir()
         policy=w/"policy.json"; backend=w/"effective.json";receipt=w/"receipt.json"
-        p={"environment":"production","official_appid":official,"known_test_appids":registry,"api_base":base}
-        b={"auth_environment":"production","mock_auth_enabled":False,"appid":official,"api_base":base}
+        import hashlib
+        key=w/"fixture-signing-key.pem";pub=w/"approved-public.pem";signature=w/"receipt.sig"
+        subprocess.run(["openssl","genpkey","-algorithm","EC","-pkeyopt","ec_paramgen_curve:P-256","-out",str(key)],check=True,capture_output=True)
+        subprocess.run(["openssl","pkey","-in",str(key),"-pubout","-out",str(pub)],check=True,capture_output=True)
+        metadata={"source_commit":"a"*40,"known_test_api_bases":["https://stage.corpdomain.net/api/v1"],"approval_key_sha256":hashlib.sha256(pub.read_bytes()).hexdigest()}
+        p={**metadata,"environment":"production","official_appid":official,"known_test_appids":registry,"api_base":base}
+        b={"source_commit":metadata["source_commit"],"auth_environment":"production","mock_auth_enabled":False,"appid":official,"api_base":base}
         project={"appid":official,"compileType":"miniprogram","setting":{"urlCheck":True,"ignoreDevUnusedFiles":False}}
         paths=["pages/index/index","workbench/pages/index/index","workbench/pages/entry/index"]
         manifest={"pages":paths[:1],"subPackages":[{"root":"workbench","pages":[x[len("workbench/"):] for x in paths[1:]]}]}
@@ -60,13 +65,18 @@ def main():
             else:assert valid,label
             count+=1;print("PASS",label);return r
         reset();approved=gate(True,"one compiled application / independent effective backend")
-        write_json(receipt,approved);gate(True,"unchanged approved upload",phase="upload",approved_receipt=receipt)
+        write_json(receipt,approved)
+        subprocess.run(["openssl","dgst","-sha256","-sign",str(key),"-out",str(signature),str(receipt)],check=True,capture_output=True)
+        gate(False,"unsigned receipt",phase="upload",approved_receipt=receipt)
+        gate(True,"unchanged independently signed receipt",phase="upload",approved_receipt=receipt,trusted_signoff_key=pub,receipt_signature=signature)
+        bad=w/"bad.sig";bad.write_bytes(b"not-signed")
+        gate(False,"incorrect signature",phase="upload",approved_receipt=receipt,trusted_signoff_key=pub,receipt_signature=bad)
         gate(False,"no approved receipt",phase="upload");gate(False,"development cannot release",mode="development")
         for id in [CUSTOMER,STAFF,TEST,*registry,"wx7100000000000011","wx7200000000000022","touristappid","YOUR_UNIFIED_APPID"]:
             reset();save("project.config.json",project|{"appid":id});write_json(policy,p|{"official_appid":id})
             write_json(backend,b|{"appid":id});gate(False,"known test, placeholder or tourist")
         for changes in [{"official_appid":"wx"+secrets.token_hex(8)},{"environment":"integration"},{"known_test_appids":[]},
-                        {"official_appids":{"customer":official,"staff":official}}]:
+                        {"known_test_api_bases":[base]},{"official_appids":{"customer":official,"staff":official}}]:
             reset();write_json(policy,p|changes);gate(False,"wrong protected policy")
         for changes in [{"auth_environment":"integration"},{"appid":"wx"+secrets.token_hex(8)},{"mock_auth_enabled":True},
                         {"api_base":"https://other.invalid/api/v1"},{"app_secret":"not allowed"}]:

@@ -385,6 +385,7 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
             return subprocess.check_output(cli+["exec","-T","mysql","sh","-c",
                 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysqldump -uroot "$@"',"dump",*flags],cwd=work,env=env,timeout=60)
         sql.snapshot=snapshot
+        sql.native=native
         process=None
         endpoint=f"http://127.0.0.1:{server}"
         log_path=work/"server.log"

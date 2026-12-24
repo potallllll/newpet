@@ -10,6 +10,7 @@
       <button :disabled="busy" @click="team.run(team.register)">创建门店</button>
     </view>
     <text v-if="context?.staff_context">你已有有效门店身份，可从顾客端“我的”进入工作台。</text><text>{{error}}</text>
+    <button v-if="phase==='ready'" class="secondary" @click="signOut">退出登录</button>
     <button class="secondary" @click="home">返回顾客端</button>
   </view>
 </template>
@@ -17,9 +18,10 @@
 import {onLoad,onShow,onUnload} from '@dcloudio/uni-app'
 import {miniapp} from '../../../../../shared/k2'
 import {management} from '../index/management'
-import K2Login from '../../components/K2Login.vue'
+import K2Login from '../../../components/K2Login.vue'
 const api=miniapp('customer'),{phase,context,message,login,phone,rebind,boot}=api
 const team=management(api),{inviteToken,inviteName,storeName,storeAddress,preview,busy,error}=team
+async function signOut(){await team.run(async()=>{await api.logout();team.reset();home()})}
 function home(){uni.reLaunch({url:'/pages/index/index'})}
 onLoad(opts=>{if(/^[A-Za-z0-9_-]{43}$/.test(opts?.invite_token||''))inviteToken.value=opts!.invite_token!})
 onShow(boot)

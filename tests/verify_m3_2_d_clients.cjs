@@ -4,7 +4,7 @@ const stillUnconfirmed=require('./receipt_faults.cjs')
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {build,transformSync}=require('esbuild'),{parse,compileTemplate,compileScript}=require('@vue/compiler-sfc')
 const {proxyRefs,createSSRApp,nextTick}=require('vue'),{renderToString}=require('@vue/server-renderer')
-const {mount,mountComponent,calls,storage}=require('./verify_k2_clients.cjs')
+const {signInWorkbench,mount,mountComponent,calls,storage}=require('./verify_k2_clients.cjs')
 const root=path.join(__dirname,'..'),url=new URL(process.argv[2]),f=JSON.parse(process.argv[3])
 assert.equal(url.hostname,'127.0.0.1')
 for(const key of ['store_id','customer_id','order_id','settlement_id','recharge_id'])assert.match(f[key],/^[1-9][0-9]{0,19}$/)
@@ -28,7 +28,7 @@ async function page(read,write){
       b.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       b.onLoad({filter:/.*/,namespace:'test'},s=>({contents:s.path==='lifecycle'?'export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureDLoad;export const onShow=globalThis.captureDShow;export const onShareAppMessage=()=>{}':'export default {}'}))
     }}]})
-  const p=moduleFor(fn,result.outputFiles[0].text).default.setup({},{expose(){}});load?.({});await show();return p
+  const p=moduleFor(fn,result.outputFiles[0].text).default.setup({},{expose(){}});p.login=()=>signInWorkbench(p);p.api.login=()=>signInWorkbench(p);load?.({});await show();return p
 }
 const wait=async(fn,msg)=>{for(let i=0;i<300;i++){const r=fn();if(r)return r;await new Promise(ok=>setTimeout(ok,20))}throw Error(msg)}
 const defer=()=>{let resolve;return {promise:new Promise(ok=>resolve=ok),resolve}}

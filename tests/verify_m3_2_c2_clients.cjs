@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const Module=require('node:module')
 const {parse,compileScript,compileTemplate}=require('@vue/compiler-sfc')
 const {build}=require('esbuild')
-const {mount,storage}=require('./verify_k2_clients.cjs')
+const {signInWorkbench,mount,storage}=require('./verify_k2_clients.cjs')
 const base=new URL(process.argv[2]);assert.equal(base.hostname,'127.0.0.1')
 const {store,order,settlement,amount,voucher,fact,occurredAt,correctable}=JSON.parse(process.argv[3])
 for(const id of [store,order,settlement,voucher])assert.match(id,/^[1-9]\d{0,19}$/)
@@ -39,7 +39,7 @@ async function loadStaff(flag,endpoint=base.href.replace(/\/$/,'')){
     }}]})
   const m=new Module(f,module);m.paths=Module._nodeModulePaths(root)
   m._compile(compiled.outputFiles[0].text,f+'.cjs')
-  return m.exports.default.setup({},{expose(){}})
+  const p=m.exports.default.setup({},{expose(){}});p.login=()=>signInWorkbench(p);return p
 }
 const cents=s=>{const [a,b]=s.split('.');return BigInt(a)*100n+BigInt(b)}
 async function real(r){

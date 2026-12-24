@@ -240,7 +240,7 @@ def exercise(base,sql,restart):
     while snapshot(expiring).split("\t")[3:] != ["NULL"]*4 and monotonic()<until:
         sleep(0.15)
     restored=other_quote().split("\t")
-    assert restored[0]=="10.00" and int(restored[-1])==int(blocked[1].split("\t")[-1])+1
+    assert restored[0]=="10.00" and int(restored[-1])==int(blocked[1].split("\t")[-1])+1,(restored,blocked[1],snapshot(expiring))
     assert summary()["final_refund_blocked_by_coupon_lock"] is False
     assert snapshot(expiring).split("\t")[3:] == ["NULL"]*4
     restart()

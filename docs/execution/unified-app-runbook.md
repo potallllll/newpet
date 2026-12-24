@@ -1,0 +1,53 @@
+# NewPet 单 AppID｜从开发检出到受控部署
+
+**本分支只是开发候选，不是上线批准。** 架构基线是 7cd5b5b（PR #75），该提交的双小程序配置 ZIP、两个占位构建和旧 SHA 只作历史追溯，不能作为本次发布凭证。已有云机／数据库本轮禁止连接；以下部署段为将来授权后使用。
+
+## 1. 工程和角色
+
+一个 workspace `apps/miniapp`、一个原生工程、一个 `project.config.json`。主包 `pages/index/index` 保留预约、服务、寄养、商品、钱包、订单、消息、相册与优惠券模块；`workbench/pages/index/index` 为有效门店身份入口，保留工作台、业务、快捷入口、客户、我的。老板菜单仍在“我的”，普通店员不能调用老板接口。`workbench/pages/entry/index` 为独立的受邀／开店页面，使用顾客凭证，不是工作台。平台 `apps/platform-web` 继续独立，基线仅有占位说明，不得称其为已建成的管理员前端。
+
+普通冷启动和公开浏览留在顾客页。一个 AppID 的短码只向微信交换一次应用身份；登录接口从 customer 上下文开始。已认证人员在“我的”看到服务端返回的有效任职后才可进入工作台。切换 `POST /api/v1/auth/session/switch` 仅接受 `target_context=staff/customer`，不接受用户／店／角色覆盖；同事务锁定当前凭证、实时复核任职、角色、门店和代次、签发目标凭证并撤销原凭证，不延长原会话硬截止。X-Miniapp-Client 只是上下文一致性检查。即便姓名、手机号或跨 AppID OpenID 字符相同，也不能凭此归并旧账号。用户数据主键仍是 platform_user_id。
+
+历史分享路径 `/pages/index/index?invite_token=<原token>` 在同应用内转入身份页；不登录不显示受保护资料，确认前不创建任职。已分享在另一个 AppID 内的历史微信卡片不能由新工程改写，运营应在合法统一 AppID 内重新生成有效邀请。无需修改 12 小时有效期、一人一次和主动确认规则。失效或冲突按现有服务端提示处理。退出／切换清理页栈和活动凭证；不丢弃原单幂等记录。离职、移除、停店或换绑后不可凭旧经营 token 访问；可以重新完成个人登录继续查看自己的订单。
+
+## 2. 在全新目录复现开发构建
+
+1. 检出评审分支，执行 `git rev-parse HEAD`，对照交接报告的完整提交；`git status --porcelain` 应为空。Node 要求 22.x，JDK 21，以及 Maven、Python 3.12；Python 验证依赖使用 `python -m pip install -r tests/requirements-contract.txt`。发布门禁另需 OpenSSL CLI 在 PATH。
+2. 在仓库根执行 `npm ci`；不要沿用旧双工程的 dist 或 node_modules。运行 `npm run build:miniapp` 生成契约类型，使用 vue-tsc 对 TS 与 Vue 源文件严格类型检查，编译微信原生程序并检查入口／组件图。旧命令 `build:miniapps` 是兼容别名，只执行这一个工程。未注入身份时是占位构建。
+3. 在 `backend` 下运行 `mvn -B --no-transfer-progress clean verify`。Maven 所用 JDK 须为 21；确认最终 BUILD SUCCESS 并核对测试计数。默认单元测试不代表真实微信或云机验收。
+4. 合成复现包（在根目录、输出必须不存在且在仓库之外）：`python -B scripts/miniapp_test_pair.py build --synthetic --directory ../newpet-unified-test`。历史脚本名沿用，内容是单个 `miniapp/` 和 `unified.json`，不再配对两个 AppID。该工具只导出干净提交，使用已缓存的锁依赖和隔离环境构建，无缓存则失败而不静默替代。再执行 `python -B scripts/miniapp_test_pair.py verify --synthetic --directory ../newpet-unified-test --sha256 <上一步的manifest_sha256>`。合成包使用测试用 AppID 和保留域名，**不可用作真机联调或正式上传**。
+5. 真实隔离构建需要测试方从官方控制台独立确认测试 AppID、合法 HTTPS 域名，环境提供同一 `NEWPET_TEST_APPID` 及 `VITE_NEWPET_API_BASE`。外部受保护 target.json 精确包含 `auth_environment: integration, mock_auth_enabled: false, appid, api_base`。上一步的 `--synthetic` 改为 `--target <外部文件>`。绝不把 AppSecret 注入 Vite、提交到 Git，或发送到聊天。
+
+## 3. 微信开发者工具导入（单一入口）
+
+解压外层交付，再解压原生构建 ZIP；只选择同时含 `app.json`、`project.config.json`、`app.js` 和 `workbench/` 的目录。不要选源码顶层、子包或外层 ZIP。打开开发者工具 → 小程序 → 导入，核对 AppID 与批准的**测试**身份完全一致；不要通过改假 ID、关闭合法域名校验或导入私有配置来通过。合成身份若被 IDE 拒绝，改用官方批准测试配置重新构建，保持原包不动。
+
+- 普通启动应显示顾客首页，可免登录浏览公开门店。登录普通顾客后，“我的”无经营按钮。老板用有效任职进入工作台并查看老板管理，普通店员不能看到／使用该权限。返回顾客端后检查自己原订单，返回键不得恢复经营内容。
+- 邀请：从原路径带 43 位邀请 token 进入身份页，核对店名地址及本人认证号码，自行填写称呼、明确确认；退出／重扫、过期、重复、跨店、并发分别验证。
+- 检查工具里的代码依赖分析／包体积、控制台、顾客首页、工作台页和入职页。保存测试工具版本、授权测试 AppID 后四位、构建摘要和截图。原始文件体积是保守指标，并非微信平台计算回执。[微信分包文档](https://developers.weixin.qq.com/miniprogram/dev/framework/subpackages.html)；本工程对主包及各分包使用 2 MiB 原始字节门槛。最终范围、官方压缩体积、Android/iOS 真机与正式账户资格须独立核实。
+
+## 4. 可独立运行的回归（仅一次性本地资源）
+
+- 先 `python -B tests/verify_contract.py --standards --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql`、`python -B tests/verify_release_guard.py`。后者的临时签名密钥／合成策略只存在于测试目录，正例不是正式批准。
+- 使用默认的 Docker Compose 测试路径时：`python -B -u tests/verify_single_appid.py`。测试新建随机的本地 Compose 项目、MySQL/Redis/JVM，执行完仅清理本测试创建的资源。不传线上地址、不用现有账号。完整清单及顺序见 `.github/workflows/ci.yml`。原 K2/K3/K4、M2.1、M2.2-A/B、库存、商品、钱包、优惠券、结算、退款、业绩及寄养用例均保留。
+- 若 Windows 上 Docker 不可用，可明确提供 **本机测试二进制路径**：`NEWPET_NATIVE_MYSQL_BIN`（8.0 mysqld 所在 bin）、`NEWPET_NATIVE_MYSQL_CLIENT`（mysql，旁边有 mysqldump）、`NEWPET_NATIVE_REDIS_SERVER`（Redis 7 可执行文件，旁边有 redis-cli）；JDK 21 放到 PATH。测试创建自己的临时 datadir、回环端口及随机测试密码，核对目录和认证，不接入运行中的服务。不要在云机上运行本节。
+- `verify_m4_2_wechat_identity_entry.py --help` 是带本机独立 MySQL/Redis 的真实 Spring HTTP 身份核验，用内存假上游测试微信成功与拒绝，不调用真实微信。真实微信凭证确认／手机授权与第三方设备另测。
+- 新旧数据核验：V003 双应用合成账号、任职、原订单、钱包本金／赠送／流水及审计快照 → 单独备份 → V004 → 逐项比对 → 在另一测试库恢复原快照。空库另行跑 V001 到 V004。并发重复切换最多成功一次，替换前 token 不可重放。冷启动默认顾客；晚到的工作台响应被丢弃。原单已提交但响应丢失后切换身份，重试应使用原 key 并读取原记录。
+
+## 5. 服务器部署、升级与回退（仅计划，不执行）
+
+**不能直接覆盖现有隔离部署。** 先保留旧双端配置、旧 JAR、已签收工件、DB/Redis 配置和备份回执。记录迁移历史与 checksum；冻结写入，停止旧 API 和 Worker，再做加密备份并在异机实测恢复。开发仅修改代码，未替任何人授权这些操作。
+
+1. 独立核实官方 AppID / 主体、备案、域名白名单。ff66 是候选，3809 等已登记测试号不得从拒绝表删除。生产 `infra/production/api.env.example` 只在受控配置注入 `NEWPET_APPID` 和 `NEWPET_APP_SECRET`。隔离 API 只收 `NEWPET_TEST_APPID` 和 `NEWPET_TEST_APP_SECRET`；Worker 不得接收任何微信 AppSecret 或 API 凭据。
+2. 单独迁移账号在获授权的目标库执行 Flyway validate，再仅新增 V004；禁止改写 V001–V003、清库、使用 Flyway repair 掩盖漂移或让 API 自行迁移。V004 不猜测当前 AppID，不复制或合并 OpenID，不生成真实注册记录。它保留历史应用／绑定行，拆分会话上下文约束，撤销旧凭证／未完成挑战，新建受约束的单行 `auth_miniapp_issuer`。该表空时认证必须停止。
+3. 由授权 DBA 在停写窗口核对 `auth_wechat_app` 内候选应用、enabled 和开放平台命名空间证据；应用 AppID（大小写完全相同）须与受保护配置和独立核验回执相符。正确的原行可复用，无证据不添加／不改 namespace。若全新应用确需登记，应先批准来源后按原约束登记一行（历史 app_audience 只说明建档来源，不能授权），再于同事务显式登记 `auth_miniapp_issuer(singleton_id=1, appid=<已核验应用>)`。已有不同选择或一行以上应停止调查，不作自动替换。用新 epoch 废止历史会话，历史服务不可并跑。
+4. 先在隔离库建立测试老板／员工并按真实客户端入口核对两种上下文、立即撤权、私网 TLS 和角色最小权限。继承原 TLS、Worker 和备份门禁：不能用去掉 VERIFY_IDENTITY、改 URL、放开公网端口或注入被 unit 清除的 JAVA_TOOL_OPTIONS 来消除故障。新机上的公网 HTTPS、业务写权限、Worker、监控、离机备份／PITR 和真机必须有独立证据。
+5. 回退以**隔离确认的备份恢复**为准，不对已含新业务的数据强行降级。若切换后还没有接受业务写入，停止新服务、把回退前备份恢复到另一个空库，核对旧 Flyway 历史、外键、余额和审计，再在独立授权下用旧代码及全新会话纪元切换；不能恢复旧凭证使用。若已有新写入，先停写、保全审计和 binlog，由业务／财务负责人对账并批准重放／前滚方案，不自动丢弃数据。
+
+## 6. 独立策略、签收和 HOLD
+
+外部策略模板：`infra/wechat/unified-release-policy.example.json`；独立后端输入：`infra/wechat/unified-effective.example.json`。两者**不可互相复制为“生效证据”**。策略登记批准源提交、正式 AppID、合法 API、全部测试身份及测试域名和独立签收公钥文件的 SHA-256。空模板不能通过。口令、私钥均不进入仓库。真实签收清单见 `docs/execution/templates/unified-release-signoff.csv`。
+
+从审查提交构建一个未签名候选：`python -B scripts/build_unified_candidate.py --commit <完整40位SHA> --policy <外部policy.json> --out <不存在的外部目录>`。独立复核使用 `python -B scripts/check_miniapp_release.py --mode release --phase build --artifact <miniapp目录> --release-policy <policy> --backend-effective <effective>`，保存该步 JSON 原始字节。**这不是批准。** 独立受权签收方核对内容后用受控签名流程出具原文件的 detached SHA-256 签名。上传前离线重验才使用 `--phase upload --approved-receipt <原JSON> --receipt-signature <独立签名> --trusted-signoff-key <批准公钥PEM>`。该命令只验签和核包，不上传、不触发微信审核。无签名、密钥指纹不一致、冒用测试身份、虚假后端、域名不符、工件被改或缺失均应 HOLD。旧双产物／旧签收表是历史记录而非新版本授权。
+
+**边界：** 仓库原有关停的充值／券／AI／照片等能力不靠此次改造打开。某项在隔离合成设置下能走通，不代表生产业务、真实微信账号／手机、域名、设备或平台后台已获签收。

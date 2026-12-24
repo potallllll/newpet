@@ -10,12 +10,25 @@ S="910001"
 @contextmanager
 def occupied(sql, order, settlement, actor, completed_key=None):
     """Hold real row locks in the harness's own MySQL. A blocked DB write cannot pass by rolling back."""
-    ident=sql("SELECT @@hostname")
-    assert re.fullmatch(r"[a-f0-9]{12,64}",ident)
-    info=subprocess.run(["docker","inspect","-f",
-        '{{index .Config.Labels "com.docker.compose.project"}}:{{index .Config.Labels "com.docker.compose.service"}}',ident],
-        check=True,capture_output=True,text=True,timeout=15).stdout.strip()
-    assert re.fullmatch(r"newpet-k2-[a-f0-9]{12}:mysql",info),info
+    import os
+    native=getattr(sql,"native",None)
+    if native is not None:
+        from pathlib import Path
+        assert Path(sql("SELECT @@datadir",admin=True)).resolve()==(native.dir/"isolated-mysql")
+        assert native.processes[0].poll() is None
+        lock_command=[str(native.client),"--no-defaults","--protocol=TCP","-h127.0.0.1","-P"+str(native.mysql_port),
+                      "-unewpet_dev","-N","-B","--unbuffered","newpet_dev"]
+        lock_env={**os.environ,"MYSQL_PWD":native.password}
+    else:
+        ident=sql("SELECT @@hostname")
+        assert re.fullmatch(r"[a-f0-9]{12,64}",ident)
+        info=subprocess.run(["docker","inspect","-f",
+            '{{index .Config.Labels "com.docker.compose.project"}}:{{index .Config.Labels "com.docker.compose.service"}}',ident],
+            check=True,capture_output=True,text=True,timeout=15).stdout.strip()
+        assert re.fullmatch(r"newpet-k2-[a-f0-9]{12}:mysql",info),info
+        lock_command=["docker","exec","-i",ident,"sh","-c",
+             'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql -h127.0.0.1 -unewpet_dev -N -B --unbuffered newpet_dev']
+        lock_env=None
     token=hashlib.sha256(actor["token"].encode()).hexdigest()
     sql("UPDATE auth_miniapp_session SET idle_expires_at=LEAST(hard_expires_at,UTC_TIMESTAMP(3)+INTERVAL 50 MINUTE) "
         f"WHERE token_digest=UNHEX('{token}')")
@@ -32,8 +45,7 @@ WHERE scope_kind='store' AND scope_id={S} AND action_key='payment.initial.{int(s
  AND idempotency_key='{completed_key}' FOR UPDATE;
 """
     expected=5 if completed_key is not None else 4
-    with subprocess.Popen(["docker","exec","-i",ident,"sh","-c",
-         'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql -h127.0.0.1 -unewpet_dev -N -B --unbuffered newpet_dev'],
+    with subprocess.Popen(lock_command,env=lock_env,
         stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as proc:
         proc.stdin.write(statements+"SELECT CONNECTION_ID();\nSELECT SLEEP(12);\nROLLBACK;\n")
         proc.stdin.close()
