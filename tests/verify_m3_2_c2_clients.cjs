@@ -321,4 +321,4 @@ async function run(){
   }finally{global.uni.login=savedLogin;global.uni.getAccountInfoSync=savedEnv;global.uni.request=savedRequest;Date.now=realNow}
   console.log('PASS C2 v0.3 real staff and customer Vue: real zero-write version/amount rejection and corrected original receipt; untrusted/out-of-pair Problem holds intent; default/develop/loopback gates; real synthetic receipt; same-version no POST; unavailable wallet/original reads; actual session revocation/401 and same-account same-key; exact receipt; 429 backoff; original customer projection.')
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+require('./verify_local_supplement_template.cjs')().then(run).catch(e=>{console.error(e);process.exitCode=1})

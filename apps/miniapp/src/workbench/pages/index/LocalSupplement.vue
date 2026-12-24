@@ -24,6 +24,7 @@
 </template>
 <script setup lang="ts">
 import type {LocalSupplementWork} from './local-supplement'
-const {work:w}=defineProps<{work:LocalSupplementWork}>()
+const props=defineProps<{work:LocalSupplementWork}>()
+const w=props.work
 const {visible,canStart,busy,pending,receipt,form,amount,fact,voucher,day,time,reason,error,notice}=w
 </script>
