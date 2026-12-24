@@ -540,7 +540,13 @@ function resetPetForm(){
   editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
 }
 const petKey=actionKey()
-let shopLoad=0,loadedUser='',requestedShop=''
+let shopLoad=0,catalogLoad=0,loadedUser='',requestedShop=''
+// Public store data is not a credential. Its in-memory selection still belongs
+// to the viewer who chose or loaded it. Only an explicit guest gesture may carry
+// a store across the next login; a previous customer's preference may not.
+let shopSubject='',guestSelection=''
+let guestHandoff:{subject:string,store:string}|null=null
+const storeSubject=()=>context.value?.platform_user_id||''
 function serviceLabel(pet:string){
   const item=options.value.find(s=>s.service_item_id===choices.value[pet])
   return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
@@ -554,11 +560,11 @@ async function loadShop(id:string){
     closeProducts();boarding.reset();inbox.reset();clearBills();clearResult();apptSeq++;apptListError.value='';apptCursor.value=null;ownAppointments.value=[]
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
-  const version=++shopLoad
+  const version=++shopLoad,subject=storeSubject()
   shop.value=null;services.value=[];choices.value={}
   const [store,items,hours]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),
     api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services'),api.call<S['BusinessHours']>('/stores/'+id+'/business-hours')])
-  if(version===shopLoad){shop.value=store;services.value=items;openHours.value=hours}
+  if(version===shopLoad&&subject===storeSubject()){shop.value=store;shopSubject=subject;services.value=items;openHours.value=hours}
 }
 function rememberedStore(){
   const user=context.value?.platform_user_id
@@ -570,7 +576,9 @@ async function chooseStore(e:any){
     target=null;messageTarget=null;workbenchTarget=false
     const id=stores.value[Number(e.detail.value)]?.store_id,user=context.value?.platform_user_id
     if(!isId(id))return
+    ++catalogLoad;guestHandoff=null
     await loadShop(id)
+    if(!user&&!storeSubject()&&id===currentStore())guestSelection=id
     if(isId(user)&&user===context.value?.platform_user_id&&id===currentStore()){
       try{uni.setStorageSync('newpet:customer:last-store:'+user,id)}catch{/* Public navigation still works without a preference. */}
     }
@@ -631,29 +639,64 @@ async function safe(task:()=>Promise<void>){
   busy.value=true;error.value=''
   try{await task()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
 }
+async function restoreCatalog(){
+  const version=++catalogLoad,subject=storeSubject()
+  const same=()=>version===catalogLoad&&subject===storeSubject()
+  if(guestHandoff?.subject!==subject)guestHandoff=null
+  if(subject && !shopSubject && guestSelection && guestSelection===shop.value?.store_id){
+    guestHandoff={subject,store:guestSelection};guestSelection=''
+  }
+  const carryGuest=guestHandoff?.store||''
+  if(shopSubject!==subject){
+    // Clear the old selection before I/O. Offline or obsolete responses cannot
+    // re-display another user's store. Valid preferences are read only by subject.
+    if(shopSubject)closeProducts()
+    ++shopLoad;shop.value=null;requestedShop='';services.value=[];openHours.value=null
+    resetBookingDraft();resetPetForm();clearBills();boarding.reset();inbox.reset();clearResult()
+  }
+  const list=await api.all<S['StoreBrief']>('/stores')
+  if(!same())return false
+  stores.value=list
+  const explicit=target?.store||messageTarget?.store
+  const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
+  if(explicit && !available(explicit)){
+    target=null;messageTarget=null;workbenchTarget=false
+    error.value='目标门店不可用，请从有效门店重新选择。'
+  }
+  const id=available(explicit)||available(carryGuest)||
+    (shopSubject===subject&&available(shop.value?.store_id))||available(rememberedStore())||list[0]?.store_id
+  if(id)await loadShop(id);else{shop.value=null;requestedShop='';services.value=[];openHours.value=null}
+  if(!same())return false
+  if(subject){guestSelection='';guestHandoff=null}
+  return true
+}
 async function refresh(){
   error.value=''
-  const catalog=async()=>{
-    const list=await api.all<S['StoreBrief']>('/stores')
-    stores.value=list
-    const explicit=target?.store||messageTarget?.store
-    const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
-    if(explicit && !available(explicit)){
-      target=null;messageTarget=null;workbenchTarget=false
-      error.value='目标门店不可用，请从有效门店重新选择。'
-    }
-    const id=available(explicit)||available(shop.value?.store_id)||available(rememberedStore())||list[0]?.store_id
-    if(id)await loadShop(id);else {shop.value=null;services.value=[]}
-  }
   try{
-    await api.boot();await catalog();await loadPrivate();await openTargetService()
+    await api.boot();if(!await restoreCatalog())return
+    await loadPrivate();await openTargetService()
     if(productPanel.value && currentStore())await products.showProducts()
   }catch(e){error.value=(e as Error).message}
 }
-async function login(){await safe(async()=>{await api.login();await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
-async function phone(code:string){await safe(async()=>{await api.phone(code);await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
-async function rebind(){await safe(async()=>{await api.rebind();await loadPrivate();if(productPanel.value)await products.showProducts()});await resumeWorkbench()}
-async function signOut(){clearResult();closeProducts();await safe(api.logout);if(phase.value==='login')selectTab('home')}
+async function afterIdentity(){
+  if(phase.value!=='ready'||!storeSubject())return
+  if(shopSubject!==storeSubject()||!shop.value){if(!await restoreCatalog())return}
+  await loadPrivate()
+  if(productPanel.value)await products.showProducts()
+}
+async function login(){await safe(async()=>{await api.login();await afterIdentity()});await resumeWorkbench()}
+async function phone(code:string){await safe(async()=>{await api.phone(code);await afterIdentity()});await resumeWorkbench()}
+async function rebind(){await safe(async()=>{await api.rebind();await afterIdentity()});await resumeWorkbench()}
+async function signOut(){
+  clearResult();closeProducts()
+  await safe(async()=>{
+    await api.logout()
+    if(phase.value==='login'){
+      target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;selectTab('home')
+      await restoreCatalog()
+    }
+  })
+}
 watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
