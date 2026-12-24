@@ -917,7 +917,10 @@ onShow(async()=>{await refresh()
   }
 })
 </script>
-<style src="../../../../../shared/k2.css"></style>
+<style>
+/* Compile the shared base into this native page; the staff navigation still has its own scope. */
+@import "../../../../../shared/k2.css";
+</style>
 <style scoped>
 .screen { padding-bottom: calc(124rpx + env(safe-area-inset-bottom)); }
 .staff-nav {

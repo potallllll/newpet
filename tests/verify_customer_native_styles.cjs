@@ -27,11 +27,15 @@ const base = rulesFrom(source, 'apps/shared/k2.css')
 // These were separate UI functions in the original app, not optional navigation decorations.
 for (const k of ['page', '.screen', '.card', '.gate', '.heading', '.row', 'button', 'input', 'textarea', 'picker', '.secondary', '.notice']) assert.ok(base.has(k), 'missing original presentation contract: '+k)
 const namespace = '.newpet-customer-surface'
-function verify(compiled) {
-  const actual = rulesFrom(compiled, page+'.wxss')
+function verifyBase(compiled, surface) {
+  const actual = rulesFrom(compiled, surface+'.wxss')
   for (const [selector, props] of base) for (const [key, expected] of props) {
-    assert.equal(actual.get(selector)?.get(key), expected, 'original customer style '+selector+' { '+key+' }')
+    assert.equal(actual.get(selector)?.get(key), expected, 'original '+surface+' style '+selector+' { '+key+' }')
   }
+  return actual
+}
+function verify(compiled) {
+  const actual = verifyBase(compiled, 'customer')
   const nav = actual.get(namespace+' .customer-nav')
   assert.equal(nav?.get('position'), 'fixed', 'native navigation must stay at bottom')
   assert.equal(nav.get('bottom'), '0')
@@ -47,10 +51,24 @@ verify(wxss)
 assert.match(wxml, /class="[^"]*newpet-customer-surface/)
 assert.match(wxml, /class="[^"]*customer-nav-button/)
 assert.doesNotMatch(read(path.join(dist,workbench+'.wxml')), /newpet-customer-surface|customer-nav-button/)
-assert.doesNotMatch(read(path.join(dist,workbench+'.wxss')), /\.customer-nav(?:-button)?\b/)
+const staffCss=read(path.join(dist,workbench+'.wxss')), staffRules=verifyBase(staffCss,'workbench')
+assert.doesNotMatch(staffCss, /\.customer-nav(?:-button)?\b/)
+const staffNavKey=[...staffRules.keys()].find(k=>/^\.staff-nav\.data-v-[a-f0-9]+$/.test(k))
+assert.ok(staffNavKey, 'original staff navigation lost its dedicated scope')
+const scope=staffNavKey.slice('.staff-nav'.length)
+assert.equal(staffRules.get(staffNavKey).get('position'),'fixed')
+assert.equal(staffRules.get(staffNavKey).get('display'),'flex')
+assert.ok(staffRules.get('.screen'+scope)?.get('padding-bottom')?.includes('safe-area-inset-bottom'))
+assert.equal(staffRules.get('.staff-nav button'+scope)?.get('flex'),'1')
+assert.throws(()=>verifyBase(staffCss.replace(/\.notice\s*\{[^}]*\}/g,''),'workbench'), /original workbench style/)
+// The public entry is a separate native page too. Recovering workbench styles must not relocate them away from entry.
+const entry='workbench/pages/entry/index', entryCss=read(path.join(dist,entry+'.wxss'))
+verifyBase(entryCss,'entry')
+assert.doesNotMatch(entryCss, /\.customer-nav|\.staff-nav/)
+
 // Probe completions: omitted original styles, off-scope copies and later incorrect overrides must fail.
 assert.throws(()=>verify(wxss.replace(/\.notice\s*\{[^}]*\}/g,'')), /original customer style/)
 assert.throws(()=>verify(wxss.replace(/\.heading\s*\{([^}]*)\}/g,'@media (min-width:9999px){.heading{$1}}')), /original customer style/)
 assert.throws(()=>verify(wxss+'\nbutton{background:#000}'), /original customer style/)
 assert.throws(()=>verify(wxss+'\n.customer-nav-button{flex:1}'), /leaked/)
-console.log('PASS native customer WXSS: '+base.size+' original selectors and every declaration; isolated primary navigation, native WXML hooks and four negative fixtures.')
+console.log('PASS native customer WXSS: '+base.size+' original selectors and every declaration; three native pages, isolated customer/staff navigation, native WXML hooks and five negative fixtures.')
