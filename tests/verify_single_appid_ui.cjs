@@ -3,6 +3,36 @@ const assert=require('node:assert/strict')
 const {mount,storage}=require('./verify_k2_clients.cjs')
 const endpoint=new URL(process.argv[2])
 assert.equal(endpoint.hostname,'127.0.0.1')
+async function guestInboxIntent(root){
+  // Keep the actual local HTTP transport. Observe authorized message-list reads,
+  // not the login copy or an unread-count request; no synthetic response here.
+  let during='guest',guestLists=0,authorizedLists=0
+  const request=global.uni.request
+  global.uni.request=async args=>{
+    const response=await request(args)
+    if(new URL(args.url).pathname.endsWith('/messages') && (!args.method || args.method==='GET')){
+      if(during==='guest')guestLists++
+      if(during==='login' && response.statusCode===200 && args.header?.Authorization)authorizedLists++
+    }
+    return response
+  }
+  try{
+    await root.openInbox()
+    assert.equal(root.phase.value,'login');assert.equal(root.inbox.visible.value,false)
+    root.selectTab('home')
+    global.uni.login=async()=>({code:'local-customer'});during='cancelled';await root.login()
+    assert.equal(root.inbox.visible.value,false,'leaving My must cancel guest inbox intent')
+    await root.signOut();during='guest'
+    await root.openInbox()
+    assert.equal(root.activeTab.value,'me');assert.equal(root.inbox.visible.value,false)
+    during='login';await root.login()
+    assert.equal(root.inbox.visible.value,true,'guest Messages must reopen the original inbox after login')
+    assert.equal(root.inbox.loaded.value,true);assert.equal(root.inbox.error.value,'')
+    assert.equal(guestLists,0,'a guest must never request the protected inbox')
+    assert.equal(authorizedLists,1,'one actual authenticated list read is required')
+  }finally{global.uni.request=request}
+  console.log('PASS guest Messages intent: no protected guest read, switching tab cancels it, explicit login reads one real authorized inbox.')
+}
 async function run(){
   const compiled=require('esbuild').buildSync({entryPoints:[require.resolve('../apps/shared/launch-target.ts')],bundle:true,
     platform:'node',format:'cjs',write:false,define:{'import.meta.env.VITE_NEWPET_API_BASE':'""'}})
@@ -20,7 +50,7 @@ async function run(){
   assert.equal(root.phase.value,'login');assert.ok(root.shop.value)
   assert.deepEqual(root.customerTabs.map(t=>t.label),['预约','首页','我的'])
   assert.equal(root.activeTab.value,'home');root.selectTab('me');assert.equal(root.activeTab.value,'me')
-  global.uni.login=async()=>({code:'local-customer'});await root.login()
+  await guestInboxIntent(root)
   assert.equal(root.context.value.staff_context,null)
   await assert.rejects(()=>root.api.rotate('staff'),e=>e.code==='ACTION_FORBIDDEN')
   assert.equal(storage.has('newpet:staff:token'),false)
