@@ -1,0 +1,8 @@
+{
+  "environment": "production",
+  "official_appid": "",
+  "known_test_appids": [
+    "wx996b4e4167bd3809"
+  ],
+  "api_base": ""
+}

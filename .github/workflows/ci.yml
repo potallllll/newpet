@@ -87,8 +87,8 @@ jobs:
           set -euo pipefail
           "$NEWPET_CI_MAVEN_BIN" --batch-mode --no-transfer-progress clean verify
 
-      - name: Build both miniapps
-        run: npm run build:miniapps
+      - name: Build unified miniapp (customer main + workbench subpackage)
+        run: npm run build:miniapp
 
       - name: Check OpenAPI contract and release guards
         run: |
@@ -156,3 +156,6 @@ jobs:
 
       - name: Verify C2 via isolated Docker MySQL Redis, live HTTP and actual dual Vue
         run: python -B -u tests/verify_m3_2_c2.py
+
+      - name: Prove unified issuer upgrade, backup restoration and scoped session rotation
+        run: python -B -u tests/verify_single_appid.py

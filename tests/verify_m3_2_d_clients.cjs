@@ -9,7 +9,7 @@ const root=path.join(__dirname,'..'),url=new URL(process.argv[2]),f=JSON.parse(p
 assert.equal(url.hostname,'127.0.0.1')
 for(const key of ['store_id','customer_id','order_id','settlement_id','recharge_id'])assert.match(f[key],/^[1-9][0-9]{0,19}$/)
 assert.ok(Number.isSafeInteger(f.order_refund_at_ms)&&f.order_refund_at_ms>0&&f.order_refund_at_ms%1000===0)
-const file=(role,name)=>path.resolve(root,'apps',role+'-miniapp','src/pages/index',name+'.vue')
+const file=(role,name)=>path.resolve(root,'apps','miniapp','src',role==='staff'?'workbench':'','pages/index',name+'.vue')
 function descriptor(name){const r=parse(fs.readFileSync(name,'utf8'),{filename:name});assert.deepEqual(r.errors,[]);return r.descriptor}
 const moduleFor=(name,code)=>{const m=new Module(name,module);m.paths=Module._nodeModulePaths(root);m._compile(code,name+'.cjs');return m.exports}
 const custom=s=>['view','text','picker','image','scroll-view'].includes(s)

@@ -20,12 +20,8 @@ def exercise(base, sql):
     api = http_client(base, seen)
 
     def login(audience, name):
-        state = api("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=audience,
-                    body={"wx_login_code": "local-" + name})
-        if state["state"] == "mobile_required":
-            state = api("verifyWeChatPhone", "POST", "/auth/wechat/phone", audience=audience,
-                        token=state["challenge_token"], body={"wx_phone_code": f"local-{name}-phone"})
-        return {"audience": audience, "token": state["access_token"]}
+        from unified_login import identity
+        return identity(api, name, audience)
 
     owner = login("staff", "owner")
     customer = login("customer", "customer")
@@ -203,7 +199,7 @@ def exercise(base, sql):
     sql("""
 INSERT INTO private_media(scope_kind,scope_id,store_id,uploaded_by_user_id,uploaded_by_staff_id,upload_appid,media_purpose,
   object_key,media_state,declared_mime,declared_size,object_version,verified_sha256,issued_at,upload_expires_at,verified_at)
-SELECT 'store',910001,910001,910002,910001,'YOUR_STAFF_APPID','service_photo',
+SELECT 'store',910001,910001,910002,910001,'YOUR_UNIFIED_APPID','service_photo',
   CONCAT('m22-photo-',n),'verified','image/jpeg',10,'v1',UNHEX(SHA2('test',256)),
   UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE,UTC_TIMESTAMP(3)
 FROM (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3) rows_for_media

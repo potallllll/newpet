@@ -13,7 +13,7 @@ async function stockPanel(work) {
   if(!stockPanel.component) {
     const fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
     const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild')
-    const filename=path.resolve(__dirname,'../apps/staff-miniapp/src/pages/index/StaffStock.vue')
+    const filename=path.resolve(__dirname,'../apps/miniapp/src/workbench/pages/index/StaffStock.vue')
     const built=await build({entryPoints:[filename],bundle:true,write:false,format:'cjs',platform:'node',external:['vue'],
       define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(endpoint.href.replace(/\/$/,''))},
       plugins:[{name:'render-real-wechat-template',setup(ctx){
@@ -68,7 +68,7 @@ function holdResponse(matches) {
 }
 
 async function request(path, method='GET', data, token, key) {
-  const headers={'Content-Type':'application/json','X-Miniapp-Client':'staff'}
+  const headers={'Content-Type':'application/json','X-Miniapp-Client':(path.startsWith('/auth/')||path==='/owner/store')?'customer':'staff'}
   if(token)headers.Authorization='Bearer '+token
   if(key)headers['Idempotency-Key']=key
   const r=await fetch(endpoint.href.replace(/\/$/,'')+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)})
@@ -82,7 +82,7 @@ async function otherShop() {
   let a=await exchange()
   if(a.state==='mobile_required')a=await request('/auth/wechat/phone','POST',{wx_phone_code:'local-founder-phone'},a.challenge_token)
   const shop=await request('/owner/store','POST',{store_name:'Vue alternate shop',store_address:'Fixture'},a.access_token,'m31-vue-other-shop')
-  return {id:shop.store_id,token:(await exchange()).access_token}
+  const s=await request('/auth/session/switch','POST',{target_context:'staff'},(await exchange()).access_token);return {id:shop.store_id,token:s.access_token}
 }
 
 async function run(){

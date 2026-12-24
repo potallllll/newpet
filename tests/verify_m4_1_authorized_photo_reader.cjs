@@ -2,7 +2,7 @@
 // Local-only defensive tests of the app port. All authorities/decisions and media use fixtures.
 const assert=require('node:assert/strict'),Module=require('node:module'),path=require('node:path')
 const {createHash}=require('node:crypto'),{PNG}=require('pngjs'),{encode:jpeg}=require('jpeg-js'),{buildSync}=require('esbuild')
-const file=path.resolve(__dirname,'../apps/customer-miniapp/src/pages/index/authorized-service-photo-reader.ts')
+const file=path.resolve(__dirname,'../apps/miniapp/src/pages/index/authorized-service-photo-reader.ts')
 const b=buildSync({entryPoints:[file],bundle:true,write:false,platform:'node',format:'cjs'})
 const m=new Module(file,module);m.paths=Module._nodeModulePaths(path.join(__dirname,'..'));m._compile(b.outputFiles[0].text,file+'.out')
 const {createAuthorizedPhotoReader}=m.exports

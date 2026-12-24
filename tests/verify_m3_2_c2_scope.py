@@ -22,7 +22,16 @@ M42_CONTRACT_SHA256 = {
 }
 C2_FROZEN = {NEW: "A"}
 M42_FROZEN = C2_FROZEN | dict.fromkeys(M42_CONTRACT_SHA256, "M")
-C2_STATE, M42_STATE = 0, 1
+C2_STATE, M42_STATE, UNIFIED_STATE = 0, 1, 2
+# Only the exact approved architecture delta; earlier migrations and earlier states stay frozen.
+UNIFIED_FROZEN = M42_FROZEN | {MIGRATIONS+"V004__unified_wechat_issuer.sql": "A"}
+UNIFIED_POSTIMAGES = {
+    "contracts/openapi.batch-a.json": "9a2edcc85b282098bc1f07432c1e4491341909704b9d74854044561a9fa33995",
+    "contracts/authorization-matrix.csv": "c7ca1d4fef3184a746f94854fe8d389fbac602ce253bf41e0470e5a0553c2900",
+    "contracts/field-trace.csv": "7e798fcee463f5d0aeb9bb9206e987c39910f6ad65943ebf12bfa8ee9b92a290",
+    "contracts/parameter-trace.csv": "a0e1cc10b2050c64bec7ab4659afad8c2a1a8ac981be985381e13fed7f76fee4",
+    "backend/src/main/resources/db/migration/V004__unified_wechat_issuer.sql": "602b865858bb7ffd83e2c64498281fd646c9db586e2aa9766b7cc96b99a7ebb0"
+}
 
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
 ADDED = {
@@ -99,9 +108,12 @@ def approved_bytes(revision, filename, sha256):
 def check_frozen(revision):
     frozen_changes = changes(revision, FROZEN)
     is_m42 = frozen_changes == M42_FROZEN
-    require(is_m42 or frozen_changes == C2_FROZEN,
+    unified = frozen_changes == UNIFIED_FROZEN
+    require(unified or is_m42 or frozen_changes == C2_FROZEN,
             f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
-    if is_m42:
+    if unified:
+        for filename, digest in UNIFIED_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
+    elif is_m42:
         for filename, sha256 in M42_CONTRACT_SHA256.items():
             approved_bytes(revision, filename, sha256)
     raw = approved_bytes(revision, NEW, V003_SHA256)
@@ -110,7 +122,7 @@ def check_frozen(revision):
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
-    return M42_STATE if is_m42 else C2_STATE
+    return UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
 
 
 def advance_frozen(revision, previous):

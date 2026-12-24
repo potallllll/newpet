@@ -7,7 +7,7 @@ const {mount,mountComponent}=require('./verify_k2_clients.cjs')
 const endpoint=new URL(process.argv[2]),args=JSON.parse(process.argv[3])
 assert.equal(endpoint.hostname,'127.0.0.1')
 const root=path.resolve(__dirname,'..')
-const fileOf=(side,name='index')=>path.join(root,'apps',side+'-miniapp','src','pages','index',name+'.vue')
+const fileOf=(side,name='index')=>path.join(root,'apps','miniapp','src',side==='staff'?'workbench':'','pages','index',name+'.vue')
 const localFixture=x=>{for(const id of Object.values(x))assert.match(id,/^[1-9][0-9]{0,19}$/)}
 localFixture({store_id:args.store_id,customer_id:args.customer_id})
 for(const x of [args.zero,args.mixed,args.wallet,args.session])localFixture(x)

@@ -3,7 +3,7 @@
 // All responses are local objects. There is no MySQL, live server, WeChat or network.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
-const root=path.resolve(__dirname,'..'),home=path.join(root,'apps/customer-miniapp/src/pages/index/index.vue')
+const root=path.resolve(__dirname,'..'),home=path.join(root,'apps/miniapp/src/pages/index/index.vue')
 const tags=new Set(['view','text','button','picker','input','textarea','checkbox','checkbox-group','label'])
 const origin='http://127.0.0.1:19027'
 async function compileHome(){

@@ -5,12 +5,12 @@
     "node": ">=22 <23"
   },
   "workspaces": [
-    "apps/customer-miniapp",
-    "apps/staff-miniapp"
+    "apps/miniapp"
   ],
   "scripts": {
     "generate:api": "openapi-typescript contracts/openapi.batch-a.json -o contracts/generated/openapi.ts",
-    "build:miniapps": "npm run generate:api && tsc --noEmit --strict apps/customer-miniapp/src/api-types.ts apps/staff-miniapp/src/api-types.ts && npm run build --workspaces"
+    "build:miniapps": "npm run build:miniapp",
+    "build:miniapp": "npm run generate:api && tsc --noEmit --strict apps/miniapp/src/api-types.ts apps/miniapp/src/workbench/api-types.ts && npm run build --workspace @newpet/miniapp"
   },
   "devDependencies": {
     "@vue/compiler-sfc": "3.4.21",

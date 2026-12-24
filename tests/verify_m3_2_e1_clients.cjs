@@ -11,7 +11,7 @@ assert.equal(new URL(process.argv[2]).hostname,'127.0.0.1')
 for(const id of [store,order,receiver])assert.match(id,/^[1-9]\d{0,19}$/)
 for(const day of [startedDay,paidDay,partialDay,lastDay])assert.match(day,/^\d{4}-\d{2}-\d{2}$/)
 function template(role,name){
-  const p=path.join(__dirname,'..','apps',role+'-miniapp','src','pages','index',name+'.vue')
+  const p=path.join(__dirname,'..','apps','miniapp','src',role==='staff'?'workbench':'','pages','index',name+'.vue')
   const parsed=parse(fs.readFileSync(p,'utf8'),{filename:p})
   assert.deepEqual(parsed.errors,[])
   const source=parsed.descriptor.template.content
@@ -24,7 +24,7 @@ async function range(ui,from,to=from){ui.from.value=from;ui.to.value=to;ui.inval
 // and its real transport must share ApiError's constructor, as in the actual miniapp.
 async function loadAttribution(){
   const root=path.resolve(__dirname,'..')
-  const file=path.join(root,'apps/staff-miniapp/src/pages/index/OrderAttribution.vue')
+  const file=path.join(root,'apps/miniapp/src/workbench/pages/index/OrderAttribution.vue')
   const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
   const compiled=await build({
     stdin:{contents:'export {default as Editor} from '+JSON.stringify(file)+'; export {miniapp,ApiError} from '+JSON.stringify(path.join(root,'apps/shared/k2.ts')),

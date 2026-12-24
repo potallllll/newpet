@@ -114,12 +114,8 @@ class Shop:
         assert self.category.isdigit(), self.category
 
     def login(self,role,name):
-        a=self.api("exchangeWeChat","POST","/auth/wechat/exchange",audience=role,body={"wx_login_code":"local-"+name})
-        if a["state"]=="mobile_required":
-            a=self.api("verifyWeChatPhone","POST","/auth/wechat/phone",audience=role,
-                       token=a["challenge_token"],body={"wx_phone_code":"local-"+name+"-phone"})
-        assert a["state"]=="authenticated", (role,name,a["state"])
-        return {"audience":role,"token":a["access_token"]}
+        from unified_login import identity
+        return identity(self.api, name, role)
 
     def get(self, op, path, *, actor=None, failure=None, **kw):
         return self.api(op,"GET",path,**(self.owner if actor is None else actor),
@@ -344,7 +340,9 @@ def core(base, sql):
     t.confirm(requested,"missing-attribution",2,body=common,failure=INVALID)
     outsider_id=t.get("getSessionContext","/auth/session",actor=foreign)["staff_context"]["staff_id"]
     t.confirm(requested,"foreign-attribution",2,body={**common,"order_performance_staff_id":outsider_id},failure=MISSING)
-    t.confirm(requested,"not-an-employee",2,actor=unassigned,failure=(403,"ACTION_FORBIDDEN"))
+    assert unassigned["audience"]=="customer"
+    t.api("switchSessionContext","POST","/auth/session/switch",**stranger,body={"target_context":"staff"},want=403,error="ACTION_FORBIDDEN")
+    t.confirm(requested,"not-an-employee",2,actor=unassigned,failure=(403,"APP_AUDIENCE_MISMATCH"))
     t.confirm(requested,"customer-not-staff",2,actor={**t.customer,"audience":"staff"},failure=(403,"APP_AUDIENCE_MISMATCH"))
     t.confirm(requested,"no-session",2,actor={"audience":"staff"},failure=(401,"AUTH_REQUIRED"))
     assert t.order_facts(oid).startswith("requested|") and t.reservations(oid)==[]

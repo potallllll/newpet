@@ -15,7 +15,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "contracts"
 MUTATIONS = {"post", "put", "patch", "delete"}
-NO_KEY_POSTS = {"exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
+NO_KEY_POSTS = {"switchSessionContext", "exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
 PUBLIC = {"exchangeWeChat", "listPublicStores", "getPublicStore", "getPublicBusinessHours",
           "listPublicAppointmentServices", "listPublicProducts", "getPublicProduct"}
 CHALLENGE = {"verifyWeChatPhone", "confirmWeChatRebind"}

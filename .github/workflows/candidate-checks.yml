@@ -98,10 +98,10 @@ jobs:
       - name: Check fail-closed launch guard with process substitutes
         run: python -B -u tests/test_launch_server_test.py
 
-      - name: Check paired project verification
+      - name: Verify historical v1 pair fixture integrity (not a deployable format)
         run: python -B -u tests/test_miniapp_test_pair.py
 
-      - name: Check native entries and roles
+      - name: Check historical offline register and native entry negatives
         run: python -B -u tests/test_m53_offline_entries.py
 
       - name: Set up Node.js 22
@@ -123,11 +123,11 @@ jobs:
       - name: Build the native customer photo fixture
         run: |
           npm run generate:api
-          npm run build --workspace @newpet/customer-miniapp
+          npm run build --workspace @newpet/miniapp
 
       - name: Exercise synthetic customer photo viewing
         run: node tests/verify_m4_1_service_photos.cjs
 
       # The paired regression owns its two fresh *offline* installs; do not reuse existing dist.
-      - name: Rebuild and compare both synthetic miniapp projects
+      - name: Build the unified synthetic native project twice and validate both context graphs
         run: node tests/verify_m53_pair_build.cjs

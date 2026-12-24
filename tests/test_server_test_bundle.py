@@ -57,10 +57,9 @@ def environment():
         "NEWPET_REDIS_HOST": "redis.fixture.invalid", "NEWPET_REDIS_PORT": "6380",
         "NEWPET_AUTH_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
         "NEWPET_SESSION_EPOCH": base64.b64encode(bytes(range(33, 49))).decode(),
-        "NEWPET_TEST_CUSTOMER_APPID": "wxaaaaaaaaaaaaaaaa",
-        "NEWPET_TEST_STAFF_APPID": "wxbbbbbbbbbbbbbbbb",
-        "NEWPET_CUSTOMER_APP_SECRET": "synthetic-customer-private",
-        "NEWPET_STAFF_APP_SECRET": "synthetic-staff-private", "NEWPET_BACKEND_PORT": "8080",
+        "NEWPET_TEST_APPID": "wxaaaaaaaaaaaaaaaa",
+        "NEWPET_TEST_APP_SECRET": "synthetic-customer-private",
+        "NEWPET_BACKEND_PORT": "8080",
     }
 
 
@@ -68,7 +67,7 @@ class ServerBundleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.head = server.git("rev-parse", "HEAD").decode().strip()
-        cls.resources = {f: server.git("show", "HEAD:backend/src/main/resources/" + f)
+        cls.resources = {f: server.git("show", "HEAD:" + server.resource_source(f))
                          for f in server.RESOURCES}
         cls.jar = archive(application(cls.resources))
         cls.plan = server.plan(cls.head, cls.jar, cls.resources)
@@ -182,9 +181,9 @@ class ServerBundleTests(unittest.TestCase):
             ("NEWPET_BACKEND_PORT", "65536"), ("NEWPET_DB_USER", "root"),
             ("NEWPET_DB_URL", env["NEWPET_DB_URL"].replace("UTC", "LOCAL")),
             ("NEWPET_DB_URL", env["NEWPET_DB_URL"] + "&sslMode=DISABLED"),
-            ("NEWPET_TEST_CUSTOMER_APPID", "YOUR_CUSTOMER_APPID"),
-            ("NEWPET_TEST_STAFF_APPID", env["NEWPET_TEST_CUSTOMER_APPID"]),
-            ("NEWPET_STAFF_APP_SECRET", env["NEWPET_CUSTOMER_APP_SECRET"]),
+            ("NEWPET_TEST_APPID", "YOUR_UNIFIED_APPID"),
+            ("NEWPET_TEST_STAFF_APPID", env["NEWPET_TEST_APPID"]),
+            ("NEWPET_STAFF_APP_SECRET", env["NEWPET_TEST_APP_SECRET"]),
             ("NEWPET_AUTH_KEY", "not base64"), ("NEWPET_SESSION_EPOCH", env["NEWPET_AUTH_KEY"]),
             ("NEWPET_LOCAL_SUPPLEMENT_POSTING", "true"), ("NEWPET_STAFF_APPID", "wx0000000000000004"),
             ("SPRING_APPLICATION_JSON", "{}"), ("JAVA_TOOL_OPTIONS", "-Xmx64m"),
@@ -201,7 +200,7 @@ class ServerBundleTests(unittest.TestCase):
         self.assertEqual(server.APPID.pattern, APPID.pattern)
         self.assertEqual(server.SYNTHETIC_APPIDS, {*IDS["synthetic"].values(), CUSTOMER, STAFF, TEST})
         for fixture in (*server.SYNTHETIC_APPIDS, "wxAAAAAAAAAAAAAAAA"):
-            for key in ("NEWPET_TEST_CUSTOMER_APPID", "NEWPET_TEST_STAFF_APPID"):
+            for key in ("NEWPET_TEST_APPID",):
                 with self.subTest(key=key, value=fixture), self.assertRaisesRegex(
                         server.Rejected, "test AppID mapping"):
                     server.check_environment({**environment(), key: fixture})

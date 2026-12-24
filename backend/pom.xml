@@ -53,6 +53,11 @@
     </dependency>
   </dependencies>
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource><directory>${project.basedir}/../infra/wechat</directory>
+        <targetPath>wechat</targetPath><includes><include>development-appids.json</include></includes></resource>
+    </resources>
     <plugins>
       <!-- The JDK 21 test JVM may not allow dynamic self-attachment (e.g. offline builders).
            Reuse the test-only Mockito version already supplied by Spring Boot; never add it to server.jar. -->

@@ -17,12 +17,8 @@ def test(base, sql, start):
     seen=set()
     api=http_client(base,seen)
     def login(name,role):
-        a=api("exchangeWeChat","POST","/auth/wechat/exchange",audience=role,body={"wx_login_code":"local-"+name})
-        if a["state"]=="mobile_required":
-            a=api("verifyWeChatPhone","POST","/auth/wechat/phone",audience=role,token=a["challenge_token"],
-                  body={"wx_phone_code":"local-"+name+"-phone"})
-        assert a["state"]=="authenticated",a
-        return dict(audience=role,token=a["access_token"])
+        from unified_login import identity
+        return identity(api, name, role)
     owner=login("owner","staff")
     guest=login("customer","customer")
     def GET(op,path,who,**kw): return api(op,"GET",path,**who,**kw)

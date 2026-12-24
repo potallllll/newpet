@@ -88,11 +88,12 @@ JOIN store_customer c ON c.store_id=o.store_id AND c.customer_id=o.customer_id
 JOIN store_pet p ON p.store_id=c.store_id AND p.customer_id=c.customer_id AND p.store_pet_id=r.store_pet_id
 JOIN staff uploader ON uploader.store_id=t.store_id AND uploader.staff_id=m.uploaded_by_staff_id
   AND uploader.platform_user_id=m.uploaded_by_user_id
-JOIN auth_wechat_app upload_app ON upload_app.appid=m.upload_appid AND upload_app.app_audience='staff'
+JOIN auth_wechat_app upload_app ON upload_app.appid=m.upload_appid AND (upload_app.app_audience='staff' OR EXISTS (SELECT 1 FROM auth_miniapp_issuer current_upload WHERE current_upload.appid=m.upload_appid))
 JOIN auth_miniapp_session s ON s.token_digest=?
 JOIN platform_user u ON u.platform_user_id=s.platform_user_id AND u.account_status='active'
   AND u.auth_version=s.auth_version
-JOIN auth_wechat_app app ON app.appid=s.appid AND app.app_audience=s.app_audience AND app.enabled
+JOIN auth_wechat_app app ON app.appid=s.appid AND app.enabled
+JOIN auth_miniapp_issuer active_app ON active_app.appid=app.appid
 WHERE m.private_media_id=CAST(? AS UNSIGNED) AND t.store_id=CAST(? AS UNSIGNED)
   AND r.service_record_id=CAST(? AS UNSIGNED) AND o.order_id=CAST(? AS UNSIGNED)
   AND p.store_pet_id=CAST(? AS UNSIGNED) AND a.resource_slot=CAST(? AS BINARY)

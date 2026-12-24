@@ -61,6 +61,8 @@ class WeChatIdentityEntryIT {
     }
 
     static final class Transport {
+        final MockEnvironment settings = new MockEnvironment().withProperty("newpet.auth.environment","integration")
+                .withProperty("NEWPET_TEST_APPID",STAFF).withProperty("NEWPET_TEST_APP_SECRET",OFFLINE);
         final RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
         final MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
         void login(String app, String code, String open, String union) {
@@ -92,13 +94,7 @@ class WeChatIdentityEntryIT {
     static class MockProvider {
         @Bean Transport upstream() { return new Transport(); }
         @Bean @Primary WeChat offlineProvider(Transport t, ObjectMapper mapper) {
-            var env = new MockEnvironment()
-                    .withProperty("newpet.auth.environment", "integration")
-                    .withProperty("NEWPET_TEST_CUSTOMER_APPID", CUSTOMER)
-                    .withProperty("NEWPET_TEST_STAFF_APPID", STAFF)
-                    .withProperty("NEWPET_CUSTOMER_APP_SECRET", OFFLINE)
-                    .withProperty("NEWPET_STAFF_APP_SECRET", OFFLINE);
-            return new WeChat(env, mapper, t.builder.build(), null);
+            return new WeChat(t.settings, mapper, t.builder.build(), null);
         }
     }
 
@@ -160,74 +156,41 @@ class WeChatIdentityEntryIT {
         db.update("INSERT INTO auth_wechat_app(appid,app_audience,open_platform_namespace,enabled)"
                 +" VALUES(?, 'customer','wxit-namespace',TRUE),(?,'staff','wxit-namespace',TRUE)",
                 CUSTOMER,STAFF);
-        String u = "fixture-shared-subject", c = "fixture-c-open", s = "fixture-s-open";
-        upstream.login(CUSTOMER,"c-first",c,"  ");
-        upstream.phone(CUSTOMER,"c-phone",true);
-        upstream.login(STAFF,"s-unconfirmed",s,null);
-        upstream.phone(STAFF,"s-phone-1",true);
-        upstream.login(CUSTOMER,"c-observed",c,u);
-        upstream.login(STAFF,"s-observed",s,u);
-        upstream.phone(STAFF,"s-phone-2",false);
-        upstream.login(CUSTOMER,"c-again",c,null);
-        String nextSubject = "fixture-replacement-subject";
-        upstream.login(CUSTOMER,"c-changed","fixture-new-c",nextSubject);
-        upstream.phone(CUSTOMER,"c-phone-2",false);
-        upstream.login(STAFF,"s-changed","fixture-new-s",nextSubject);
-        upstream.phone(STAFF,"s-phone-3",false);
+        // First create authentic legacy evidence; one enabled issuer at any point.
+        db.update("INSERT INTO auth_miniapp_issuer(singleton_id,appid) VALUES(1,?)",STAFF);
+        String u="fixture-shared-subject", old="fixture-s-open", current="fixture-c-open";
+        upstream.login(STAFF,"old-first",old,null);upstream.phone(STAFF,"old-phone",true);
+        upstream.login(STAFF,"old-proof",old,u);
+        upstream.login(CUSTOMER,"string-collision",old,null);upstream.phone(CUSTOMER,"collision-phone",true);
+        upstream.login(CUSTOMER,"verified-link",current,u);upstream.phone(CUSTOMER,"verified-phone",false);
+        upstream.login(CUSTOMER,"changed","fixture-new-c","fixture-other-subject");upstream.phone(CUSTOMER,"changed-phone",false);
 
-        JsonNode first = phone("customer",login("customer","c-first"),"c-phone");
-        assertEquals("authenticated", first.required("state").asText());
-        String uid = first.required("context").required("platform_user_id").asText();
+        var original=phone("customer",login("customer","old-first"),"old-phone");
+        String uid=original.required("context").required("platform_user_id").asText();
         state(1,0,0);
-
-        JsonNode incomplete = phone("staff",login("staff","s-unconfirmed"),"s-phone-1");
-        assertEquals("rebind_required", incomplete.required("state").asText());
-        assertFalse(incomplete.has("access_token"));
-        state(1,0,0);
-
-        JsonNode one = login("customer","c-observed");
-        assertEquals(uid, one.required("context").required("platform_user_id").asText());
-        state(1,1,1);
-        JsonNode second = login("staff","s-observed");
-        state(1,1,1); // No shortcut: the first binding on this app still awaits phone verification.
-        JsonNode two = phone("staff",second,"s-phone-2");
-        assertEquals("authenticated", two.required("state").asText());
-        assertEquals(uid, two.required("context").required("platform_user_id").asText());
-        assertEquals("customer", two.required("context").required("entry_mode").asText());
-        state(2,1,2);
+        var observed=login("customer","old-proof");state(1,1,1);
+        db.update("UPDATE auth_miniapp_issuer SET appid=? WHERE singleton_id=1",CUSTOMER);
+        upstream.settings.setProperty("NEWPET_TEST_APPID",CUSTOMER);
+        for(var oldSession: java.util.List.of(original,observed)){
+            var rejected=api("customer","/auth/session",oldSession.required("access_token").asText(),null,401);
+            assertEquals("SESSION_REVOKED",rejected.required("code").asText());
+        }
+        var challenge=login("customer","string-collision");assertEquals("mobile_required",challenge.required("state").asText());
+        var conflict=api("customer","/auth/wechat/phone",challenge.required("challenge_token").asText(),
+                Map.of("wx_phone_code","collision-phone"),409);
+        assertEquals("ACCOUNT_BINDING_CONFLICT",conflict.required("code").asText());state(1,1,1);
+        var linked=phone("customer",login("customer","verified-link"),"verified-phone");
+        assertEquals(uid,linked.required("context").required("platform_user_id").asText());
+        assertEquals("customer",linked.required("context").required("entry_mode").asText());state(2,1,2);
         assertEquals(1,n("SELECT COUNT(DISTINCT wechat_group_id) FROM auth_wechat_binding_group"));
         assertEquals(2,n("SELECT COUNT(DISTINCT appid) FROM auth_wechat_binding_group"));
-        JsonNode later = login("customer","c-again");
-        assertEquals(uid,later.required("context").required("platform_user_id").asText());
-        for (var entry : Map.of("customer",one,"staff",two).entrySet()) {
-            JsonNode context = api(entry.getKey(),"/auth/session",
-                    entry.getValue().required("access_token").asText(),null);
-            assertEquals(uid,context.required("platform_user_id").asText());
-        }
-        state(2,1,2);
-        JsonNode change = phone("customer",login("customer","c-changed"),"c-phone-2");
-        assertEquals("rebind_required",change.required("state").asText());
-        state(2,1,2);
-        JsonNode replacement = api("customer","/auth/wechat/rebind",
-                change.required("challenge_token").asText(),Map.of("confirmed",true));
-        assertEquals("authenticated",replacement.required("state").asText());
-        assertEquals(uid,replacement.required("context").required("platform_user_id").asText());
-        state(1,1,1);
-        assertEquals(1,n("SELECT COUNT(*) FROM auth_wechat_group WHERE group_state='revoked'"));
-        assertEquals(1,n("SELECT COUNT(*) FROM audit_log WHERE action_key='auth.rebind'"));
-        for (var entry : Map.of("customer",one,"staff",two).entrySet()) {
-            JsonNode expired = api(entry.getKey(),"/auth/session",
-                    entry.getValue().required("access_token").asText(),null,401);
-            assertEquals("SESSION_REVOKED",expired.required("code").asText());
-        }
-        JsonNode newStaff = login("staff","s-changed");
-        state(1,1,1); // Explicit confirmation on customer did not silently bind staff.
-        JsonNode restored = phone("staff",newStaff,"s-phone-3");
-        assertEquals(uid,restored.required("context").required("platform_user_id").asText());
-        assertEquals("customer",restored.required("context").required("entry_mode").asText());
-        state(2,1,2);
-        assertEquals(15,successfulRequests);
-        assertEquals(2,revokedSessions);
-        upstream.mock.verify();
+        var cutover=login("customer","changed");
+        var blocked=api("customer","/auth/wechat/phone",cutover.required("challenge_token").asText(),
+                Map.of("wx_phone_code","changed-phone"),409);
+        assertEquals("ACCOUNT_BINDING_CONFLICT",blocked.required("code").asText());state(2,1,2);
+        var still=api("customer","/auth/session",linked.required("access_token").asText(),null);
+        assertEquals(uid,still.required("platform_user_id").asText());
+        assertEquals(0,n("SELECT COUNT(*) FROM audit_log WHERE action_key='auth.rebind'"));
+        assertEquals(2,revokedSessions);upstream.mock.verify();
     }
 }

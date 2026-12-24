@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { reserveMutation, releaseMutation } from './pending'
 import { isId } from './product-sales'
 import type { components } from '../../contracts/generated/openapi'
 type Schema = components['schemas']
@@ -17,7 +18,7 @@ function usableSession(ctx:Schema['UserContext']){
 const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
 const messages: Record<string, string> = {
   SESSION_REVOKED: '登录已失效，请重新登录。', AUTH_REQUIRED: '请先登录。',
-  APP_AUDIENCE_MISMATCH: '请从对应的小程序重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
+  APP_AUDIENCE_MISMATCH: '操作身份已失效，请重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
   VERSION_CONFLICT: '记录已有变动，请刷新原单。', STATE_CONFLICT: '当前状态不支持此操作，请刷新原单。',
   RECEIVABLE_AMOUNT_CONFLICT: '应收已变化，请重新核对原单。', PAYMENT_TOTAL_MISMATCH: '收款合计须与当前应收一致。',
   INVITE_INELIGIBLE: '当前账号不符合本店入职条件。', ACCOUNT_BINDING_CONFLICT: '当前微信绑定无法确认，请联系客服处理。',
@@ -75,6 +76,9 @@ export function statusLabel(status: string) {
     cancelled:'已取消', completed:'已完成', rejected:'门店已拒绝', awaiting_customer:'待顾客确认', awaiting_store:'待门店确认新时间' }
   return labels[status] || status
 }
+let contextEpoch=0
+let switching=false
+let activeWrites=0
 export function miniapp(audience: Audience) {
   const storage = 'newpet:' + audience + ':token'
   const context = ref<Schema['UserContext'] | null>(null)
@@ -83,28 +87,34 @@ export function miniapp(audience: Audience) {
   // Keep proof and its prompt together: boot may temporarily show 'retry' while
   // a native authorization or an explicit rebind confirmation is still pending.
   let challenge:{token:string,phase:'phone'|'rebind'}|null = null
-  let generation = 0
+  let generation = 0, sessionRevision = 0
   let authBusy = false
   const rebindKey = actionKey()
 
   function forgetSession(){
     // The server has already rejected or revoked this credential. Device storage failure
     // must not leave the user looking at an authenticated page.
-    generation++;challenge=null;context.value=null;phase.value='login'
+    generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'
     try{uni.removeStorageSync(storage)}catch{message.value='请重新登录。'}
   }
 
   async function call<T>(path: string, method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE' = 'GET', body?: unknown, key?: string,
                          credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void,
                          ifMatchVersion?: string): Promise<T> {
-    const started=generation
+    const started=generation, rev=sessionRevision, epoch=contextEpoch
+    if(switching && path!=='/auth/session/switch')throw new Error('正在切换身份，请稍候。')
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
     const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
     if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
       throw new Error('请配置本环境的 API 地址。')
     const header: Record<string,string> = { 'X-Miniapp-Client': audience }
     if (credential) header.Authorization = 'Bearer ' + credential
-    if (key) header['Idempotency-Key'] = key
+    const user=context.value
+    const moneyOrStock=/\/(?:wallet|recharges?|settlements?|refund[^/]*|inventory[^/]*|stock[^/]*|product-orders|supplemental-payments)(?:\/|$)/.test(path)
+    const ticket=key && method!=='GET' && user && moneyOrStock ? reserveMutation(
+      [base,audience,user.platform_user_id,audience==='staff'?(user.staff_context?.store_id||''):''],
+      path,method,body,key) : null
+    if (key) header['Idempotency-Key'] = ticket?.key || key
     if (ifMatchVersion!==undefined) {
       if(method!=='DELETE' || !/^[1-9]\d{0,19}$/.test(ifMatchVersion)) throw new Error('商品版本无效，请刷新后重试。')
       header['If-Match']='"'+ifMatchVersion+'"'
@@ -112,8 +122,12 @@ export function miniapp(audience: Audience) {
     // WeChat's request API supports POST but does not expose PATCH.
     if (method === 'PATCH') header['X-HTTP-Method-Override'] = 'PATCH'
     let res
+    const write=method!=='GET'
+    if(write)activeWrites++
     try { res = await uni.request({ url: base + path, method: method === 'PATCH' ? 'POST' : method, data: body as object, header, timeout: 10000 }) }
     catch { throw new Error('网络连接失败，请重试。') }
+    finally {if(write)activeWrites--}
+    if(epoch!==contextEpoch || rev!==sessionRevision)throw new Error('身份已更新，请回原单核对。')
     const packet = res.data as {data:T, code?:string, detail?:string}
     if (res.statusCode < 200 || res.statusCode >= 300) {
       const header = res.statusCode===429
@@ -128,7 +142,14 @@ export function miniapp(audience: Audience) {
         catch{current=started===generation && credential!==challenge?.token}
         if(current){forgetSession();message.value=error.message}
       }
+      if(ticket && rejectedWrite(error,ticket.fresh))releaseMutation(ticket)
       throw error
+    }
+    if(ticket){
+      const rid=Object.entries(res.header||{}).find(([k])=>k.toLowerCase()==='x-request-id')?.[1]
+      const envelope=res.data as {request_id?:unknown,data?:unknown}|undefined
+      if(typeof rid==='string' && /^[a-fA-F0-9-]{36}$/.test(rid) &&
+         ((res.statusCode===204&&!res.data)||(envelope?.request_id===rid && envelope.data!=null)))releaseMutation(ticket)
     }
     onHeaders?.(res.header || {})
     return packet?.data
@@ -153,6 +174,15 @@ export function miniapp(audience: Audience) {
     let credential:string
     try{credential=uni.getStorageSync(storage)}
     catch{phase.value='retry';message.value='暂时无法读取登录信息，请重试。';return}
+    let staffCredential=''
+    try { if(!credential && audience==='customer')staffCredential=uni.getStorageSync('newpet:staff:token') || '' }
+    catch {phase.value='retry';message.value='暂时无法读取登录信息，请重试。';return}
+    if (staffCredential) {
+      // Cold launch defaults to customer. Exchange the surviving workbench credential on the server.
+      try{await miniapp('staff').rotate('customer');if(current===generation) return boot()}
+      catch(e){if(current===generation){phase.value=uni.getStorageSync('newpet:staff:token')?'retry':'login';message.value=(e as Error).message}}
+      return
+    }
     if (!credential) {
       phase.value=challenge?.phase ?? 'login'
       return
@@ -176,7 +206,10 @@ export function miniapp(audience: Audience) {
       // The server has accepted this proof. Do not present the consumed rebind
       // button if device storage is full; a fresh login can recover the session.
       challenge=null
-      try{uni.setStorageSync(storage,result.access_token)}
+      try{
+        uni.removeStorageSync('newpet:'+(audience==='customer'?'staff':'customer')+':token')
+        uni.setStorageSync(storage,result.access_token)
+      }
       catch{
         generation++;context.value=null;phase.value='login'
         throw Error('无法保存登录状态，请检查设备存储空间后重新登录。')
@@ -235,7 +268,21 @@ export function miniapp(audience: Audience) {
     }while(cursor)
     return result
   }
-  return {phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout}
+  async function rotate(target:Audience) {
+    if(target===audience || switching || activeWrites)throw new Error('请等当前操作完成后再切换。')
+    const token=uni.getStorageSync(storage)
+    if(!token)throw new Error('请先登录。')
+    switching=true;contextEpoch++
+    try{
+      const r=await call<Schema['Session']>('/auth/session/switch','POST',{target_context:target},undefined,token)
+      if(r?.state!=='authenticated'||!usableSession(r.context)||!r.access_token?.match(/^[A-Za-z0-9_-]{43}$/)
+          ||target==='staff'&&!r.context.staff_context)throw new Error('切换结果未核实，请重新登录。')
+      forgetSession()
+      uni.setStorageSync('newpet:'+target+':token',r.access_token)
+    }finally{switching=false}
+  }
+  function detach(){generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'}
+  return {phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout,rotate,detach}
 }
 
 export function actionKey() {

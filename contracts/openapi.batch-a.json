@@ -231,8 +231,7 @@
           "authority": "公开字段白名单",
           "scope": "仅当前可信 AppID；绑定已认证且有效才发会话",
           "audience": [
-            "customer",
-            "staff"
+            "customer"
           ],
           "permission_key": null
         },
@@ -438,8 +437,7 @@
           "authority": "微信预认证凭证",
           "scope": "当前 app、当前挑战、一次性手机号证明；安全返回换绑状态",
           "audience": [
-            "customer",
-            "staff"
+            "customer"
           ],
           "permission_key": null
         },
@@ -649,8 +647,7 @@
           "authority": "微信预认证凭证",
           "scope": "已认证手机号的单次换绑挑战；无原身份访问权",
           "audience": [
-            "customer",
-            "staff"
+            "customer"
           ],
           "permission_key": null
         },
@@ -1220,6 +1217,7 @@
           "authority": "微信已认证自然人",
           "scope": "持有效邀请；仅显示邀请目标门店及本人认证号码",
           "audience": [
+            "customer",
             "staff"
           ],
           "permission_key": null
@@ -1427,6 +1425,7 @@
           "authority": "微信已认证自然人",
           "scope": "认证本人；邀请单次有效、当前店资格及一人一店",
           "audience": [
+            "customer",
             "staff"
           ],
           "permission_key": null
@@ -1637,6 +1636,7 @@
           "authority": "微信已认证自然人",
           "scope": "本人无当前经营关系；提交资料及媒体有权",
           "audience": [
+            "customer",
             "staff"
           ],
           "permission_key": null
@@ -30470,6 +30470,210 @@
         "x-business-errors": [],
         "x-iteration": "A1_CORE"
       }
+    },
+    "/auth/session/switch": {
+      "post": {
+        "operationId": "switchSessionContext",
+        "summary": "切换操作上下文，原凭证同时失效",
+        "tags": [
+          "认证与任职"
+        ],
+        "security": [
+          {
+            "MiniappAccess": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "request_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式或幂等键错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "401": {
+            "description": "认证无效、待验证或会话已失效",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "403": {
+            "description": "无当前操作权限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或不可见",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "409": {
+            "description": "状态、版本或幂等冲突",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "422": {
+            "description": "请求不符合业务规则",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "429": {
+            "description": "请求过频",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "503": {
+            "description": "依赖暂不可用或事务结果待核对",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/PrivateInternalError"
+          }
+        },
+        "x-access": {
+          "policy": "user",
+          "authority": "微信已认证自然人",
+          "scope": "当前本人会话，顾客转工作台需有效任职；原 token 在事务内撤销",
+          "audience": [
+            "customer",
+            "staff"
+          ],
+          "permission_key": null
+        },
+        "x-source": "02 §6；03g §3.1",
+        "x-storage": "platform_user, active_staff_membership, staff, store",
+        "x-release-gate": "A_AUTH",
+        "x-idempotency": "not_applicable",
+        "x-version": [],
+        "x-business-errors": [],
+        "x-iteration": "A1_CORE",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextSwitch"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -30499,7 +30703,7 @@
             "staff"
           ]
         },
-        "description": "客户端入口选择；服务端实际微信凭据交换决定 app 受众。"
+        "description": "操作上下文提示，必须与服务端凭证一致，不能授予任职或改变微信身份。登录链路使用 customer。"
       },
       "header_Idempotency_Key": {
         "name": "Idempotency-Key",
@@ -35426,103 +35630,103 @@
         ]
       },
       "StaffOrderRead": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "order": {
-          "$ref": "#/components/schemas/OrderListRow"
-        },
-        "customer_id": {
-          "anyOf": [
-            {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderListRow"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order_amount_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "order_performance_staff_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "minItems": 0
+          },
+          "settlements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            },
+            "minItems": 0
+          },
+          "service_record_ids": {
+            "type": "array",
+            "items": {
               "$ref": "#/components/schemas/Id"
             },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "order_amount_version": {
-          "$ref": "#/components/schemas/Version"
-        },
-        "order_performance_staff_id": {
-          "anyOf": [
-            {
+            "minItems": 0
+          },
+          "boarding_ids": {
+            "type": "array",
+            "items": {
               "$ref": "#/components/schemas/Id"
             },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/OrderItem"
+            "minItems": 0
           },
-          "minItems": 0
-        },
-        "settlements": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/Settlement"
+          "order_hold_expires_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "minItems": 0
+          "business_scenario": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "boarding_feed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
+          }
         },
-        "service_record_ids": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "minItems": 0
-        },
-        "boarding_ids": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "minItems": 0
-        },
-        "order_hold_expires_at": {
-          "anyOf": [
-            {
-              "$ref": "#/components/schemas/Timestamp"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "business_scenario": {
-          "anyOf": [
-            {
-              "type": "string",
-              "enum": [
-                "normal",
-                "boarding_feed"
-              ]
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "readOnly": true
-        }
+        "required": [
+          "order",
+          "customer_id",
+          "order_amount_version",
+          "order_performance_staff_id",
+          "items",
+          "settlements",
+          "service_record_ids",
+          "boarding_ids",
+          "order_hold_expires_at",
+          "business_scenario"
+        ]
       },
-      "required": [
-        "order",
-        "customer_id",
-        "order_amount_version",
-        "order_performance_staff_id",
-        "items",
-        "settlements",
-        "service_record_ids",
-        "boarding_ids",
-        "order_hold_expires_at",
-        "business_scenario"
-      ]
-    },
-    "StaffOrderList": {
+      "StaffOrderList": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -35620,8 +35824,12 @@
           },
           "external_collection_id": {
             "anyOf": [
-              { "$ref": "#/components/schemas/Id" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -35742,7 +35950,10 @@
             "$ref": "#/components/schemas/Timestamp"
           },
           "coupon_lock_token": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 512,
             "pattern": "^\\S+(?![\\s\\S])"
@@ -40261,6 +40472,22 @@
         "required": [
           "appointment_version"
         ]
+      },
+      "ContextSwitch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_context"
+        ],
+        "properties": {
+          "target_context": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "staff"
+            ]
+          }
+        }
       }
     },
     "responses": {

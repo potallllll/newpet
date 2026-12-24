@@ -18,13 +18,11 @@ def exercise(base,sql):
             print(f"{method} {op} {kwargs.get('want',200)} request={headers['X-Request-ID']}",flush=True)
         return call(op,method,path,inspect_headers=trace,**kwargs)
     def exchange(role,code):
-        return api("exchangeWeChat","POST","/auth/wechat/exchange",audience=role,body={"wx_login_code":"local-"+code})
+        from unified_login import exchange as login, select_context
+        return select_context(api, login(api,code), role)[0]
     def login(role,code,phone=None):
-        result=exchange(role,code)
-        if result["state"]=="mobile_required":
-            result=api("verifyWeChatPhone","POST","/auth/wechat/phone",audience=role,token=result["challenge_token"],
-                       body={"wx_phone_code":"local-"+phone+"-phone"})
-        return {"audience":role,"token":result["access_token"]}
+        from unified_login import identity
+        return identity(api, code, role, phone)
     owner=login("staff","owner")
     customer=login("customer","customer")
     member=login("staff","join","join")
@@ -569,8 +567,8 @@ def exercise(base,sql):
     api("logoutSession","DELETE","/auth/session",**live,want=204)
     read("getSessionContext","/auth/session",live,want=401,error="SESSION_REVOKED")
     # The existing M1 page probe runs after this scenario in the same isolated database.
-    sql("UPDATE wechat_binding SET openid='newpet-k1-customer' WHERE platform_user_id=910001 AND appid='YOUR_CUSTOMER_APPID'")
-    overlaps={"exchangeWeChat","verifyWeChatPhone","getSessionContext","getOwnAppointment","confirmAppointment","createAppointment","createOwnedPet",
+    sql("UPDATE wechat_binding SET openid='newpet-k1-customer' WHERE platform_user_id=910001 AND appid='YOUR_UNIFIED_APPID'")
+    overlaps={"switchSessionContext","exchangeWeChat","verifyWeChatPhone","getSessionContext","getOwnAppointment","confirmAppointment","createAppointment","createOwnedPet",
               "getStaffAppointment","getStaffOrder","convertAppointment","startService","listStaffAppointments","listPublicStores"}
     assert len(seen-overlaps)==35,(len(seen-overlaps),sorted(seen-overlaps))
     print("PASS M2.1 35/35 successful operation schemas; same-account rebind and logout revocation",flush=True)

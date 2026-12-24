@@ -8,12 +8,9 @@ def same_account(base, sql):
         raise RuntimeError("only run with the isolated K2 fixture")
     assert sql("SELECT COUNT(*) FROM wechat_binding") == "2"
     assert sql("SELECT COUNT(*) FROM staff") == "1"
-    # Pre-provision the second binding only in this empty test DB, not through a real account.
-    # Role changes below use the same invite, disable and restore endpoints as the mini-app.
-    sql("""INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at)
-        VALUES('YOUR_STAFF_APPID','newpet-m2-join',910001,UTC_TIMESTAMP(3))""")
+    # The same unified binding is used for both modes; no second OpenID is inserted.
     t = Shop(base, sql)
-    applicant, member = t.staff()
+    applicant, member = t.staff(name="customer")
 
     def customer(active=True):
         row = t.get("getSessionContext", "/auth/session", actor=t.customer)
@@ -31,7 +28,7 @@ def same_account(base, sql):
     def staff(actor):
         row = t.get("getSessionContext", "/auth/session", actor=actor)
         assert row["platform_user_id"] == "910001" and row["staff_context"]["staff_id"] == member
-        assert row["staff_context"]["staff_display_name"] == "Fixture join"
+        assert row["staff_context"]["staff_display_name"] == "Fixture customer"
         t.get("getStaffWorkbench", "/staff/workbench", actor=actor)
         t.get("listStoreStaff", "/owner/staff", actor=actor, failure=(403, "ACTION_FORBIDDEN"))
         t.get("listOwnedPets", "/customer/pets", actor=actor, failure=(403, "APP_AUDIENCE_MISMATCH"))
@@ -43,14 +40,14 @@ def same_account(base, sql):
     disabled = t.write("disableStaff", route + "/disable", "disable-dual", {"row_version": ctx["row_version"]})
     customer(False)
     t.get("getStaffWorkbench", "/staff/workbench", actor=applicant, failure=(401, "SESSION_REVOKED"))
-    no_role = t.login("staff", "join")
+    no_role = t.login("staff", "customer")
     assert t.get("getSessionContext", "/auth/session", actor=no_role)["staff_context"] is None
     restored = t.write("restoreStaff", route + "/restore", "restore-dual", {"row_version": disabled["row_version"]})
     assert restored["staff_status"] == "active"
     t.get("getStaffWorkbench", "/staff/workbench", actor=applicant, failure=(401, "SESSION_REVOKED"))
     customer()
-    staff(t.login("staff", "join"))
-    assert sql("SELECT COUNT(*) FROM wechat_binding WHERE platform_user_id=910001") == "2"
+    staff(t.login("staff", "customer"))
+    assert sql("SELECT COUNT(*) FROM wechat_binding WHERE platform_user_id=910001") == "1"
     print("PASS same customer with active staff hint: audiences remain separate through disable and restore")
 
 

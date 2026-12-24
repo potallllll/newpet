@@ -12,12 +12,8 @@ def exercise(endpoint, sql):
     seen = set()
     send = http_client(endpoint, seen)
     def login(name, audience):
-        r = send("exchangeWeChat","POST","/auth/wechat/exchange",audience=audience,
-                 body={"wx_login_code":"local-"+name})
-        if r["state"] == "mobile_required":
-            r = send("verifyWeChatPhone","POST","/auth/wechat/phone",audience=audience,token=r["challenge_token"],
-                     body={"wx_phone_code":"local-"+name+"-phone"})
-        return {"token":r["access_token"],"audience":audience}
+        from unified_login import identity
+        return identity(send, name, audience)
     me, staff, fresh = login("customer","customer"),login("owner","staff"),login("new","customer")
     def hist(q="", actor=me, store="910001", **kw):
         return send(OP,"GET",f"/customer/stores/{store}/consumption-history"+("?" + q if q else ""),**actor,**kw)

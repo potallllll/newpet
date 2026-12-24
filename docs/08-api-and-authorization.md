@@ -15,11 +15,14 @@
 
 本文与 [OpenAPI 0.3.0](../contracts/openapi.batch-a.json) 是首批客户端与店员端的正式契约。已确认接口按本版执行。§9 的依赖条件及 §10 的联调和开发准入仍适用。0.3.0 收紧了部分请求、拆分预约读 DTO，并增加响应头及筛选声明。联调端须用本版本重新生成 API 类型。URL 前缀仍为 `/api/v1`。
 
+
+**统一小程序边界（2026-12-24 决议）**：每个环境只运行一个微信小程序、一个可信 AppID。顾客主包和门店工作台分包是同一应用内的两个业务上下文，不是两套登录。普通启动从顾客入口开始；工作台凭证只能由后端核实有效任职后签发。原老板专属权限、退出／返聘／换绑、邀请明确确认及租户隔离规则不变。平台 Web 独立。
+
 ## 1. 本批范围与单仓落位
 
 - 首批打通同一套业务事实上的顾客小程序和店员小程序。主路径为微信认证与当前角色识别，顾客预约和门店确认或改期，服务开单与状态推进，逐宠寄养及分批结算，商品需求和库存，原单记账、免单、退款，顾客回看。钱包、选券、必要站内通知按原需求联动。OpenAPI 用 x-iteration 标记 A1_CORE 首轮主链、A2_ENABLER 支撑和 A_DEPENDENT 有依赖能力。三层划分是联调顺序提议。
 - 契约同时登记支撑路径，例如老板设置、员工入职与失效、商品入库、券赠送、邀请码、媒体与 AI 报告。核心路径先验收。微信、媒体、AI、凭证和其他有条件路径按 §10 开放。阶段 05 平台 Web、跨店顾客风险审核、消费争议、积分总仓、上门喂养及广告配置按各正式批次接入。
-- 单仓从仓库根目录统一使用 `apps/customer-miniapp/`（顾客端）、`apps/staff-miniapp/`（店员端）、`apps/platform-web/`（平台 Web）、`backend/`（Spring Boot）、`contracts/`（OpenAPI 与契约矩阵）和 `docs/`（正式文档）。两端和后端共用 `contracts/openapi.batch-a.json`。`YOUR_CUSTOMER_APPID` 为开发配置占位，真实微信联调用有效测试 AppID，上线各端使用对应正式 AppID。
+- 单仓从仓库根目录统一使用 `apps/miniapp/`（顾客主包、workbench 分包）、`apps/platform-web/`（平台 Web）、`backend/`（Spring Boot）、`contracts/`（OpenAPI 与契约矩阵）和 `docs/`（正式文档）。两端和后端共用 `contracts/openapi.batch-a.json`。`YOUR_CUSTOMER_APPID` 为开发配置占位，真实微信联调用有效测试 AppID，上线各端使用对应正式 AppID。
 - 本文件说明业务及鉴权。[授权矩阵](../contracts/authorization-matrix.csv) 给出逐端点角色、对象、版本和权限。[字段追踪](../contracts/field-trace.csv) 给出 DTO 的逻辑字段及物理映射，[参数追踪](../contracts/parameter-trace.csv) 单列 HTTP Header 与查询参数。[验收矩阵](08-acceptance-matrix.md) 列出服务端联测用例，[验证记录](08-contract-verification.md) 保存已执行的静态检查。OpenAPI `security` 描述凭证形式，`x-access` 描述服务端业务权限。
 - 本稿采用 GitHub 已同步的 R09-01。物理层沿用已通过 MySQL 8.0 与 8.4 空库探针的 V001。API 视图、工程字段、未决映射与现有列的差异见 §9。 [正式状态](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/REQUIREMENTS-STATUS.md) · [字段注册表](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/FIELD-REGISTRY.md)
 
@@ -43,7 +46,7 @@
 
 ### 3.1 微信登录和换绑
 
-1. 两端调用微信登录得到短码。交换入口 X-Miniapp-Client 只用于选择后端保存的对应 AppID 配置。受众由服务端完成可信交换确定；后续请求重验所发凭证的受众。凭证不跨端通用。两端复用稳定 Platform User，前端资料和传入角色均不参与身份判断。
+1. 同一小程序调用微信登录获取短码，服务端仅用本环境注册的统一 AppID 验真，签发顾客凭证。请求头只校验上下文。有效任职者通过 POST /auth/session/switch 取得工作台凭证，旧凭证同事务失效。普通用户持有效邀请可预览并主动确认，不因扫码取得权限。
 2. 微信绑定已有有效认证手机号时直接返回 authenticated。否则发 mobile_required 的一次性短期挑战。用微信授权手机号凭证完成服务端验真，归一化后查唯一 Platform User。认证前不泄露绑定信息。有效经营身份是默认进入店员界面的依据。顾客小程序看到本人合法的店员入口提示后，在对应 AppID 下重新换取会话，流程按真机准入验证。
 3. 认证手机号已由另一微信绑定时，发 rebind_required 及对应挑战。两端显示“手机号异常”“该手机号已绑定其他微信，是否换绑？”。选择更换号码重新认证新的手机号；退出保留原关系。冲突提示不回传旧微信、姓名、历史、门店或资产。
 4. 换绑只有在当前手机号认证成功并明确确认后执行。锁原 User、绑定关系与版本，沿用原 ID、员工归属、Customer、订单与余额。在同一 MySQL 事务推进 auth_version、迁移绑定、审计。下一请求读最新版本，旧微信两端旧会话均立即失效；Redis 撤销加速，不承担唯一安全边界。若新微信关联另一份有业务历史的账号、匹配异常或归组无法验证，关闭本次操作并交正式异常路径，无自动合并。

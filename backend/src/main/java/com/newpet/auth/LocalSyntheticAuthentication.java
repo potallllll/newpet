@@ -28,8 +28,7 @@ SELECT CAST(account.platform_user_id AS CHAR)
  WHERE app.appid = :appId AND binding.openid = :openId
    AND app.enabled AND app.open_platform_namespace = 'newpet-k1-local'
    AND account.account_status = 'active'
-   AND ((app.app_audience = 'customer' AND binding.openid = 'newpet-k1-customer')
-     OR (app.app_audience = 'staff' AND binding.openid = 'newpet-k1-owner'))
+   AND app.appid = 'YOUR_UNIFIED_APPID' AND binding.openid IN ('newpet-k1-customer','newpet-k1-owner')
 """)
                 .param("appId", appId)
                 .param("openId", syntheticOpenId)
@@ -42,7 +41,7 @@ SELECT CAST(account.platform_user_id AS CHAR)
                 && ("local-new".equals(code) || "local-conflict".equals(code))) {
             return Optional.of("newpet-k2-" + code.substring("local-".length()));
         }
-        if ("staff".equals(audience)
+        if ("customer".equals(audience)
                 && Set.of(
                                 "local-join",
                                 "local-join-2",
@@ -52,7 +51,7 @@ SELECT CAST(account.platform_user_id AS CHAR)
                                 "local-founder-4",
                                 "local-founder-5")
                         .contains(code)) return Optional.of("newpet-m2-" + code.substring(6));
-        String name = "staff".equals(audience) ? "owner" : "customer";
+        String name = "local-owner".equals(code) ? "owner" : "customer";
         String openId = "newpet-k1-" + name;
         if (!code.equals("local-" + name)) return Optional.empty();
         return resolveFixtureUser(appId, openId).map(ignored -> openId);

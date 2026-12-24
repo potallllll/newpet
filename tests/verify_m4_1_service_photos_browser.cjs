@@ -5,7 +5,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),{PNG}=require('pngjs')
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core')
-const dir=path.resolve(__dirname,'../apps/customer-miniapp/src/pages/index'),sfc=path.join(dir,'ServicePhotos.vue')
+const dir=path.resolve(__dirname,'../apps/miniapp/src/pages/index'),sfc=path.join(dir,'ServicePhotos.vue')
 const original=fs.readFileSync(sfc,'utf8')
 const native=tag=>tag==='button'||tag==='template'
 const parsed=parse(original,{filename:sfc,templateParseOptions:{isNativeTag:native}})

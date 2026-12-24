@@ -17,7 +17,7 @@ for(const value of [correctable.amount,correctable.tooLargeAmount])assert.match(
 assert.ok(correctable.fact&&Number.isFinite(Date.parse(correctable.occurredAt)))
 const root=path.join(__dirname,'..'), target='/staff/orders/'+order+'/settlements/'+settlement
 function sfc(role,name){
-  const f=path.join(root,'apps',role+'-miniapp','src/pages/index',name+'.vue')
+  const f=path.join(root,'apps','miniapp','src',role==='staff'?'workbench':'','pages/index',name+'.vue')
   const parsed=parse(fs.readFileSync(f,'utf8'),{filename:f});assert.deepEqual(parsed.errors,[])
   const source=parsed.descriptor.template.content
   assert.deepEqual(compileTemplate({filename:f,id:'c2-test',source}).errors,[])
@@ -34,7 +34,7 @@ async function loadStaff(flag,endpoint=base.href.replace(/\/$/,'')){
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},o=>({contents:o.path==='lifecycle'
-        ? 'export const onShow=()=>{};export const onLoad=()=>{};export const onShareAppMessage=()=>{}'
+        ? 'export const onUnload=()=>{};export const onShow=()=>{};export const onLoad=()=>{};export const onShareAppMessage=()=>{}'
         : 'export default {}'}))
     }}]})
   const m=new Module(f,module);m.paths=Module._nodeModulePaths(root)

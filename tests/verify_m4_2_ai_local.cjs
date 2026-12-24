@@ -117,8 +117,8 @@ async function main() {
     await buildTo('browser-entry.mjs', 'preview/app.js', {
       platform: 'browser', format: 'iife',
       alias: {
-        'reviewed-stock': path.join(repo, 'apps/staff-miniapp/src/pages/index/stock.ts'),
-        'reviewed-stock-form': path.join(repo, 'apps/staff-miniapp/src/pages/index/stock-form.ts'),
+        'reviewed-stock': path.join(repo, 'apps/miniapp/src/workbench/pages/index/stock.ts'),
+        'reviewed-stock-form': path.join(repo, 'apps/miniapp/src/workbench/pages/index/stock-form.ts'),
         'reviewed-k2': path.join(repo, 'apps/shared/k2.ts'),
       },
       define: {

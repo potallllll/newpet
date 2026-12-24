@@ -14,7 +14,7 @@ const needed=[
 ]
 function actualTemplates(){
   for(const [side,file] of needed){
-    const filename=path.join(root,'apps',side+'-miniapp','src','pages','index',file)
+    const filename=path.join(root,'apps','miniapp','src',side==='staff'?'workbench':'','pages','index',file)
     const {descriptor,errors}=parse(fs.readFileSync(filename,'utf8'),{filename})
     assert.deepEqual(errors,[],filename)
     assert.ok(descriptor.scriptSetup && descriptor.template,filename)

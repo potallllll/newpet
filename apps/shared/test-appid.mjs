@@ -4,11 +4,12 @@ import { isAbsolute, relative, resolve } from 'node:path'
 
 // The native IDE reads project.config.json. Keep role-specific test overrides out of source manifests.
 /** @returns {import('vite').Plugin} */
-export function integrationAppId(role) {
-  const customer = process.env.NEWPET_TEST_CUSTOMER_APPID
-  const staff = process.env.NEWPET_TEST_STAFF_APPID
-  if (customer && customer === staff) throw new Error('Two distinct integration AppIDs are required.')
-  const id = role === 'customer' ? customer : staff
+export function integrationAppId() {
+  const test = process.env.NEWPET_TEST_APPID
+  const official = process.env.NEWPET_BUILD_APPID
+  if (test && official || ['NEWPET_TEST_CUSTOMER_APPID','NEWPET_TEST_STAFF_APPID'].some(k => process.env[k]))
+    throw new Error('Conflicting WeChat build identities.')
+  const id = official || test
   if (id && !/^wx[0-9a-f]{16}$/.test(id)) throw new Error('Invalid integration AppID.')
   return {
     name: 'newpet-integration-appid',

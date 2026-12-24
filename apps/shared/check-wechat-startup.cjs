@@ -8,7 +8,8 @@ const ts = require('typescript')
 
 function checkStartup(root) {
   const read = file => readFileSync(join(root, file), 'utf8')
-  const pages = JSON.parse(read('app.json')).pages
+  const app = JSON.parse(read('app.json'))
+  const pages = [...app.pages, ...(app.subPackages || app.subpackages || []).flatMap(g => g.pages.map(p => g.root + '/' + p))]
   if (!Array.isArray(pages) || !pages.length) throw Error('Missing WeChat pages')
   const native = new Set(['app.js', ...pages.map(page => page + '.js')])
   const files = new Set(readdirSync(root, { recursive: true })

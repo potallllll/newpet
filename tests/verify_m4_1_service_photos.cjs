@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {createHash}=require('node:crypto'),{PNG}=require('pngjs')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
-const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/customer-miniapp/src/pages/index')
+const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/miniapp/src/pages/index')
 const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider'.split(' '))
 async function load(){
   const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'; export * from './authorized-service-photo-reader'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
@@ -121,7 +121,7 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
 }
 async function group(name,work,options){const h=await setup(options);try{await work(h)}finally{h.close()}groups++;console.log('PASS '+name)}
 async function compiledBindings(){
-  const dist=path.join(root,'apps/customer-miniapp/dist/build/mp-weixin/pages/index')
+  const dist=path.join(root,'apps/miniapp/dist/build/mp-weixin/pages/index')
   const files=ext=>fs.readFileSync(path.join(dist,'ServicePhotos.'+ext),'utf8')
   assert.equal(JSON.parse(fs.readFileSync(path.join(dist,'index.json'))).usingComponents['service-photos'],'./ServicePhotos')
   let def,cleanup,freed=0

@@ -16,7 +16,7 @@
 
 | API 面 | 已有接口示例（相对基址） | 正式要求 |
 | --- | --- | --- |
-| 登录、会话 | `POST /auth/wechat/exchange`、`GET /auth/session` | 两端正式 AppID 分开；后端与微信核验并绑定受众，按当前会话、任职与门店状态授权；不把同手机号或跨 AppID 同 OpenID 当作直接合并依据。 |
+| 登录、会话 | `POST /auth/wechat/exchange`、`GET /auth/session` | 本环境只登记一个正式 AppID；后端与微信核验并绑定受众，按当前会话、任职与门店状态授权；不把同手机号或跨 AppID 同 OpenID 当作直接合并依据。 |
 | 顾客预约、订单 | `POST /customer/stores/{store_id}/appointments`、`GET /customer/stores/{store_id}/orders` | 只读本人获准的投影或写本人业务；服务端确认宠物、门店、订单的关系，不能只信 URL。 |
 | 门店查询 | `GET /staff/orders`、`GET /staff/orders/{order_id}` | 老板与在职店员按角色看本店范围；只读字段的新增不授予写权限。老板专属操作逐项鉴权。 |
 | 手工账务 | `POST /staff/orders/{order_id}/settlements/{settlement_id}/payments` | 检查本店、原单、结算状态、金额和版本；实收登记与应收调价分开。充值和退款沿原钱包、原充值或原结算单核对。 |
@@ -45,7 +45,7 @@
 
 1. **发布负责人：** 固定提交、后端和两个原生正式候选、三件摘要、受保护构建回执、启动配置和上一版兼容说明。没有获批正式产物就先本地构建，`server-test.zip` 与联调启动器不能改名顶替。
 
-2. **云运维、DBA 和微信管理员：** 核对目标资源、私网链路、正式 HTTPS 域名和双端 AppID，分端核对发布包与后端生效映射。若纳入寄养媒体，店员 `request(PUT)` 与顾客预览链路按实际域名另测。记录证据编号，不记录密钥。[双端发布交接](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/docs/execution/m5-3-offline-release-preparation.md)
+2. **云运维、DBA 和微信管理员：** 核对目标资源、私网链路、正式 HTTPS 域名和统一 AppID，核对唯一发布包与后端生效映射。若纳入寄养媒体，店员 `request(PUT)` 与顾客预览链路按实际域名另测。记录证据编号，不记录密钥。[双端发布交接](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/docs/execution/m5-3-offline-release-preparation.md)
 
 3. **DBA 与 QA：** 先跑迁移和恢复演练，再在隔离环境用合成门店 A/B、顾客 A/B 和老板/店员账号测越店拒绝、停用撤销、原单防重、回执丢失、DB/Redis 降级、微信双端冷启动与真机。出现越店可见、重复记账、未知结果盲重投、恢复后旧会话可用，直接停止放量。[G12 准入清单](https://github.com/potallllll/newpet/blob/05d645c5718cae00cedd4c5f9ac14a6c8cde8e11/docs/11-stage12-admission.md)
 

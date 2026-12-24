@@ -21,13 +21,8 @@ def exercise(endpoint, sql, start):
     send = http_client(endpoint, seen)
 
     def login(name, audience):
-        p = send("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=audience,
-                 body={"wx_login_code": "local-"+name})
-        if p["state"] == "mobile_required":
-            p = send("verifyWeChatPhone", "POST", "/auth/wechat/phone", audience=audience,
-                     token=p["challenge_token"], body={"wx_phone_code": "local-"+name+"-phone"})
-        assert p["state"] == "authenticated", p
-        return dict(audience=audience, token=p["access_token"])
+        from unified_login import identity
+        return identity(send, name, audience)
 
     owner, guest, new = login("owner", "staff"), login("customer", "customer"), login("new", "customer")
     def request(op, verb, path, actor, **kw):

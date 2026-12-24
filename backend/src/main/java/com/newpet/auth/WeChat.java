@@ -67,19 +67,16 @@ class WeChat {
 
     String app(String audience) {
         if (!Set.of("customer", "staff").contains(audience)) throw Fault.bad();
-        String prefix =
-                "integration".equals(env.getProperty("newpet.auth.environment"))
-                        ? "NEWPET_TEST_"
-                        : "NEWPET_";
-        String configured = env.getProperty(prefix + audience.toUpperCase(Locale.ROOT) + "_APPID");
-        if (local()) return "YOUR_" + audience.toUpperCase(Locale.ROOT) + "_APPID";
+        boolean integration = "integration".equals(env.getProperty("newpet.auth.environment"));
+        String configured = env.getProperty(integration ? "NEWPET_TEST_APPID" : "NEWPET_APPID");
+        if (local()) return "YOUR_UNIFIED_APPID";
         if (configured == null || !configured.matches("wx[0-9a-fA-F]{16}"))
             throw Fault.unavailable();
         return configured;
     }
 
     private String secret(String audience) {
-        String val = env.getProperty("NEWPET_" + audience.toUpperCase(Locale.ROOT) + "_APP_SECRET");
+        String val = env.getProperty("integration".equals(env.getProperty("newpet.auth.environment")) ? "NEWPET_TEST_APP_SECRET" : "NEWPET_APP_SECRET");
         if (val == null || val.isBlank()) throw Fault.unavailable();
         return val;
     }

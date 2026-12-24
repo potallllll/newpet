@@ -1535,3 +1535,7 @@ F-AUD系统操作日志只允许本店Merchant Owner和Platform Super Admin按�
 - `04-staff-miniapp.md` 当前已确认§3.0、§3.2、§6.1、§6.5与来自01/02/03的已确认跨端约束
 
 UI 颜色、字号、间距等 Design Token 不属于本业务字段注册表。
+
+## 统一微信应用与上下文（2026-12-24）
+
+`appid` 为环境内微信应用身份；`auth_miniapp_session.app_audience` 固定记录签发的操作上下文，不代表第二个微信应用。沿用 `entry_mode` 描述任职资格提示，不作权限依据。`target_context` 仅是切换请求选择，服务端核验后签发新凭证。历史 `auth_wechat_app.app_audience` 仅标记登记来源。

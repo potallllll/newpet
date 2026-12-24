@@ -77,6 +77,7 @@ SELECT CAST(m.staff_id AS CHAR) staff,CAST(m.store_id AS CHAR) store,m.staff_rol
        s.staff_display_name,CAST(s.row_version AS CHAR) row_version
 FROM active_staff_membership m JOIN staff s ON s.staff_id=m.staff_id
 JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
+    AND s.platform_user_id=m.platform_user_id AND s.store_id=m.store_id AND s.staff_role=m.staff_role
     AND s.staff_status='active' AND t.store_status='active'
 """
                                 + clause,
@@ -87,6 +88,10 @@ JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
     }
 
     Map<String, Object> issue(String app, String audience, String user) {
+        return issue(app, audience, user, db.now(), null);
+    }
+
+    private Map<String,Object> issue(String app, String audience, String user, Instant issued, Instant priorIdle) {
         var account =
                 db
                         .rows(
@@ -100,7 +105,10 @@ JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
         var actor = actor(user, audience, member);
         boolean staff = "staff".equals(audience) && actor.staff() != null;
         String token = secrets.token();
-        Instant now = db.now(), end = now.plus(Duration.ofHours(12));
+        if ("staff".equals(audience) && !staff) throw new Fault(403, "ACTION_FORBIDDEN");
+        Instant end = issued.plus(Duration.ofHours(12));
+        Instant idle = priorIdle == null ? issued.plus(Duration.ofHours(2)) : priorIdle;
+        if (!db.now().isBefore(idle) || !db.now().isBefore(end)) throw new Fault(401, "SESSION_REVOKED");
         db.write(
                 """
 INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_id,auth_version,
@@ -117,8 +125,8 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
                 staff ? actor.staff() : null,
                 staff ? member.get("staff_gen") : null,
                 staff ? member.get("store_gen") : null,
-                utc(now),
-                utc(now.plus(Duration.ofHours(2))),
+                utc(issued),
+                utc(idle),
                 utc(end));
         return map(
                 "state",
@@ -173,6 +181,7 @@ SELECT CAST(t.platform_user_id AS CHAR) uid,t.app_audience,CAST(t.staff_id AS CH
        CAST(t.store_id AS CHAR) store,t.staff_session_generation staff_gen,t.store_staff_session_generation store_gen
 FROM auth_miniapp_session t JOIN platform_user u ON u.platform_user_id=t.platform_user_id
 JOIN auth_wechat_app app ON app.appid=t.appid AND app.enabled
+JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid
 WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.account_status='active'
   AND t.auth_version=u.auth_version AND UTC_TIMESTAMP(3)<LEAST(t.idle_expires_at,t.hard_expires_at)
 """
@@ -201,6 +210,20 @@ WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UT
                     digest);
         }
         return actor(user, aud, member);
+    }
+
+    // Caller transaction holds the original session X lock through issuance and revocation.
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String,Object> switchContext(String header,String hint,String target) {
+        if (!Set.of("customer","staff").contains(target)) throw Fault.bad();
+        var actor = require(header,hint,null,Lock.SESSION);
+        if (target.equals(actor.audience())) throw new Fault(409,"STATE_CONFLICT");
+        var origin = db.one("SELECT appid,issued_at,idle_expires_at FROM auth_miniapp_session WHERE token_digest=?",
+                Secrets.digest(bearer(header)));
+        var result = issue((String) origin.get("appid"),target,actor.user(),
+                Instant.parse(origin.get("issued_at").toString()),Instant.parse(origin.get("idle_expires_at").toString()));
+        logout(header);
+        return result;
     }
 
     public Map<String, Object> currentContext(Actor actor) {
