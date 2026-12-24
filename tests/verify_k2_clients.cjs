@@ -44,6 +44,8 @@ global.k2Devices=Object.fromEntries(['staff','customer','same'].map(device=>[dev
     return typeof value==='function'?value.bind(global.uni):value
   }
 })]))
+let currentShare
+global.captureK2Share = fn => { currentShare=fn }
 global.captureK2Show = fn => { show=fn }
 
 global.captureK3Load=fn=>{load=fn}
@@ -62,7 +64,7 @@ async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
-        ? 'export const onShow=globalThis.captureK2Show;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=()=>{}' : 'export default {}'}))
+        ? 'export const onShow=globalThis.captureK2Show;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=globalThis.captureK2Share' : 'export default {}'}))
     }}]
   })
   const mod=new Module(file,module)
@@ -308,7 +310,16 @@ async function invitationPreview(){
       const m=page.manage
       await m.run(m.createInvite);assert.equal(m.error.value,'')
       const token=m.invitation.value.invite_token
+      const share=currentShare,button={from:'button',target:{id:'newpet-recruitment-share'}}
+      const publicPath='/pages/index/index'
+      page.selectStaffTab('me');page.panel.value='team'
+      assert.equal(share(button).path,publicPath+'?invite_token='+encodeURIComponent(token))
+      assert.equal(share({from:'menu'}).path,publicPath,'generic sharing must not include an invitation')
+      assert.equal(share({from:'button',target:{id:'other'}}).path,publicPath)
+      page.selectStaffTab('workbench')
+      assert.equal(share(button).path,publicPath,'stale team button must not share from another tab')
       await page.signOut()
+      assert.equal(share(button).path,publicPath)
       return token
     }
     const a=await invite(await staff('owner'))

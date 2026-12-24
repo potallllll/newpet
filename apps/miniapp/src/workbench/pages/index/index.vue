@@ -372,7 +372,7 @@
           <button :disabled="manageBusy" @click="manage.run(manage.createInvite)">邀请员工</button>
           <view v-if="invitation">
             <view>有效至 {{displayTime(invitation.staff_invitation_expires_at)}}，每份邀请限一人使用</view>
-            <button open-type="share">微信分享入职邀请</button>
+            <button id="newpet-recruitment-share" open-type="share">微信分享入职邀请</button>
             <button class="secondary" @click="copyInvite">复制邀请码</button>
           </view>
           <view v-for="row in team" :key="row.staff_id" class="row">
@@ -520,9 +520,13 @@ onLoad(options=>{const t=launchTarget(options)
   if(t?.kind==='invite')uni.reLaunch({url:'/workbench/pages/entry/index?invite_token='+encodeURIComponent(t.token)})
   if(t?.kind==='message')routeMessage={...t,workbench:true}
 })
-onShareAppMessage(()=>invitation.value
-  ? {title:'门店入职邀请',path:'/pages/index/index?invite_token='+invitation.value.invite_token}
-  : {title:'NewPet 店员端',path:'/pages/index/index'})
+// The ordinary page menu shares the public landing page. Only the dedicated
+// owner recruitment button on the active team panel may include an invite.
+onShareAppMessage(event=>event?.from==='button' && event.target?.id==='newpet-recruitment-share'
+  && phase.value==='ready' && staffTab.value==='me' && panel.value==='team'
+  && context.value?.staff_context?.role_key==='merchant_owner' && invitation.value
+  ? {title:'门店入职邀请',path:'/pages/index/index?invite_token='+encodeURIComponent(invitation.value.invite_token)}
+  : {title:'NewPet',path:'/pages/index/index'})
 function copyInvite(){if(invitation.value)uni.setClipboardData({data:invitation.value.invite_token})}
 function ownerMenu(menu:string,fn:()=>Promise<void>){panel.value=panel.value===menu?'':menu;if(panel.value)manage.run(fn)}
 async function removeEmployee(row:S['StaffDirectoryEntry']){
