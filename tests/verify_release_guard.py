@@ -98,6 +98,9 @@ def main():
         reset();save("app.json",{"pages":paths[:1]});gate(False,"workbench omitted")
         reset();save(paths[1]+".json",{"usingComponents":{}});gate(False,"workbench menu anchors omitted")
         reset();save("common/vendor.js",'const decoy='+json.dumps(base));gate(False,"unbound URL text not accepted")
+        for rogue in ["https://api.fixture.invalid/api/v1","https://stage.corpdomain.net/api/v1","https://other.company.net/api/v1","http://127.0.0.1:8080/api/v1"]:
+            reset();save("extra.js","const retiredEndpoint="+json.dumps(rogue))
+            gate(False,"secondary test/unapproved API bundled beside approved initializer");(app/"extra.js").unlink()
         reset();save("app.js","App({different:true});");assert gate(True,"new candidate hash")!=approved
         gate(False,"tampered candidate cannot reuse receipt",phase="upload",approved_receipt=receipt)
         print(count,"single-app release gate cases passed; synthetic only, no release")

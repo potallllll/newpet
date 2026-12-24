@@ -170,7 +170,23 @@ def check_release(mode, artifact, release_policy, backend_effective, phase, appr
     required(set(backend)=={"auth_environment","mock_auth_enabled","appid","api_base","source_commit"} and
              backend["auth_environment"]=="production" and backend["mock_auth_enabled"] is False
              and backend["appid"]==official and backend["api_base"]==base and backend["source_commit"]==policy["source_commit"],"effective backend differs from approved identity/base")
+    # An approved initializer is not enough if a second bundle also ships an old test endpoint.
+    from urllib.parse import urlsplit
+    deny_hosts={"api.fixture.invalid"}
+    for item in policy["known_test_api_bases"]:
+        u=urlsplit(item)
+        required(u.scheme in ("http","https") and u.hostname and not u.username and not u.password
+                 and u.path.rstrip("/")=="/api/v1" and not u.fragment and not u.query,
+                 "invalid known test API inventory")
+        deny_hosts.add(u.hostname.lower())
+    required(urlsplit(base).hostname not in deny_hosts,"approved host is also a test host")
     identity,digest,sizes=inspect_unified(artifact,base)
+    for f in artifact.rglob("*.js"):
+        data=f.read_bytes().lower()
+        required(not any(host.encode("ascii") in data for host in deny_hosts),"test host compiled into native application")
+        for h in re.findall(rb"https?://([a-z0-9.-]+)(?::[0-9]+)?/api/v1",data):
+            required(h==urlsplit(base).hostname.encode("ascii"),
+                     "secondary API origin in native application")
     required(identity==official,"compiled AppID differs from approved identity")
     result={"artifact_tree_sha256":digest,"policy_sha256":sha256(release_policy.read_bytes()).hexdigest(),
             "effective_sha256":sha256(backend_effective.read_bytes()).hexdigest(),"raw_bytes":sizes,"receipt_version":1,"source_commit":policy["source_commit"]}

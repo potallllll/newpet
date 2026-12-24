@@ -25,7 +25,7 @@
 2. 在仓库根执行 `npm ci`；不要沿用旧双工程的 dist 或 node_modules。运行 `npm run build:miniapp` 生成契约类型，使用 vue-tsc 对 TS 与 Vue 源文件严格类型检查，编译微信原生程序并检查入口／组件图。旧命令 `build:miniapps` 是兼容别名，只执行这一个工程。未注入身份时是占位构建。
 3. 在 `backend` 下运行 `mvn -B --no-transfer-progress clean verify`。Maven 所用 JDK 须为 21；确认最终 BUILD SUCCESS 并核对测试计数。默认单元测试不代表真实微信或云机验收。
 4. 合成复现包（在根目录、输出必须不存在且在仓库之外）：`python -B scripts/miniapp_test_pair.py build --synthetic --directory ../newpet-unified-test`。历史脚本名沿用，内容是单个 `miniapp/` 和 `unified.json`，不再配对两个 AppID。该工具只导出干净提交，使用已缓存的锁依赖和隔离环境构建，无缓存则失败而不静默替代。再执行 `python -B scripts/miniapp_test_pair.py verify --synthetic --directory ../newpet-unified-test --sha256 <上一步的manifest_sha256>`。合成包使用测试用 AppID 和保留域名，**不可用作真机联调或正式上传**。
-5. 真实隔离构建需要测试方从官方控制台独立确认测试 AppID、合法 HTTPS 域名，环境提供同一 `NEWPET_TEST_APPID` 及 `VITE_NEWPET_API_BASE`。外部受保护 target.json 精确包含 `auth_environment: integration, mock_auth_enabled: false, appid, api_base`。上一步的 `--synthetic` 改为 `--target <外部文件>`。绝不把 AppSecret 注入 Vite、提交到 Git，或发送到聊天。
+5. 真实隔离构建需要测试方从官方控制台独立确认测试 AppID、合法 HTTPS 域名，环境提供同一 `NEWPET_TEST_APPID` 及 `VITE_NEWPET_API_BASE`。受控环境输入模板在 `infra/integration/`（API 和 Worker 分开，空值不会通过）。外部受保护 target.json 精确包含 `auth_environment: integration, mock_auth_enabled: false, appid, api_base`。上一步的 `--synthetic` 改为 `--target <外部文件>`。绝不把 AppSecret 注入 Vite、提交到 Git，或发送到聊天。
 
 ## 3. 微信开发者工具导入（单一入口）
 
@@ -57,6 +57,6 @@
 
 外部策略模板：`infra/wechat/unified-release-policy.example.json`；独立后端输入：`infra/wechat/unified-effective.example.json`。两者**不可互相复制为“生效证据”**。策略登记批准源提交、正式 AppID、合法 API、全部测试身份及测试域名和独立签收公钥文件的 SHA-256。空模板不能通过。口令、私钥均不进入仓库。真实签收清单见 `docs/execution/templates/unified-release-signoff.csv`。
 
-从审查提交构建一个未签名候选：`python -B scripts/build_unified_candidate.py --commit <完整40位SHA> --policy <外部policy.json> --out <不存在的外部目录>`。独立复核使用 `python -B scripts/check_miniapp_release.py --mode release --phase build --artifact <miniapp目录> --release-policy <policy> --backend-effective <effective>`，保存该步 JSON 原始字节。**这不是批准。** 独立受权签收方核对内容后用受控签名流程出具原文件的 detached SHA-256 签名。上传前离线重验才使用 `--phase upload --approved-receipt <原JSON> --receipt-signature <独立签名> --trusted-signoff-key <批准公钥PEM>`。该命令只验签和核包，不上传、不触发微信审核。无签名、密钥指纹不一致、冒用测试身份、虚假后端、域名不符、工件被改或缺失均应 HOLD。旧双产物／旧签收表是历史记录而非新版本授权。
+从审查提交构建一个未签名候选：`python -B scripts/build_unified_candidate.py --commit <完整40位SHA> --policy <外部policy.json> --out <不存在的外部目录>`。独立复核使用 `python -B scripts/check_miniapp_release.py --mode release --phase build --artifact <miniapp目录> --release-policy <policy> --backend-effective <effective>`，保存该步 JSON 原始字节。**这不是批准。** 独立受权签收方核对内容后用受控签名流程出具原文件的 detached SHA-256 签名。上传前离线重验才使用 `--phase upload --approved-receipt <原JSON> --receipt-signature <独立签名> --trusted-signoff-key <批准公钥PEM>`。该命令只验签和核包，不上传、不触发微信审核。无签名、密钥指纹不一致、冒用测试身份、虚假后端、域名不符、工件被改或缺失均应 HOLD。正式工程即使主请求入口正确，任一 JS 里夹带已知测试主机或第二个 API 地址也必须拒绝；已配置构建不保留本地回环回退地址。旧双产物／旧签收表是历史记录而非新版本授权。
 
 **边界：** 仓库原有关停的充值／券／AI／照片等能力不靠此次改造打开。某项在隔离合成设置下能走通，不代表生产业务、真实微信账号／手机、域名、设备或平台后台已获签收。

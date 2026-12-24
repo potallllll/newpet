@@ -104,7 +104,8 @@ export function miniapp(audience: Audience) {
     const started=generation, rev=sessionRevision, epoch=contextEpoch
     if(switching && path!=='/auth/session/switch')throw new Error('正在切换身份，请稍候。')
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
-    const base = endpoint || (dev ? 'http://127.0.0.1:8080/api/v1' : '')
+    // A configured test/production build folds the local fallback out of emitted JS entirely.
+    const base = endpoint || (dev && !import.meta.env.VITE_NEWPET_API_BASE ? 'http://127.0.0.1:8080/api/v1' : '')
     if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base)))
       throw new Error('请配置本环境的 API 地址。')
     const header: Record<string,string> = { 'X-Miniapp-Client': audience }
