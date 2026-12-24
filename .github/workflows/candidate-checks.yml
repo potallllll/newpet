@@ -22,6 +22,7 @@ on:
       - 'tests/test_server_test_bundle.py'
       - 'tests/verify_app_02_recovery_page.cjs'
       - 'tests/verify_m4_1_service_photos.cjs'
+      - 'tests/verify_customer_native_styles.cjs'
       - 'tests/verify_m53_offline_entries.py'
       - 'tests/verify_m53_pair_build.cjs'
       - 'tests/verify_release_guard.py'
@@ -124,6 +125,9 @@ jobs:
         run: |
           npm run generate:api
           npm run build --workspace @newpet/miniapp
+
+      - name: Verify original customer page styles and the isolated primary navigation in the native output
+        run: node tests/verify_customer_native_styles.cjs
 
       - name: Exercise synthetic customer photo viewing
         run: node tests/verify_m4_1_service_photos.cjs

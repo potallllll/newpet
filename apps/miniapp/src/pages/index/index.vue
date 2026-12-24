@@ -776,8 +776,9 @@ onHide(suspendResult)
 onUnload(()=>{suspendResult();api.detach()})
 onShow(resumeVisible)
 </script>
-<style src="../../../../shared/k2.css"></style>
 <style>
+/* The mp-weixin page must emit one stylesheet: keep the legacy base and navigation together. */
+@import "../../../../shared/k2.css";
 /* Page-local namespace keeps these navigation styles isolated without changing native child component IDs. */
 .newpet-customer-surface{padding-bottom:calc(126rpx + env(safe-area-inset-bottom))}
 .newpet-customer-surface .customer-nav{position:fixed;z-index:8;left:0;right:0;bottom:0;padding:6rpx 12rpx calc(6rpx + env(safe-area-inset-bottom));display:flex;gap:8rpx;background:#fff;border-top:1rpx solid #e4dbd3}
