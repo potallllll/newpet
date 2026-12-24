@@ -784,4 +784,8 @@ onShow(resumeVisible)
 .newpet-customer-surface .customer-nav{position:fixed;z-index:8;left:0;right:0;bottom:0;padding:6rpx 12rpx calc(6rpx + env(safe-area-inset-bottom));display:flex;gap:8rpx;background:#fff;border-top:1rpx solid #e4dbd3}
 .newpet-customer-surface .customer-nav-button{flex:1;min-height:88rpx;background:#fff;color:#5b4b41;font-size:29rpx;margin:0}
 .newpet-customer-surface .customer-nav-button.selected{font-weight:700;color:#8a431b;background:#f9eee5}
+/* Keep the nav's specific rule inside its page namespace, including at 320px. */
+@media (max-width: 374.99px) {
+  .newpet-customer-surface .customer-nav-button { min-height: 44px; min-width: 44px; }
+}
 </style>

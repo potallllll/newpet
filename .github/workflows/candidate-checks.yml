@@ -23,6 +23,7 @@ on:
       - 'tests/verify_app_02_recovery_page.cjs'
       - 'tests/verify_m4_1_service_photos.cjs'
       - 'tests/verify_customer_native_styles.cjs'
+      - 'tests/verify_narrow_touch_targets.cjs'
       - 'tests/verify_m53_offline_entries.py'
       - 'tests/verify_m53_pair_build.cjs'
       - 'tests/verify_release_guard.py'
@@ -128,6 +129,9 @@ jobs:
 
       - name: Verify original customer and workbench styles and navigation in the native output
         run: node tests/verify_customer_native_styles.cjs
+
+      - name: Verify the narrow-screen logical touch floor in all native surfaces
+        run: node tests/verify_narrow_touch_targets.cjs
 
       - name: Exercise synthetic customer photo viewing
         run: node tests/verify_m4_1_service_photos.cjs
