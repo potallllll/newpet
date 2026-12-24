@@ -1,5 +1,7 @@
 # K0～K1 单仓本地开发
 
+> 历史基线记录：本文描述旧双应用时期的操作与证据，不作为当前单 AppID 构建、配置、验收或微信提审指令。当前以[统一小程序运行与发布手册](unified-app-runbook.md)为准；旧制品仅供追溯。
+
 需求基线为 `86942bf8fb665475e279b50db7d7e8d17d5cfa3d`，开工分支为 `codex/a1-core-init`。本批授权覆盖本地骨架和合成数据。真实微信 AppID、联调环境、部署与交付负责人继续按 DEC-EXEC-01／02 登记。 [冻结记录](../13-v1-document-freeze.md) · [开工计划](../12-a1-core-monorepo-kickoff.md)
 
 ## 环境与启动

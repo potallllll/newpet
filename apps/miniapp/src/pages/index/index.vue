@@ -268,7 +268,8 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约'},{key:'home',label:'首页'},{key:'me',label:'我的'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-function selectTab(tab:CustomerTab){activeTab.value=tab}
+let waitingForInbox=false
+function selectTab(tab:CustomerTab){activeTab.value=tab;if(tab!=='me')waitingForInbox=false}
 const api=miniapp('customer')
 const {context,phase,message}=api
 const openHours=ref<S['BusinessHours']|null>(null),showHours=ref(false)
@@ -293,7 +294,7 @@ const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/cust
   readableOrderRow,r=>r.order_id,'订单')
 const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
-async function openInbox(){selectTab('me');if(phase.value==='ready')await inbox.list()}
+async function openInbox(){selectTab('me');waitingForInbox=phase.value!=='ready';if(!waitingForInbox)await inbox.list()}
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
 const shopRecommendations=ref<S['ProductPublic'][] >([])
@@ -375,7 +376,7 @@ async function resumeWorkbench(){
   }else if(messageTarget && !messageTarget.workbench){
     const t=messageTarget;messageTarget=null
     if(t.store&&t.store!==currentStore()||!await inbox.openReference(t.id))error.value='消息已失效或不可访问，请在消息列表核对。'
-  }
+  }else if(waitingForInbox && activeTab.value==='me'){waitingForInbox=false;await inbox.list()}
 }
 function onboarding(token=''){uni.reLaunch({url:'/workbench/pages/entry/index'+(token?'?invite_token='+encodeURIComponent(token):'')})}
 async function enterWorkbench(){

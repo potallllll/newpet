@@ -22,7 +22,7 @@
 
 - 首批打通同一套业务事实上的顾客小程序和店员小程序。主路径为微信认证与当前角色识别，顾客预约和门店确认或改期，服务开单与状态推进，逐宠寄养及分批结算，商品需求和库存，原单记账、免单、退款，顾客回看。钱包、选券、必要站内通知按原需求联动。OpenAPI 用 x-iteration 标记 A1_CORE 首轮主链、A2_ENABLER 支撑和 A_DEPENDENT 有依赖能力。三层划分是联调顺序提议。
 - 契约同时登记支撑路径，例如老板设置、员工入职与失效、商品入库、券赠送、邀请码、媒体与 AI 报告。核心路径先验收。微信、媒体、AI、凭证和其他有条件路径按 §10 开放。阶段 05 平台 Web、跨店顾客风险审核、消费争议、积分总仓、上门喂养及广告配置按各正式批次接入。
-- 单仓从仓库根目录统一使用 `apps/miniapp/`（顾客主包、workbench 分包）、`apps/platform-web/`（平台 Web）、`backend/`（Spring Boot）、`contracts/`（OpenAPI 与契约矩阵）和 `docs/`（正式文档）。两端和后端共用 `contracts/openapi.batch-a.json`。`YOUR_CUSTOMER_APPID` 为开发配置占位，真实微信联调用有效测试 AppID，上线各端使用对应正式 AppID。
+- 单仓从仓库根目录统一使用 `apps/miniapp/`（顾客主包、workbench 分包）、`apps/platform-web/`（平台 Web）、`backend/`（Spring Boot）、`contracts/`（OpenAPI 与契约矩阵）和 `docs/`（正式文档）。顾客与经营上下文和后端共用 `contracts/openapi.batch-a.json`。`YOUR_UNIFIED_APPID` 是本地开发占位；真实微信联调使用核实的测试身份。生产环境只使用一个经独立核验的正式 AppID，与后端受保护配置和单份构建一致。
 - 本文件说明业务及鉴权。[授权矩阵](../contracts/authorization-matrix.csv) 给出逐端点角色、对象、版本和权限。[字段追踪](../contracts/field-trace.csv) 给出 DTO 的逻辑字段及物理映射，[参数追踪](../contracts/parameter-trace.csv) 单列 HTTP Header 与查询参数。[验收矩阵](08-acceptance-matrix.md) 列出服务端联测用例，[验证记录](08-contract-verification.md) 保存已执行的静态检查。OpenAPI `security` 描述凭证形式，`x-access` 描述服务端业务权限。
 - 本稿采用 GitHub 已同步的 R09-01。物理层沿用已通过 MySQL 8.0 与 8.4 空库探针的 V001。API 视图、工程字段、未决映射与现有列的差异见 §9。 [正式状态](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/REQUIREMENTS-STATUS.md) · [字段注册表](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/FIELD-REGISTRY.md)
 
