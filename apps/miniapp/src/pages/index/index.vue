@@ -1,9 +1,9 @@
 <template>
-  <view v-if="resumeGate" class="screen">
+  <view v-if="resumeGate" class="screen newpet-customer-surface">
     <text>{{resumeGate==='checking'?'正在核验当前身份…':'暂时无法核实身份，草稿尚未提交。'}}</text>
     <button v-if="resumeGate==='retry'" @click="resumeVisible">重新核验</button>
   </view>
-  <view v-show="!resumeGate" class="screen">
+  <view v-show="!resumeGate" class="screen newpet-customer-surface">
     <view class="card">
       <view class="heading">预约门店</view>
       <button v-if="activeTab==='home'" size="mini" class="secondary" @click="openInbox">消息</button>
@@ -234,7 +234,7 @@
     </template>
     <text class="notice" v-if="error">{{ error }}</text>
     <view class="customer-nav" aria-label="顾客端一级导航">
-      <button v-for="nav in customerTabs" :key="nav.key" :class="{selected:activeTab===nav.key}" :aria-label="nav.label" @click="selectTab(nav.key)">{{nav.label}}</button>
+      <button v-for="nav in customerTabs" :key="nav.key" class="customer-nav-button" :class="{selected:activeTab===nav.key}" :aria-label="nav.label" @click="selectTab(nav.key)">{{nav.label}}</button>
     </view>
   </view>
 </template>
@@ -777,9 +777,10 @@ onUnload(()=>{suspendResult();api.detach()})
 onShow(resumeVisible)
 </script>
 <style src="../../../../shared/k2.css"></style>
-<style scoped>
-.screen{padding-bottom:calc(126rpx + env(safe-area-inset-bottom))}
-.customer-nav{position:fixed;z-index:8;left:0;right:0;bottom:0;padding:6rpx 12rpx calc(6rpx + env(safe-area-inset-bottom));display:flex;gap:8rpx;background:#fff;border-top:1rpx solid #e4dbd3}
-.customer-nav button{flex:1;min-height:88rpx;background:#fff;color:#5b4b41;font-size:29rpx;margin:0}
-.customer-nav button.selected{font-weight:700;color:#8a431b;background:#f9eee5}
+<style>
+/* Page-local namespace keeps these navigation styles isolated without changing native child component IDs. */
+.newpet-customer-surface{padding-bottom:calc(126rpx + env(safe-area-inset-bottom))}
+.newpet-customer-surface .customer-nav{position:fixed;z-index:8;left:0;right:0;bottom:0;padding:6rpx 12rpx calc(6rpx + env(safe-area-inset-bottom));display:flex;gap:8rpx;background:#fff;border-top:1rpx solid #e4dbd3}
+.newpet-customer-surface .customer-nav-button{flex:1;min-height:88rpx;background:#fff;color:#5b4b41;font-size:29rpx;margin:0}
+.newpet-customer-surface .customer-nav-button.selected{font-weight:700;color:#8a431b;background:#f9eee5}
 </style>
