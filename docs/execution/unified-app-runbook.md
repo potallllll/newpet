@@ -39,7 +39,7 @@
 
 - 先 `python -B tests/verify_contract.py --standards --v001 backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql`、`python -B tests/verify_release_guard.py`。后者的临时签名密钥／合成策略只存在于测试目录，正例不是正式批准。
 - 使用默认的 Docker Compose 测试路径时：`python -B -u tests/verify_single_appid.py`。测试新建随机的本地 Compose 项目、MySQL/Redis/JVM，执行完仅清理本测试创建的资源。不传线上地址、不用现有账号。完整清单及顺序见 `.github/workflows/ci.yml`。原 K2/K3/K4、M2.1、M2.2-A/B、库存、商品、钱包、优惠券、结算、退款、业绩及寄养用例均保留。
-- 若 Windows 上 Docker 不可用，可明确提供 **本机测试二进制路径**：`NEWPET_NATIVE_MYSQL_BIN`（8.0 mysqld 所在 bin）、`NEWPET_NATIVE_MYSQL_CLIENT`（mysql，旁边有 mysqldump）、`NEWPET_NATIVE_REDIS_SERVER`（Redis 7 可执行文件，旁边有 redis-cli）；JDK 21 放到 PATH。测试创建自己的临时 datadir、回环端口及随机测试密码，核对目录和认证，不接入运行中的服务。不要在云机上运行本节。
+- 若 Windows 上 Docker 不可用，先在隔离 Python 3.12 中执行 `python -m pip install -r tests/requirements-native.txt`（官方 MySQL Connector/Python，仅测试使用），再明确提供 **本机测试二进制路径**：`NEWPET_NATIVE_MYSQL_BIN`（8.0 mysqld 所在 bin）、`NEWPET_NATIVE_MYSQL_CLIENT`（mysql，旁边有 mysqldump）、`NEWPET_NATIVE_REDIS_SERVER`（Redis 7 可执行文件，旁边有 redis-cli）；JDK 21 放到 PATH。测试创建自己的临时 datadir、回环端口及随机测试密码，核对目录和认证，不接入运行中的服务。不要在云机上运行本节。
 - `verify_m4_2_wechat_identity_entry.py --help` 是带本机独立 MySQL/Redis 的真实 Spring HTTP 身份核验，用内存假上游测试微信成功与拒绝，不调用真实微信。真实微信凭证确认／手机授权与第三方设备另测。
 - 新旧数据核验：V003 双应用合成账号、任职、原订单、钱包本金／赠送／流水及审计快照 → 单独备份 → V004 → 逐项比对 → 在另一测试库恢复原快照。空库另行跑 V001 到 V004。并发重复切换最多成功一次，替换前 token 不可重放。冷启动默认顾客；晚到的工作台响应被丢弃。原单已提交但响应丢失后切换身份，重试应使用原 key 并读取原记录。
 

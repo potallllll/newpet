@@ -17,4 +17,6 @@
 |跨店人员、停业门店|用有效的另一店账号访问对手店对象、跨店消息链接、切换后迟到响应|返回原安全页、同型拒绝；不可把店 B 带入店 A 或泄露资料；读不等于异常已处理|
 |平台管理员|核对 `apps/platform-web` 与平台权限定位，不把小程序切换当作平台登录|未实现的平台 UI 单列，后台独立凭据，禁止使用门店 token 访问平台操作|
 
+Windows 本机模式先在隔离 Python 3.12 环境安装 `pip install -r tests/requirements-native.txt -r tests/requirements-contract.txt`。测试读取器以官方 MySQL Connector/Python 原始结果逐组核实 SQL（不从 Windows mysql.exe 空 stdout 推测成功）。然后执行 `python -B tests/verify_native_sql_transport.py`：四路并发读常量、单次写入后读取 Unicode、空结果与重复键拒绝。所有操作都在新建临时库，不给失败写请求盲目重试。
+
 每个场景至少记录：候选 SHA、工具版本、测试身份别名、初始对象、点击/请求、预期、实际响应与 request_id、数据库前后行数及原单金额、异常后重试结果。生成／篡改真实业务、操作现有云端库、要求提交 AppSecret、上传审核或正式发布均不属于本次测试授权。
