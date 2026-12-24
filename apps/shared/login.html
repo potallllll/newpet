@@ -3,7 +3,8 @@
     <button v-if="phase==='login'" @click="$emit('login')">微信登录</button>
     <button v-if="phase==='phone'" open-type="getPhoneNumber" @getphonenumber="$emit('phone', $event.detail.code)">验证手机号</button>
     <view v-if="phase==='rebind'">
-      <text>该手机号已绑定其他微信。换绑须单独确认，也可重新验证其他手机号。</text>
+      <view class="heading">手机号异常</view>
+      <text>该手机号已绑定其他微信，是否换绑？也可选择其他手机号重新认证。</text>
       <button @click="$emit('login')">更换手机号</button>
     </view>
   <button v-if="phase==='rebind'" @click="$emit('rebind')">确认换绑</button>
