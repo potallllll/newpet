@@ -20,6 +20,7 @@ global.uni = {
   removeStorageSync: key => storage.delete(key),
   login: async () => ({code: audience === 'customer' ? 'local-customer' : 'local-owner'}),
   showToast: () => {},
+  reLaunch: async ({url})=>{global.lastFixtureRoute=url},
   async request({url,method,data,header}) {
     const route = new URL(url)
     assert.equal(route.origin, endpoint.origin)
@@ -32,23 +33,38 @@ global.uni = {
       'Content-Type':response.headers.get('content-type'),'x-request-id':response.headers.get('x-request-id')}}
   }
 }
+// Business scenarios use two people on separate simulated devices. Keep their *other-mode*
+// slots distinct too; switching one person's app must not log a different person's device out.
+global.k2Devices=Object.fromEntries(['staff','customer','same'].map(device=>[device,new Proxy({},{
+  get(_,prop){const value=global.uni[prop]
+    if(['getStorageSync','setStorageSync','removeStorageSync'].includes(prop))return (key,...args)=>{
+      if(device!=='same' && key==='newpet:'+(device==='staff'?'customer':'staff')+':token')key='fixture:'+device+':'+key
+      return value.call(global.uni,key,...args)
+    }
+    return typeof value==='function'?value.bind(global.uni):value
+  }
+})]))
+let currentShare
+global.captureK2Share = fn => { currentShare=fn }
 global.captureK2Show = fn => { show=fn }
 
 global.captureK3Load=fn=>{load=fn}
 
-async function loadPageFile(role,name='index.vue') {
-  const file=path.join(root,'apps',role+'-miniapp','src','pages','index',name)
+async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':'customer') {
+  const file=['../../components/MessageCenter.vue','../../components/K2Login.vue'].includes(name)
+    ?path.join(root,'apps/miniapp/src/components',path.basename(name))
+    :path.join(root,'apps','miniapp','src',role==='customer'?'':'workbench','pages',role==='entry'?'entry':'index',name)
   const {descriptor}=parse(fs.readFileSync(file,'utf8'),{filename:file})
   const source=compileScript(descriptor,{id:role}).content
   const compiled=await build({
     stdin:{contents:source,sourcefile:file,loader:'ts',resolveDir:path.dirname(file)},absWorkingDir:root,
-    define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(endpoint.href.replace(/\/$/,''))},
+    define:{uni:'globalThis.k2Devices.'+device,'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(endpoint.href.replace(/\/$/,''))},
     bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     plugins:[{name:'wechat-page-harness', setup(ctx){
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},obj=>({contents:obj.path==='lifecycle'
-        ? 'export const onShow=globalThis.captureK2Show;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=()=>{}' : 'export default {}'}))
+        ? 'export const onShow=globalThis.captureK2Show;export const onHide=()=>{};export const onUnload=()=>{};export const onLoad=globalThis.captureK3Load;export const onShareAppMessage=globalThis.captureK2Share' : 'export default {}'}))
     }}]
   })
   const mod=new Module(file,module)
@@ -57,13 +73,29 @@ async function loadPageFile(role,name='index.vue') {
   return mod.exports.default
 }
 
-async function mount(role,options={}) {
+// Shared route driver for every business fixture: a real customer exchange followed by
+// member-checked rotation. It never creates a staff token or changes a response.
+async function signInWorkbench(view,device='staff'){
+  audience='staff'
+  const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
+  await rootPage.api.login()
+  if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
+  await rootPage.enterWorkbench()
+  if(!storage.has('newpet:staff:token'))throw Error('Unable to enter workbench')
+  if(view.refresh)await view.refresh();else await view.api.boot()
+}
+async function mount(role,options={},device=role==='staff'?'staff':'customer') {
   load=undefined;audience=role
-  const component=await loadPageFile(role)
+  const component=await loadPageFile(role,'index.vue',device)
   const page=component.setup({},{expose(){}})
   if(load)load(options)
   const onShow=show
   await onShow()
+  if(role==='staff'){
+    // Existing business regressions use two fixture people/devices. Log the workbench
+    // person in through the real customer root and rotate; never mint or substitute a token.
+    page.login=()=>signInWorkbench(page,device)
+  }
   return {page,onShow}
 }
 
@@ -88,7 +120,7 @@ async function mountComponent(role,name,props){
 async function nativeLoginRecovery(){
   const original=global.uni,initial=new Map(storage),failures=[]
   try{
-    for(const role of ['customer','staff']){
+    for(const role of ['customer','entry']){
       storage.clear()
       const check=(ok,reason)=>{if(!ok)failures.push(role+': '+reason)}
       const context={platform_user_id:'91',entry_mode:'customer',staff_context:null}
@@ -263,24 +295,38 @@ async function invitationPreview(){
   try{
     async function staff(code){
       global.uni.login=async()=>({code:'local-'+code})
-      const page=(await mount('staff')).page
-      await page.login()
-      if(page.phase.value==='phone')await page.phone('local-'+code+'-phone')
-      assert.equal(page.phase.value,'ready')
-      return page
+      storage.clear()
+      const e=(await mount('entry',{},'staff')).page
+      await e.login()
+      if(e.phase.value==='phone')await e.phone('local-'+code+'-phone')
+      assert.equal(e.phase.value,'ready')
+      if(e.context.value.staff_context){
+        await e.api.rotate('staff')
+        return (await mount('staff')).page
+      }
+      return {manage:e.team,context:e.context,signOut:async()=>{await e.api.logout();e.team.reset()},entry:e}
     }
     async function invite(page){
       const m=page.manage
       await m.run(m.createInvite);assert.equal(m.error.value,'')
       const token=m.invitation.value.invite_token
+      const share=currentShare,button={from:'button',target:{id:'newpet-recruitment-share'}}
+      const publicPath='/pages/index/index'
+      page.selectStaffTab('me');page.panel.value='team'
+      assert.equal(share(button).path,publicPath+'?invite_token='+encodeURIComponent(token))
+      assert.equal(share({from:'menu'}).path,publicPath,'generic sharing must not include an invitation')
+      assert.equal(share({from:'button',target:{id:'other'}}).path,publicPath)
+      page.selectStaffTab('workbench')
+      assert.equal(share(button).path,publicPath,'stale team button must not share from another tab')
       await page.signOut()
+      assert.equal(share(button).path,publicPath)
       return token
     }
     const a=await invite(await staff('owner'))
     const founder=await staff('founder')
     founder.manage.storeName.value='第二家测试门店';founder.manage.storeAddress.value='合成地址'
     await founder.manage.run(founder.manage.register);assert.equal(founder.manage.error.value,'')
-    const b=await invite(founder)
+    await founder.entry.api.rotate('staff');const b=await invite((await mount('staff')).page)
     const joiner=await staff('join'),m=joiner.manage
     m.inviteToken.value=a;await m.run(m.readInvite);assert.ok(m.preview.value)
     m.inviteName.value='测试店员';m.inviteToken.value=b
@@ -300,13 +346,13 @@ async function invitationPreview(){
     await m.run(m.readInvite);assert.equal(m.preview.value.store_name,'第二家测试门店')
     m.inviteName.value='测试店员';await m.run(m.join)
     assert.equal(count(),before+1);assert.equal(m.error.value,'')
-    assert.equal(joiner.context.value.staff_context.staff_display_name,'测试店员')
+    await joiner.entry.api.rotate('staff');const joined=(await mount('staff')).page;assert.equal(joined.context.value.staff_context.staff_display_name,'测试店员')
     const drafts=['storeName','storeAddress','customerName','phone','wechat','petName','petBreed','arrivalDay','arrivalTime','closedDay','closedEndDay']
     for(const field of drafts)m[field].value='synthetic-'+field
-    await joiner.signOut()
+    await joined.signOut();joiner.entry.team.reset()
     for(const field of drafts)assert.equal(m[field].value,'',field+' must be cleared on logout')
     console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
   }finally{global.uni.login=login;global.uni.request=send}
 }
-module.exports={mount,mountComponent,storage,calls}
+module.exports={mount,mountComponent,storage,calls,signInWorkbench}
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})

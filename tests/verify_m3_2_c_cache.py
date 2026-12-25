@@ -22,22 +22,39 @@ def scenario(base,sql):
         return subprocess.run(["docker",*argv],check=True,capture_output=True,text=True,timeout=20).stdout.strip()
     # Nail the boundary to THIS harness's random project and one specific running service.
     # Never act on the host cache, a name supplied by a request, or another checkout's container.
-    mysql=sql("SELECT @@hostname")
-    assert re.fullmatch("[a-f0-9]{12,64}",mysql)
-    assert docker("inspect","-f",'{{index .Config.Labels "com.docker.compose.service"}}',mysql)=="mysql"
-    project=docker("inspect","-f",'{{index .Config.Labels "com.docker.compose.project"}}',mysql)
-    assert re.fullmatch(r"newpet-k2-[a-f0-9]{12}",project)
-    redis=docker("ps","--no-trunc","-q","--filter","label=com.docker.compose.project="+project,
-                 "--filter","label=com.docker.compose.service=redis")
-    assert re.fullmatch("[a-f0-9]{64}",redis)
-    assert docker("exec",redis,"redis-cli","FLUSHDB")=="OK" and state()==before
+    native=getattr(sql,"native",None)
+    if native is not None:
+        import os
+        from pathlib import Path
+        assert Path(sql("SELECT @@datadir",admin=True)).resolve()==(native.dir/"isolated-mysql")
+        def owned_redis(*args):
+            assert native.processes[1].poll() is None
+            cmd=[str(native.redis.with_name("redis-cli"+native.ext)),"-h","127.0.0.1","-p",str(native.redis_port),*args]
+            return subprocess.check_output(cmd,env={**os.environ,"REDISCLI_AUTH":native.redis_secret},text=True,timeout=20).strip()
+        assert owned_redis("PING")=="PONG"
+        flush=lambda:owned_redis("FLUSHDB")
+        pause=lambda:owned_redis("CLIENT","PAUSE","15000","ALL")
+        resume=lambda:owned_redis("CLIENT","UNPAUSE")
+    else:
+        mysql=sql("SELECT @@hostname")
+        assert re.fullmatch("[a-f0-9]{12,64}",mysql)
+        assert docker("inspect","-f",'{{index .Config.Labels "com.docker.compose.service"}}',mysql)=="mysql"
+        project=docker("inspect","-f",'{{index .Config.Labels "com.docker.compose.project"}}',mysql)
+        assert re.fullmatch(r"newpet-k2-[a-f0-9]{12}",project)
+        redis=docker("ps","--no-trunc","-q","--filter","label=com.docker.compose.project="+project,
+                     "--filter","label=com.docker.compose.service=redis")
+        assert re.fullmatch("[a-f0-9]{64}",redis)
+        flush=lambda:docker("exec",redis,"redis-cli","FLUSHDB")
+        pause=lambda:docker("pause",redis)
+        resume=lambda:docker("unpause",redis)
+    assert flush()=="OK" and state()==before
     assert s.write("lockSettlementCoupon",path+"/coupon-lock","cache-lock",args,method="PUT")==receipt
-    docker("pause",redis)
+    pause()
     try:
         assert s.write("lockSettlementCoupon",path+"/coupon-lock","cache-lock",args,method="PUT")==receipt
         assert state()==before
         assert sql("SELECT COUNT(*) FROM coupon_redemption")=="0" and s.funds(order_id(x))==(0,0)
-    finally:docker("unpause",redis)
+    finally:resume()
     assert s.write("releaseSettlementCoupon",path+"/release-coupon-lock","cache-release",{
         "order_amount_version":receipt["settlement"]["order_amount_version"],"coupon_lock_token":receipt["coupon_lock_token"]})["final_receivable_amount"]=="10.00"
     print("PASS: isolated Redis FLUSHDB and unreachable cache, identical database lock/token/deadline, no financial changes.")

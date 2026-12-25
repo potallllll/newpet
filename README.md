@@ -1,5 +1,8 @@
 # NewPet 正式需求
 
+**当前小程序入口：** `apps/miniapp` 是唯一微信工程，顾客为主包，门店工作台为分包；平台 Web 仍独立。开发与复验见[单 AppID 部署及测试手册](docs/execution/unified-app-runbook.md)。双端业务指两个权限上下文，不是两个 AppID 或两份上传包。
+
+
 面向社区型、小型宠物店的免费多商户 SaaS 经营管理平台。
 
 `potallllll/newpet` 的 `main` 是本项目 V1.0 现行正式需求的阅读入口。当前开发阶段、冻结状态和准入条件以状态页为准。

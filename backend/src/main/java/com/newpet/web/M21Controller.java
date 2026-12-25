@@ -136,7 +136,7 @@ class M21Controller {
         var actor =
                 sessions.require(
                         authorization(), audience(), null, changing ? Lock.USER : Lock.NONE);
-        if (!"staff".equals(actor.audience())) throw new Fault(403, "APP_AUDIENCE_MISMATCH");
+        // Enrollment is an authenticated identity operation, never a grant to operate a store.
         traffic.limit("staff-entry", actor.user(), 30, 60, false);
         return actor;
     }

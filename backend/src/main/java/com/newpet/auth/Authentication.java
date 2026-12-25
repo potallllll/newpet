@@ -40,6 +40,7 @@ public class Authentication {
     }
 
     public Map<String, Object> exchange(String audience, String code, String ip) {
+        if (!"customer".equals(audience)) throw new Fault(403, "APP_AUDIENCE_MISMATCH");
         String app = wx.app(audience);
         traffic.limit("login-ip", ip, 30, 60, true);
         traffic.limit("login-app", app, 300, 60, true);
@@ -86,10 +87,10 @@ public class Authentication {
     private byte[] appNamespace(String app, String aud) {
         var rows =
                 db.rows(
-                        "SELECT open_platform_namespace ns FROM auth_wechat_app WHERE appid=? AND"
-                                + " app_audience=? AND enabled FOR UPDATE",
-                        app,
-                        aud);
+                        "SELECT app.open_platform_namespace ns FROM auth_wechat_app app"
+                                + " JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid"
+                                + " WHERE app.appid=? AND app.enabled FOR UPDATE",
+                        app);
         if (rows.isEmpty()) throw Fault.unavailable();
         byte[] ns = (byte[]) rows.getFirst().get("ns");
         if (wx.local() && !Arrays.equals(ns, "newpet-k1-local".getBytes(StandardCharsets.UTF_8)))
@@ -206,8 +207,8 @@ VALUES(?,?,?,?,?,?,?,'v1',?,?,?)
         var rows =
                 db.rows(
                         """
-SELECT ch.wechat_challenge_id id,ch.appid,app.app_audience audience,ch.expires_at,ch.sealed_context
-FROM auth_wechat_challenge ch JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled
+SELECT ch.wechat_challenge_id id,ch.appid,'customer' audience,ch.expires_at,ch.sealed_context
+FROM auth_wechat_challenge ch JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid
 WHERE ch.challenge_token_digest=? AND ch.session_epoch=? AND ch.challenge_kind='phone'
 AND ch.consumed_at IS NULL AND ch.expires_at>UTC_TIMESTAMP(3)
 """
@@ -263,12 +264,10 @@ WHERE b.appid=? AND b.openid=? FOR SHARE
                     if (!linked.isEmpty()
                             && !mobile.equals(linked.getFirst().get("verified_mobile")))
                         throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
-                    db.write(
-                            """
-INSERT INTO platform_user(verified_mobile,mobile_verified_at,created_at) VALUES(?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
-ON DUPLICATE KEY UPDATE platform_user_id=platform_user_id
-""",
-                            mobile);
+                    var priorAccount = db.rows("SELECT platform_user_id FROM platform_user WHERE verified_mobile=? FOR UPDATE", mobile);
+                    if (priorAccount.isEmpty()) {
+                        db.write("INSERT INTO platform_user(verified_mobile,mobile_verified_at,created_at) VALUES(?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))",mobile);
+                    }
                     var account =
                             db.one(
                                     "SELECT platform_user_id uid,auth_version,account_status FROM"
@@ -282,6 +281,8 @@ ON DUPLICATE KEY UPDATE platform_user_id=platform_user_id
                                     "SELECT appid,openid FROM wechat_binding WHERE"
                                             + " platform_user_id=? FOR UPDATE",
                                     user);
+                    if (!priorAccount.isEmpty() && bindings.isEmpty())
+                        throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
                     boolean exact =
                             bindings.stream()
                                     .anyMatch(
@@ -307,6 +308,11 @@ AND group_state='active' FOR UPDATE
                                                     unionDigest(ns, proof.unionid()),
                                                     user)
                                             .isEmpty();
+                    // Legacy records belong to their original issuer. A phone challenge is not
+                    // evidence that another app's OpenID is this person. Never erase legacy links.
+                    boolean hasLegacy = bindings.stream().anyMatch(b -> !app.equals(b.get("appid")));
+                    if (!exact && hasLegacy && (otherHere || !verifiedGroup))
+                        throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
                     if (!exact && !bindings.isEmpty() && (otherHere || !verifiedGroup)) {
                         var rebindProof = challengeProof(proof);
                         rebindProof.put("proof_digest", secrets.tag("phone-proof", code));
@@ -362,8 +368,8 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
         var observed =
                 db.rows(
                         """
-SELECT ch.appid,app.app_audience FROM auth_wechat_challenge ch
-  JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled
+SELECT ch.appid,'customer' app_audience FROM auth_wechat_challenge ch
+  JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid
 WHERE ch.challenge_token_digest=? AND ch.challenge_kind='rebind' AND ch.consumed_at IS NULL
   AND ch.session_epoch=? AND ch.expires_at>UTC_TIMESTAMP(3)
 """,
@@ -427,23 +433,8 @@ WHERE b.platform_user_id=? ORDER BY b.appid FOR UPDATE
                                     .isEmpty()) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
                     boolean crossesApps =
                             bindings.stream().anyMatch(b -> !app.equals(b.get("appid")));
-                    if (crossesApps
-                            && (proof.unionid() == null
-                                    || bindings.stream()
-                                            .anyMatch(
-                                                    b ->
-                                                            !Arrays.equals(
-                                                                            issuer,
-                                                                            (byte[])
-                                                                                    b.get(
-                                                                                            "open_platform_namespace"))
-                                                                    || b.get("wechat_group_id")
-                                                                            == null)
-                                    || bindings.stream()
-                                                    .map(b -> b.get("wechat_group_id"))
-                                                    .distinct()
-                                                    .count()
-                                            != 1)) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
+                    // Another application binding might have arrived after the challenge.
+                    if (crossesApps) throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
                     byte[] digest =
                             proof.unionid() == null ? null : unionDigest(issuer, proof.unionid());
                     if (digest != null

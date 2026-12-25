@@ -1,0 +1,7 @@
+{
+  "auth_environment": "production",
+  "mock_auth_enabled": false,
+  "appid": "",
+  "api_base": "",
+  "source_commit": ""
+}

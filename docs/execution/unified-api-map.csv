@@ -1,0 +1,149 @@
+原接口,新接口,HTTP,路径,原上下文,新上下文,鉴权,对象边界,权限标识,条件权限,幂等,版本,状态
+exchangeWeChat,exchangeWeChat,POST,/auth/wechat/exchange,customer | staff,customer,public,仅当前可信 AppID；绑定已认证且有效才发会话,,,not_applicable,,原路由；微信应用收敛，功能保留
+verifyWeChatPhone,verifyWeChatPhone,POST,/auth/wechat/phone,customer | staff,customer,challenge,当前 app、当前挑战、一次性手机号证明；安全返回换绑状态,,,not_applicable,,原路由；微信应用收敛，功能保留
+confirmWeChatRebind,confirmWeChatRebind,POST,/auth/wechat/rebind,customer | staff,customer,challenge,已认证手机号的单次换绑挑战；无原身份访问权,,,required,,原路由；微信应用收敛，功能保留
+getSessionContext,getSessionContext,GET,/auth/session,customer | staff,customer | staff,user,当前已认证 User；当前有效经营关系重验,,,not_applicable,,原路由；微信应用收敛，功能保留
+,switchSessionContext,POST,/auth/session/switch,,customer | staff,user,当前本人会话，顾客转工作台需有效任职；原 token 在事务内撤销,,,not_applicable,,新增上下文轮换
+logoutSession,logoutSession,DELETE,/auth/session,customer | staff,customer | staff,user,仅当前 app 的本人会话,,,not_applicable,,原路由；微信应用收敛，功能保留
+previewStaffInvitation,previewStaffInvitation,POST,/staff-invitations/preview,staff,customer | staff,user,持有效邀请；仅显示邀请目标门店及本人认证号码,,,not_applicable,,原路由；微信应用收敛，功能保留
+acceptStaffInvitation,acceptStaffInvitation,POST,/staff-invitations/accept,staff,customer | staff,user,认证本人；邀请单次有效、当前店资格及一人一店,,,required,,原路由；微信应用收敛，功能保留
+registerOwnerStore,registerOwnerStore,POST,/owner/store,staff,customer | staff,user,本人无当前经营关系；提交资料及媒体有权,,,required,,原路由；微信应用收敛，功能保留
+createStaffInvitation,createStaffInvitation,POST,/owner/staff-invitations,staff,staff,owner,当前本店老板；生成 12 小时单人单次邀请,staff_owner.invite_employee,,required,,原路由；微信应用收敛，功能保留
+listStoreStaff,listStoreStaff,GET,/owner/staff,staff,staff,owner,当前本店老板；当前员工列表仅在职／停用,staff_owner.employee_list,,not_applicable,,原路由；微信应用收敛，功能保留
+disableStaff,disableStaff,POST,/owner/staff/{staff_id}/disable,staff,staff,owner,当前本店老板；目标为本店合法员工状态。移出后回店须新邀请,staff_owner.disable_employee,,required,row_version,原路由；微信应用收敛，功能保留
+restoreStaff,restoreStaff,POST,/owner/staff/{staff_id}/restore,staff,staff,owner,当前本店老板；目标为本店合法员工状态。移出后回店须新邀请,staff_owner.restore_employee,,required,row_version,原路由；微信应用收敛，功能保留
+removeStaff,removeStaff,POST,/owner/staff/{staff_id}/remove,staff,staff,owner,当前本店老板；目标为本店合法员工状态。移出后回店须新邀请,staff_owner.remove_employee,,required,row_version,原路由；微信应用收敛，功能保留
+changeOwnDisplayName,changeOwnDisplayName,PATCH,/staff/me/display-name,staff,staff,staff,本人当前有效 staff_id，从会话确定,,,required,row_version,原路由；微信应用收敛，功能保留
+listPublicStores,listPublicStores,GET,/stores,customer | staff,customer | staff,public,已生效门店公开字段,,,not_applicable,,原路由；微信应用收敛，功能保留
+getPublicStore,getPublicStore,GET,/stores/{store_id},customer | staff,customer | staff,public,已生效门店公开字段；证照及内部状态排除,,,not_applicable,,原路由；微信应用收敛，功能保留
+getPublicBusinessHours,getPublicBusinessHours,GET,/stores/{store_id}/business-hours,customer | staff,customer | staff,public,已生效门店公开业务配置,,,not_applicable,,原路由；微信应用收敛，功能保留
+listPublicAppointmentServices,listPublicAppointmentServices,GET,/stores/{store_id}/appointment-services,customer | staff,customer | staff,public,当前门店启用洗护美容；护理和商品排除,,,not_applicable,,原路由；微信应用收敛，功能保留
+getBusinessSettings,getBusinessSettings,GET,/owner/business-settings,staff,staff,owner,当前本店老板,staff_owner.business_settings,,not_applicable,,原路由；微信应用收敛，功能保留
+replaceBusinessSettings,replaceBusinessSettings,PUT,/owner/business-settings,staff,staff,owner,本店老板；只维护已确认两类设置,staff_owner.business_settings,,required,store_business_settings_version,原路由；微信应用收敛，功能保留
+listStoreServiceItems,listStoreServiceItems,GET,/staff/service-items,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createServiceItem,createServiceItem,POST,/owner/service-items,staff,staff,owner,当前本店老板,staff_owner.create_service_item,,required,,原路由；微信应用收敛，功能保留
+updateServiceItem,updateServiceItem,PUT,/owner/service-items/{service_item_id},staff,staff,owner,当前本店老板；原项目按本店范围读取,staff_owner.edit_service_item,,required,service_item_version,原路由；微信应用收敛，功能保留
+disableServiceItem,disableServiceItem,POST,/owner/service-items/{service_item_id}/disable,staff,staff,owner,当前本店老板；沿用原项目ID,staff_owner.disable_service_item,,required,service_item_version,原路由；微信应用收敛，功能保留
+restoreServiceItem,restoreServiceItem,POST,/owner/service-items/{service_item_id}/restore,staff,staff,owner,当前本店老板；沿用原项目ID,staff_owner.restore_service_item,,required,service_item_version,原路由；微信应用收敛，功能保留
+listOwnedPets,listOwnedPets,GET,/customer/pets,customer,customer,user,本人拥有的 owner_pet,,,not_applicable,,原路由；微信应用收敛，功能保留
+createOwnedPet,createOwnedPet,POST,/customer/pets,customer,customer,user,当前 User；头像引用归本人,,,required,,原路由；微信应用收敛，功能保留
+editOwnedPet,editOwnedPet,PATCH,/customer/pets/{pet_id},customer,customer,user,owner_pet ID 由本人命名空间读取,,,required,row_version,原路由；微信应用收敛，功能保留
+listStoreCustomers,listStoreCustomers,GET,/staff/customers,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createLocalCustomer,createLocalCustomer,POST,/staff/customers,staff,staff,staff,新建本店 Customer；联系方式不作线上认证,,,required,,原路由；微信应用收敛，功能保留
+getLocalCustomer,getLocalCustomer,GET,/staff/customers/{customer_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createLocalPet,createLocalPet,POST,/staff/customers/{customer_id}/pets,staff,staff,staff,本店 Customer 下建本地宠物，禁止从输入指定其他主人,,,required,,原路由；微信应用收敛，功能保留
+listOwnAppointments,listOwnAppointments,GET,/customer/stores/{store_id}/appointments,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系,,,not_applicable,,原路由；微信应用收敛，功能保留
+createAppointment,createAppointment,POST,/customer/stores/{store_id}/appointments,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；宠物是本人 owner_pet,,,required,,原路由；微信应用收敛，功能保留
+getOwnAppointment,getOwnAppointment,GET,/customer/stores/{store_id}/appointments/{appointment_id},customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；原预约必须归本人；仅本人原预约及本次特殊要求，不包含门店顾客 ID、线下联系方式或内部备注,,,not_applicable,,原路由；微信应用收敛，功能保留
+listStaffAppointments,listStaffAppointments,GET,/staff/appointments,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；仅本店列表所需顾客名称及宠物昵称，不返回联系方式,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffAppointment,getStaffAppointment,GET,/staff/appointments/{appointment_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；只读原预约所属本店顾客、办理所需线下联系方式、相关宠物及本次特殊要求,,,not_applicable,,原路由；微信应用收敛，功能保留
+confirmAppointment,confirmAppointment,POST,/staff/appointments/{appointment_id}/confirm,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；当前待门店确认,,,required,appointment_version,原路由；微信应用收敛，功能保留
+rejectAppointment,rejectAppointment,POST,/staff/appointments/{appointment_id}/reject,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原因选填；拒绝整个待确认申请写入 rejected；拒绝改期使用对应提议动作,,,required,appointment_version,原路由；微信应用收敛，功能保留
+cancelCustomerAppointment,cancelCustomerAppointment,POST,/customer/stores/{store_id}/appointments/{appointment_id}/cancel,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；尚未开始，处理原记录,,,required,appointment_version,原路由；微信应用收敛，功能保留
+proposeCustomerReschedule,proposeCustomerReschedule,POST,/customer/stores/{store_id}/appointments/{appointment_id}/reschedule-proposals,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；同单最多一个有效提议,,,required,appointment_version,原路由；微信应用收敛，功能保留
+decideCustomerReschedule,decideCustomerReschedule,POST,/customer/stores/{store_id}/appointments/{appointment_id}/reschedule-proposals/{reschedule_proposal_id}/decide,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；对方可接受或拒绝，提出者只能撤回,,,required,appointment_version | reschedule_proposal_id,原路由；微信应用收敛，功能保留
+cancelStaffAppointment,cancelStaffAppointment,POST,/staff/appointments/{appointment_id}/cancel,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；尚未开始，处理原记录；拒绝接收检查只允许关联原寄养预约及所涉本店宠物，且本次确实取消；不生成入住,,,required,appointment_version,原路由；微信应用收敛，功能保留
+proposeStaffReschedule,proposeStaffReschedule,POST,/staff/appointments/{appointment_id}/reschedule-proposals,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；同单最多一个有效提议,,,required,appointment_version,原路由；微信应用收敛，功能保留
+decideStaffReschedule,decideStaffReschedule,POST,/staff/appointments/{appointment_id}/reschedule-proposals/{reschedule_proposal_id}/decide,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；对方可接受或拒绝，提出者只能撤回,,,required,appointment_version | reschedule_proposal_id,原路由；微信应用收敛，功能保留
+matchQuickOrderAppointment,matchQuickOrderAppointment,POST,/staff/appointments/match,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；本店顾客及宠物,,,not_applicable,,原路由；微信应用收敛，功能保留
+convertAppointment,convertAppointment,POST,/staff/appointments/{appointment_id}/convert,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；当前有效且未转单的预约,,,required,appointment_version,原路由；微信应用收敛，功能保留
+listStaffServices,listStaffServices,GET,/staff/service-records,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffService,getStaffService,GET,/staff/service-records/{service_record_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createQuickServiceOrder,createQuickServiceOrder,POST,/staff/service-orders,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；本店顾客和宠物、允许的在用项目；异常或无法检查须有必要说明及主人真实同意继续；停止时禁止开始,,,required,,原路由；微信应用收敛，功能保留
+addCareToWash,addCareToWash,POST,/staff/service-records/{service_record_id}/care-items,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；同宠洗美共用主服务记录,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+startService,startService,POST,/staff/service-records/{service_record_id}/start,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；预约来单同时核对预约版本；异常或无法检查须有必要说明及主人真实同意继续；停止时禁止开始,,,required,service_record_version | appointment_version,原路由；微信应用收敛，功能保留
+completeService,completeService,POST,/staff/service-records/{service_record_id}/complete,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,required,service_record_version,原路由；微信应用收敛，功能保留
+editServiceResult,editServiceResult,PATCH,/staff/service-records/{service_record_id}/result,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；仅正常完成结果允许补改，审计留痕,,,required,service_record_version,原路由；微信应用收敛，功能保留
+cancelService,cancelService,POST,/staff/service-records/{service_record_id}/cancel,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按该动作的前置状态；取消和中止为终态；尚未开始且主人明确停止时可保留真实前检查和停止决定；普通取消仍可不填检查,,,required,service_record_version | order_amount_version,原路由；微信应用收敛，功能保留
+interruptService,interruptService,POST,/staff/service-records/{service_record_id}/interrupt,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按该动作的前置状态；取消和中止为终态,,,required,service_record_version | order_amount_version,原路由；微信应用收敛，功能保留
+reopenService,reopenService,POST,/staff/service-records/{service_record_id}/reopen,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按该动作的前置状态；取消和中止为终态,,,required,service_record_version | order_amount_version,原路由；微信应用收敛，功能保留
+getOwnService,getOwnService,GET,/customer/stores/{store_id}/service-records/{service_record_id},customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；订单和宠物均与本人有权关系,,,not_applicable,,原路由；微信应用收敛，功能保留
+acknowledgeOwnService,acknowledgeOwnService,POST,/customer/stores/{store_id}/service-records/{service_record_id}/viewed,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；必须是当前有权查看的最终结果,,,required,service_result_version,原路由；微信应用收敛，功能保留
+listStaffBoarding,listStaffBoarding,GET,/staff/boardings,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffBoarding,getStaffBoarding,GET,/staff/boardings/{boarding_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createBoardingOrder,createBoardingOrder,POST,/staff/boarding-orders,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；同店同客宠物、真实入住检查、一宠一有效在住,,,required,,原路由；微信应用收敛，功能保留
+correctBoardingRate,correctBoardingRate,PATCH,/staff/boardings/{boarding_id}/daily-rate,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原寄养仍可更正日价,,,required,row_version | order_amount_version,原路由；微信应用收敛，功能保留
+recordBoardingCare,recordBoardingCare,POST,/staff/boardings/{boarding_id}/care-events,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原寄养照护记录,,,required,,原路由；微信应用收敛，功能保留
+editBoardingCare,editBoardingCare,PUT,/staff/boardings/{boarding_id}/care-events/{boarding_event_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；事件须属于这笔寄养记录,,,required,row_version,原路由；微信应用收敛，功能保留
+confirmBoardingCheckout,confirmBoardingCheckout,POST,/staff/orders/{order_id}/boarding-checkouts,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；同订单仍在住宠物，本批未生成离店结算,,,required,order_amount_version | items[].row_version,原路由；微信应用收敛，功能保留
+correctBoardingCheckoutTimes,correctBoardingCheckoutTimes,PATCH,/staff/orders/{order_id}/settlements/{settlement_id}/boarding-times,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原批及其实际离店宠物，财务仍未结算,,,required,order_amount_version | items[].row_version,原路由；微信应用收敛，功能保留
+listOwnBoardings,listOwnBoardings,GET,/customer/stores/{store_id}/boardings,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；仅本人寄养订单,,,not_applicable,,原路由；微信应用收敛，功能保留
+getOwnBoarding,getOwnBoarding,GET,/customer/stores/{store_id}/boardings/{boarding_id},customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；仅公开照护事件,,,not_applicable,,原路由；微信应用收敛，功能保留
+listOwnConsumptionHistory,listOwnConsumptionHistory,GET,/customer/stores/{store_id}/consumption-history,customer,customer,customer,已认证本人及 URL 有效门店；复用本店本人关系核验，不首绑；只读原订单与本人普通模板券邀请码领取／核销投影,,,not_applicable,,原路由；微信应用收敛，功能保留
+listOwnOrders,listOwnOrders,GET,/customer/stores/{store_id}/orders,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；仅本人可见订单金额投影,,,not_applicable,,原路由；微信应用收敛，功能保留
+getOwnOrder,getOwnOrder,GET,/customer/stores/{store_id}/orders/{order_id},customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；排除店内归属、挂单备注和钱包内部拆分,,,not_applicable,,原路由；微信应用收敛，功能保留
+listStaffOrders,listStaffOrders,GET,/staff/orders,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按业绩归属人员筛选仅限本店老板；原始订单列表权限保持，游标绑定门店、身份和筛选,,order_performance_staff_id_filter=staff_owner.business_statistics,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffOrder,getStaffOrder,GET,/staff/orders/{order_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+listStaffHolds,listStaffHolds,GET,/staff/holds,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；从真实挂单记录筛选业务类别,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffSettlement,getStaffSettlement,GET,/staff/orders/{order_id}/settlements/{settlement_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单,,,not_applicable,,原路由；微信应用收敛，功能保留
+adjustSettlementReceivable,adjustSettlementReceivable,PATCH,/staff/orders/{order_id}/settlements/{settlement_id}/receivable,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；未正式结算，原应收与原单保留,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+holdSettlement,holdSettlement,POST,/staff/orders/{order_id}/settlements/{settlement_id}/hold,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；洗美／护理／已离店寄养待结算，确认真实应收,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+releaseSettlementHold,releaseSettlementHold,POST,/staff/orders/{order_id}/settlements/{settlement_id}/release-hold,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；当前仍挂单，原欠款和原服务/寄养不变,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+recordHoldContact,recordHoldContact,POST,/staff/orders/{order_id}/settlements/{settlement_id}/hold-contact,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；本店内部摘要,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+recordInitialPayment,recordInitialPayment,POST,/staff/orders/{order_id}/settlements/{settlement_id}/payments,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；资格、金额版本、同店钱包或线下真实款项；final_receivable_amount 只与锁定的当前应收比对；不得随收款写价,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+confirmWaiver,confirmWaiver,POST,/staff/orders/{order_id}/settlements/{settlement_id}/waive,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；应收已为零，原因必填,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+recordSupplement,recordSupplement,POST,/staff/orders/{order_id}/settlements/{settlement_id}/supplements,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；已结算且确有可证明差额，原收款锁定；属线下渠道须录真实收款时点；仅钱包按实际扣款入账时间,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+createExternalCollectionEvidence,createExternalCollectionEvidence,POST,/staff/external-collection-evidence,staff,staff,staff,本店线下真实原收款凭证；仅用于独立原单分摊,,,required,,原路由；微信应用收敛，功能保留
+createRefundRequest,createRefundRequest,POST,/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；同原单最多一份有效录入，尚不写资金,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+getCurrentRefundRequest,getCurrentRefundRequest,GET,/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；同原单单一有效录入，跨结算范围不可覆盖,,,not_applicable,,原路由；微信应用收敛，功能保留
+editRefundRequest,editRefundRequest,PUT,/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests/{refund_request_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；原请求须属于该范围且可编辑,,,required,order_amount_version | refund_request_version,原路由；微信应用收敛，功能保留
+confirmConsumptionRefund,confirmConsumptionRefund,POST,/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests/{refund_request_id}/confirm,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；原请求及可退额度；老板和员工均可办理；refunded_at 为必填真实退款发生时间,,,required,order_amount_version | refund_request_version,原路由；微信应用收敛，功能保留
+changeOrderAttribution,changeOrderAttribution,PATCH,/staff/orders/{order_id}/performance-attribution,staff,staff,staff,本店老板可更正本店原单；员工仅可转出当前归本人订单；目标资格按历史例外,,outside_staff_self_transfer_rules=staff_owner.change_order_attribution,required,order_amount_version,原路由；微信应用收敛，功能保留
+getOwnPerformance,getOwnPerformance,GET,/staff/performance/me,staff,staff,staff,当前 staff_id 自己的业绩归属,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStorePerformance,getStorePerformance,GET,/owner/performance,staff,staff,owner,当前本店老板；员工筛选限定本店,staff_owner.business_statistics,,not_applicable,,原路由；微信应用收敛，功能保留
+getOwnWallet,getOwnWallet,GET,/customer/stores/{store_id}/wallet,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；本人已安全关联的店内钱包,,,not_applicable,,原路由；微信应用收敛，功能保留
+listOwnCoupons,listOwnCoupons,GET,/customer/stores/{store_id}/coupons,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；本人券实例,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffWallet,getStaffWallet,GET,/staff/customers/{customer_id}/wallet,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；钱包与原店内顾客一致,,,not_applicable,,原路由；微信应用收敛，功能保留
+listRecharges,listRecharges,GET,/staff/recharges,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；单据生成时间排序；手机号筛选只在同店原有权限内，与顾客 ID 等条件取交集,,,not_applicable,,原路由；微信应用收敛，功能保留
+recordRecharge,recordRecharge,POST,/staff/customers/{customer_id}/recharges,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原顾客钱包，任一赠送均需备注,,,required,row_version,原路由；微信应用收敛，功能保留
+recordRechargeRefund,recordRechargeRefund,POST,/staff/customers/{customer_id}/recharges/{recharge_id}/refunds,staff,staff,staff,当前有效 staff_id 与本店资源；查原充值与原钱包，同事务核对原赠送金和赠券是否曾使用；standard 有任一已用即拒绝，不自动切换；owner_manual 只允许本店老板且至少一项已用,,refund_mode_is_owner_manual=staff_owner.record_manual_recharge_refund,required,row_version,原路由；微信应用收敛，功能保留
+listGrantableTemplates,listGrantableTemplates,GET,/staff/coupon-templates,staff,staff,staff,当前有效 staff_id 与本店资源；按 store_id 查对象；省略或 active 只查启用且可发放的模板；disabled 或 all 仅当前本店老板；普通员工请求管理筛选返回 403,,template_state_is_disabled_or_all=staff_owner.coupon_management,not_applicable,,原路由；微信应用收敛，功能保留
+createCouponTemplate,createCouponTemplate,POST,/owner/coupon-templates,staff,staff,owner,当前本店老板,staff_owner.create_coupon_template,,required,,原路由；微信应用收敛，功能保留
+updateCouponTemplate,updateCouponTemplate,PUT,/owner/coupon-templates/{coupon_template_id},staff,staff,owner,当前本店老板；已发实例按原快照,staff_owner.edit_coupon_template,template_disable=staff_owner.disable_coupon_template | template_restore=staff_owner.restore_coupon_template,required,row_version,原路由；微信应用收敛，功能保留
+listStaffCustomerCoupons,listStaffCustomerCoupons,GET,/staff/customers/{customer_id}/coupons,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；仅该顾客实例,,,not_applicable,,原路由；微信应用收敛，功能保留
+grantCustomerCoupons,grantCustomerCoupons,POST,/staff/customers/{customer_id}/coupons/grants,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；本店顾客和当前启用模板,,,required,,原路由；微信应用收敛，功能保留
+removeUnusedCoupons,removeUnusedCoupons,POST,/staff/customers/{customer_id}/coupons/removals,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；逐实例原子校验、已用或有效锁不允许删除,,,required,,原路由；微信应用收敛，功能保留
+listSettlementCoupons,listSettlementCoupons,GET,/staff/orders/{order_id}/settlements/{settlement_id}/available-coupons,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；原单有本人店内顾客,,,not_applicable,,原路由；微信应用收敛，功能保留
+lockSettlementCoupon,lockSettlementCoupon,PUT,/staff/orders/{order_id}/settlements/{settlement_id}/coupon-lock,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；该顾客本店券、当前订单全范围普通券唯一,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+releaseSettlementCoupon,releaseSettlementCoupon,POST,/staff/orders/{order_id}/settlements/{settlement_id}/release-coupon-lock,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；原锁和令牌有权且未核销,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+createInviteCode,createInviteCode,POST,/owner/invite-codes,staff,staff,owner,本店老板；单一优惠券／服务活动／商品活动内容,staff_owner.create_invite_code,,required,,原路由；微信应用收敛，功能保留
+redeemInviteCode,redeemInviteCode,POST,/customer/stores/{store_id}/invite-codes/redeem,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；码未过期且全店只成功一次,,,required,,原路由；微信应用收敛，功能保留
+listPublicProducts,listPublicProducts,GET,/stores/{store_id}/products,customer | staff,customer | staff,public,公开 SKU 与库存状态，排除成本及实际库存数,,,not_applicable,,原路由；微信应用收敛，功能保留
+getPublicProduct,getPublicProduct,GET,/stores/{store_id}/products/{product_id},customer | staff,customer | staff,public,本店可公开产品，单一 SKU,,,not_applicable,,原路由；微信应用收敛，功能保留
+getCart,getCart,GET,/customer/stores/{store_id}/cart,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系,,,not_applicable,,原路由；微信应用收敛，功能保留
+replaceCart,replaceCart,PUT,/customer/stores/{store_id}/cart,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；只允许该店有效 SKU，不预占,,,required,row_version,原路由；微信应用收敛，功能保留
+submitProductRequest,submitProductRequest,POST,/customer/stores/{store_id}/product-requests,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；商品单本店订单不预占,,,required,row_version,原路由；微信应用收敛，功能保留
+submitBoardingSnackRequest,submitBoardingSnackRequest,POST,/customer/stores/{store_id}/boardings/{boarding_id}/product-requests,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；本店本人本宠的有效在住原寄养、同店可售且允许寄养加餐的 SKU；购买提交不核验本次主人许可或饮食资料,,,required,row_version,原路由；微信应用收敛，功能保留
+createCounterProductOrder,createCounterProductOrder,POST,/staff/product-orders,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；可匿名；所选 SKU 本店有效,,,required,,原路由；微信应用收敛，功能保留
+confirmProductOrder,confirmProductOrder,POST,/staff/product-orders/{order_id}/confirm,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；首确认必选有效本店业绩归属，库存必须可预占,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+editRequestedProductItems,editRequestedProductItems,PATCH,/staff/product-orders/{order_id}/items,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按当前库存及原单状态调整原预占,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+cancelUnsettledProductOrder,cancelUnsettledProductOrder,POST,/staff/product-orders/{order_id}/cancel,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；当前状态允许且未成交,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+recoverExpiredProductSale,recoverExpiredProductSale,POST,/staff/product-orders/{order_id}/recover-offline-sale,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原超时事实、真实已收款及已交货凭证，未形成成交；各线下分项必须有可核实的收款引用或提供实际收款时间并核证；核对实际交货另行记录,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+recordActualProductReturn,recordActualProductReturn,POST,/staff/product-orders/{order_id}/returns,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原商品行同单同SKU；实际退回至该店,,,required,order_amount_version,原路由；微信应用收敛，功能保留
+listStaffProducts,listStaffProducts,GET,/staff/products,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createStoreProduct,createStoreProduct,POST,/staff/products,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；绑定本店有效分类,,,required,,原路由；微信应用收敛，功能保留
+updateStoreProduct,updateStoreProduct,PUT,/staff/products/{sku_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；不覆盖库存、预占及历史订单快照,,,required,row_version,原路由；微信应用收敛，功能保留
+deleteUnusedProduct,deleteUnusedProduct,DELETE,/staff/products/{sku_id},staff,staff,staff,同店有效人员；当前原商品与唯一 SKU 总量和预占均为零且无业务引用或库存变动,,,required,row_version,原路由；微信应用收敛，功能保留
+listStoreProductCategories,listStoreProductCategories,GET,/staff/product-categories,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+createStoreProductCategory,createStoreProductCategory,POST,/staff/product-categories,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,required,,原路由；微信应用收敛，功能保留
+editStoreProductCategory,editStoreProductCategory,PUT,/staff/product-categories/{product_category_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；其他兜底分类按原规则保护,,,required,,原路由；微信应用收敛，功能保留
+removeStoreProductCategory,removeStoreProductCategory,DELETE,/staff/product-categories/{product_category_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；锁原分类及本店其他分类；保护系统兜底「其他」；同事务锁定原分类和本店「其他」，将仍关联的商品移入后再删除；新增／改分类及删除使用同一门店锁定顺序，提交时重验原分类及目标有效性,,,required,,原路由；微信应用收敛，功能保留
+adjustInventory,adjustInventory,POST,/staff/products/{sku_id}/inventory-adjustments,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；保留原预占，不允许低于预占量,staff_product.adjust_inventory,,required,row_version,原路由；微信应用收敛，功能保留
+listStockIntakes,listStockIntakes,GET,/staff/stock-intakes,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；只读已入库历史,,,not_applicable,,原路由；微信应用收敛，功能保留
+startStockIntake,startStockIntake,POST,/staff/stock-intakes,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；本店原表单；AI 当前无付费门槛,,,required,,原路由；微信应用收敛，功能保留
+getStockIntake,getStockIntake,GET,/staff/stock-intakes/{stock_intake_id},staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象,,,not_applicable,,原路由；微信应用收敛，功能保留
+postStockIntake,postStockIntake,POST,/staff/stock-intakes/{stock_intake_id}/post,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；原版本、真实商品行、同店 SKU 或合法新商品,,,required,stock_intake_row_version,原路由；微信应用收敛，功能保留
+listOwnMessages,listOwnMessages,GET,/messages,customer | staff,customer | staff,user,本人收件、客户端类型及当前本店/本人权限,,,not_applicable,,原路由；微信应用收敛，功能保留
+readOwnMessage,readOwnMessage,POST,/messages/{message_id}/read,customer | staff,customer | staff,user,本人收件且仍有权读取该通知,,,required,,原路由；微信应用收敛，功能保留
+createMediaUploadIntent,createMediaUploadIntent,POST,/media/upload-intents,customer | staff,customer | staff,user,宠物档案仅本人；店员业务仅有效任职；门头与营业执照本批仅首次入驻，需当前 staff AppID、已认证且无有效经营关系；既有门店资料修改和撤回按阶段05联测开放,,existing_store_sensitive_profile_upload=staff_owner.store_profile,required,,原路由；微信应用收敛，功能保留
+completeMediaUpload,completeMediaUpload,POST,/media/{media_id}/complete,customer | staff,customer | staff,user,原上传发起者及对应门店/用途；服务端核验实际解码类型与大小，门头另验正方形；门头与证照只接受 JPEG/PNG；仅对已合法授权且仍有效的上传完成校验；既有门店资料更新本批不开启,,,required,,原路由；微信应用收敛，功能保留
+getAuthorizedMediaDownload,getAuthorizedMediaDownload,GET,/media/{media_id}/download,customer | staff,customer | staff,user,核实原单或主人、 media 用途及视图可见；营业执照仅授权老板；顾客不可读取已中止服务的本次过程媒体或缩略图,,store_business_license_download=staff_owner.store_profile,not_applicable,,原路由；微信应用收敛，功能保留
+getOwnWashAiReport,getOwnWashAiReport,GET,/customer/stores/{store_id}/orders/{order_id}/wash-ai-report,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；本人符合资格的原洗护订单,,,not_applicable,,原路由；微信应用收敛，功能保留
+startOwnWashAiReport,startOwnWashAiReport,POST,/customer/stores/{store_id}/orders/{order_id}/wash-ai-report,customer,customer,customer,已认证本人及 URL 门店；加载该店 Customer 或核验首次关系；本人原洗护订单，已服务端核验广告等原有资格,,,required,,原路由；微信应用收敛，功能保留
+closeRefundRequest,closeRefundRequest,POST,/staff/orders/{order_id}/settlements/{settlement_id}/refund-requests/{refund_request_id}/close,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；结算范围须属于路径的原单；当前原草稿及版本；不改资金,,,required,order_amount_version | refund_request_version,原路由；微信应用收敛，功能保留
+listOwnPerformanceOrders,listOwnPerformanceOrders,GET,/staff/performance/me/orders,staff,staff,staff,当前 staff_id 本人归属；含免单、尚未收款；手机号筛选只在同店原有权限内，与顾客 ID 等条件取交集,,,not_applicable,,原路由；微信应用收敛，功能保留
+markAppointmentNoShow,markAppointmentNoShow,POST,/staff/appointments/{appointment_id}/mark-no-show,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；尚未开始且已到有效到店时间，需店员真实核实；基础状态必须为 confirmed；写入 cancelled 并记录 appointment.mark_no_show,,,required,appointment_version,原路由；微信应用收敛，功能保留
+getStaffWorkbench,getStaffWorkbench,GET,/staff/workbench,staff,staff,staff,当前有效 staff_id 与本店资源；先按 store_id 查对象；按各业务规则派生待处理项，不跨店,,,not_applicable,,原路由；微信应用收敛，功能保留
+listOwnWalletLedger,listOwnWalletLedger,GET,/customer/stores/{store_id}/wallet/ledger,customer,customer,customer,本人现行本店 Customer 绑定；仅本人余额流水，关联订单再验权,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffSettlementRefundSummary,getStaffSettlementRefundSummary,GET,/staff/orders/{order_id}/settlements/{settlement_id}/refund-summary,staff,staff,staff,当前有效 staff_id 与本店原单、原结算同时匹配；跨店、错原单或不存在同形 404。,,,not_applicable,,原路由；微信应用收敛，功能保留
+getStaffRechargeRefundSummary,getStaffRechargeRefundSummary,GET,/staff/customers/{customer_id}/recharges/{recharge_id}/refund-summary,staff,staff,staff,当前有效 staff_id 与本店顾客、原充值及关联原钱包同时匹配；跨店、错顾客或不存在同形 404。,,,not_applicable,,原路由；微信应用收敛，功能保留

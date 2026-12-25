@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const Module=require('node:module')
 const {parse,compileScript,compileTemplate}=require('@vue/compiler-sfc')
 const {build}=require('esbuild')
-const {mount,storage}=require('./verify_k2_clients.cjs')
+const {signInWorkbench,mount,storage}=require('./verify_k2_clients.cjs')
 const base=new URL(process.argv[2]);assert.equal(base.hostname,'127.0.0.1')
 const {store,order,settlement,amount,voucher,fact,occurredAt,correctable}=JSON.parse(process.argv[3])
 for(const id of [store,order,settlement,voucher])assert.match(id,/^[1-9]\d{0,19}$/)
@@ -17,7 +17,7 @@ for(const value of [correctable.amount,correctable.tooLargeAmount])assert.match(
 assert.ok(correctable.fact&&Number.isFinite(Date.parse(correctable.occurredAt)))
 const root=path.join(__dirname,'..'), target='/staff/orders/'+order+'/settlements/'+settlement
 function sfc(role,name){
-  const f=path.join(root,'apps',role+'-miniapp','src/pages/index',name+'.vue')
+  const f=path.join(root,'apps','miniapp','src',role==='staff'?'workbench':'','pages/index',name+'.vue')
   const parsed=parse(fs.readFileSync(f,'utf8'),{filename:f});assert.deepEqual(parsed.errors,[])
   const source=parsed.descriptor.template.content
   assert.deepEqual(compileTemplate({filename:f,id:'c2-test',source}).errors,[])
@@ -34,12 +34,12 @@ async function loadStaff(flag,endpoint=base.href.replace(/\/$/,'')){
       ctx.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycle',namespace:'test'}))
       ctx.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'test'}))
       ctx.onLoad({filter:/.*/,namespace:'test'},o=>({contents:o.path==='lifecycle'
-        ? 'export const onShow=()=>{};export const onLoad=()=>{};export const onShareAppMessage=()=>{}'
+        ? 'export const onUnload=()=>{};export const onShow=()=>{};export const onLoad=()=>{};export const onShareAppMessage=()=>{}'
         : 'export default {}'}))
     }}]})
   const m=new Module(f,module);m.paths=Module._nodeModulePaths(root)
   m._compile(compiled.outputFiles[0].text,f+'.cjs')
-  return m.exports.default.setup({},{expose(){}})
+  const p=m.exports.default.setup({},{expose(){}});p.login=()=>signInWorkbench(p);return p
 }
 const cents=s=>{const [a,b]=s.split('.');return BigInt(a)*100n+BigInt(b)}
 async function real(r){
@@ -321,4 +321,4 @@ async function run(){
   }finally{global.uni.login=savedLogin;global.uni.getAccountInfoSync=savedEnv;global.uni.request=savedRequest;Date.now=realNow}
   console.log('PASS C2 v0.3 real staff and customer Vue: real zero-write version/amount rejection and corrected original receipt; untrusted/out-of-pair Problem holds intent; default/develop/loopback gates; real synthetic receipt; same-version no POST; unavailable wallet/original reads; actual session revocation/401 and same-account same-key; exact receipt; 429 backoff; original customer projection.')
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+require('./verify_local_supplement_template.cjs')().then(run).catch(e=>{console.error(e);process.exitCode=1})

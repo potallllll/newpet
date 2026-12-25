@@ -8,7 +8,8 @@ const ts = require('typescript')
 
 function checkStartup(root) {
   const read = file => readFileSync(join(root, file), 'utf8')
-  const pages = JSON.parse(read('app.json')).pages
+  const app = JSON.parse(read('app.json'))
+  const pages = [...app.pages, ...(app.subPackages || app.subpackages || []).flatMap(g => g.pages.map(p => g.root + '/' + p))]
   if (!Array.isArray(pages) || !pages.length) throw Error('Missing WeChat pages')
   const native = new Set(['app.js', ...pages.map(page => page + '.js')])
   const files = new Set(readdirSync(root, { recursive: true })
@@ -35,6 +36,22 @@ function checkStartup(root) {
       ts.forEachChild(node, visit)
     }
     visit(source)
+  }
+  // Compare each emitted component edge, including subpackages: two SFCs sharing
+  // one external template can otherwise compile successfully with one WXML missing.
+  const pending=pages.map(path=>[path,false]), visited=new Set()
+  while(pending.length){
+    const [entry,component]=pending.pop(), identity=entry+':'+component
+    if(visited.has(identity))continue
+    visited.add(identity)
+    for(const ext of ['.js','.json','.wxml'])if(!read(entry+ext).trim())throw Error('Empty native entry '+entry+ext)
+    const cfg=JSON.parse(read(entry+'.json'))
+    if((cfg.component||false)!==component)throw Error('Invalid native object kind: '+entry)
+    for(const ref of Object.values(cfg.usingComponents||{})){
+      const target=posix.normalize(ref.startsWith('/')?ref.slice(1):posix.join(posix.dirname(entry),ref))
+      if(target.startsWith('../')||target==='..')throw Error('Unsafe native component reference')
+      pending.push([target,true])
+    }
   }
   const setting = JSON.parse(read('project.config.json')).setting
   if (setting?.urlCheck !== true || setting.ignoreDevUnusedFiles !== false) {

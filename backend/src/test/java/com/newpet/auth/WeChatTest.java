@@ -22,8 +22,8 @@ class WeChatTest {
         var env =
                 new MockEnvironment()
                         .withProperty("newpet.auth.environment", "integration")
-                        .withProperty("NEWPET_TEST_CUSTOMER_APPID", app)
-                        .withProperty("NEWPET_CUSTOMER_APP_SECRET", "fixture-secret");
+                        .withProperty("NEWPET_TEST_APPID", app)
+                        .withProperty("NEWPET_TEST_APP_SECRET", "fixture-secret");
         var builder = RestClient.builder().baseUrl("https://api.weixin.qq.com");
         var upstream = MockRestServiceServer.bindTo(builder).build();
         var provider = new WeChat(env, new ObjectMapper(), builder.build(), null);
@@ -73,7 +73,7 @@ class WeChatTest {
         var mapper = new ObjectMapper();
         var response = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(optional);
         response.put("openid", "app-local-subject");
-        var env = new MockEnvironment().withProperty("NEWPET_CUSTOMER_APP_SECRET", "mock-only");
+        var env = new MockEnvironment().withProperty("NEWPET_APP_SECRET", "mock-only");
         var builder = RestClient.builder().baseUrl("https://provider.invalid");
         var upstream = MockRestServiceServer.bindTo(builder).build();
         upstream.expect(queryParam("js_code", "offline-case"))

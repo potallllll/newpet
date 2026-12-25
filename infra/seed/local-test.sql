@@ -13,9 +13,12 @@ START TRANSACTION;
 SET @seed_now = UTC_TIMESTAMP(3);
 
 INSERT INTO auth_wechat_app(appid, app_audience, open_platform_namespace, enabled)
-VALUES ('YOUR_CUSTOMER_APPID', 'customer', 'newpet-k1-local', TRUE),
-       ('YOUR_STAFF_APPID', 'staff', 'newpet-k1-local', TRUE)
+VALUES ('YOUR_UNIFIED_APPID', 'customer', 'newpet-k1-local', TRUE)
 ON DUPLICATE KEY UPDATE appid = auth_wechat_app.appid;
+
+INSERT INTO auth_miniapp_issuer(singleton_id,appid) VALUES(1,'YOUR_UNIFIED_APPID')
+ON DUPLICATE KEY UPDATE appid=auth_miniapp_issuer.appid;
+INSERT INTO newpet_k1_guard SELECT COUNT(*)=1 FROM auth_miniapp_issuer WHERE appid='YOUR_UNIFIED_APPID';
 
 INSERT INTO platform_user(platform_user_id, verified_mobile, mobile_verified_at, created_at)
 VALUES (910001, '+8619900000001', @seed_now, @seed_now),
@@ -23,8 +26,8 @@ VALUES (910001, '+8619900000001', @seed_now, @seed_now),
 ON DUPLICATE KEY UPDATE platform_user_id = platform_user.platform_user_id;
 
 INSERT INTO wechat_binding(appid, openid, platform_user_id, bound_at)
-VALUES ('YOUR_CUSTOMER_APPID', 'newpet-k1-customer', 910001, @seed_now),
-       ('YOUR_STAFF_APPID', 'newpet-k1-owner', 910002, @seed_now)
+VALUES ('YOUR_UNIFIED_APPID', 'newpet-k1-customer', 910001, @seed_now),
+       ('YOUR_UNIFIED_APPID', 'newpet-k1-owner', 910002, @seed_now)
 ON DUPLICATE KEY UPDATE appid = wechat_binding.appid;
 
 SET @seed_hours = (
@@ -77,10 +80,10 @@ FROM auth_wechat_app app
 JOIN wechat_binding binding ON binding.appid = app.appid
 JOIN platform_user account ON account.platform_user_id = binding.platform_user_id
 WHERE app.enabled AND app.open_platform_namespace = 'newpet-k1-local' AND account.account_status = 'active'
-  AND ((app.appid = 'YOUR_CUSTOMER_APPID' AND app.app_audience = 'customer'
+  AND ((app.appid = 'YOUR_UNIFIED_APPID' AND app.app_audience = 'customer'
     AND binding.openid = 'newpet-k1-customer' AND account.platform_user_id = 910001
     AND account.verified_mobile = '+8619900000001')
-  OR (app.appid = 'YOUR_STAFF_APPID' AND app.app_audience = 'staff'
+  OR (app.appid = 'YOUR_UNIFIED_APPID' AND app.app_audience = 'customer'
     AND binding.openid = 'newpet-k1-owner' AND account.platform_user_id = 910002
     AND account.verified_mobile = '+8619900000002'));
 

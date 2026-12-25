@@ -1,0 +1,2 @@
+# Native disposable test fixture only; Docker and the application do not import this.
+mysql-connector-python==9.5.0

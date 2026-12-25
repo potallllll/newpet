@@ -16,8 +16,8 @@ def exercise(base, sql):
         return client(operation, *args, inspect_headers=trace, **kwargs)
 
     def login(role, identity):
-        return api("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=role,
-                   body={"wx_login_code": "local-" + identity})
+        from unified_login import exchange,select_context
+        return select_context(api,exchange(api,identity),role)[0]
 
     challenge = login("customer", "new")["challenge_token"]
     customer = api("verifyWeChatPhone", "POST", "/auth/wechat/phone", token=challenge,
@@ -107,8 +107,8 @@ def exercise(base, sql):
     sql("""INSERT INTO staff(staff_id,store_id,platform_user_id,staff_role,staff_status,staff_display_name,created_at)
            VALUES(920002,910001,910001,'store_staff','active','cashier',UTC_TIMESTAMP(3));
            INSERT INTO active_staff_membership(platform_user_id,store_id,staff_id,staff_role) VALUES(910001,910001,920002,'store_staff');
-           UPDATE wechat_binding SET platform_user_id=910001 WHERE appid='YOUR_STAFF_APPID' AND openid='newpet-k1-owner'""")
-    staff["token"]=login("staff","owner")["access_token"]
+           """)
+    staff["token"]=login("staff","customer")["access_token"]
     sql("CREATE TRIGGER k4_fail_delivery BEFORE INSERT ON outbox_event FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='K4 rollback probe'",admin=True)
     try:
         pay("k4-recover",want=500,error="INTERNAL_ERROR")
@@ -202,7 +202,7 @@ def exercise(base, sql):
     assert not api("listOwnOrders","GET",store+"/orders",token=outsider)["items"]
     api("getOwnOrder","GET",own_path,token=outsider,want=404,error="NOT_FOUND")
     api("getOwnOrder","GET",own_path.replace("stores/910001","stores/999999"),token=customer,want=404,error="NOT_FOUND")
-    sql("UPDATE wechat_binding SET platform_user_id=910002 WHERE appid='YOUR_STAFF_APPID' AND openid='newpet-k1-owner'")
+    # No binding reassignment: the cashier used their own unified identity.
     sql("""INSERT INTO store(store_id,merchant_id,store_name,store_address,registered_mobile,store_business_hours,store_temporary_closures,created_at)
            SELECT 920001,920001,'other',store_address,registered_mobile,store_business_hours,JSON_ARRAY(),created_at FROM store WHERE store_id=910001;
            INSERT INTO staff(staff_id,store_id,platform_user_id,staff_role,staff_status,staff_display_name,created_at)

@@ -14,7 +14,7 @@ enum ProductionRole {
     API("production-api", "false", WebApplicationType.SERVLET, NewPetApplication.class),
     WORKER("production-worker", "true", WebApplicationType.NONE, IntegrationRole.Worker.class);
 
-    private static final List<String> WECHAT_SETTINGS = List.of(
+    private static final List<String> LEGACY_SETTINGS = List.of(
             "NEWPET_CUSTOMER_APPID", "NEWPET_STAFF_APPID",
             "NEWPET_CUSTOMER_APP_SECRET", "NEWPET_STAFF_APP_SECRET");
     private final String name;
@@ -52,6 +52,8 @@ enum ProductionRole {
                 && workerEnabled.equals(env.getProperty("newpet.production.worker.enabled"))
                 && !env.containsProperty("newpet.test.role")
                 && !env.containsProperty("newpet.test.worker.enabled")
+                && LEGACY_SETTINGS.stream().noneMatch(env::containsProperty)
+                && !env.containsProperty("NEWPET_TEST_APPID") && !env.containsProperty("NEWPET_TEST_APP_SECRET")
                 && !env.containsProperty("NEWPET_TEST_CUSTOMER_APPID")
                 && !env.containsProperty("NEWPET_TEST_STAFF_APPID"), "role overrides");
         require(application.getAllSources().equals(Set.of(source))
@@ -69,19 +71,31 @@ enum ProductionRole {
             require("health".equals(env.getProperty("management.endpoints.web.exposure.include"))
                     && "never".equals(env.getProperty("management.endpoint.health.show-details")),
                     "restricted management endpoints");
-            require(validApiWechat(env), "distinct AppIDs and API credentials required");
+            require(validApiWechat(env), "one approved application identity and API credential required");
         } else {
-            require(WECHAT_SETTINGS.stream().noneMatch(env::containsProperty), "Worker cannot receive API credentials");
+            require(List.of("NEWPET_APPID","NEWPET_APP_SECRET").stream().noneMatch(env::containsProperty), "Worker cannot receive API credentials");
         }
     }
 
     private static boolean validApiWechat(Environment env) {
-        String customer = env.getProperty("NEWPET_CUSTOMER_APPID", "");
-        String staff = env.getProperty("NEWPET_STAFF_APPID", "");
-        return customer.matches("wx[0-9a-fA-F]{16}") && staff.matches("wx[0-9a-fA-F]{16}")
-                && !customer.equalsIgnoreCase(staff)
-                && !env.getProperty("NEWPET_CUSTOMER_APP_SECRET", "").isBlank()
-                && !env.getProperty("NEWPET_STAFF_APP_SECRET", "").isBlank();
+        String app = env.getProperty("NEWPET_APPID", "");
+        return app.matches("wx[0-9a-f]{16}") && !blockedIdentity(app)
+                && !env.getProperty("NEWPET_APP_SECRET", "").isBlank();
+    }
+
+    private static boolean blockedIdentity(String app) {
+        try (var input = ProductionRole.class.getResourceAsStream("/wechat/development-appids.json")) {
+            if (input == null) return true;
+            var registry = new com.fasterxml.jackson.databind.ObjectMapper().readTree(input);
+            for (String name : List.of("known_test_appids", "synthetic_appids")) {
+                var values = registry.path(name);
+                if (!values.isArray() || values.isEmpty()) return true;
+                for (var value : values) {
+                    if (!value.isTextual() || !value.asText().matches("wx[0-9a-f]{16}") || app.equals(value.asText())) return true;
+                }
+            }
+            return false;
+        } catch (java.io.IOException e) { return true; }
     }
 
     private static boolean privateIpv4(String address) {

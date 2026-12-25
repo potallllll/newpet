@@ -58,10 +58,8 @@ class ProductionRoleTest {
         values.put("SPRING_FLYWAY_ENABLED", "false");
         values.put("SPRING_SQL_INIT_MODE", "never");
         if (!worker) {
-            values.put("NEWPET_CUSTOMER_APPID", "wxa000000000000001");
-            values.put("NEWPET_STAFF_APPID", "wxa000000000000002");
-            values.put("NEWPET_CUSTOMER_APP_SECRET", "customer-fixture");
-            values.put("NEWPET_STAFF_APP_SECRET", "staff-fixture");
+            values.put("NEWPET_APPID", "wxa000000000000001");
+            values.put("NEWPET_APP_SECRET", "customer-fixture");
         }
         var env = new MockEnvironment();
         env.getPropertySources().addLast(new SystemEnvironmentPropertySource("systemEnvironment", values));
@@ -177,8 +175,8 @@ class ProductionRoleTest {
             "--server.address=0.0.0.0", "--server.address=203.0.113.1", "--server.address=10.999.0.1",
             "--management.endpoints.web.exposure.include=health,env",
             "--management.endpoint.health.show-details=always",
-            "--NEWPET_CUSTOMER_APPID=YOUR_CUSTOMER_APPID", "--NEWPET_STAFF_APPID=wxa000000000000001",
-            "--NEWPET_CUSTOMER_APP_SECRET="
+            "--NEWPET_APPID=YOUR_UNIFIED_APPID","--NEWPET_APPID=wx996b4e4167bd3809", "--NEWPET_STAFF_APPID=wxa000000000000001",
+            "--NEWPET_APP_SECRET="
     })
     void apiConfigurationIsGuardedBeforeAnyRefresh(String override) {
         rejectsBeforeRefresh(false, override);

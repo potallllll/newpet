@@ -10,7 +10,7 @@ const fs=require('node:fs'),path=require('node:path'),Module=require('node:modul
 const root=path.resolve(__dirname,'..'),S='910001',T='921010'
 const endpoint=new URL(process.argv[2])
 assert.equal(endpoint.hostname,'127.0.0.1')
-const fileOf=(role,name)=>path.join(root,'apps',role+'-miniapp','src','pages','index',name+'.vue')
+const fileOf=(role,name)=>path.join(root,'apps','miniapp','src',role==='staff'?'workbench':'','pages','index',name+'.vue')
 const custom=tag=>['view','text','picker','image','checkbox','checkbox-group','scroll-view'].includes(tag)
 const waitFor=async(get,description)=>{
   for(let i=0;i<200;i++){const v=get();if(v)return v;await new Promise(r=>setTimeout(r,25))}

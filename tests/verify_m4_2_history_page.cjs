@@ -2,7 +2,7 @@
 // Only synthetic in-memory uni requests. Compiles and mounts the real customer home and its history component.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
-const root=path.resolve(__dirname,'..'),home=path.join(root,'apps/customer-miniapp/src/pages/index/index.vue')
+const root=path.resolve(__dirname,'..'),home=path.join(root,'apps/miniapp/src/pages/index/index.vue')
 const widgets=new Set(['view','text','button','picker','input','textarea','checkbox','checkbox-group','label'])
 async function load(){
   const b=await build({entryPoints:[home],bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
@@ -70,7 +70,7 @@ async function setup(){
 }
 function compiledBindingSmoke(){
   // Compiled mp-weixin artifacts from the current source, not a snapshot or DevTools/device run.
-  const dir=path.join(root,'apps/customer-miniapp/dist/build/mp-weixin/pages/index'),file=s=>fs.readFileSync(path.join(dir,s),'utf8')
+  const dir=path.join(root,'apps/miniapp/dist/build/mp-weixin/pages/index'),file=s=>fs.readFileSync(path.join(dir,s),'utf8')
   assert.equal(JSON.parse(file('index.json')).usingComponents['customer-history'],'./CustomerHistory')
   assert.match(file('index.wxml'),/<customer-history\b[^>]*u-p=/)
   const wxml=file('CustomerHistory.wxml'), buttons=Array.from(wxml.matchAll(/<button\b([^>]+)>([^<]+)<\/button>/g),m=>({attr:m[1],label:m[2]}))

@@ -1,0 +1,11 @@
+{
+  "environment": "production",
+  "official_appid": "",
+  "known_test_appids": [
+    "wx996b4e4167bd3809"
+  ],
+  "api_base": "",
+  "source_commit": "",
+  "known_test_api_bases": [],
+  "approval_key_sha256": ""
+}

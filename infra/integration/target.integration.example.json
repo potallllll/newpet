@@ -1,0 +1,6 @@
+{
+  "auth_environment": "integration",
+  "mock_auth_enabled": false,
+  "appid": "",
+  "api_base": ""
+}

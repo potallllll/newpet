@@ -8,7 +8,7 @@ assert.equal(new URL(process.argv[2]).hostname,'127.0.0.1')
 for(const id of [store,boarding,otherBoarding,snackSku,regularSku,nonProductOrder])assert.match(id,/^[1-9]\d{0,19}$/)
 assert.notEqual(boarding,otherBoarding)
 function source(role,name){
-  const f=path.join(__dirname,'..','apps',role+'-miniapp','src','pages','index',name+'.vue')
+  const f=path.join(__dirname,'..','apps','miniapp','src',role==='staff'?'workbench':'','pages','index',name+'.vue')
   const p=parse(fs.readFileSync(f,'utf8'),{filename:f})
   assert.deepEqual(p.errors,[])
   const markup=p.descriptor.template.content

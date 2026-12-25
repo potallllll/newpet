@@ -25,7 +25,7 @@ def exercise(base, sql):
     seen = set()
     def send(op, method, path, *, who=None, body=None, key=None, etag=None, allow=(200,)):
         """allow carries exact accepted outcomes, also for a nondeterministic two-actor race."""
-        headers = {"Content-Type": "application/json", "X-Miniapp-Client": "staff"}
+        headers = {"Content-Type": "application/json", "X-Miniapp-Client": "customer" if op in {"exchangeWeChat","verifyWeChatPhone","switchSessionContext","registerOwnerStore","acceptStaffInvitation","previewStaffInvitation"} else "staff"}
         if who is not None:
             headers["Authorization"] = "Bearer " + who
         if key is not None:
@@ -64,6 +64,8 @@ def exercise(base, sql):
         if auth["state"] == "mobile_required":
             _, auth = send("verifyWeChatPhone", "POST", "/auth/wechat/phone", who=auth["challenge_token"],
                            body={"wx_phone_code": "local-" + user + "-phone"})
+        if auth["context"]["staff_context"]:
+            _,auth=send("switchSessionContext","POST","/auth/session/switch",who=auth["access_token"],body={"target_context":"staff"})
         return auth["access_token"]
 
     owner = login("owner")
@@ -235,7 +237,7 @@ def exercise(base, sql):
     asset=sql("""
 INSERT INTO private_media(scope_kind,scope_id,store_id,uploaded_by_user_id,uploaded_by_staff_id,upload_appid,
  media_purpose,object_key,media_state,declared_mime,declared_size,object_version,verified_sha256,issued_at,upload_expires_at,verified_at)
-VALUES('store',910001,910001,910002,910001,'YOUR_STAFF_APPID','product_image','m31-review-revoked-product','verified',
+VALUES('store',910001,910001,910002,910001,'YOUR_UNIFIED_APPID','product_image','m31-review-revoked-product','verified',
  'image/jpeg',10,'v1',UNHEX(SHA2('m31-revocation-control',256)),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE,UTC_TIMESTAMP(3));
 SELECT LAST_INSERT_ID();
 """)
@@ -302,7 +304,8 @@ WHERE h.store_id=910001 AND h.stock_intake_id={int(mid)}""")
     # A new product in a line is created atomically along with its first movement, no pre-existing SKU needed.
     created_line={"new_product":product("M31 onsite",cid,sku_spec_values={"label":"120g"}),"stock_intake_quantity":2}
     pack=newlot("onsite"); result=lotpost(pack["stock_intake_id"],"1",[created_line],"onsite-post")
-    assert result["stock_intake_status"]=="posted" and counts(pack["stock_intake_id"])=="1\t1\tposted:2"
+    observed=counts(pack["stock_intake_id"])
+    assert result["stock_intake_status"]=="posted" and observed=="1\t1\tposted:2",(result["stock_intake_status"],observed)
     onboarded=list_("listStaffProducts",P,q="M31 onsite")["items"]
     assert len(onboarded)==1 and qty(onboarded[0])==(2,0,2,"available") and onboarded[0]["sku_spec_values"]=={"label":"120g"}
 

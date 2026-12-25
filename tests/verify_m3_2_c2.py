@@ -456,12 +456,12 @@ def closed_gates(base,sql,restart):
     # DB-side stop condition: a valid session + effective staff membership alone do not
     # prove this is the synthetic fixture identity. No provider/channel traffic is needed.
     sql("""UPDATE wechat_binding SET openid='fake-real-provider-identity'
-        WHERE appid='YOUR_STAFF_APPID' AND openid='newpet-k1-owner'""")
+        WHERE appid='YOUR_UNIFIED_APPID' AND openid='newpet-k1-owner'""")
     try:
         c.submit(order,batch,"not-synthetic-user",request,failure=(403,"ACTION_FORBIDDEN"))
     finally:
         sql("""UPDATE wechat_binding SET openid='newpet-k1-owner'
-            WHERE appid='YOUR_STAFF_APPID' AND openid='fake-real-provider-identity'""")
+            WHERE appid='YOUR_UNIFIED_APPID' AND openid='fake-real-provider-identity'""")
     assert c.snapshot(order,batch)==original
     # Keep the app bound to localhost only. A different (unapproved) transport peer
     # cannot be changed via a forwarded address claim; no port is opened outside localhost.

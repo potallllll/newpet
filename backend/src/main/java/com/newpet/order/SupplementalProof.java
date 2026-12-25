@@ -33,7 +33,7 @@ public class SupplementalProof {
                 JOIN auth_wechat_app app ON app.appid=s.appid
                 JOIN wechat_binding b ON b.appid=s.appid AND b.platform_user_id=s.platform_user_id
                 WHERE s.token_digest=? AND s.platform_user_id=? AND s.store_id=? AND s.staff_id=?
-                  AND s.app_audience='staff' AND app.appid='YOUR_STAFF_APPID'
+                  AND s.app_audience='staff' AND app.appid='YOUR_UNIFIED_APPID'
                   AND app.open_platform_namespace='newpet-k1-local' AND app.enabled
                   AND BINARY b.openid IN ('newpet-k1-owner','newpet-m2-join','newpet-m2-join-2',
                       'newpet-m2-founder','newpet-m2-founder-2','newpet-m2-founder-3',

@@ -7,10 +7,8 @@ S=910001
 
 def test(base, sql, start):
     api=http_client(base,set())
-    a=api("exchangeWeChat","POST","/auth/wechat/exchange",audience="staff",body={"wx_login_code":"local-owner"})
-    if a["state"]=="mobile_required":
-        a=api("verifyWeChatPhone","POST","/auth/wechat/phone",audience="staff",token=a["challenge_token"],body={"wx_phone_code":"local-owner-phone"})
-    who=dict(audience="staff",token=a["access_token"])
+    from unified_login import identity
+    who=identity(api,"owner","staff")
     # Seed the B dependency as *fixtures*, not as claims about its issuing path; never seed a lock or payment.
     sql("""INSERT INTO coupon_template(coupon_template_id,store_id,coupon_name,terms_json,coupon_enabled)
  VALUES(720001,910001,'template renamed and disabled',JSON_OBJECT(),false)""")

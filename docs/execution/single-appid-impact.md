@@ -1,0 +1,134 @@
+# 单 AppID 改造影响盘点
+
+基线：`7cd5b5b7b3d26ec6577c55974e2193e16dac1c1c`。以下为改造前读取的正式模块与身份/跳转等相关行号及代码、配置和测试引用，不代表功能已通过。统计命中为检查线索，不是验收数量。
+
+## 正式文件
+
+- `docs/00-project-workflow.md`：业务基线，无直接身份字段命中
+- `docs/01-project-positioning.md`：117
+- `docs/02-roles-and-accounts.md`：75,157,172,178,193,195,213,214,215,216,218,223,225,264,278,280,292,301,321
+- `docs/03-customer-miniapp.md`：46,82,178,196,198,202
+- `docs/03a-customer-appointment.md`：业务基线，无直接身份字段命中
+- `docs/03b-customer-pet-profile.md`：业务基线，无直接身份字段命中
+- `docs/03c-customer-wallet.md`：355,370,374,378
+- `docs/03d-customer-orders.md`：246
+- `docs/03e-customer-products.md`：97
+- `docs/03f-customer-messages.md`：48,387,393,469
+- `docs/03g-customer-identity-security.md`：12,28,82,85,86,87,88,89,90,92,100,131,133,149,181,218,263,276
+- `docs/03h-customer-risk-feedback.md`：376,431,432,435
+- `docs/03i-customer-screen-blueprint.md`：38,153,235,455,628,686,714,777,781,795,803,840,842,927,928,929,940,997,1001,1075,1086,1119
+- `docs/03j-customer-home-feeding-marketplace.md`：61,104,106,108,116,150,190,192,194,205
+- `docs/03k-customer-loyalty-points.md`：业务基线，无直接身份字段命中
+- `docs/03l-customer-pet-advisor.md`：业务基线，无直接身份字段命中
+- `docs/03m-customer-rewarded-ads.md`：业务基线，无直接身份字段命中
+- `docs/03o-customer-home-banner-ad.md`：业务基线，无直接身份字段命中
+- `docs/03p-customer-launch-cover-ad.md`：53,308
+- `docs/04-staff-miniapp.md`：14,18,30,165,169,216,263,265,306,308,352,366,368,370,372,387,769,771,784,790,1834,1941,2051
+- `docs/05-platform-web-admin.md`：业务基线，无直接身份字段命中
+- `docs/08-acceptance-matrix.md`：10,12
+- `docs/08-api-and-authorization.md`：21,22,44,46,47,48,49,50,51,144,150,159,182
+- `docs/08-contract-verification.md`：业务基线，无直接身份字段命中
+- `docs/10a-customer-ui-design-system.md`：业务基线，无直接身份字段命中
+- `docs/10b-customer-homepage-ui-spec.md`：业务基线，无直接身份字段命中
+- `docs/10c-customer-launch-cover-ad-ui-spec.md`：117,143
+- `docs/10d-staff-layout-and-owner-menu-checklist.md`：业务基线，无直接身份字段命中
+- `docs/11-operations-and-recovery.md`：11,12,58,59,101
+- `docs/11-runtime-verification.md`：业务基线，无直接身份字段命中
+- `docs/11-stage12-admission.md`：8,10,11,17,20
+- `docs/11-technical-architecture-and-runtime.md`：23,24,36,40,41,42,44,46,50,52,53,54,55,56,60,61,63,91
+- `docs/11-v002-migration-runbook.md`：9,10,11,22,28
+- `docs/12-a1-core-monorepo-kickoff.md`：31,43,53,54,60,71,87,88,97,98,136
+- `docs/12-v1-acceptance-and-freeze.md`：20,27,55
+- `docs/13-v1-document-freeze.md`：39,41
+- `docs/FIELD-REGISTRY.md`：89,169,170,181,185,186,190,192,207,214,217,218,219,226,227,242,396,405,569,694,847,1023,1027,1039,1041,1247,1251,1383,1433,1436,1448,1456
+- `docs/README.md`：22,42
+- `docs/REQUIREMENTS-STATUS.md`：101,112
+
+## 代码、配置和测试
+
+- `.github/workflows/candidate-checks.yml`（7 处）
+- `.github/workflows/ci.yml`（1 处）
+- `apps/customer-miniapp/package.json`（1 处）
+- `apps/customer-miniapp/src/manifest.json`（3 处）
+- `apps/customer-miniapp/vite.config.ts`（3 处）
+- `apps/shared/k2.ts`（5 处）
+- `apps/shared/test-appid.mjs`（7 处）
+- `apps/staff-miniapp/package.json`（1 处）
+- `apps/staff-miniapp/src/manifest.json`（3 处）
+- `apps/staff-miniapp/src/pages/index/service-photos.ts`（1 处）
+- `apps/staff-miniapp/vite.config.ts`（3 处）
+- `backend/src/main/java/com/newpet/ProductionRole.java`（11 处）
+- `backend/src/main/java/com/newpet/auth/Authentication.java`（29 处）
+- `backend/src/main/java/com/newpet/auth/LocalSyntheticAuthentication.java`（11 处）
+- `backend/src/main/java/com/newpet/auth/Sessions.java`（7 处）
+- `backend/src/main/java/com/newpet/auth/WeChat.java`（5 处）
+- `backend/src/main/java/com/newpet/coupon/LocalOrdinaryInvites.java`（1 处）
+- `backend/src/main/java/com/newpet/media/ServicePhotoAccess.java`（6 处）
+- `backend/src/main/java/com/newpet/media/ServicePhotoBindingFacts.java`（12 处）
+- `backend/src/main/java/com/newpet/media/ServicePhotoCapability.java`（2 处）
+- `backend/src/main/java/com/newpet/order/SupplementalProof.java`（7 处）
+- `backend/src/main/java/com/newpet/web/K2Controller.java`（2 处）
+- `backend/src/main/java/com/newpet/web/M21Controller.java`（2 处）
+- `backend/src/main/java/com/newpet/web/MediaRoutes.java`（1 处）
+- `backend/src/main/resources/db/migration/V001__newpet_batch_a_core.sql`（3 处）
+- `backend/src/main/resources/db/migration/V002__newpet_batch_a_runtime_foundations.sql`（33 处）
+- `backend/src/test/java/com/newpet/ProductionRoleTest.java`（9 处）
+- `backend/src/test/java/com/newpet/auth/MediaBoundaryFixture.java`（4 处）
+- `backend/src/test/java/com/newpet/auth/MediaBoundaryTest.java`（6 处）
+- `backend/src/test/java/com/newpet/auth/WeChatIdentityEntryIT.java`（13 处）
+- `backend/src/test/java/com/newpet/auth/WeChatTest.java`（6 处）
+- `backend/src/test/java/com/newpet/media/ServicePhotoBindingFactsTest.java`（2 处）
+- `backend/src/test/java/com/newpet/web/ConsumptionHistoryControllerTest.java`（1 处）
+- `contracts/authorization-matrix.csv`（5 处）
+- `contracts/openapi.batch-a.json`（5 处）
+- `infra/production/api.env.example`（4 处）
+- `infra/seed/local-test.sql`（19 处）
+- `infra/wechat/development-appids.json`（7 处）
+- `scripts/check_miniapp_release.py`（24 处）
+- `scripts/local_delivery_review/m6_m7/customer.json`（1 处）
+- `scripts/local_delivery_review/m6_m7/review_intake.py`（1 处）
+- `scripts/local_delivery_review/m6_m7/staff.json`（1 处）
+- `scripts/miniapp_test_pair.py`（9 处）
+- `scripts/package_server_test.py`（15 处）
+- `tests/m42_external_outbox/probe_external_outbox_v02.py`（1 处）
+- `tests/stage11-verification-output.txt`（14 处）
+- `tests/test_m53_offline_entries.py`（4 处）
+- `tests/test_miniapp_test_pair.py`（9 处）
+- `tests/test_server_test_bundle.py`（20 处）
+- `tests/verify_app_02_recovery_page.cjs`（3 处）
+- `tests/verify_appointment_parallel.py`（3 处）
+- `tests/verify_customer_record_targets.cjs`（1 处）
+- `tests/verify_k2.py`（4 处）
+- `tests/verify_k2_clients.cjs`（5 处）
+- `tests/verify_k3.py`（11 处）
+- `tests/verify_k4.py`（5 处）
+- `tests/verify_m2_1.py`（8 处）
+- `tests/verify_m2_2_a.py`（3 处）
+- `tests/verify_m2_2_b.py`（6 处）
+- `tests/verify_m2_2_b_page_guards.cjs`（2 处）
+- `tests/verify_m3_1_a.py`（4 处）
+- `tests/verify_m3_1_a_clients.cjs`（2 处）
+- `tests/verify_m3_1_b.py`（5 处）
+- `tests/verify_m3_1_b_clients.cjs`（1 处）
+- `tests/verify_m3_2_a.py`（2 处）
+- `tests/verify_m3_2_b.py`（3 处）
+- `tests/verify_m3_2_c2.py`（6 处）
+- `tests/verify_m3_2_c2_clients.cjs`（1 处）
+- `tests/verify_m3_2_c2_scope.py`（3 处）
+- `tests/verify_m3_2_c_foundation.py`（1 处）
+- `tests/verify_m3_2_c_input_gate.py`（1 处）
+- `tests/verify_m3_2_d_drafts.py`（1 处）
+- `tests/verify_m3_2_e1.py`（2 处）
+- `tests/verify_m3_2_e1_clients.cjs`（2 处）
+- `tests/verify_m4_1_authorized_photo_reader.cjs`（1 处）
+- `tests/verify_m4_1_service_photos.cjs`（4 处）
+- `tests/verify_m4_1_service_photos_browser.cjs`（1 处）
+- `tests/verify_m4_2_ai_local.cjs`（2 处）
+- `tests/verify_m4_2_history.py`（3 处）
+- `tests/verify_m4_2_history_page.cjs`（4 处）
+- `tests/verify_m53_offline_entries.py`（3 处）
+- `tests/verify_m53_pair_build.cjs`（1 处）
+- `tests/verify_release_guard.py`（26 处）
+- `tests/verify_same_user_results.py`（7 处）
+- `tests/verify_staff_service_photo_recovery.cjs`（11 处）
+- `tests/verify_stage11.py`（22 处）

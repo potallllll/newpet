@@ -9,7 +9,7 @@ const vm = require('node:vm')
 
 const root = resolve(__dirname, '..')
 const read = file => fs.readFileSync(file, 'utf8')
-const prefix = name => createHash('sha256').update('pages/index/' + name + '.vue').digest('hex').slice(0, 8)
+const prefix = name => createHash('sha256').update((name==='index'?'pages/index/':'workbench/pages/index/') + name + '.vue').digest('hex').slice(0, 8)
 
 const checkStartup = require('../apps/shared/check-wechat-startup.cjs')
 
@@ -17,11 +17,11 @@ const checkStartup = require('../apps/shared/check-wechat-startup.cjs')
 // one hidden behind a helper, fails. Only damage disposable copies of the pair.
 function checkStartupControls(dir) {
   for (const [role, name] of [['customer', 'CustomerProducts'], ['staff', 'StaffProductOrders']]) {
-    const native = join(dir, role)
+    const native = join(dir, "miniapp")
     checkStartup(native)
     const root = join(dirname(dir), 'negative-' + role)
     fs.cpSync(native, root, { recursive: true })
-    const folder = join(root, 'pages/index')
+    const folder = join(root, role==='staff'?'workbench/pages/index':'pages/index')
     const component = join(folder, name + '.js')
     const body = read(component)
     assert.match(body, /wx\.createComponent\(/)
@@ -44,13 +44,13 @@ function checkStartupControls(dir) {
 }
 
 function checkBindings(dir) {
-  const customer = read(join(dir, 'customer/pages/index/index.wxml'))
+  const customer = read(join(dir, 'miniapp/pages/index/index.wxml'))
   const ids = Array.from(customer.matchAll(/ u-i="([^"]+)"/g), m => m[1])
   assert.ok(ids.length > 0)
   assert.deepEqual(ids, ids.map((_, index) => prefix('index') + '-' + index))
 
   // Use the emitted script, not a reconstruction of its minified field names.
-  const file = join(dir, 'staff/pages/index/StaffBoarding')
+  const file = join(dir, 'miniapp/workbench/pages/index/StaffBoarding')
   const same = x => x
   const vendor = {
     defineComponent: same, unref: x => x?.value ?? x, computed: fn => ({ get value() { return fn() } }),
@@ -66,7 +66,7 @@ function checkBindings(dir) {
   vm.runInNewContext(read(file + '.js'), {
     require(id) {
       if (id === './input-event.js') return inputs
-      assert.equal(id, '../../common/vendor.js')
+      assert.equal(id, '../../../common/vendor.js')
       return vendor
     },
     wx: { createComponent(def) { component = def } }
@@ -102,7 +102,7 @@ function build(parent, extra) {
   }
   const result = run('build')
   assert.equal(result.release_ready, false)
-  assert.deepEqual(run('verify', '--sha256', result.pair_sha256), result)
+  assert.deepEqual(run('verify', '--sha256', result.manifest_sha256), result)
   checkBindings(dir)
   checkStartupControls(dir)
   return result
@@ -117,7 +117,7 @@ try {
   })
   // Each verify() recomputed the complete file trees, including JS and WXML.
   assert.deepEqual(second, first)
-  console.log('PASS two clean builds, paired verification and native bindings:', first.pair_sha256)
+  console.log('PASS two clean unified builds, independent manifest recheck and native bindings:', first.manifest_sha256)
 } finally {
   assert.equal(fs.realpathSync(temp), temp)
   assert.equal(dirname(temp), cache)

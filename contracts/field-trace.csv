@@ -332,3 +332,4 @@ wallet_note,F-WAL-017,C,registry,Recharge | RechargeInput,F-WAL-017，赠送金�
 weekday,,,transport_or_projection,WeeklyWindow,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 wx_login_code,,,transport_or_projection,WeChatExchange,服务端获取微信会话的短期 Handoff 凭证。请求秘密，禁止记录。
 wx_phone_code,,,transport_or_projection,WeChatPhone,微信手机号一次性核验凭证。请求秘密，禁止记录。
+target_context,,,transport_or_projection,ContextSwitch,用户请求的操作上下文；切换资格来自服务端实时任职。

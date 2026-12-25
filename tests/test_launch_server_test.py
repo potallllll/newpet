@@ -20,7 +20,7 @@ class TestLaunch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rev = server.git("rev-parse", "HEAD").decode().strip()
-        cls.resources = {p: server.git("show", cls.rev + ":backend/src/main/resources/" + p)
+        cls.resources = {p: server.git("show", cls.rev + ":" + server.resource_source(p))
                          for p in server.RESOURCES}
         files = application(cls.resources)
         cls.old_jar = archive(files)

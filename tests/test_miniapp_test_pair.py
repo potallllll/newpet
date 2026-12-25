@@ -13,7 +13,7 @@ from unittest.mock import patch
 from verify_m53_offline_entries import ANCHORS, FixtureError, IDS, ROOT, TITLE
 
 sys.path.insert(0, str(ROOT / "scripts"))
-import miniapp_test_pair as pair  # noqa: E402
+import legacy_pair_v1 as pair  # noqa: E402
 
 COMMIT = "a" * 40
 TARGET = pair.target_config(None)

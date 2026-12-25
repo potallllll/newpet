@@ -150,7 +150,7 @@ def main():
             need(all(int(suite.attrib[k])==v for k,v in {"tests":1,"failures":0,"errors":0,"skipped":0}.items()),
                  "Unexpected dedicated suite result")
             need(sql("SELECT COUNT(*) FROM outbox_channel_delivery")=="0", "Unexpected external delivery row")
-            print("PASS actual Spring HTTP, mock provider, MySQL "+version+"; 17 responses (15 successful, 2 expected revoked sessions), confirmed rebind, separate staff verification; external-channel rows 0")
+            print("PASS actual Spring HTTP, mock provider, MySQL "+version+"; one application at a time: legacy exact proof, missing proof denial, preserved original subject and revoked old sessions; external-channel rows 0")
         for pn in (mp,rp):
             with socket.socket() as sock:
                 sock.settimeout(.25)

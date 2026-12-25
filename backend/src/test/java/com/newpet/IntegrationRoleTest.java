@@ -43,6 +43,10 @@ class IntegrationRoleTest {
         var values = new HashMap<String, Object>();
         if (role != null) values.put("NEWPET_TEST_ROLE", role);
         if (optIn != null) values.put("NEWPET_TEST_WORKER_ENABLED", optIn);
+        if ("integration-api".equals(role)) {
+            values.put("NEWPET_TEST_APPID","wx7100000000000011");
+            values.put("NEWPET_TEST_APP_SECRET","integration-fixture");
+        }
         var random = new SecureRandom();
         values.put("NEWPET_AUTH_KEY", Base64.getEncoder().encodeToString(random.generateSeed(32)));
         values.put("NEWPET_SESSION_EPOCH", Base64.getEncoder().encodeToString(random.generateSeed(16)));

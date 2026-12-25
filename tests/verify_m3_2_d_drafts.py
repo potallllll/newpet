@@ -13,12 +13,8 @@ def exercise(base, sql):
     call = http_client(base, seen)
 
     def login(name, role="staff"):
-        auth = call("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=role,
-                    body={"wx_login_code": "local-"+name})
-        if auth["state"] == "mobile_required":
-            auth = call("verifyWeChatPhone", "POST", "/auth/wechat/phone", audience=role,
-                        token=auth["challenge_token"], body={"wx_phone_code": "local-"+name+"-phone"})
-        return {"audience": role, "token": auth["access_token"]}
+        from unified_login import identity
+        return identity(call, name, role)
 
     owner = login("owner")
     guest = login("founder")

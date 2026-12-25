@@ -69,6 +69,12 @@ enum IntegrationRole {
                 && (context instanceof WebApplicationContext) == (this == API), "application source / web mode");
         require("false".equals(env.getProperty("spring.flyway.enabled"))
                 && "never".equals(env.getProperty("spring.sql.init.mode")), "external migration required");
+        require(List.of("NEWPET_CUSTOMER_APPID","NEWPET_STAFF_APPID","NEWPET_CUSTOMER_APP_SECRET","NEWPET_STAFF_APP_SECRET",
+                "NEWPET_TEST_CUSTOMER_APPID","NEWPET_TEST_STAFF_APPID","NEWPET_APPID","NEWPET_APP_SECRET")
+                .stream().noneMatch(env::containsProperty), "ambiguous or production credentials");
+        require(this == API ? env.getProperty("NEWPET_TEST_APPID","").matches("wx[0-9a-f]{16}")
+                && !env.getProperty("NEWPET_TEST_APP_SECRET","").isBlank()
+                : !env.containsProperty("NEWPET_TEST_APPID") && !env.containsProperty("NEWPET_TEST_APP_SECRET"), "test credentials");
         require(this != API || "127.0.0.1".equals(env.getProperty("server.address")), "API loopback binding");
         require(!env.getProperty("NEWPET_AUTH_KEY", "").isBlank()
                 && !env.getProperty("NEWPET_SESSION_EPOCH", "").isBlank(), "session configuration");

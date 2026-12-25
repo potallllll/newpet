@@ -22,7 +22,7 @@ const networkSentinel=async()=>assert.fail('no underlying network expected')
 
 async function compile(){
   // Lift the actual button callback from the parsed SFC; only its checkout collaborator is a spy.
-  const home=path.join(root,'apps/staff-miniapp/src/pages/index/index.vue')
+  const home=path.join(root,'apps/miniapp/src/workbench/pages/index/index.vue')
   const parsed=parse(fs.readFileSync(home,'utf8'),{filename:home})
   assert.deepEqual(parsed.errors,[])
   assert.match(parsed.descriptor.template.content,/@click="completeSelected"/)
@@ -38,7 +38,7 @@ async function compile(){
   assert.ok(phaseWatch,'the actual page auth observer must exist')
   const observer=parsed.descriptor.scriptSetup.content.slice(phaseWatch.start,phaseWatch.end)
   const out=await build({stdin:{contents:
-    "import {ref,watch} from 'vue';export {serviceWork} from './apps/staff-miniapp/src/pages/index/service';export {miniapp} from './apps/shared/k2';"+
+    "import {ref,watch} from 'vue';export {serviceWork} from './apps/miniapp/src/workbench/pages/index/service';export {miniapp} from './apps/shared/k2';"+
     "export function callbacks(service,work,cashier,api){const serviceReason=ref(''),settlement=ref(null),serviceError=work.error;"+
     "const {context,phase}=api,noop=()=>{},resettable={reset:noop};const load=noop,closeStock=noop,closeProductOrders=noop,closeQuick=noop;"+
     "const businessLoaded=ref(false),business={reset:noop,load(){throw Error('fixture must not request unrelated history')}};"+

@@ -20,124 +20,88 @@ def write_json(path, value):
 
 
 def main():
-    with TemporaryDirectory(prefix="newpet-stage11-release-") as temp:
-        fixture = Path(temp)
-        customer = fixture / "customer"
-        staff = fixture / "staff"
-        for app in (customer, staff):
-            app.mkdir()
-            (app / "pages").mkdir()
-            (app / "pages/index.js").write_text("Page({});\n", encoding="utf-8")
-            (app / "pages/index.wxml").write_text("<view/>", encoding="utf-8")
-            write_json(app / "app.json", {"pages": ["pages/index"]})
-            (app / "app.js").write_text("App({});\n", encoding="utf-8")
-        # Transient stand-ins, never registered IDs. The five public fixtures
-        # below must be rejected even when accidentally placed on an allowlist.
-        customer_ok, staff_ok = ("wx" + secrets.token_hex(8) for _ in range(2))
-        policy_path = fixture / "production-policy.json"
-        backend_path = fixture / "effective-backend.json"
-        policy = {"environment": "production", "official_appids": {"customer": customer_ok, "staff": staff_ok},
-                  "known_test_appids": [TEST]}
-        backend = {"auth_environment": "production", "mock_auth_enabled": False,
-                   "appids": {"customer": customer_ok, "staff": staff_ok}}
-        count = 0
-
-        def gate(name, valid, customer_id=customer_ok, staff_id=staff_ok, production_policy=policy,
-                 backend_config=backend, mode="release", staff_root=staff, phase="build", receipt=None,
-                 settings=None, project_root="./"):
+    import sys, shutil
+    sys.path.insert(0,str(ROOT/"scripts"))
+    from check_miniapp_release import check_release,GateError
+    base="https://newpet-fixture.corpdomain.net/api/v1"
+    official="wx"+secrets.token_hex(8)
+    registry=json.loads((ROOT/"infra/wechat/development-appids.json").read_bytes())["known_test_appids"]
+    with TemporaryDirectory() as t:
+        w=Path(t); app=w/"native";app.mkdir()
+        policy=w/"policy.json"; backend=w/"effective.json";receipt=w/"receipt.json"
+        import hashlib
+        key=w/"fixture-signing-key.pem";pub=w/"approved-public.pem";signature=w/"receipt.sig"
+        subprocess.run(["openssl","genpkey","-algorithm","EC","-pkeyopt","ec_paramgen_curve:P-256","-out",str(key)],check=True,capture_output=True)
+        subprocess.run(["openssl","pkey","-in",str(key),"-pubout","-out",str(pub)],check=True,capture_output=True)
+        metadata={"source_commit":"a"*40,"known_test_api_bases":["https://stage.corpdomain.net/api/v1"],"approval_key_sha256":hashlib.sha256(pub.read_bytes()).hexdigest()}
+        p={**metadata,"environment":"production","official_appid":official,"known_test_appids":registry,"api_base":base}
+        b={"source_commit":metadata["source_commit"],"auth_environment":"production","mock_auth_enabled":False,"appid":official,"api_base":base}
+        project={"appid":official,"compileType":"miniprogram","setting":{"urlCheck":True,"ignoreDevUnusedFiles":False}}
+        paths=["pages/index/index","workbench/pages/index/index","workbench/pages/entry/index"]
+        manifest={"pages":paths[:1],"subPackages":[{"root":"workbench","pages":[x[len("workbench/"):] for x in paths[1:]]}]}
+        def save(rel,obj):
+            dest=app/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(obj if isinstance(obj,str) else json.dumps(obj),encoding="utf8")
+        def reset():
+            save("project.config.json",project);save("app.json",manifest)
+            save("app.js","App({});");save("common/vendor.js",'const base='+json.dumps(base)+'.replace(/\\/$/,"");')
+            anchors=[("customer-wallet","customer-history","customer-products","customer-coupons"),
+                     ("staff-wallet","staff-performance","staff-boarding","staff-refunds","staff-stock","owner-coupon-templates"),()]
+            for route,names in zip(paths,anchors):
+                save(route+".json",{"usingComponents":{n:"./"+n for n in names}})
+                save(route+".wxml","<view/>");save(route+".js","Page({});")
+                for name in names:
+                    child=str(Path(route).parent/name)
+                    save(child+".json",{"component":True});save(child+".js","Component({});");save(child+".wxml","<view/>")
+            write_json(policy,p);write_json(backend,b)
+        count=0
+        def gate(valid,label,**changes):
             nonlocal count
-            write_json(customer / "project.config.json", {"appid": customer_id, "setting":
-                       {"urlCheck": True} if settings is None else settings, "miniprogramRoot": project_root})
-            write_json(staff / "project.config.json", {"appid": staff_id, "setting": {"urlCheck": True}})
-            write_json(policy_path, production_policy)
-            write_json(backend_path, backend_config)
-            command = [sys.executable, "-B", str(GUARD), "--mode", mode, "--phase", phase,
-                       "--customer-artifact", str(customer), "--staff-artifact", str(staff_root),
-                       "--release-policy", str(policy_path), "--backend-effective", str(backend_path)]
-            if receipt:
-                command.extend(["--approved-receipt", str(receipt)])
-            proc = subprocess.run(
-                command,
-                capture_output=True,
-                encoding="utf-8",
-                timeout=20,
-            )
-            if valid:
-                assert proc.returncode == 0, proc.stderr
-                digests = json.loads(proc.stdout)["artifact_tree_sha256"]
-                assert set(digests) == {"customer", "staff"}
-                assert all(len(value) == 64 for value in digests.values())
-            else:
-                assert proc.returncode == 1, (name, proc.stdout, proc.stderr)
-                assert not proc.stdout
-                assert "Release rejected" in proc.stderr
-                assert all(appid not in proc.stderr for appid in (customer_id, staff_id, CUSTOMER, STAFF, TEST, customer_ok, staff_ok))
-                digests = None
-            count += 1
-            print(f"PASS {name}")
-            return digests
-
-        first = gate("protected independent production artifacts", True)
-        receipt_path = fixture / "approved-receipt.json"
-        write_json(receipt_path, {"artifact_tree_sha256": first})
-        gate("upload verifies the approved artifact receipt", True, phase="upload", receipt=receipt_path)
-        gate("upload fails when the build receipt is absent", False, phase="upload")
-        gate("development mode cannot upload", False, mode="development")
-        gate("customer placeholder rejected", False, customer_id="YOUR_CUSTOMER_APPID")
-        gate("staff placeholder rejected", False, staff_id="YOUR_STAFF_APPID")
-        gate("tourist simulator AppID rejected", False, customer_id="touristappid")
-        gate("compiled test AppID rejected", False, customer_id=TEST)
-        registered = json.loads((ROOT / "infra/wechat/development-appids.json").read_bytes())["known_test_appids"][0]
-        wrong_mapping = {"customer": registered, "staff": staff_ok}
-        gate("registered integration AppID rejected even when the production policy omits it", False,
-             customer_id=registered, production_policy={**policy, "official_appids": wrong_mapping},
-             backend_config={**backend, "appids": wrong_mapping})
-        gate("known test AppID rejected even if placed in production allowlist", False,
-             production_policy={**policy, "official_appids": {"customer": TEST, "staff": staff_ok}})
-        gate("same compiled AppID in both artifacts rejected", False, staff_id=customer_ok)
-        gate("swapped customer and staff build outputs rejected", False, customer_id=staff_ok, staff_id=customer_ok)
-        gate("non-production backend rejected", False, backend_config={**backend, "auth_environment": "integration"})
-        gate("backend sender mapping mismatch rejected", False,
-             backend_config={**backend, "appids": {"customer": staff_ok, "staff": customer_ok}})
-        gate("production mock authentication rejected", False, backend_config={**backend, "mock_auth_enabled": True})
-        gate("same build directory cannot serve both roles", False, staff_root=customer)
-        from verify_m53_offline_entries import IDS
-        for index, synthetic in enumerate([CUSTOMER, STAFF, TEST, *IDS["synthetic"].values()]):
-            wrong_mapping = {"customer": synthetic, "staff": staff_ok}
-            gate(f"synthetic fixture {index + 1} rejected independently of policy", False,
-                 customer_id=synthetic, production_policy={**policy, "official_appids": wrong_mapping,
-                                                          "known_test_appids": []},
-                 backend_config={**backend, "appids": wrong_mapping})
-        for settings in ({}, {"urlCheck": False}, {"urlCheck": "true"}, {"urlCheck": 1}):
-            gate(f"domain checks must be explicit booleans: {settings}", False, settings=settings)
-        gate("project cannot redirect to an unchecked root", False, project_root="other/")
-        for name in ("app.js", "pages/index.js", "pages/index.wxml"):
-            path = staff / name
-            original = path.read_bytes()
-            path.unlink()
-            gate(f"missing {name} rejected", False)
-            path.write_bytes(b" ")
-            gate(f"empty {name} rejected", False)
-            path.write_bytes(original)
-        for bad in ([], ["../index"], [{}], ["pages/index", "pages/index"]):
-            write_json(staff / "app.json", {"pages": bad})
-            gate("invalid page registration rejected", False)
-        (staff / "app.json").write_text('{"pages":[],"pages":["pages/index"]}', encoding="utf-8")
-        gate("ambiguous manifest rejected", False)
-        write_json(staff / "app.json", {"pages": ["pages/index"]})
-        private_override = staff / "project.private.config.json"
-        write_json(private_override, {"appid": TEST})
-        gate("private project override rejected", False)
-        private_override.unlink()
-        (staff / "app.json").unlink()
-        gate("missing compiled app manifest rejected", False)
-        write_json(staff / "app.json", {"pages": ["pages/index"]})
-        (staff / "app.js").write_text("App({changed:true});\n", encoding="utf-8")
-        second = gate("same AppID with rebuilt application is accepted for a new digest", True)
-        assert first["staff"] != second["staff"] and first["customer"] == second["customer"]
-        gate("modified code cannot be uploaded using the old receipt", False, phase="upload", receipt=receipt_path)
-        print(f"{count} release gate cases passed.")
-
-
-if __name__ == "__main__":
-    main()
+            opts=dict(mode="release",phase="build",artifact=app,release_policy=policy,backend_effective=backend,approved_receipt=None)
+            try:r=check_release(**(opts|changes))
+            except (GateError,ValueError,OSError,KeyError):
+                assert not valid,label
+                r=None
+            else:assert valid,label
+            count+=1;print("PASS",label);return r
+        reset();approved=gate(True,"one compiled application / independent effective backend")
+        write_json(receipt,approved)
+        subprocess.run(["openssl","dgst","-sha256","-sign",str(key),"-out",str(signature),str(receipt)],check=True,capture_output=True)
+        gate(False,"unsigned receipt",phase="upload",approved_receipt=receipt)
+        gate(True,"unchanged independently signed receipt",phase="upload",approved_receipt=receipt,trusted_signoff_key=pub,receipt_signature=signature)
+        bad=w/"bad.sig";bad.write_bytes(b"not-signed")
+        gate(False,"incorrect signature",phase="upload",approved_receipt=receipt,trusted_signoff_key=pub,receipt_signature=bad)
+        gate(False,"no approved receipt",phase="upload");gate(False,"development cannot release",mode="development")
+        for id in [CUSTOMER,STAFF,TEST,*registry,"wx7100000000000011","wx7200000000000022","touristappid","YOUR_UNIFIED_APPID"]:
+            reset();save("project.config.json",project|{"appid":id});write_json(policy,p|{"official_appid":id})
+            write_json(backend,b|{"appid":id});gate(False,"known test, placeholder or tourist")
+        for changes in [{"official_appid":"wx"+secrets.token_hex(8)},{"environment":"integration"},{"known_test_appids":[]},
+                        {"known_test_api_bases":[base]},{"official_appids":{"customer":official,"staff":official}}]:
+            reset();write_json(policy,p|changes);gate(False,"wrong protected policy")
+        for changes in [{"auth_environment":"integration"},{"appid":"wx"+secrets.token_hex(8)},{"mock_auth_enabled":True},
+                        {"api_base":"https://other.invalid/api/v1"},{"app_secret":"not allowed"}]:
+            reset();write_json(backend,b|changes);gate(False,"effective backend inconsistent")
+        for invalid in ("http://shop.site/api/v1","https://api.example.com/api/v1","https://api.fixture.invalid/api/v1",
+                        "https://localhost/api/v1","https://api.shop.site:8000/api/v1","https://127.0.0.1/api/v1"):
+            reset();write_json(backend,b|{"api_base":invalid});write_json(policy,p|{"api_base":invalid});gate(False,"unapproved API origin")
+        for settings in ({},{"urlCheck":False},{"urlCheck":"true"},{"urlCheck":1},{"urlCheck":True,"ignoreDevUnusedFiles":True}):
+            reset();save("project.config.json",project|{"setting":settings});gate(False,"insecure domain/pruning setting")
+        reset();save("project.config.json",project|{"miniprogramRoot":"elsewhere/"});gate(False,"redirected root")
+        for f in ["app.js",paths[0]+".js",paths[1]+".wxml",paths[2]+".json","workbench/pages/index/staff-wallet.wxml"]:
+            reset();(app/f).unlink();gate(False,"missing original entry");save(f," ");gate(False,"empty entry")
+        for invalid in ([],["../escape"],[{}],["pages/index/index","pages/index/index"]):
+            reset();save("app.json",manifest|{"pages":invalid});gate(False,"invalid main entry")
+        reset();save("app.json",'{"pages":[],"pages":[]}');gate(False,"duplicate json key")
+        for f,payload in [("project.private.config.json","{}"),("secret.pem","private"),("extra.js","NEWPET_APP_SECRET"),
+                          ("extra.js","---"+"--BEGIN PRIVATE KEY-----")]:
+            reset();save(f,payload);gate(False,"private project override/credential");(app/f).unlink()
+        reset();save("app.json",{"pages":paths[:1]});gate(False,"workbench omitted")
+        reset();save(paths[1]+".json",{"usingComponents":{}});gate(False,"workbench menu anchors omitted")
+        reset();save("common/vendor.js",'const decoy='+json.dumps(base));gate(False,"unbound URL text not accepted")
+        for rogue in ["https://api.fixture.invalid/api/v1","https://stage.corpdomain.net/api/v1","https://other.company.net/api/v1","http://127.0.0.1:8080/api/v1"]:
+            reset();save("extra.js","const retiredEndpoint="+json.dumps(rogue))
+            gate(False,"secondary test/unapproved API bundled beside approved initializer");(app/"extra.js").unlink()
+        reset();save("app.js","App({different:true});");assert gate(True,"new candidate hash")!=approved
+        gate(False,"tampered candidate cannot reuse receipt",phase="upload",approved_receipt=receipt)
+        print(count,"single-app release gate cases passed; synthetic only, no release")
+if __name__=="__main__":main()

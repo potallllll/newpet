@@ -67,12 +67,8 @@ def exercise(base, sql):
     call = http_client(base, seen)
 
     def login(role, user):
-        auth = call("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=role,
-                    body={"wx_login_code": "local-" + user})
-        if auth["state"] == "mobile_required":
-            auth = call("verifyWeChatPhone", "POST", "/auth/wechat/phone", audience=role,
-                        token=auth["challenge_token"], body={"wx_phone_code": "local-" + user + "-phone"})
-        return {"audience": role, "token": auth["access_token"]}
+        from unified_login import identity
+        return identity(call, user, role)
 
     staff, owner, stranger = login("staff", "owner"), login("customer", "customer"), login("customer", "new")
     foreign_staff = login("staff", "founder")
@@ -125,7 +121,7 @@ def exercise(base, sql):
         # Mimics an already verified, store-owned asset only. The business endpoint attaches it normally.
         sql(f"""INSERT INTO private_media(scope_kind,scope_id,store_id,uploaded_by_user_id,uploaded_by_staff_id,upload_appid,
 media_purpose,object_key,media_state,declared_mime,declared_size,object_version,verified_sha256,issued_at,upload_expires_at,verified_at)
-VALUES('store',910001,910001,910002,910001,'YOUR_STAFF_APPID','{purpose}','m22b-{label}','verified','image/jpeg',10,
+VALUES('store',910001,910001,910002,910001,'YOUR_UNIFIED_APPID','{purpose}','m22b-{label}','verified','image/jpeg',10,
 'v1',UNHEX(SHA2('{label}',256)),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE,UTC_TIMESTAMP(3))""")
         return sql(f"SELECT CAST(private_media_id AS CHAR) FROM private_media WHERE object_key='m22b-{label}'")
     def pet_input(pet, rate, start, expected, **extra):
@@ -246,14 +242,12 @@ FROM platform_user WHERE platform_user_id=910001""")
             staff_wrong=read(mids,"staff-wrong-shop",staff,store=foreign_store,want=404,error="NOT_FOUND")
             assert problem_shape(staff_wrong)==problem_shape(missing)
             get("listOwnMessages","/messages?store_id="+foreign_store,staff,want=404,error="NOT_FOUND")
-            # Existing synthetic staff app identity for the SAME person, attached only in the disposable DB.
-            sql("""INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at)
-VALUES('YOUR_STAFF_APPID','newpet-m2-join-2',910001,UTC_TIMESTAMP(3))""")
-            dual=login("staff","join-2")
+            # Same bound user logs in and explicitly acquires staff context after joining.
+            dual=login("staff","customer")
             invite=write("createStaffInvitation","/owner/staff-invitations","dual-role-invite",want=201)
             write("acceptStaffInvitation","/staff-invitations/accept","dual-role-accept",
                   {"invite_token":invite["invite_token"],"staff_display_name":"同一人的店员身份"},actor=dual)
-            dual=login("staff","join-2")
+            dual=login("staff","customer")
             identity=get("getSessionContext","/auth/session",dual)
             assert identity["platform_user_id"]=="910001" and identity["staff_context"]["store_id"]=="910001"
             assert mids not in members(messages(dual),"message_id")

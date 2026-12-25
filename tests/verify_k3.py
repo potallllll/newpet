@@ -38,8 +38,8 @@ def exercise(base, sql):
     seen = set()
     api = http_client(base, seen)
     def login(role):
-        return api("exchangeWeChat","POST","/auth/wechat/exchange",audience=role,
-                   body={"wx_login_code":"local-owner" if role=="staff" else "local-customer"})["access_token"]
+        from unified_login import identity
+        return identity(api,"owner" if role=="staff" else "customer",role)["token"]
     customer, staff = login("customer"), login("staff")
     auth = {"audience":"staff", "token":staff}
     start = (datetime.now(timezone(timedelta(hours=8)))+timedelta(days=2)).replace(hour=11,minute=0,second=0,microsecond=0)
@@ -150,7 +150,7 @@ def exercise(base, sql):
     # Real, verified private media rows, created inside this disposable DB only.
     parts=("skin","ears","eyes","mouth","nails","coat","full_body")
     slots=[(part,side) for part in parts for side in ("before","after")]
-    values=",".join(f"('store',910001,910001,910002,910001,'YOUR_STAFF_APPID','service_photo','k3-{part}-{side}',"
+    values=",".join(f"('store',910001,910001,910002,910001,'YOUR_UNIFIED_APPID','service_photo','k3-{part}-{side}',"
                     "'verified','image/jpeg',10,'v1',UNHEX(SHA2('test',256)),UTC_TIMESTAMP(3),"
                     "UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE,UTC_TIMESTAMP(3))" for part,side in slots)
     sql("""INSERT INTO private_media(scope_kind,scope_id,store_id,uploaded_by_user_id,uploaded_by_staff_id,upload_appid,media_purpose,
@@ -176,12 +176,12 @@ def exercise(base, sql):
     sql(f"""INSERT INTO staff(staff_id,store_id,platform_user_id,staff_role,staff_status,staff_display_name,created_at)
         VALUES(920002,910001,{coworker},'store_staff','active','coworker',UTC_TIMESTAMP(3));
         INSERT INTO active_staff_membership(platform_user_id,store_id,staff_id,staff_role) VALUES ({coworker},910001,920002,'store_staff');
-        UPDATE wechat_binding SET platform_user_id={coworker} WHERE appid='YOUR_STAFF_APPID' AND openid='newpet-k1-owner'""")
-    colleague={"audience":"staff","token":login("staff")}
+        """)
+    colleague={"audience":"staff","token":api("switchSessionContext","POST","/auth/session/switch",token=outsider,body={"target_context":"staff"})["access_token"]}
     assert api("getSessionContext","GET","/auth/session",**colleague)["staff_context"]["staff_id"]=="920002"
     api("getStaffAppointment","GET","/staff/appointments/"+appt,**colleague,inspect_headers=staff_links)
     assert api("getStaffService","GET",path,**colleague)["post_service_has_new_abnormality"] is False
-    sql("UPDATE wechat_binding SET platform_user_id=910002 WHERE appid='YOUR_STAFF_APPID' AND openid='newpet-k1-owner'")
+    # The second employee uses their own binding; the owner was never rebound.
     # Move the synthetic staff member's active membership to a second store and issue a fresh session.
     sql("""INSERT INTO store(store_id,merchant_id,store_name,store_address,registered_mobile,store_business_hours,store_temporary_closures,created_at)
            SELECT 920001,920001,'other',store_address,registered_mobile,store_business_hours,JSON_ARRAY(),created_at FROM store WHERE store_id=910001;

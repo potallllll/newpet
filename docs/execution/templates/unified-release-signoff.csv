@@ -1,0 +1,11 @@
+item,authority,required_evidence,status
+source_and_ci,release_owner,reviewed commit and workflow result,not_collected
+official_account,account_owner,masked official account identity and filing status,not_collected
+approved_api_domain,account_owner,verified public HTTPS and platform allowlist,not_collected
+protected_policy,release_owner,policy fingerprint and known test inventory,not_collected
+effective_backend,backend_owner,independent live issuer and secret injection attestation with no secret value,not_collected
+migration_restore,database_owner,upgrade facts plus isolated restore rehearsal and per-environment epoch,not_collected
+role_matrix,independent_qa,role and original order evidence,not_collected
+ide_and_devices,independent_qa,one native project plus Android and iOS receipts,not_collected
+signed_candidate,release_owner,artifact tree digest plus independent detached signature,not_collected
+authorization,account_owner,separate written authorization before upload,not_collected

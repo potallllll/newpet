@@ -65,15 +65,15 @@ async function req(p,{role='staff',method='GET',body,token=key(role)}={}){
   return out.data
 }
 async function tokenB(){
-  const opts={method:'POST',body:{wx_login_code:'local-founder'},token:null}
+  const opts={role:'customer',method:'POST',body:{wx_login_code:'local-founder'},token:null}
   const a=await req('/auth/wechat/exchange',opts)
   assert.equal(a.state,'authenticated')
   assert.notEqual(a.context.staff_context.store_id,STORE)
-  return {access:a.access_token,store:a.context.staff_context.store_id}
+  const w=await req('/auth/session/switch',{method:'POST',role:'customer',token:a.access_token,body:{target_context:'staff'}});return {access:w.access_token,store:w.context.staff_context.store_id}
 }
 const cache=new Map()
 async function panel(role,name,work,listeners={}){
-  const file=path.resolve(__dirname,'../apps/'+role+'-miniapp/src/pages/index/'+name+'.vue')
+  const file=path.resolve(__dirname,'../apps/miniapp/src/'+(role==='staff'?'workbench/':'')+'pages/index/'+name+'.vue')
   if(!cache.has(file)){
     const native=tag=>['view','text','picker','switch','scroll-view'].includes(tag)
     const result=await build({entryPoints:[file],bundle:true,write:false,format:'cjs',platform:'node',external:['vue'],

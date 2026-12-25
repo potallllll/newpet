@@ -20,6 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from jsonschema import Draft202012Validator, FormatChecker
+from fixture_teardown import OwnedChild, cleanup_scope, cleanup_steps
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = json.loads((ROOT / "contracts/openapi.batch-a.json").read_bytes())
@@ -110,7 +111,8 @@ def exercise(base, sql):
     api = http_client(base, seen)
 
     def exchange(who, audience="customer"):
-        return api("exchangeWeChat", "POST", "/auth/wechat/exchange", audience=audience, body={"wx_login_code": "local-"+who})
+        from unified_login import exchange as login, select_context
+        return select_context(api,login(api,who),audience)[0]
 
     def verify_phone(challenge, code, **extra):
         return api("verifyWeChatPhone", "POST", "/auth/wechat/phone", token=challenge, body={"wx_phone_code":code}, **extra)
@@ -282,8 +284,8 @@ def exercise(base, sql):
         "idle_expires_at=UTC_TIMESTAMP(3)-INTERVAL 11 HOUR,hard_expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 HOUR "
         "WHERE token_digest=UNHEX('%s')" % hashlib.sha256(customer.encode()).hexdigest())
     session(customer,want=401,error="SESSION_REVOKED")
-    assert len(seen)==13, sorted(seen)
-    print("PASS disabled / restored staff, expired token; 13/13 operation responses validated",flush=True)
+    assert len(seen)==14 and "switchSessionContext" in seen, sorted(seen)
+    print("PASS disabled / restored staff, expired token; 14/14 operation responses validated",flush=True)
 
 
 def check_first_bookings(api, sql, start, first, second):
@@ -337,28 +339,39 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java",default="java")
     args=parser.parse_args()
-    jar=ROOT/"backend/target/newpet-backend-0.1.0-SNAPSHOT.jar"
+    jar=Path(os.environ.get("NEWPET_TEST_JAR",ROOT/"backend/target/newpet-backend-0.1.0-SNAPSHOT.jar")).resolve()
     if not jar.is_file(): parser.error("Build the backend JAR with Maven Wrapper first.")
-    with tempfile.TemporaryDirectory(prefix="newpet-k2-") as folder:
+    directory=tempfile.TemporaryDirectory(prefix="newpet-k2-")
+    with cleanup_scope([("owned fixture directory",directory.cleanup)]):
+        folder=directory.name
         work=Path(folder)
         (work/"infra/seed").mkdir(parents=True)
         (work/"scripts").mkdir()
         for name in ("infra/docker-compose.dev.yml","infra/seed/local-test.sql","scripts/seed_local.py"):
             shutil.copy2(ROOT/name,work/name)
+        if (server_env or {}).get("SPRING_FLYWAY_TARGET") in ("2","3"):
+            shutil.copy2(ROOT/"infra/seed/legacy-v002.sql",work/"infra/seed/local-test.sql")
         mysql,redis,server=port(),port(),port()
         while len({mysql,redis,server})<3: mysql,redis,server=port(),port(),port()
         password=secrets.token_hex(24)
         (work/"infra/.env.dev").write_text(f"NEWPET_DB_PASSWORD={password}\nNEWPET_MYSQL_ROOT_PASSWORD={secrets.token_hex(24)}\n"
                 f"NEWPET_MYSQL_PORT={mysql}\nNEWPET_REDIS_PORT={redis}\n",encoding="ascii")
-        env={**os.environ,"COMPOSE_PROJECT_NAME":"newpet-k2-"+secrets.token_hex(6),"NEWPET_AUTH_ENVIRONMENT":"local",
+        clean_env={k:v for k,v in os.environ.items() if not k.upper().startswith(("NEWPET_","SPRING_","MYSQL_","REDIS_","SERVER_","MANAGEMENT_","JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","_JAVA_OPTIONS"))}
+        env={**clean_env,"COMPOSE_PROJECT_NAME":"newpet-k2-"+secrets.token_hex(6),"NEWPET_AUTH_ENVIRONMENT":"local",
              "SPRING_PROFILES_ACTIVE":"local","NEWPET_MOCK_AUTH_ENABLED":"true","NEWPET_BACKEND_PORT":str(server),
              "NEWPET_REDIS_PORT":str(redis),"NEWPET_DB_PASSWORD":password,"NEWPET_MYSQL_PORT":str(mysql),
              "NEWPET_DB_URL":f"jdbc:mysql://127.0.0.1:{mysql}/newpet_dev?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"}
         env.pop("NEWPET_MYSQL_ROOT_PASSWORD",None)
         cli=["docker","compose","--env-file","infra/.env.dev","-f","infra/docker-compose.dev.yml"]
+        native=None
+        if os.environ.get("NEWPET_NATIVE_MYSQL_BIN") or os.environ.get("NEWPET_NATIVE_REDIS_SERVER"):
+            from native_fixture import DisposableServices
+            native=DisposableServices(work,mysql,redis,password)
         def run(cmd,**kw):
             return subprocess.run(cmd,cwd=work,env=env,check=True,timeout=150,**kw)
         def sql(stmt, *, admin=False):
+            if native:
+                return native.sql(stmt,admin)
             cmd=cli+["exec","-T","mysql","sh","-c",'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql -h127.0.0.1 -unewpet_dev -N -B newpet_dev']
             if admin:
                 cmd[-1]='export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysql -uroot -N -B newpet_dev'
@@ -366,25 +379,38 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
             if result.returncode:
                 raise RuntimeError(result.stderr.decode(errors="replace"))
             return result.stdout.decode().strip()
+        def snapshot():
+            flags=["--no-tablespaces","--hex-blob","--single-transaction","--skip-lock-tables","--set-gtid-purged=OFF","newpet_dev"]
+            if native:
+                command=[str(native.client.with_name("mysqldump"+native.ext)),"--no-defaults","-h127.0.0.1",
+                         "-P"+str(mysql),"-unewpet_dev",*flags]
+                return subprocess.check_output(command,env={**env,"MYSQL_PWD":password},timeout=60)
+            return subprocess.check_output(cli+["exec","-T","mysql","sh","-c",
+                'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysqldump -uroot "$@"',"dump",*flags],cwd=work,env=env,timeout=60)
+        sql.snapshot=snapshot
+        sql.native=native
         process=None
+        owned_jvm=None
         endpoint=f"http://127.0.0.1:{server}"
         log_path=work/"server.log"
         def stop():
-            if process and process.poll() is None:
-                process.terminate()
-                process.wait(timeout=20)
+            if process is not None:
+                owned_jvm.stop(process)
 
         def start(*, overrides=None, clock=None):
             """Restart only this JVM. Optional fixed session timestamp is for exact-boundary SQL tests."""
-            nonlocal process
+            nonlocal process,owned_jvm
             stop()
             child_env={**env,**(server_env or {}),**(overrides or {})}
+            if native:
+                child_env.update(SPRING_DATA_REDIS_PASSWORD=native.redis_secret,NEWPET_DB_USER="newpet_dev",NEWPET_REDIS_HOST="127.0.0.1",NEWPET_BIND_ADDRESS="127.0.0.1")
             if clock is not None:
                 if not str(clock).replace(".", "", 1).isascii() or not str(clock).replace(".", "", 1).isdecimal():
                     raise ValueError("clock must be UNIX seconds")
                 child_env["NEWPET_DB_URL"]+="&sessionVariables=timestamp="+str(clock)
             with log_path.open("wb") as log:
-                process=subprocess.Popen([args.java,"-jar",str(jar)],cwd=work,env=child_env,stdout=log,stderr=subprocess.STDOUT)
+                owned_jvm=OwnedChild.start([args.java,"-jar",str(jar)],cwd=work,env=child_env,stdout=log,stderr=subprocess.STDOUT)
+                process=owned_jvm.handle
                 for _ in range(100):
                     if process.poll() is not None: break
                     try:
@@ -406,22 +432,28 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                     pass
                 raise RuntimeError(f"backend readiness failure (exit={process.poll()}){detail}")
 
+        primary_error=None
         try:
-            run(cli+["up","-d","--wait"])
+            if native: native.start()
+            else: run(cli+["up","-d","--wait"])
             start()
-            run([sys.executable,"scripts/seed_local.py"])
+            if native: native.sql((work/"infra/seed/local-test.sql").read_text(encoding="utf-8"),False)
+            else: run([sys.executable,"scripts/seed_local.py"])
             if server_control:
                 scenario(endpoint+"/api/v1",sql,start)
             else:
                 scenario(endpoint+"/api/v1",sql)
             if client_probe is not None:
                 run(["node",str(ROOT/"tests"/client_probe),endpoint+"/api/v1"])
-        except Exception:
-            print_dependency_diagnostics(log_path)
+        except BaseException as exc:
+            primary_error=exc
+            if isinstance(exc,Exception) and log_path.exists(): print_dependency_diagnostics(log_path)
             raise
         finally:
-            stop()
-            run(cli+["down","--volumes"])
+            # This fixture owns the Popen handle and its unique native directory or Compose project.
+            # A stubborn JVM must never prevent a shutdown attempt for those dependencies.
+            cleanup_steps([("JVM",stop),("isolated dependencies",
+                           native.stop if native else lambda: run(cli+["down","--volumes"]))],primary_error)
 
 
 if __name__=="__main__":

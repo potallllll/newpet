@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {createHash}=require('node:crypto'),{PNG}=require('pngjs')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
-const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/customer-miniapp/src/pages/index')
+const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/miniapp/src/pages/index')
 const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider'.split(' '))
 async function load(){
   const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'; export * from './authorized-service-photo-reader'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
@@ -39,9 +39,30 @@ const two=[photo('coat','after','4'),photo('skin','after','2'),photo('coat','bef
 const resultLink=(store,id)=>'</api/v1/customer/stores/'+store+'/service-records/'+id+'>; rel="related"'
 let mod,groups=0,openedFrames=0,disposedFrames=0,totalCalls=0
 const adapterTotals={authorizations:0,byteLeases:0,localImages:0}
+// This is the full allowlist for app writes observed by the photo-page host, not
+// a prefix allowlist. A store preference exists only for the exact picker event;
+// a last-appointment reference must match a completed authorized original read.
+function verifyPhotoStorage(saves,expectedPreferences){
+  const actualPreferences=[]
+  for(const {key,value,subject,authenticated,selection,confirmed} of saves){
+    assert.equal(authenticated,true,'anonymous application storage write')
+    if(key==='newpet:customer:last-appointment:'+subject){
+      assert.ok(confirmed,'unverified appointment reference persisted')
+      assert.deepEqual(value,{store:value?.store,id:'71'},'unexpected data in appointment reference')
+      assert.ok(['41','42'].includes(value.store))
+    }else{
+      assert.equal(key,'newpet:customer:last-store:'+subject,'unexpected or cross-subject storage key')
+      assert.deepEqual(selection,{subject,store:value},'no matching explicit customer store selection')
+      assert.ok(['41','42'].includes(value),'store preference must be only a known public ID')
+      actualPreferences.push({subject,store:value})
+    }
+  }
+  assert.deepEqual(actualPreferences,expectedPreferences,'store preference missing, repeated or out of order')
+}
 async function setup({reader=true,role='customer',staffSurface=false,target=null}={}){
   const calls=[],reads=[],frames=[],unknown=[],saves=[],keys=new Map([['newpet:customer:token','synthetic-A']])
   let user='501',token='synthetic-A',epoch=1;let initialTarget=target
+  const expectedPreferences=[],confirmedAppointments=new Set();let selection=null,failNextCatalog=false
   const authLog=[],bytesLog=[],tmpLog=[],held=[]
   const sourcePixels=PNG.sync.write({width:1,height:1,data:Buffer.from([10,130,70,255])})
   const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -51,18 +72,29 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
   const shop=i=>({store_id:i,store_name:'门店'+i,store_address:'示例'}),pets=()=>['301','302'].map((id,i)=>({pet_id:id,pet_name:['甲宠','乙宠'][i],pet_type:'dog',pet_breed:null}))
   global.__photoEvents={}
   global.uni={getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>keys.get(k),
-    setStorageSync:(k,v)=>{keys.set(k,v);saves.push(k)},removeStorageSync:k=>keys.delete(k),pageScrollTo(){},
+    setStorageSync:(key,value)=>{
+      // Capture even an uncloneable value. Assertions run outside app try/catch.
+      const item={key,subject:user,authenticated:keys.get('newpet:customer:token')===token,
+        selection:selection&&{...selection},confirmed:confirmedAppointments.has(user+'/'+value?.store+'/'+value?.id)}
+      saves.push(item);item.value=structuredClone(value);keys.set(key,value)
+    },removeStorageSync:k=>keys.delete(k),pageScrollTo(){},
     request:async r=>{
       const u=new URL(r.url),p=u.pathname.replace(/^\/api\/v1/,'');assert.equal(u.origin,'http://127.0.0.1:9090');assert.equal(r.header['X-Miniapp-Client'],'customer')
       const method=r.method;calls.push([method,p]);totalCalls++
       if(p==='/auth/session')return data(method==='GET'?{platform_user_id:user,entry_mode:role,staff_context:role==='staff'?{
         staff_id:'701',store_id:'42',role_key:'store_staff',...(staffSurface?{row_version:'1',staff_display_name:'本店店员'}:{})}:null}:{})
-      if(p==='/stores')return data(page([shop('41'),shop('42')]))
+      if(p==='/stores'){
+        if(failNextCatalog){failNextCatalog=false;return {statusCode:503,data:{code:'UPSTREAM_UNAVAILABLE'},header:{}}}
+        return data(page([shop('41'),shop('42')]))
+      }
       if(/^\/stores\/\d+$/.test(p))return data(shop(p.split('/')[2]))
       if(p.endsWith('/business-hours'))return data({store_business_hours:[],store_temporary_closures:[]})
       if(p.endsWith('/appointment-services')||p.endsWith('/products'))return data(page([]))
       if(p==='/customer/pets')return data(page(pets()))
-      if(p.endsWith('/appointments/71')){const store=p.split('/')[3];return data({appointment_id:'71',store_id:store,appointment_type:'wash',
+      if(p.endsWith('/appointments/71')){const store=p.split('/')[3]
+        assert.equal(method,'GET');assert.equal(r.header.Authorization,'Bearer '+token)
+        confirmedAppointments.add(user+'/'+store+'/71')
+        return data({appointment_id:'71',store_id:store,appointment_type:'wash',
         appointment_status:'completed',appointment_version:'2',requested_start_at:stamp,confirmed_start_at:stamp,
         boarding_checkout_at:null,items:[{pet_id:'301',service_item_id:'17'},{pet_id:'302',service_item_id:'17'}],
         active_proposal:null,store_response_reason:null,appointment_cancel_reason:null,special_request:null},
@@ -110,18 +142,28 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
   const frame=async(i,changes={})=>{const f=frames[i];openedFrames++;f.resolve({slot:f.slot,src:'wxfile://tmp_synthetic_'+i,release:()=>{f.released++;disposedFrames++;assert.equal(f.released,1)},...changes});await tick()}
   const img=()=>all().filter(v=>v.type==='image'),slider=()=>all().find(v=>v.type==='slider')
   return {calls,reads,frames,unknown,all,find,click,ok,frame,img,slider,text:()=>content(host),viewed:()=>calls.filter(c=>c[1].endsWith('/viewed')).length,
-    bad:async i=>{reads[i].resolve(denied());await tick()},store:async i=>{all().find(v=>v.type==='picker'&&v.props['range-key']==='store_name').props.onChange({detail:{value:i}});await tick()},
+    bad:async i=>{reads[i].resolve(denied());await tick()},
+    failNextCatalog:()=>{failNextCatalog=true},
+    preferences:()=>[...keys].filter(([k])=>k.startsWith('newpet:customer:last-store:')),
+    storeLabel:()=>content(all().find(v=>v.type==='picker'&&v.props['range-key']==='store_name')).trim(),
+    store:async i=>{
+      const id=['41','42'][i],signedIn=keys.get('newpet:customer:token')===token
+      assert.equal(selection,null)
+      if(signedIn&&id){selection={subject:user,store:id};expectedPreferences.push({...selection})}
+      try{await all().find(v=>v.type==='picker'&&v.props['range-key']==='store_name').props.onChange({detail:{value:i}});await tick()}
+      finally{selection=null}
+    },
     account:async(id,t)=>{user=id;token=t;epoch++;keys.set('newpet:customer:token',token);receipt();await life.Show();await tick()},hide:async()=>{life.Hide();await tick()},life,
     adapter:{authLog,bytesLog,tmpLog,withdraw:s=>withdraw=s,hold:s=>hold=s,held},
     close:()=>{app.unmount();if(reader==='adapter'){
       adapterTotals.authorizations+=authLog.length;adapterTotals.byteLeases+=bytesLog.length;adapterTotals.localImages+=tmpLog.length
       assert.ok(bytesLog.every(x=>x.released===1));assert.ok(tmpLog.every(x=>x.released===1))
-    }assert.deepEqual(warnings,[]);assert.deepEqual(unknown,[]);assert.ok(saves.every(k=>k.startsWith('newpet:customer:last-appointment:')));assert.ok(!calls.some(([,p])=>/ai|grant|ads|upload|\/media\/|album/.test(p)))}
+    }assert.deepEqual(warnings,[]);assert.deepEqual(unknown,[]);verifyPhotoStorage(saves,expectedPreferences);assert.ok(!calls.some(([,p])=>/ai|grant|ads|upload|\/media\/|album/.test(p)))}
   }
 }
 async function group(name,work,options){const h=await setup(options);try{await work(h)}finally{h.close()}groups++;console.log('PASS '+name)}
 async function compiledBindings(){
-  const dist=path.join(root,'apps/customer-miniapp/dist/build/mp-weixin/pages/index')
+  const dist=path.join(root,'apps/miniapp/dist/build/mp-weixin/pages/index')
   const files=ext=>fs.readFileSync(path.join(dist,'ServicePhotos.'+ext),'utf8')
   assert.equal(JSON.parse(fs.readFileSync(path.join(dist,'index.json'))).usingComponents['service-photos'],'./ServicePhotos')
   let def,cleanup,freed=0
@@ -255,6 +297,38 @@ async function run(){
     h.reads[0].resolve({statusCode:403,data:{code:'APP_AUDIENCE_MISMATCH'},header:{}});await tick()
     assert.ok(!h.find('查看服务 1'));assert.ok(!h.find('本次服务照片'));assert.equal(h.viewed(),0);assert.equal(h.frames.length,0)
   },{role:'staff'})
+  await group('18 authenticated store preference is just the chosen public ID, never copied to another viewer or written for guests',async h=>{
+    assert.deepEqual(h.preferences(),[]);await h.store(1)
+    assert.deepEqual(h.preferences(),[['newpet:customer:last-store:501','42']])
+    await h.account('502','synthetic-C');assert.equal(h.storeLabel(),'门店41')
+    await h.store(0);const pair=[['newpet:customer:last-store:501','42'],['newpet:customer:last-store:502','41']]
+    assert.deepEqual(h.preferences(),pair)
+    await h.account('501','synthetic-D');assert.equal(h.storeLabel(),'门店42')
+    await h.account('502','synthetic-E');assert.equal(h.storeLabel(),'门店41')
+    h.click('退出登录');await tick();await h.store(1)
+    assert.deepEqual(h.preferences(),pair);assert.equal(h.img().length,0)
+    h.failNextCatalog();await h.account('502','synthetic-F')
+    assert.equal(h.storeLabel(),'选择门店','a failed handoff must not display another context')
+    await h.life.Show();await tick();assert.equal(h.storeLabel(),'门店42','the explicit guest target survives a failed lookup and belongs only to this login')
+    assert.deepEqual(h.preferences(),pair)
+    h.click('退出登录');await tick();await h.store(0)
+    h.failNextCatalog();await h.account('502','synthetic-G')
+    await h.account('501','synthetic-H');assert.equal(h.storeLabel(),'门店42','a pending guest target for 502 must not carry into 501')
+    assert.deepEqual(h.preferences(),pair)
+  })
+  // Prove this guard still rejects secret payloads, wrong owners and store
+  // writes on passive paths, not just a renamed set of allowed prefixes.
+  const subject='501',selection={subject,store:'42'},pref={key:'newpet:customer:last-store:501',value:'42',subject,authenticated:true,selection}
+  const receipt={key:'newpet:customer:last-appointment:501',value:{store:'41',id:'71'},subject,authenticated:true,confirmed:true}
+  verifyPhotoStorage([receipt,pref],[selection])
+  for(const [writes,expected] of [
+    [[{...pref,authenticated:false}],[selection]],[[{...pref,key:'newpet:customer:last-store:502'}],[selection]],
+    [[{...pref,selection:null}],[selection]],[[{...pref,value:{store:'42',image:'synthetic-photo'}}],[selection]],
+    [[{...pref,value:'41'}],[selection]],[[pref,pref],[selection]],[[],[selection]],
+    [[{...receipt,value:{store:'41',id:'71',photo:'synthetic-photo'}}],[]],
+    [[{...receipt,confirmed:false}],[]],[[{...receipt,key:'newpet:customer:last-appointment:502'}],[]],
+    [[{...pref,key:'newpet:customer:photo'}],[]]
+  ])assert.throws(()=>verifyPhotoStorage(writes,expected),{name:'AssertionError'})
   await compiledBindings();assert.equal(disposedFrames,openedFrames)
   console.log(JSON.stringify({vueHomeGroups:groups,syntheticUniCalls:totalCalls,syntheticFramesReturned:openedFrames,framesReleasedExactlyOnce:disposedFrames,unexpectedOrAiOrGrantCalls:0,defaultPrivateTransport:false,adapterFixture:adapterTotals}))
 }

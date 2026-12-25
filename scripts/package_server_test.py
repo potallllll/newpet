@@ -22,9 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 128 * 1024 * 1024
 RESOURCES = (
     "application.yml",
+    "wechat/development-appids.json",
     "db/migration/V001__newpet_batch_a_core.sql",
     "db/migration/V002__newpet_batch_a_runtime_foundations.sql",
     "db/migration/V003__settlement_receivable_fact.sql",
+    "db/migration/V004__unified_wechat_issuer.sql",
 )
 FIXED = {
     "SPRING_PROFILES_ACTIVE": "integration",
@@ -43,8 +45,7 @@ COMMON_REQUIRED = (
     "SPRING_DATA_REDIS_PASSWORD", "NEWPET_AUTH_KEY", "NEWPET_SESSION_EPOCH",
 )
 API_ONLY = (
-    "NEWPET_TEST_CUSTOMER_APPID", "NEWPET_TEST_STAFF_APPID",
-    "NEWPET_CUSTOMER_APP_SECRET", "NEWPET_STAFF_APP_SECRET", "NEWPET_BACKEND_PORT",
+    "NEWPET_TEST_APPID", "NEWPET_TEST_APP_SECRET", "NEWPET_BACKEND_PORT",
 )
 REQUIRED = COMMON_REQUIRED + API_ONLY
 APPID = re.compile(r"wx[0-9a-f]{16}", re.ASCII)
@@ -113,11 +114,8 @@ def check_environment(env, role="integration-api"):
         require(len(raw) == n and len(set(raw)) > 1
                 and base64.b64encode(raw).decode("ascii") == env[key], "key or epoch shape")
     if api:
-        ids = (env["NEWPET_TEST_CUSTOMER_APPID"], env["NEWPET_TEST_STAFF_APPID"])
-        require(all(APPID.fullmatch(v) and v not in SYNTHETIC_APPIDS for v in ids)
-                and ids[0] != ids[1], "test AppID mapping")
-        require(env["NEWPET_CUSTOMER_APP_SECRET"] != env["NEWPET_STAFF_APP_SECRET"],
-                "app secret separation")
+        app = env["NEWPET_TEST_APPID"]
+        require(APPID.fullmatch(app) and app not in SYNTHETIC_APPIDS, "test AppID")
     return {k: env[k] for k in sorted(allowed)}
 
 
@@ -276,6 +274,10 @@ def git(*args):
                                    cwd=ROOT, env=tool_environment(), stderr=subprocess.PIPE, timeout=60)
 
 
+def resource_source(name):
+    return ("infra/"+name if name=="wechat/development-appids.json" else "backend/src/main/resources/"+name)
+
+
 def checked_resources(revision, *tools):
     """Pin the Git revision and executable source text as well as fixed archive resources."""
     require(re.fullmatch("[0-9a-f]{40}", revision) and git("rev-parse", "HEAD").decode().strip() == revision,
@@ -283,7 +285,7 @@ def checked_resources(revision, *tools):
     for tool in (Path(__file__), *tools):
         source = git("show", revision + ":" + tool.resolve().relative_to(ROOT).as_posix())
         require(tool.read_bytes().replace(b"\r\n", b"\n") == source, "working tool mismatch")
-    return {p: git("show", revision + ":backend/src/main/resources/" + p) for p in RESOURCES}
+    return {p: git("show", revision + ":" + resource_source(p)) for p in RESOURCES}
 
 
 def main():
@@ -305,9 +307,9 @@ def main():
         require(out.suffix.lower() == ".zip" and not out.is_relative_to(ROOT)
                 and not args.output.is_symlink() and not out.exists(), "choose a new external zip")
         with TemporaryDirectory(prefix="newpet-build-") as tmp:
-            with ZipFile(io.BytesIO(git("archive", "--format=zip", revision, "backend"))) as sources:
+            with ZipFile(io.BytesIO(git("archive", "--format=zip", revision, "backend", "infra/wechat/development-appids.json"))) as sources:
                 names = archive_files(sources)
-                require(all(k.startswith("backend/") and not k.startswith("backend/target/")
+                require(all(k=="infra/wechat/development-appids.json" or k.startswith("backend/") and not k.startswith("backend/target/")
                             for k in names), "unexpected source layout")
                 sources.extractall(tmp)
             stamp = git("show", "-s", "--format=%ct", revision).decode().strip()

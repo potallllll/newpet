@@ -133,6 +133,13 @@ class K2Controller {
                         requestId()));
     }
 
+    @PostMapping("/auth/session/switch")
+    @Transactional
+    ResponseEntity<?> switchContext(@RequestBody JsonNode body) {
+        com.newpet.core.Data.fields(body, "target_context");
+        return result(200, sessions.switchContext(authorization(), client(), com.newpet.core.Data.text(body,"target_context",8)));
+    }
+
     @GetMapping("/auth/session")
     @Transactional
     ResponseEntity<?> session() {

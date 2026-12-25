@@ -263,8 +263,8 @@ async function run(){
   assert.equal(baseFee('31.25',3),'93.75')
   assert.equal(baseFee('9007199254740993.99',2),'18014398509481987.98')
   assert.equal(baseFee('2.01',0),'0.00')
-  const {ownBoarding}=source('apps/customer-miniapp/src/pages/index/boarding.ts')
-  const {boardingWork}=source('apps/staff-miniapp/src/pages/index/boarding.ts')
+  const {ownBoarding}=source('apps/miniapp/src/pages/index/boarding.ts')
+  const {boardingWork}=source('apps/miniapp/src/workbench/pages/index/boarding.ts')
   let selected='10',done,called=[]
   const api={context:ref({entry_mode:'customer',platform_user_id:'1'}),
              call:async(p)=>{called.push(p);return await new Promise(ok=>{done=ok})}}
