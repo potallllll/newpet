@@ -51,6 +51,18 @@ async function staff(){
       s.beginVisitReview('arrive');s.arrivalAttested.value=true;await s.convertVisit();assert.deepEqual(converted,['52'])
     }finally{s.work.convert=original;s.clearVisitReview()}
   })
+  await run('interruption confirmation cannot move to another pet or submit a changed explanation',async()=>{
+    const prior=global.uni.showModal,edit=s.work.edit,accepted=[]
+    s.work.edit=async(...args)=>{accepted.push(args);return false}
+    const service=id=>({service_record_id:id,order_id:'70',pet_id:id==='51'?'91':'92',service_record_version:'1',service_internal_status:'in_progress',service_type:'wash'})
+    try{
+      s.service.value=service('51');s.beginStop(s.service.value);let modal=pending();global.uni.showModal=()=>modal.wait;const stale=s.confirmStop();await nextTick()
+      s.service.value=service('52');s.beginStop(s.service.value);const current=pending();global.uni.showModal=()=>current.wait;const hold=s.confirmStop();await nextTick()
+      modal.resume({confirm:true});await stale;assert.deepEqual(accepted,[]);assert.equal(s.stopConfirming.value,true,'old prompt cannot release a newer pending confirmation')
+      s.serviceReason.value='changed after prompt';current.resume({confirm:true});await hold;assert.deepEqual(accepted,[])
+      s.beginStop(s.service.value);global.uni.showModal=async()=>({confirm:true});await s.confirmStop();assert.deepEqual(accepted,[['interrupt',{audit_reason:null}]])
+    }finally{s.work.edit=edit;global.uni.showModal=prior;s.clearStopDraft();s.service.value=null}
+  })
   for(const action of ['cancel','mark-no-show']){
     await run(action+' modal from A cannot act on B',async()=>{
       writes.length=0;s.detail.value=row('51')
@@ -145,7 +157,7 @@ async function main(){
     page.reducedMotion.value=false;assert.equal(await page.focusOpened(true,'own-appointment',()=>true),true)
     assert.deepEqual(durations,[0,220])
   })
-  console.log('Appointment & inbox confirmation scopes: '+passed+'/24 (synthetic Vue)')
-  assert.equal(passed,24)
+  console.log('Appointment & inbox confirmation scopes: '+passed+'/25 (synthetic Vue)')
+  assert.equal(passed,25)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

@@ -7454,6 +7454,207 @@
         ]
       ],
       "reason": "离开快开表单，已发未确认原单保持现有恢复语义。"
+    },
+    {
+      "id": "7a1646e7b49dc8f517b3e9b483f5afd23521bea21fdd0726c1d51d78c0101730",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "只记本次实际情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "serviceReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ]
+      ],
+      "reason": "原有后端选填的中止说明，仅当前被核验的服务及宠物。"
+    },
+    {
+      "id": "0395557c6dd7e1682ddee82a972885811cc04fd2b1e42d416fce957013369090",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "input",
+      "name": "可在原单稍后确认",
+      "behavior": [
+        [
+          "maxlength",
+          "20"
+        ],
+        [
+          "model:",
+          "stopAmount"
+        ],
+        [
+          "type",
+          "digit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "singleStopPet"
+          ]
+        ]
+      ],
+      "reason": "仅已核实单宠原单可写本地应收草稿；不代表调价或付款。"
+    },
+    {
+      "id": "44fa1b914defeba904861628784b636119c17023cba29418fb52e026dbdf2937",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{stopConfirming?'正在核对中止…':'确认本次中止'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy||stopConfirming"
+        ],
+        [
+          "on:click",
+          "confirmStop"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ]
+      ],
+      "reason": "明确中止、同一真实原服务版本且输入未变；不修改财务。"
+    },
+    {
+      "id": "63be21ba6f55c20eecc99cfa779e8d6d2a1ba953b21c473b3d1e4f1aaf0d6070",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "明确中止费用",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy||serviceBusy"
+        ],
+        [
+          "on:click",
+          "openStoppedFee()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail' && service.service_internal_status==='interrupted'"
+          ]
+        ]
+      ],
+      "reason": "独立打开原整单费用核对，受原权限、批次和锁定限制。"
+    },
+    {
+      "id": "a6118edbc65f1449cac8701c2d24bc3072a28f969bd9eec207503739787d2246",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "只记录当次实际情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "settlementReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashPane==='price'&&stoppedFeeActive"
+          ]
+        ]
+      ],
+      "reason": "明确中止费用的独立可选说明，保留原整单应收复核/原说明字段，不新增契约。"
     }
   ]
 }

@@ -487,3 +487,8 @@
 .fd-staff-security+.np-signout .np-alert-action{margin:0;background:#fff;border:1px solid #9a816c;color:#302820}
 
 .fd-staff .fd-quick-form-shell.np-card{padding:0;background:transparent;border:0}
+.fd-stop-form .fd-field-label{display:block;margin:14px 0 6px}.fd-stop-form .fd-muted{display:block;margin:8px 0}
+.fd-staff .fd-stop-form .fd-stop-final{position:fixed;left:16px;right:16px;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100% - 32px);z-index:5;background:#a53d32;color:white;border-color:#91392f;box-shadow:0 0 0 10px white}
+.fd-stop-form{margin-bottom:calc(74px + env(safe-area-inset-bottom))!important}
+
+.fd-stop-form .fd-notice.fd-neutral{background:#f7e3d0;color:#834520;margin:12px 0}
