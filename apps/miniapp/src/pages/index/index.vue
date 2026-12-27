@@ -26,6 +26,18 @@
         <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
       </view>
       <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" :class="{'fd-off':minePane==='pets'&&adding}" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
+      <view v-if="minePane==='petHistory' && petProfile" class="fd-pet-history">
+        <view v-if="petRecords.rows.value.length" class="fd-card fd-list">
+          <button v-for="r in petRecords.rows.value" :key="r.kind+':'+r.id" class="fd-menurow fd-pet-history-row" :disabled="petOpening" @click="openPetRecord(r)">
+            <view class="np-glyph" :class="r.kind==='boarding'?'np-i-bed':'np-i-bath'" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{petProfile.pet_name}} · {{r.title}}</text><text class="fd-muted">{{r.kind==='boarding'?'实际入住':'原单日期'}} {{localClock(r.at).slice(0,10)}} · {{r.status}}</text></view><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
+          </button>
+        </view>
+        <text v-if="petRecords.busy.value || petOpening" class="fd-muted" aria-live="polite">正在核对本店记录…</text>
+        <view v-else-if="petRecords.error.value || petOpenError" class="fd-notice"><text aria-live="polite">{{petRecords.error.value || petOpenError}}</text><button class="fd-card-button" @click="reloadPetHistory">重新读取记录</button></view>
+        <text v-else-if="petRecords.loaded.value && !petRecords.rows.value.length" class="np-empty">{{petRecords.more.value?'当前已读原单无此宠物记录，可继续读取。':'这只宠物在本店暂无服务记录。'}}</text>
+        <button v-if="petRecords.more.value" class="fd-card-button" :disabled="petRecords.busy.value || petOpening" @click="petRecords.load(true)">继续读取记录</button>
+        <text v-if="petRecords.rows.value.length" class="fd-muted">仅本人本店记录；服务是否已完成以当次记录为准。</text>
+      </view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
       <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" :active="minePane==='coupons'"/></view>
       <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet' && minePane!=='ledger'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'" :ledger-only="minePane==='ledger'" @open-ledger="minePane='ledger'" @open-coupons="couponReturn='wallet';minePane='coupons'"/></view>
@@ -48,7 +60,7 @@
                 <view class="fd-pet-info-row"><view class="np-glyph np-i-bath"/><view class="fd-grow"><text class="fd-menu-name">护理档案</text><text class="fd-muted">长期护理档案尚未开放</text></view></view>
                 <button class="fd-menurow" @click="openMineSection('boarding')"><view class="np-glyph np-i-bed"/><view class="fd-grow"><text class="fd-menu-name">本店寄养记录</text><text class="fd-muted">按当次入住查看；不改长期寄养资料</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
                 <view class="fd-pet-info-row"><view class="np-glyph np-i-bowl"/><view class="fd-grow"><text class="fd-menu-name">当前食用食品</text><text class="fd-muted">食品品牌维护尚未开放</text></view></view>
-                <button class="fd-menurow" @click="openMineSection('orders')"><view class="np-glyph np-i-receipt"/><view class="fd-grow"><text class="fd-menu-name">服务记录</text><text class="fd-muted">从本人本店订单查看逐宠服务</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+                <button class="fd-menurow" @click="openPetHistory(pet.pet_id)"><view class="np-glyph np-i-receipt"/><view class="fd-grow"><text class="fd-menu-name">服务记录</text><text class="fd-muted">查看这只宠物在本店的真实记录</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
                 <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline fd-menurow" size="mini" @click="toggleAlbum(pet.pet_id)"><view class="np-glyph np-i-photo"/><view class="fd-grow"><text class="fd-menu-name">{{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}</text><text class="fd-muted">仅当前已核对的本店本人记录</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
                 <view v-else class="fd-pet-info-row"><view class="np-glyph np-i-photo"/><view class="fd-grow"><text class="fd-menu-name">服务相册</text><text class="fd-muted">请先查看本人本店的具体服务结果</text></view></view>
                 <view class="fd-pet-info-row"><view class="np-glyph np-i-lock"/><view class="fd-grow"><text class="fd-menu-name">跨店服务信息共享</text><text class="fd-muted">未开放，不向其他门店共享资料</text></view></view>
@@ -203,7 +215,7 @@
       </view>
       </view>
       <view v-show="activeTab==='home' && !productPanel">
-      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" :aria-label="homePane==='boarding'&&snackFocused&&!snacks.pending.value?'返回寄养详情':homePane==='boarding'&&backToBoardingList?'返回我的寄养记录':homePane==='boarding-list'&&backToBoardingList?'返回我的':'返回首页'" :disabled="homePane==='boarding'&&snackFocused&&snacks.busy.value" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?(ownResult?.service_customer_status==='completed'?'本次服务结果':'服务详情'):snackFocused?'寄养加餐':homePane==='boarding'?'寄养详情':'寄养记录'}}</text></view>
+      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" :aria-label="homePane==='boarding'&&snackFocused&&!snacks.pending.value?'返回寄养详情':homePane==='boarding'&&backToBoardingList?'返回我的寄养记录':homePane==='boarding-list'&&backToBoardingList?'返回我的':petDetailReturn?'返回此宠物服务记录':'返回首页'" :disabled="homePane==='boarding'&&snackFocused&&snacks.busy.value" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?(ownResult?.service_customer_status==='completed'?'本次服务结果':'服务详情'):snackFocused?'寄养加餐':homePane==='boarding'?'寄养详情':'寄养记录'}}</text></view>
       <view v-if="homePane==='overview'||homePane==='all'" class="fd-current" :class="{'fd-current-all':homePane==='all'}">
         <view class="fd-section-label"><text v-if="homePane!=='all'">当前服务</text><button class="fd-subtle" @click="openMyOrders">我的订单</button></view>
         <view v-for="row in displayCurrent" :key="row.key" class="fd-card fd-service-card">
@@ -336,6 +348,7 @@ import {launchTarget,messageQuery,type LaunchTarget} from '../../../../shared/la
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {currentResultState} from './current-result-state'
+import {petHistory,type PetHistoryRow} from './pet-history'
 import {scopedThumbnails,type ThumbnailSubject} from './published-thumbnails'
 import {currentServices,type ServiceCard} from './current-services'
 import {appointmentActions} from '../../../../shared/appointment-actions'
@@ -364,7 +377,7 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
+const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',petHistory:'服务记录',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
 const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
 const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
@@ -508,7 +521,7 @@ const stayPetFacts=computed(()=>{const p=pets.value.find(p=>p.pet_id===ownStay.v
 const todayCareCount=computed(()=>ownStay.value?.care_timeline.filter(e=>localClock(e.occurred_at).slice(0,10)===careDay.value).length||0)
 const careOrder=computed(()=>new Map([...(ownStay.value?.care_timeline||[])].sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||b.boarding_event_id.length-a.boarding_event_id.length||b.boarding_event_id.localeCompare(a.boarding_event_id)).map((e,i)=>[e.boarding_event_id,i])))
 const staySiblings=computed(()=>{const r=ownStay.value;return r?boardingRows.value.filter(v=>v.order_id===r.order_id&&v.boarding_id!==r.boarding_id&&v.pet_id!==r.pet_id):[]})
-async function openSibling(id:string){if(staySiblings.value.some(s=>s.boarding_id===id)&&!snackFocused.value)await boarding.open(id)}
+async function openSibling(id:string){if(staySiblings.value.some(s=>s.boarding_id===id)&&!snackFocused.value){petDetailReturn.value=null;await boarding.open(id)}}
 let stayPriceRead=0
 watch([ownStay,currentStore,api.context],async ([stay,store,subject])=>{
  const generation=++stayPriceRead;stayRate.value='';careDay.value=localClock().slice(0,10)
@@ -548,6 +561,7 @@ function clearBills(){
 async function openBill(store:string,id:string,current:()=>boolean=()=>true,historyLink=false){
   const viewer=context.value
   if(!current()||phase.value!=='ready'||!isId(viewer?.platform_user_id)||!isId(store)||currentStore()!==store||!isId(id))return false
+  if(petDetailReturn.value?.order!==id)petDetailReturn.value=null
   const seq=++billRequest
   fromHistory=historyLink;ownBill.value=null;billServices.value=[]
   if(!historyLink)error.value=''
@@ -626,13 +640,13 @@ watch(ownStay,row=>{if(row&&homePane.value==='boarding-list')homePane.value='boa
 async function loadCurrent(){if(feedIdentity())await feed.refresh();else feed.reset()}
 async function showAllCurrent(){homePane.value='all';if(feedMore.value)await feed.next()}
 const backToBoardingList=ref(false)
-function closeHomePane(){if(homePane.value==='boarding'&&snackFocused.value){if(snacks.busy.value)return;if(!snacks.pending.value){snacks.leaveChoice();return}}++navigationEpoch;if(homePane.value==='boarding-list'&&backToBoardingList.value){selectTab('me');minePane.value='overview';backToBoardingList.value=false;return}if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
+function closeHomePane(){if(homePane.value==='boarding'&&snackFocused.value){if(snacks.busy.value)return;if(!snacks.pending.value){snacks.leaveChoice();return}}++navigationEpoch;if(restorePetHistory())return;if(homePane.value==='boarding-list'&&backToBoardingList.value){selectTab('me');minePane.value='overview';backToBoardingList.value=false;return}if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
 function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
 function leaveOwnVisit(){if(changeBusy.value)return;if(showReschedule.value){showReschedule.value=false;changeError.value='';return}openMyAppointments()}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
 const couponReturn=ref<'overview'|'wallet'>('overview')
-function returnMine(){if(minePane.value==='history'){minePane.value='orders';return}if(minePane.value==='bill'&&fromHistory){minePane.value='history';return}if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
+function returnMine(){if(minePane.value==='petHistory'){++navigationEpoch;clearPetPath();minePane.value='pets';return}if(minePane.value==='bill'&&ownBill.value?.order.order_id===petDetailReturn.value?.order&&restorePetHistory())return;if(minePane.value==='history'){minePane.value='orders';return}if(minePane.value==='bill'&&fromHistory){minePane.value='history';return}if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
 function openMineSection(id:MinePane){couponReturn.value='overview';if(id==='pets')recordPetId.value='';if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
 function goAddFromBooking(){if(!feedIdentity())return;resetPetForm();selectTab('me');minePane.value='pets';bookingPetOrigin.value={user:context.value!.platform_user_id,store:currentStore()};adding.value=true;scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me'&&adding.value)}
 async function openCurrent(row:ServiceCard){
@@ -674,11 +688,12 @@ async function acknowledgeResult(){
     if(seq===serviceRead){viewAckFailed.value=reply?.acknowledged!==true;if(!viewAckFailed.value)feed.remove('s:'+row.service_record_id)}
   }catch(e){if(seq===serviceRead)viewAckFailed.value=true}
 }
-async function readService(store:string,id:string,forAlbumPet?:string){
+async function readService(store:string,id:string,forAlbumPet?:string,expected?:{pet:string,order:string}){
+  if(!expected&&!forAlbumPet&&petDetailReturn.value?.id!==id)petDetailReturn.value=null
   clearResult()
   const seq=serviceRead,user=serviceViewerKey(),token=customerToken(),nav=navigationEpoch
   const current=()=>pageVisible&&nav===navigationEpoch&&seq===serviceRead&&phase.value==='ready'&&user===serviceViewerKey()&&
-    !!token&&customerToken()===token&&currentStore()===store
+    !!token&&customerToken()===token&&currentStore()===store&&(!expected||petProfile.value?.pet_id===expected.pet)
   if(!isId(store)||!isId(id)||!user||!current())return
   error.value=''
   try{
@@ -688,7 +703,7 @@ async function readService(store:string,id:string,forAlbumPet?:string){
       !Object.prototype.hasOwnProperty.call(resultStatus,row.service_customer_status)||!Array.isArray(row.media)||
       (['pending','cancelled','interrupted'].includes(row.service_customer_status)&&
         (row.media.length!==0||row.service_summary!==null||row.service_result_version!==null))||
-      !pets.value.some(p=>p.pet_id===row.pet_id)||(forAlbumPet&&(row.pet_id!==forAlbumPet||!isWashResult(row)))){
+      !pets.value.some(p=>p.pet_id===row.pet_id)||(expected&&(row.pet_id!==expected.pet||row.order_id!==expected.order))||(forAlbumPet&&(row.pet_id!==forAlbumPet||!isWashResult(row)))){
       error.value='这条服务记录暂不可查看。';return
     }
     resultToken=token;resultStore.value=store;albumPet.value=forAlbumPet||'';ownResult.value=row
@@ -798,6 +813,51 @@ async function loadOwnAppointments(more=false){
 }
 const petSex=ref(''),petBirth=ref(''),recordPetId=ref(''),recordActor=ref('')
 const petProfile=computed(()=>phase.value==='ready' && recordActor.value===context.value?.platform_user_id?pets.value.find(p=>p.pet_id===recordPetId.value):undefined)
+// Temporary in-memory navigation state only. No history/credential is written to storage.
+const historySubject=()=>{
+ const id=feedIdentity(),pet=petProfile.value
+ return id&&pet&&activeTab.value==='me'&&minePane.value==='petHistory'?{...id,pet:pet.pet_id}:null
+}
+const petRecords=petHistory(api,historySubject),petOpening=ref(false),petOpenError=ref('')
+const petDetailReturn=ref<{user:string,store:string,token:string,pet:string,order:string,kind:PetHistoryRow['kind'],id:string}|null>(null)
+let petOpenSeq=0
+function clearPetPath(){++petOpenSeq;petOpening.value=false;petOpenError.value='';petDetailReturn.value=null;petRecords.reset()}
+watch([currentStore,serviceViewerKey,recordPetId,phase],clearPetPath,{flush:'sync'})
+function openPetHistory(pet:string){
+ if(activeTab.value!=='me'||minePane.value!=='pets'||petProfile.value?.pet_id!==pet||!feedIdentity())return
+ clearPetPath();minePane.value='petHistory';void petRecords.load()
+}
+function reloadPetHistory(){petOpenError.value='';void petRecords.load()}
+function restorePetHistory(){
+ const r=petDetailReturn.value,s=feedIdentity()
+ if(!r)return false
+ petDetailReturn.value=null
+ const fromOriginal=activeTab.value==='me'&&minePane.value==='bill'&&ownBill.value?.order.order_id===r.order
+ const fromService=activeTab.value==='home'&&homePane.value==='service'&&r.kind==='service'&&ownResult.value?.service_record_id===r.id
+ const fromStay=activeTab.value==='home'&&homePane.value==='boarding'&&r.kind==='boarding'&&ownStay.value?.boarding_id===r.id
+ if(!(fromOriginal||fromService||fromStay)||!s||s.user!==r.user||s.store!==r.store||s.token!==r.token||petProfile.value?.pet_id!==r.pet)return false
+ clearResult();activeTab.value='me';minePane.value='petHistory';petOpenError.value='';void petRecords.restoreLoaded();return true
+}
+async function openPetRecord(r:PetHistoryRow){
+ const s=historySubject()
+ if(!s||petOpening.value||r.pet!==s.pet||!petRecords.rows.value.some(x=>x.kind===r.kind&&x.id===r.id&&x.order===r.order&&x.pet===s.pet))return
+ const n=++petOpenSeq,same=()=>{const f=feedIdentity();return n===petOpenSeq&&!!f&&f.store===s.store&&f.token===s.token&&f.user===s.user&&petProfile.value?.pet_id===s.pet}
+ const onList=()=>same()&&activeTab.value==='me'&&minePane.value==='petHistory'
+ petOpening.value=true;petOpenError.value=''
+ try{
+  if(r.kind==='service'){
+   await readService(s.store,r.id,undefined,{pet:r.pet,order:r.order})
+   if(!same())return
+   if(ownResult.value?.service_record_id!==r.id||ownResult.value.pet_id!==s.pet||ownResult.value.order_id!==r.order)throw Error('record')
+  }else{
+   const ok=await boarding.open(r.id,onList);if(!onList())return
+   if(!ok||ownStay.value?.boarding_id!==r.id||ownStay.value.pet_id!==s.pet||ownStay.value.order_id!==r.order)throw Error('stay')
+   productPanel.value=false;backToBoardingList.value=false;activeTab.value='home';homePane.value='boarding'
+  }
+  petDetailReturn.value={...s,order:r.order,kind:r.kind,id:r.id}
+ }catch{if(onList())petOpenError.value='暂时不能核对所选宠物的这次服务。'}
+ finally{if(n===petOpenSeq)petOpening.value=false}
+}
 // Calendar months in the store's business timezone. Missing, invalid or future birthdays produce no age.
 function petAge(birth:string|null,today=new Date()){
  if(!birth||!/^\d{4}-\d{2}-\d{2}$/.test(birth))return ''
@@ -1105,7 +1165,8 @@ function reopenAppointment(){
 const resumeGate=ref<''|'checking'|'retry'>('')
 let suspended:{user:string,token:string,store:string}|null=null, resumeSeq=0
 function suspendResult(){
-  pageVisible=false;feed.reset();avatars.reset();clearResult();resumeSeq++
+  if(petDetailReturn.value&&petProfile.value){activeTab.value='me';minePane.value='petHistory'}
+  clearPetPath();pageVisible=false;feed.reset();avatars.reset();clearResult();resumeSeq++
   if(!suspended && phase.value==='ready' && context.value)
     suspended={user:context.value.platform_user_id,token:customerToken(),store:currentStore()}
   if(suspended)resumeGate.value='checking'
@@ -1125,7 +1186,7 @@ async function resumeVisible(){
         }
         if(!same())return
         if(last.token===customerToken() && last.user===context.value?.platform_user_id){
-          suspended=null;resumeGate.value='';await resumeWorkbench();if(activeTab.value==='home'&&homePane.value==='overview')void loadCurrent();void resolveAvatars();return
+          suspended=null;resumeGate.value='';await resumeWorkbench();if(activeTab.value==='home'&&homePane.value==='overview')void loadCurrent();if(activeTab.value==='me'&&minePane.value==='petHistory')void petRecords.load();void resolveAvatars();return
         }
       }
     }catch(e){

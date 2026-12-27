@@ -3817,48 +3817,6 @@
       ]
     },
     {
-      "id": "a0124ec2b6aef8394b1030de25813e26a3f58ce6986ad4db004da9567915f1ee",
-      "file": "apps/miniapp/src/pages/index/index.vue",
-      "tag": "button",
-      "name": "服务记录 从本人本店订单查看逐宠服务",
-      "behavior": [
-        [
-          "on:click",
-          "openMineSection('orders')"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "show:",
-            "!resumeGate"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "phase==='ready'"
-          ]
-        ],
-        [
-          [
-            "show:",
-            "activeTab==='me'"
-          ]
-        ],
-        [
-          [
-            "bind:key",
-            "pet.pet_id"
-          ],
-          [
-            "for:",
-            "pet in pets"
-          ]
-        ]
-      ]
-    },
-    {
       "id": "d92ed154c1076d6be7091f26253414d282846f67297b1ab8636f02da36acb9df",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "tag": "button",
@@ -6474,6 +6432,210 @@
           ]
         ]
       ]
+    },
+    {
+      "id": "a940a4148225e96afbd739de13e8dae521bf76de9e4f78017837f4f97786517f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{petProfile.pet_name}} · {{r.title}} {{r.kind==='boarding'?'实际入住':'原单日期'}} {{localClock(r.at).slice(0,10)}} · {{r.status}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "petOpening"
+        ],
+        [
+          "bind:key",
+          "r.kind+':'+r.id"
+        ],
+        [
+          "on:click",
+          "openPetRecord(r)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petRecords.rows.value.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "r.kind+':'+r.id"
+          ],
+          [
+            "for:",
+            "r in petRecords.rows.value"
+          ]
+        ]
+      ],
+      "reason": "本人本店逐宠 ID 启动原服务/寄养详情；原始服务打开行为不改。"
+    },
+    {
+      "id": "f400c5e056c9b7ea316c2602b8a1575acffa1e50372569374c3cb9407d7dca4f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取记录",
+      "behavior": [
+        [
+          "on:click",
+          "reloadPetHistory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "petRecords.error.value || petOpenError"
+          ],
+          [
+            "else-of",
+            "petRecords.busy.value || petOpening"
+          ]
+        ]
+      ],
+      "reason": "重新读取既有本人本店只读资源。"
+    },
+    {
+      "id": "a934d33ed002b60f3e32cb0dbdd0bfd0f9e14bfebeb8b31b60e20dcb66f7d163",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "继续读取记录",
+      "behavior": [
+        [
+          "bind:disabled",
+          "petRecords.busy.value || petOpening"
+        ],
+        [
+          "on:click",
+          "petRecords.load(true)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petRecords.more.value"
+          ]
+        ]
+      ],
+      "reason": "只在有效会话及既有分页游标下继续；不自动登记已看。"
+    },
+    {
+      "id": "1a65c2b79f6ccfb9b5c643b182df9f1680f2825bf8c05c23732d219b78e87003",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务记录 查看这只宠物在本店的真实记录",
+      "behavior": [
+        [
+          "on:click",
+          "openPetHistory(pet.pet_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ],
+      "reason": "替换此前新增的笼统全部订单跳转；原始我的订单入口不改。"
     }
   ]
 }
