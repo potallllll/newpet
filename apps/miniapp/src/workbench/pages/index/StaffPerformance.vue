@@ -110,4 +110,5 @@ async function open(id:string){
   try{const order=await props.api.call<S['StaffOrder']>('/staff/orders/'+id);if(valid(n))emit('order',order)}
   catch(e){if(valid(n))error.value=(e as Error).message}finally{if(valid(n))busy.value=false}
 }
+defineExpose({openOwnReport:()=>show('me')})
 </script>

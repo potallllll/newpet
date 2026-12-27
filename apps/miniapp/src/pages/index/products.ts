@@ -1,5 +1,6 @@
 import {checkCart,purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
-import {computed,ref,watch,onScopeDispose,getCurrentScope} from 'vue'
+import {computed,ref,watch} from 'vue'
+import {scopedThumbnails,type ThumbnailSubject} from './published-thumbnails'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
 import {assertLive,checkCatalogue,integer,isId,listEvery,oneVersionAfter} from '../../../../shared/product-sales'
@@ -15,22 +16,13 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   const view=ref<View>('catalog'),loading=ref(false),saving=ref(false),error=ref(''),notice=ref('')
   const catalog=ref<Product[]>([]),product=ref<Product|null>(null),lookup=ref<Record<string,Product>>({})
   const query=ref(''),category=ref(''),categoryTitle=ref(''),recommended=ref(false),loaded=ref(false)
-  // Optional, short-lived signed media. Never replace an absent or rejected asset with a
-  // design specimen; only accept refs already returned on this store's public product.
-  const mediaURLs=ref<Record<string,string>>({});let mediaRender=0
-  if(getCurrentScope())onScopeDispose(()=>{mediaRender++;mediaURLs.value={}})
-  function dropMedia(id:string,url:unknown){if(typeof url==='string'&&mediaURLs.value[id]===url){const copy={...mediaURLs.value};delete copy[id];mediaURLs.value=copy}}
-  watch([catalog,product,view,()=>api.phase.value,()=>api.context.value?.platform_user_id,currentStore],async()=>{
-    const revision=++mediaRender,user=api.context.value?.platform_user_id,shop=currentStore()
-    mediaURLs.value={};if(!shop||!user||api.phase.value!=='ready')return
-    const candidates=view.value==='product'&&product.value?[product.value]:view.value==='catalog'?catalog.value.slice(0,12):[]
-    const valid=()=>revision===mediaRender&&api.phase.value==='ready'&&api.context.value?.platform_user_id===user&&shop===currentStore()
-    for(const item of candidates){
-      const ref=item.product_image_refs?.[0];if(!ref||!isId(ref)||!valid())continue
-      try{const m=await api.call<S['MediaDownload']>('/media/'+ref+'/download')
-        if(valid()&&typeof m?.download_url==='string'&&/^https:\/\/[^\s@]+$/i.test(m.download_url)&&Date.parse(m.expires_at)>Date.now())mediaURLs.value={...mediaURLs.value,[item.product_id]:m.download_url}
-      }catch{/* Authorized file may be unavailable or expired. Product facts remain intact. */}
-    }
+  const thumbnails=scopedThumbnails(),mediaURLs=thumbnails.urls,dropMedia=thumbnails.drop
+  watch([catalog,product,view,()=>api.phase.value,()=>api.context.value?.platform_user_id,currentStore],()=>{
+    const viewer=api.context.value?.platform_user_id,store=currentStore()
+    if(!viewer||!store||api.phase.value!=='ready'){thumbnails.reset();return}
+    const visible=()=>view.value==='product'&&product.value?[product.value]:view.value==='catalog'?catalog.value.slice(0,12):[]
+    const refs:ThumbnailSubject[]=visible().filter(p=>isId(p.product_image_refs?.[0])).map(p=>({purpose:'product-thumbnail',viewer,store,resource:p.product_id,asset:p.product_image_refs[0]}))
+    void thumbnails.replace(refs,q=>api.phase.value==='ready'&&api.context.value?.platform_user_id===viewer&&currentStore()===store&&visible().some(p=>p.product_id===q.resource&&p.product_image_refs?.[0]===q.asset))
   },{flush:'sync'})
   const cart=ref<S['Cart']|null>(null),lines=ref<DraftLine[]>([]),cartNote=ref('')
   const quantity=ref('1'),directNote=ref('')

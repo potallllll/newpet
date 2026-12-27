@@ -4,7 +4,7 @@
     <button class="np-action np-primary" v-if="resumeGate==='retry'" @click="resumeVisible">重新核验</button>
   </view>
   <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell fd-customer" :class="{'fd-me-page':activeTab==='me','fd-book-page':activeTab==='book'}">
-    <view class="np-storebar fd-head">
+    <view class="np-storebar fd-head" :class="{'fd-off':productPanel || activeTab==='home' && homePane!=='overview' || activeTab==='book' && bookingPane!=='form'}">
       <view class="np-store-head">
         <view class="np-store-selector">
           <text class="np-overline fd-eyebrow">{{ activeTab==='book'?(shop?.store_name || '预约门店'):(shop?.store_address || '当前门店') }}</text>
@@ -38,7 +38,7 @@
       <view class="card np-card fd-card" :class="{'fd-off':minePane!=='pets'}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-paw"/></view>我的宠物</view>
         <view v-for="pet in pets" :key="pet.pet_id" class="row np-row">
-          <view class="fd-pet-record"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" mode="aspectFill"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view>
+          <view class="fd-pet-record"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view>
           <button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button></view>
           <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline" size="mini" @click="toggleAlbum(pet.pet_id)">
             {{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}
@@ -94,7 +94,7 @@
           <text v-if="petReadState==='ready' && pets.length && !chosen.length" class="fd-muted">请选择本次预约的宠物。</text>
           <text v-if="petReadState==='ready' && chosen.length>1" class="np-note">已选择 {{chosen.length}} 只宠物，将一起提交。</text>
           <checkbox-group class="fd-pets" @change="selected=$event.detail.value">
-            <label v-for="pet in pets" :key="pet.pet_id" class="fd-pet-tile" :class="{'fd-picked':selected.includes(pet.pet_id)}"><checkbox class="fd-native-check" :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/><view class="fd-pet-avatar"><image v-if="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" mode="aspectFill"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><text class="fd-petname">{{pet.pet_name}}</text><text class="fd-petcheck">{{selected.includes(pet.pet_id)?'已选':'选择'}}</text></label>
+            <label v-for="pet in pets" :key="pet.pet_id" class="fd-pet-tile" :class="{'fd-picked':selected.includes(pet.pet_id)}"><checkbox class="fd-native-check" :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/><view class="fd-pet-avatar"><image v-if="avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><text class="fd-petname">{{pet.pet_name}}</text><text class="fd-petcheck">{{selected.includes(pet.pet_id)?'已选':'选择'}}</text></label>
           </checkbox-group>
           <view class="fd-section-label"><text>服务项目</text><picker class="fd-more-type" aria-label="选择服务类型" :range="['洗护','美容','寄养']" @change="setType">更多类型</picker></view>
           <view class="fd-card fd-book-service">
@@ -190,7 +190,7 @@
         <view v-for="row in displayCurrent" :key="row.key" class="fd-card fd-service-card">
           <view v-if="row.kind==='appointment'" class="fd-between"><text class="fd-service-name">{{row.title}}</text><text class="fd-flag wait">{{row.status}}</text></view>
           <view v-if="row.kind==='appointment'"><text class="fd-menu-name">{{row.summary}}</text><text class="fd-muted">{{row.appointmentNote}}</text></view>
-          <view v-else class="fd-service-title"><view class="fd-service-avatar"><image v-if="avatarURLs[row.pet]" :src="avatarURLs[row.pet]" mode="aspectFill"/><view v-else class="fd-monogram"><text>{{petLabel(row.pet).slice(0,1)}}</text></view></view>
+          <view v-else class="fd-service-title"><view class="fd-service-avatar"><image v-if="avatarURLs[row.pet]" :key="avatarURLs[row.pet]" :src="avatarURLs[row.pet]" :data-source="avatarURLs[row.pet]" mode="aspectFill" @error="dropPetFrame(row.pet,$event)"/><view v-else class="fd-monogram"><text>{{petLabel(row.pet).slice(0,1)}}</text></view></view>
             <view class="fd-grow"><text class="fd-service-name">{{row.title}}</text><view class="fd-flags"><text :class="'fd-flag '+row.tone">{{row.status}}</text></view><text class="fd-muted">{{row.summary}}</text></view></view>
           <view class="fd-card-actions"><button v-if="row.done && !deferredCards.includes(row.key)" class="fd-subtle" @click="feed.defer(row.key)">稍后查看</button><button class="fd-card-button" :class="{'fd-primary':row.done||row.kind==='appointment'}" @click="openCurrent(row)">{{row.action}}</button></view>
           <view v-if="row.activity" class="fd-activity"><view class="np-glyph np-i-clock"/><text>{{row.activity}}</text></view><view v-if="row.count!==undefined" class="fd-between"><text class="fd-muted">今日动态 {{row.count}} 条</text><text v-if="row.media" class="fd-flag hint">有照片</text></view>
@@ -201,7 +201,7 @@
         <button v-if="!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)" class="fd-subtle fd-all" @click="showAllCurrent">{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}</button>
       </view>
       <view id="own-service" v-if="ownResult" class="card np-card fd-card" :class="{'fd-off':homePane!=='service'}">
-        <view class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownResult.pet_id]" :src="avatarURLs[ownResult.pet_id]" mode="aspectFill"/><view v-else class="fd-monogram">{{petLabel(ownResult.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownResult.service_customer_status==='completed'?'yes':'go'">{{resultStatus[ownResult.service_customer_status]}}</text></view>
+        <view class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownResult.pet_id]" :key="avatarURLs[ownResult.pet_id]" :src="avatarURLs[ownResult.pet_id]" :data-source="avatarURLs[ownResult.pet_id]" mode="aspectFill" @error="dropPetFrame(ownResult.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownResult.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownResult.service_customer_status==='completed'?'yes':'go'">{{resultStatus[ownResult.service_customer_status]}}</text></view>
           <text class="fd-detail-title">{{petLabel(ownResult.pet_id)}} · {{ownResult.service_type==='wash'?'洗护':ownResult.service_type==='groom'?'美容':'护理'}}</text><text class="fd-muted">{{shop?.store_name}} · 原单 {{ownResult.order_id}}</text></view>
         <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
         <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">
@@ -225,7 +225,7 @@
         <button v-if="boardingNext" class="secondary np-action np-secondary" @click="boarding.list(true)">更多寄养</button>
         </view>
         <template v-if="ownStay"><view :class="{'fd-off':homePane!=='boarding'}">
-          <view id="own-stay" class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownStay.pet_id]" :src="avatarURLs[ownStay.pet_id]" mode="aspectFill"/><view v-else class="fd-monogram">{{petLabel(ownStay.pet_id).slice(0,1)}}</view></view><text class="fd-flag go">{{stayStatus[ownStay.boarding_status]}}</text></view>
+          <view id="own-stay" class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownStay.pet_id]" :key="avatarURLs[ownStay.pet_id]" :src="avatarURLs[ownStay.pet_id]" :data-source="avatarURLs[ownStay.pet_id]" mode="aspectFill" @error="dropPetFrame(ownStay.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownStay.pet_id).slice(0,1)}}</view></view><text class="fd-flag go">{{stayStatus[ownStay.boarding_status]}}</text></view>
             <text class="fd-detail-title">{{petLabel(ownStay.pet_id)}} · 寄养</text>
             <view class="fd-facts"><view class="fd-between"><text>实际入住</text><text>{{localClock(ownStay.check_in_at)}}</text></view>
             <view class="fd-between"><text>预计离店</text><text>{{localClock(ownStay.expected_checkout_at)}}</text></view>
@@ -285,8 +285,8 @@
       </button>
       </view><button class="secondary np-action np-secondary np-link-row" @click="showProducts()"><view class="np-glyph np-i-shop" aria-hidden="true"/>查看本店商品</button>
     </view>
-    <view v-show="activeTab==='home'"><CustomerProducts v-if="shop && productPanel" :work="products" @close="exitProducts"/></view>
-    <view class="fd-foot-tools" :class="{'fd-off':activeTab==='me' || homePane!=='overview'}">
+    <view v-show="activeTab==='home'"><CustomerProducts class="fd-product-component" v-if="shop && productPanel" :work="products" @close="exitProducts"/></view>
+    <view class="fd-foot-tools" :class="{'fd-off':productPanel || activeTab==='me' || homePane!=='overview'}">
       <view class="np-store-tools">
         <button v-if="openHours" class="secondary np-quiet np-action np-secondary" @click="showHours=!showHours">{{showHours?'收起营业时间':'查看营业时间'}}</button>
         <button class="secondary np-quiet np-action np-secondary" @click="refresh"><view class="np-glyph np-i-reset np-small-glyph" aria-hidden="true"/>刷新</button>
@@ -309,6 +309,7 @@ import {launchTarget,messageQuery,type LaunchTarget} from '../../../../shared/la
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
 import {currentResultState} from './current-result-state'
+import {scopedThumbnails,type ThumbnailSubject} from './published-thumbnails'
 import {currentServices,type ServiceCard} from './current-services'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import {appointmentSubmission,readableAppointment,readableAppointmentList} from './appointment-submit'
@@ -521,19 +522,14 @@ const feedIdentity=()=>pageVisible && phase.value==='ready' && petReadState.valu
 const feed=currentServices(api,feedIdentity,()=>pets.value)
 const {rows:feedRows,busy:feedBusy,error:feedError,more:feedMore,ready:feedReady,deferred:deferredCards}=feed
 const displayCurrent=computed(()=>homePane.value==='all'?feedRows.value:feedRows.value.slice(0,3))
-const avatarURLs=ref<Record<string,string>>({});let avatarSeq=0
+const avatars=scopedThumbnails(),avatarURLs=avatars.urls
+function dropPetFrame(id:string,event:Event){const el=event.currentTarget as {dataset?:{source?:string}}|null;avatars.drop(id,el?.dataset?.source)}
 async function resolveAvatars(){
-  const stamp=++avatarSeq,s=feedIdentity();avatarURLs.value={};if(!s)return
-  for(const p of pets.value){
-    if(!p.pet_avatar)continue
-    const ok=()=>{const now=feedIdentity();return stamp===avatarSeq&&now?.user===s.user&&now.store===s.store&&now.token===s.token&&pets.value.some(v=>v.pet_id===p.pet_id&&v.pet_avatar===p.pet_avatar)}
-    if(!ok())return
-    try{const r=await api.call<S['MediaDownload']>('/media/'+encodeURIComponent(p.pet_avatar)+'/download','GET',undefined,undefined,s.token)
-      if(ok()&&/^https:\/\/[^\s@]+$/i.test(r?.download_url))avatarURLs.value={...avatarURLs.value,[p.pet_id]:r.download_url}
-    }catch{/* Missing/closed media remains an initial, never another person's photo. */}
-  }
+ const s=feedIdentity();if(!s){avatars.reset();return}
+ const refs:ThumbnailSubject[]=pets.value.filter(p=>isId(p.pet_avatar)).map(p=>({purpose:'pet-avatar',viewer:s.user,store:s.store,resource:p.pet_id,asset:p.pet_avatar!}))
+ await avatars.replace(refs,q=>{const now=feedIdentity();return !!now&&now.user===s.user&&now.store===s.store&&now.token===s.token&&pets.value.some(p=>p.pet_id===q.resource&&p.pet_avatar===q.asset)})
 }
-watch([currentStore,serviceViewerKey],()=>{feed.reset();avatarSeq++;avatarURLs.value={};homePane.value='overview';minePane.value='overview'},{flush:'sync'})
+watch([currentStore,serviceViewerKey],()=>{feed.reset();avatars.reset();homePane.value='overview';minePane.value='overview'},{flush:'sync'})
 watch(ownStay,row=>{if(row&&homePane.value==='boarding-list')homePane.value='boarding'},{flush:'sync'})
 async function loadCurrent(){if(feedIdentity())await feed.refresh();else feed.reset()}
 async function showAllCurrent(){homePane.value='all';if(feedMore.value)await feed.next()}
@@ -928,7 +924,7 @@ watch(phase,(p,previous)=>{
     // an explicit logout clears them too.
     guestSelection='';guestHandoff=null
   }
-  if(p!=='ready'){feed.reset();avatarSeq++;avatarURLs.value={};homePane.value='overview';minePane.value='overview';bookingPane.value='form';++petReadSeq;petReadFor.value='';petReadStatus.value='idle';boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
+  if(p!=='ready'){feed.reset();avatars.reset();homePane.value='overview';minePane.value='overview';bookingPane.value='form';++petReadSeq;petReadFor.value='';petReadStatus.value='idle';boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
 },{flush:'sync'})
 function savePet(){return safe(async()=>{
   const user=context.value?.platform_user_id,token=customerToken(),store=currentStore(),origin=bookingPetOrigin.value
@@ -990,7 +986,7 @@ function reopenAppointment(){
 const resumeGate=ref<''|'checking'|'retry'>('')
 let suspended:{user:string,token:string,store:string}|null=null, resumeSeq=0
 function suspendResult(){
-  pageVisible=false;feed.reset();avatarSeq++;avatarURLs.value={};clearResult();resumeSeq++
+  pageVisible=false;feed.reset();avatars.reset();clearResult();resumeSeq++
   if(!suspended && phase.value==='ready' && context.value)
     suspended={user:context.value.platform_user_id,token:customerToken(),store:currentStore()}
   if(suspended)resumeGate.value='checking'

@@ -1,0 +1,186 @@
+﻿样本ID,端,原稿页面／状态,原分类,对应操作,正式依据,原稿三宽采集,真实微信回执阶段,原生逻辑宽度,原生截图相对路径,原生截图 SHA256,浏览器真实 Vue 三宽,未完成或范围说明
+CU01,c,首页,联动,getSessionContext;getPublicStore;listOwnAppointments;getOwnService;acknowledgeOwnService;listOwnBoardings;getOwnBoarding;listPublicProducts;listOwnMessages,10b · 03g,320/375/430,R8,390,native-R8/390/CU01.png,7c9b9701712f21bf849232932de974009cbf4bd639f42af4692c6a530bd31dd3,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU02,c,全部当前服务,示例,listOwnAppointments;getOwnService;listOwnBoardings,10b · 03g,320/375/430,R8,390,native-R8/390/CU02.png,0889e041a132f7651ae60ad27c8a268d746e2818d9f67f39acfb05206ad893be,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU03,c,切换门店,联动,listPublicStores;getPublicStore;getPublicBusinessHours,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU04,c,门店不可用,示例,getPublicStore;getPublicBusinessHours;listPublicAppointmentServices,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU05,c,其他门店的预约入口,示例,getPublicStore;getPublicBusinessHours;listPublicAppointmentServices,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU06,c,门店失效,对照,listPublicStores;getPublicStore,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU07,c,按需登录,联动,exchangeWeChat;verifyWeChatPhone;confirmWeChatRebind;getSessionContext,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU08,c,账号与设置,示例,getSessionContext;logoutSession,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU09,c,隐私说明,示例,,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU10,c,更换手机号,示例,verifyWeChatPhone;confirmWeChatRebind,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU11,c,注销前检查,示例,,10b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU12,c,消息,联动,listOwnMessages;readOwnMessage,03f,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU13,c,消息详情,联动,listOwnMessages;readOwnMessage,03f,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU14,c,预约申请,联动,getPublicBusinessHours;listPublicAppointmentServices;listOwnedPets;createAppointment,03a,320/375/430,R8,390,native-R8/390/CU14.png,8f12f3886634adb0f40b8707dec3425e9a12caed70582360d667232f9e4428c2,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU15,c,我的预约,联动,listOwnAppointments;getOwnAppointment,03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU16,c,预约详情,联动,getOwnAppointment;decideCustomerReschedule,03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU17,c,提出改期,联动,proposeCustomerReschedule,03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU18,c,终止预约,联动,cancelCustomerAppointment,03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU19,c,本次服务结果,联动,getOwnService;acknowledgeOwnService;getAuthorizedMediaDownload,03 · 03i,320/375/430,R8,390,native-R8/390/CU19.png,61e0059033aecaf8a1d26a1b6fd768cb496b450ece2f4dfa7a113dbf76981796,,微信开发者工具390实跑、非独立真机及非三原生机型签收。实际无图；完整有图发布链缺私有媒体能力，另有独立合成帧组件测试。
+CU20,c,在途或后来完成的服务,联动,getOwnService;acknowledgeOwnService,03 · 03i,320/375/430,R8,390,native-R8/390/CU20.png,6868a1107421faa694a34f85530e8cbab1aa1adeb8badab4f95c34b802889e71,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU21,c,服务相册,示例,getOwnService;getAuthorizedMediaDownload,03 · 03i,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU22,c,照片用途与授权,门禁,createMediaUploadIntent;completeMediaUpload;getAuthorizedMediaDownload,03 · 03i,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+CU23,c,AI 洗护报告,门禁,getOwnWashAiReport;startOwnWashAiReport,03 · 03i,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+CU24,c,芝麻的寄养动态,联动,listOwnBoardings;getOwnBoarding,03 · 04,320/375/430,R8,390,native-R8/390/CU24.png,9e2d754e2d0b11ecff1db73ef71992ad7bacdf7dd0bf976d44388445e588b922,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU25,c,雪球的寄养动态,联动,listOwnBoardings;getOwnBoarding,03 · 04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU26,c,照护图片,示例,getOwnBoarding;getAuthorizedMediaDownload,03 · 04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU27,c,选择寄养加餐,联动,getOwnBoarding;listPublicProducts;getPublicProduct;submitBoardingSnackRequest,03 · 04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU28,c,我的订单,联动,listOwnConsumptionHistory;listOwnOrders;getOwnOrder,03d · 03e,320/375/430,R8,390,native-R8/390/CU28.png,b976d4931850ac07a56595eb75ef96ed2ab7f6ce631a63b9adc06663a6fe95b3,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU29,c,原单详情,联动,getOwnOrder,03d · 03e,320/375/430,R8,390,native-R8/390/CU29.png,933e18ece7d53f16f91fdc3fb454248760241e412e63f2a0d952b36d43c1d5d1,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU30,c,本店商品,联动,listPublicProducts;getPublicProduct,03d · 03e,320/375/430,R10,390,native-R10/390/CU30.png,898c9ae65c29d79665f99607b972cae2c1e616025fcf15c8efee742039673553,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU31,c,商品详情,联动,getPublicProduct;replaceCart,03d · 03e,320/375/430,R10,390,native-R10/390/CU31.png,3c85cb5e5030ba4dcefdfccd1a6ea20f3deeae21ef8735c8f95702fd154c8a82,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU32,c,购物车,联动,getCart;replaceCart,03d · 03e,320/375/430,R10,390,native-R10/390/CU32.png,7a6a0c3e9352f90ce23544d3394001a91112c79d6217386a9c6b648587b6b5f8,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU33,c,核对购买需求,联动,submitProductRequest;submitBoardingSnackRequest,03d · 03e,320/375/430,R10,390,native-R10/390/CU33.png,f9beeb80e4fc2b81d5e70c8cf5be211a2b7c0137b8006afe0597e2005f669b00,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU34,c,购买需求详情,联动,listOwnOrders;getOwnOrder,03d · 03e,320/375/430,R10,390,native-R10/390/CU34.png,042f6fb10eb727d0aefb5dec1618a0ea623427e65f3d5d2f7734d90fb3497055,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU35,c,我的,联动,getSessionContext;listOwnedPets;getOwnWallet;listOwnCoupons,03b · 03g,320/375/430,R8,390,native-R8/390/CU35.png,e891d996f7bce600af30d9b85a500929d1ead075aaa099244771cb5e39dda3c9,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU36,c,我的宠物,联动,listOwnedPets,03b · 03g,320/375/430,R8,390,native-R8/390/CU36.png,c38d54d2ee6f61367b64f1dcbdad5ace0e191edb16a62295c65da933216a6345,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+CU37,c,添加宠物,示例,createOwnedPet,03b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU38,c,宠物档案,示例,listOwnedPets;editOwnedPet,03b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU39,c,编辑个人档案,对照,editOwnedPet,03b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU40,c,护理与寄养资料,示例,editOwnedPet,03b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU41,c,跨店服务信息共享,提案,,03b · 03g,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU42,c,服务记录,示例,getOwnService;getOwnBoarding;listOwnConsumptionHistory,03b · 03g,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU43,c,当前食用食品,提案,,03b · 03g,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU44,c,我的钱包,联动,getOwnWallet;listOwnCoupons,03c · 03k · 03m,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU45,c,余额明细,联动,listOwnWalletLedger,03c · 03k · 03m,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU46,c,我的优惠券,示例,listOwnCoupons,03c · 03k · 03m,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU47,c,邀请码兑换,门禁,redeemInviteCode,03c · 03k · 03m,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+CU48,c,平台积分,提案,,03c · 03k · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU49,c,积分记录,提案,,03c · 03k · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU50,c,签到激励确认,提案,,03c · 03k · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU51,c,广告状态与权益,对照,,03c · 03k · 03m,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+CU52,c,积分商城与自提,提案,,03c · 03k · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU53,c,养宠顾问介绍,提案,,03l · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU54,c,养宠顾问对话,提案,,03l · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU55,c,顾问入口位置,提案,,03l · 03m,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU56,c,上门喂养列表,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU57,c,发布需求,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU58,c,我的上门喂养,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU59,c,上门需求详情,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU60,c,分享预览,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU61,c,撤销前确认,提案,,03j,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU62,c,附近门店反馈,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU63,c,宠物食品反馈,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU64,c,门店反馈详情,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU65,c,食品反馈详情,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU66,c,已解决反馈,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU67,c,投诉与建议,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU68,c,提交投诉,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU69,c,我的投诉,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU70,c,佐证邀请,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+CU71,c,联系客服,提案,,03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST01,s,工作台,联动,getStaffWorkbench,04 · 10d,320/375/430,R8,390,native-R8/390/ST01.png,ea5f309566339a5dc65357b7cca7b7a3f7ef72336ef8b688d954c42237224fd7,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST02,s,今日预约 · 团子,示例,listStaffAppointments;getStaffAppointment;confirmAppointment;rejectAppointment,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST03,s,业务,示例,getStaffWorkbench,04 · 10d,320/375/430,R8,390,native-R8/390/ST03.png,0a6a19f1abbd7a184b50f56a15fb5c8f0cb0bba901c7b6b969a06886686372ab,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST04,s,快捷入口,联动,listStoreCustomers;createQuickServiceOrder;createBoardingOrder,04 · 10d,320/375/430,R8,390,native-R8/390/ST04.png,84be0469eeb18e0d551adfa24f37bc2a16cdb83c3b90dec7c4e74c7c0b6f50a9,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST05,s,我的,联动,getSessionContext;listStoreStaff;changeOwnDisplayName,04 · 10d,320/375/430,R8,390,native-R8/390/ST05.png,4093f3deb411e4f34f3c72a0b58f43245d4a4a665ea0e688052be3e8345dc63e,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST06,s,员工与门店,示例,getSessionContext;changeOwnDisplayName,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST07,s,通知设置,示例,listOwnMessages;readOwnMessage,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST08,s,站内消息,示例,listOwnMessages,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST09,s,通知详情,示例,readOwnMessage,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST10,s,账号与安全,示例,exchangeWeChat;verifyWeChatPhone;confirmWeChatRebind;getSessionContext;logoutSession,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST11,s,加入门店,对照,previewStaffInvitation;acceptStaffInvitation,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST12,s,开通门店,对照,registerOwnerStore,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST13,s,身份失效,示例,getSessionContext,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST14,s,客户查询,联动,listStoreCustomers,04 · 03c,320/375/430,R8,390,native-R8/390/ST14.png,e9bc5a310cb4bdf404c9217d7f3d428745e1151dec0179b4016a906a7a2fc918,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST15,s,顾客详情,联动,getLocalCustomer;getStaffWallet;listStaffCustomerCoupons,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST16,s,本店宠物,示例,getLocalCustomer,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST17,s,新增顾客,示例,createLocalCustomer,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST18,s,新建后的本店档案,示例,getLocalCustomer,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST19,s,本店新增宠物,对照,createLocalPet,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST20,s,本店余额概览,示例,getStaffWallet,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST21,s,登记充值,联动,getStaffWallet;recordRecharge,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST22,s,充值记录,示例,listRecharges;getStaffRechargeRefundSummary,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST23,s,充值退款核对,对照,recordRechargeRefund;getStaffRechargeRefundSummary,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST24,s,顾客的本店券,示例,listStaffCustomerCoupons,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST25,s,赠券与收回,对照,listGrantableTemplates;listStaffCustomerCoupons;grantCustomerCoupons;removeUnusedCoupons,04 · 03c,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST26,s,预约管理,联动,listStaffAppointments;getStaffAppointment,04 · 03a,320/375/430,R8,390,native-R8/390/ST26.png,a19760d9498df12dff3d151f6cbf0f08532f1536979804079a666115683d737a,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST27,s,预约详情,联动,getStaffAppointment;confirmAppointment;rejectAppointment;decideStaffReschedule;convertAppointment,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST28,s,提出改期,联动,proposeStaffReschedule,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST29,s,取消预约,联动,cancelStaffAppointment,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST30,s,标记未到店,对照,markAppointmentNoShow,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST31,s,到店核对,联动,matchQuickOrderAppointment;convertAppointment,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST32,s,开单,联动,listStoreCustomers;getLocalCustomer;matchQuickOrderAppointment;createQuickServiceOrder,04 · 03a,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST33,s,洗美与护理,联动,listStaffServices;getStaffService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST34,s,历史筛选,对照,listStaffServices;listStaffOrders;getStaffOrder,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST35,s,服务详情 · 已完成,联动,getStaffService;editServiceResult,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST36,s,服务详情 · 在途,联动,getStaffService;startService;cancelService;interruptService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST37,s,追加护理,对照,addCareToWash,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST38,s,服务前检查,联动,createQuickServiceOrder;startService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST39,s,护理前后照片,门禁,editServiceResult;createMediaUploadIntent;completeMediaUpload;getAuthorizedMediaDownload,04,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+ST40,s,完成前复检,联动,completeService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST41,s,更正普通说明,联动,editServiceResult,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST42,s,重新处理,联动,reopenService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST43,s,中止服务,联动,interruptService,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST44,s,明确中止费用,联动,adjustSettlementReceivable,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST45,s,寄养列表,联动,listStaffBoarding;getStaffBoarding,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST46,s,办理入住,联动,convertAppointment;createBoardingOrder,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST47,s,芝麻的寄养详情,联动,getStaffBoarding;recordBoardingCare,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST48,s,雪球的寄养详情,联动,getStaffBoarding;recordBoardingCare,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST49,s,更正日价,联动,correctBoardingRate,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST50,s,核对离店费用,联动,confirmBoardingCheckout,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST51,s,更正实际时间,联动,correctBoardingCheckoutTimes,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST52,s,记录照护,联动,recordBoardingCare;editBoardingCare,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST53,s,跟进异常,联动,getStaffBoarding;recordBoardingCare;editBoardingCare,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST54,s,查看照护图片,示例,getStaffBoarding;getAuthorizedMediaDownload,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST55,s,订单与收银,联动,listStaffOrders;listStaffHolds;getStaffSettlement,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST56,s,原单详情,联动,getStaffOrder;getStaffSettlement;getCurrentRefundRequest;getStaffSettlementRefundSummary,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST57,s,登记实收,联动,recordInitialPayment;confirmWaiver;getStaffWallet;listSettlementCoupons;lockSettlementCoupon;releaseSettlementCoupon,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST58,s,调整应收,联动,adjustSettlementReceivable,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST59,s,核对调价,联动,adjustSettlementReceivable,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST60,s,挂单,联动,holdSettlement;releaseSettlementHold,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST61,s,挂单跟进,对照,recordHoldContact,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST62,s,登记退款,联动,createRefundRequest;getCurrentRefundRequest;editRefundRequest;getStaffSettlementRefundSummary,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST63,s,核对退款,联动,confirmConsumptionRefund;getStaffSettlementRefundSummary,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST64,s,退款草稿,对照,createRefundRequest;getCurrentRefundRequest;editRefundRequest;closeRefundRequest,04 · 03d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST65,s,补收与凭证,门禁,recordSupplement;createExternalCollectionEvidence,04 · 03d,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+ST66,s,商品处理,联动,listStaffOrders;getStaffOrder;confirmProductOrder;editRequestedProductItems;cancelUnsettledProductOrder,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST67,s,现场商品开单,对照,createCounterProductOrder,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST68,s,超时售出核对,门禁,recoverExpiredProductSale,04 · 03e,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+ST69,s,实物退回,对照,recordActualProductReturn,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST70,s,商品与库存,联动,listStaffProducts;listStoreProductCategories,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST71,s,商品与分类,对照,listStaffProducts;createStoreProduct;updateStoreProduct;deleteUnusedProduct;listStoreProductCategories;createStoreProductCategory;editStoreProductCategory;removeStoreProductCategory,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST72,s,手动入库,示例,adjustInventory,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST73,s,核对进货,对照,listStockIntakes;startStockIntake;getStockIntake;postStockIntake,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST74,s,库存调整,对照,adjustInventory,04 · 03e,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST75,s,实物自提,提案,,04 · 03e,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST76,s,上门喂养待办,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST77,s,上门需求详情,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST78,s,确认撤销,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST79,s,消费争议,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST80,s,正式回应,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST81,s,食品反馈知悉,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST82,s,顾客风险,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST83,s,联系客服,提案,,04 · 03j · 03h,320/375/430,,,,,,不开放评审提案；不要以演示入口验收。
+ST84,s,我的工作记录,示例,listOwnPerformanceOrders,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST85,s,我的业绩,示例,getOwnPerformance,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST86,s,本人归属订单,对照,listOwnPerformanceOrders,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST87,s,更正归属,对照,changeOrderAttribution,04,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST88,s,老板管理,示例,getSessionContext;listStoreStaff;getBusinessSettings,04 · 10d,320/375/430,R8,390,native-R8/390/ST88.png,68885e4887bbfefd90590e55ad815437c13534ad6d47e42fdbc5fbb613de74b3,"320,375,430",微信开发者工具390实跑、非独立真机及非三原生机型签收。操作日志未开放；只读资料与邀请复用现有授权入口。
+ST89,s,门店资料,示例,getPublicStore,04 · 10d,320/375/430,R8,390,native-R8/390/ST89.png,64bfcacc9960e9562c25fd734460a4ba4bbecf535e7d20150fe78f029adc024e,,微信开发者工具390实跑、非独立真机及非三原生机型签收。
+ST90,s,门店资料变更,对照,,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST91,s,营业与预约设置,联动,getBusinessSettings;replaceBusinessSettings,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST92,s,营业日历,对照,getPublicBusinessHours;getBusinessSettings;replaceBusinessSettings,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST93,s,服务项目管理,示例,listStoreServiceItems,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST94,s,洗护项目,对照,listStoreServiceItems;createServiceItem;updateServiceItem;disableServiceItem;restoreServiceItem,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST95,s,员工管理,示例,listStoreStaff,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST96,s,员工详情,对照,listStoreStaff;disableStaff;restoreStaff;removeStaff,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST97,s,邀请员工,示例,createStaffInvitation,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST98,s,经营统计,示例,getStorePerformance,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST99,s,优惠券管理,示例,listGrantableTemplates,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST100,s,优惠券模板,对照,createCouponTemplate;updateCouponTemplate,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+ST101,s,创建邀请码,门禁,createInviteCode,04 · 10d,320/375/430,,,,,,门禁状态，不等于实际可用功能。
+ST102,s,操作日志,示例,,04 · 10d,320/375/430,,,,,,已做原稿与代码映射，尚无该状态当前批次的独立原生视觉回执。
+OP01,w,平台登录,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP02,w,平台首页,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP03,w,门店管理与资料审核,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP04,w,门店与账号异常,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP05,w,门店停用收尾,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP06,w,消费争议与裁决,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP07,w,食品风险与厂家回应,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP08,w,顾客风险与授权审核,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP09,w,原单异常与客服核实,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP10,w,积分实物与总仓履约,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP11,w,广告与 AI 权益,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。
+OP12,w,操作日志,提案,,05,独立平台／非移动,,,,,,不开放评审提案；不要以演示入口验收。

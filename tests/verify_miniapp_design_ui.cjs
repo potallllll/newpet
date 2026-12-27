@@ -75,11 +75,12 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='catalog-checkout'){await require('./verify_faithful_shop.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='faithful'){await require('./verify_faithful_visual.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='booking-pets'){await require('./verify_booking_pet_flow.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='modules'){
   await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)
-  await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('寄养：在住、待结、历史');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
+  await click('返回上一层');await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('寄养：在住、待结、历史');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
   await click('业务');await click('商品处理');await click('商品管理 · 分类、入库与库存纠错');await wait(present('商品分类'));await snap('modules-stock',320);await click('商品分类');await wait(present('新增分类'));await snap('modules-categories',375);await click('返回业务')
   await click('商品需求 · 待处理与待付款');await wait(present('柜台开单'));await snap('modules-product-orders',320);await click('柜台开单');await snap('modules-counter',375);await click('返回业务')
   await click('订单与收银 · 充值记录');await wait(present('返回'));await snap('modules-wallet-register',320);await click('返回')
@@ -100,7 +101,7 @@ async function run(){
   await ev("sessionStorage.lag='/auth/session'");await visit('/pages/index/index');await wait('document.body.innerText.includes("正在核对登录状态") || document.body.innerText.includes("正在核验当前身份")');await snap('id-restoring',320)
   await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await phone('local-conflict-phone','getPhoneNumber:ok');await wait(present('确认换绑'));await click('确认换绑');await wait(present('加入或开设门店'));await snap('id-rebound',375)
   await click('加入或开设门店');await wait('location.pathname.includes("/workbench/pages/entry/")');await wait(present('查看邀请'));await snap('id-onboarding',320)
-  await click('返回工作台我的');await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await visit('/pages/index/index?to=workbench');await wait('document.body.innerText.includes("没有有效门店任职")');await snap('id-no-membership',320)
+  await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await visit('/pages/index/index?to=workbench');await wait('document.body.innerText.includes("没有有效门店任职")');await snap('id-no-membership',320)
   const status=await ev("(async()=>{const t=JSON.parse(localStorage.getItem('newpet:customer:token'));return (await fetch('/api/v1/auth/session',{method:'DELETE',headers:{'X-Miniapp-Client':'customer',Authorization:'Bearer '+t}})).status})()");A.equal(status,204)
   await visit('/pages/index/index');await wait(present('微信一键登录'));A.equal(await ev("localStorage.getItem('newpet:customer:token')"),null);await snap('id-explicitly-revoked',375)
   if(output)fs.writeFileSync(path.join(output,'identity-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))

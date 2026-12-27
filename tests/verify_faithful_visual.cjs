@@ -8,7 +8,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  const widths=[320,375,430],capture=async id=>{for(const width of widths)await snap(id,width)}
  await live('customer');await wait(visible('.fd-service-card'));A.ok((await textAt('.fd-service-card')).includes('K1 豆豆'));await capture('CU01')
  const count=await ev('document.querySelectorAll(".fd-service-card").length');A.ok(count>0&&count<=3)
- await selClick('.fd-card-actions .fd-card-button');await wait(visible('#own-service'));await capture('CU-service-detail')
+ await selClick('.fd-card-actions .fd-card-button');await wait(visible('#own-service'));await capture('CU-service-detail');await selClick('.fd-navtitle .fd-back')
  await click('预约');await wait(visible('.fd-pet-tile'));const change=async(sel,value)=>{const key=visible(sel);await wait(key);await ev(key+'.dispatchEvent(new CustomEvent("change",{detail:{value:'+JSON.stringify(value)+'},bubbles:true}))');await nap(150)}
  // Native widgets don't exist in the DOM bridge. Dispatch their documented change shapes, not calls to Vue methods.
  await change('checkbox-group.fd-pets',['910001']);await wait(visible('.fd-picked'));await change('.fd-book-service picker.np-picker',0)

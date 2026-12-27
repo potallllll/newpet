@@ -391,10 +391,10 @@
       <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text>{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?'站内消息':'我的业绩'}}</text></view>
       <view v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
-        <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="staffPane='performance'"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
+        <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
         <view v-if="context.staff_context.role_key==='merchant_owner'" class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='owner'"><view class="np-glyph np-i-brief"/><view class="fd-grow"><text class="fd-menu-name">老板管理</text><text class="fd-muted">仅限本店老板</text></view><text>›</text></button></view>
       </view>
-      <view :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
+      <view :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
       <view v-if="staffTab==='me'" class="card np-card fd-card" :class="{'fd-off':staffPane!=='profile'}">
         <button class="secondary np-action np-secondary np-link-row" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>我的称呼</view>
@@ -474,7 +474,7 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,watch,computed} from 'vue'
+import {ref,watch,computed,nextTick} from 'vue'
 import {deskPresentation} from './desk-present'
 import {launchTarget,messageQuery,type LaunchTarget} from '../../../../../shared/launch-target'
 import {onShow,onLoad,onUnload,onShareAppMessage} from '@dcloudio/uni-app'
@@ -592,6 +592,12 @@ const petSearchRows=computed(()=>{
  return people.value.flatMap(c=>c.pets.filter(p=>!key||[c.customer_name,c.customer_contact_mobile,c.customer_contact_wechat,p.pet_name].some(v=>v?.includes(key))).map(p=>({customer:c.customer_id,owner:c.customer_name,id:p.pet_id,name:p.pet_name,breed:p.pet_breed})))
 })
 function openAdmissionLookup(){if(phase.value!=='ready'||!context.value?.staff_context)return;selectStaffTab('customers');admissionLookup.value=true}
+const personalReport=ref<InstanceType<typeof StaffPerformance>|null>(null)
+async function openOwnPerformance(){
+ if(phase.value!=='ready'||!context.value?.staff_context||staffTab.value!=='me')return
+ const actor=deskActor();staffPane.value='performance';await nextTick()
+ if(actor===deskActor()&&phase.value==='ready'&&staffPane.value==='performance')await personalReport.value?.openOwnReport()
+}
 const businessMenu=[
  [{key:'schedule',icon:'calendar',title:'预约管理',note:'列表、今日时段'},{key:'trade',icon:'bag',title:'商品处理',note:'商品需求、柜台开单、库存'},{key:'stays',icon:'bed',title:'寄养',note:'入住、在住照护、分批离店'}],
  [{key:'orders',icon:'receipt',title:'订单与收银',note:'待结算、挂单和历史记录'},{key:'wash',icon:'bath',title:'洗美',note:'接宠、服务与历史记录'}]

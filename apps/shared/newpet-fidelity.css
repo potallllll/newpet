@@ -127,3 +127,11 @@
 
 .fd-staff .fd-seg{margin:12px 0}.fd-staff .fd-seg-btn{flex:1;min-width:44px;min-height:44px;background:transparent;border:0;border-radius:10px;color:#655b53;font-size:15px;font-weight:550;margin:0;padding:5px}
 .fd-staff .fd-seg-btn.fd-on{color:#8a431b;background:#fff;font-weight:650}.fd-staff #staff-customer-search .fd-field-label{margin-bottom:6px}
+
+.fd-review .fd-muted,.fd-review .fd-note{display:block}.fd-note{font-size:14px;color:#655b53;margin:9px 0 0}.fd-shop .fd-review{padding:16px}
+.fd-shop-nav{padding:10px 0 0;border-top:1px solid #ded4c8}.fd-shop .fd-card-button{margin-top:10px}
+
+.fd-customer .fd-shop{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.fd-customer .fd-shop .fd-shop-orders{position:absolute;right:0;top:0;margin:0;padding:0 5px;min-width:44px;min-height:44px;width:auto;border:0;background:transparent;color:#8a431b;font-size:14px}
+.fd-customer .fd-shop-nav{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 16px calc(8px + env(safe-area-inset-bottom));margin:0;background:white;border-top:1px solid #ded4c8}
+.fd-customer .fd-merch-thumb>.np-glyph{filter:brightness(0) saturate(100%) invert(29%) sepia(70%) saturate(1000%) hue-rotate(348deg) brightness(95%) contrast(98%)}

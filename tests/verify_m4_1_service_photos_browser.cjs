@@ -45,6 +45,7 @@ async function main(){
       await click('查看本组照片');await expectPair(red,blue)
       await sel.scrollIntoViewIfNeeded();const rect=await sel.boundingBox();const x=rect.x+rect.width*.5,y=rect.y+rect.height*.5
       await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(rect.x+rect.width*.81,y,{steps:6});await p.mouse.up()
+      if(process.env.NEWPET_PHOTO_UI_EVIDENCE_DIR){const out=path.resolve(process.env.NEWPET_PHOTO_UI_EVIDENCE_DIR);fs.mkdirSync(out,{recursive:true});await p.screenshot({path:path.join(out,'synthetic-component-dragged-'+w+'-'+scale+'.png')})}
       const dragged=Number(await sel.inputValue());assert.ok(dragged>70&&dragged<92);await expectPair(red,red)
       await sel.focus();await p.keyboard.press('ArrowLeft');assert.equal(Number(await sel.inputValue()),dragged-1)
       await click('查看护理后');await expectPair(blue,blue)
