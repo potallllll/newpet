@@ -44,20 +44,31 @@ const read=(file,old=false)=>old?cp.execFileSync('git',['show',ORIG+':'+file],{c
 const rows=old=>files.flatMap(f=>scan(f,read(f,old)))
 const key=xs=>({count:xs.length,sha256:sha(xs.map(x=>x.id).sort().join('\n'))})
 const curr=rows(false)
+// The original 583 are still checked byte-for-byte. Only these two approved
+// UI-only controls are additional: neither issues an appointment or bypasses auth.
+const additions=new Map([
+ ['98df61876e322da4c0939c9d2eaff7c7d4ff314a85750f33abc2faa854a3d30e','重新加载宠物'],
+ ['9c1837e457129496fe9f58a90894f04de5c87eefa7a45e1494f4d089ef1953a7','添加宠物后继续预约']
+])
+const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id))
+assert.equal(new Set(added.map(c=>c.id)).size,2);assert.equal(added.length,2)
+for(const c of added){assert.equal(c.name,additions.get(c.id));assert.equal(c.tag,'button')}
+
 if(process.argv.includes('--audit-original')){
  const old=rows(true),oldBy=new Map()
  for(const r of old){if(!oldBy.has(r.id))oldBy.set(r.id,[]);oldBy.get(r.id).push(r)}
- const misses=curr.filter(c=>!oldBy.has(c.id))
+ const misses=retained.filter(c=>!oldBy.has(c.id))
  if(misses.length)console.error('Unmatched candidate control(s):',misses.slice(0,4))
- assert.deepEqual(key(curr),key(old),'events, native semantics, or gating changed')
+ assert.deepEqual(key(retained),key(old),'events, native semantics, or gating changed')
  const outdir=path.join(ROOT,'docs/execution/complete-ui');fs.mkdirSync(outdir,{recursive:true})
  const csv=s=>'"'+String(s??'').replaceAll('"','""')+'"'
- fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...curr.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'booking-controls-added.csv'),'\uFEFF'+[['新增ID','文件','行','名称','完整父级/自身条件链','原生属性与事件','精确结构SHA256'],...added.map((c,i)=>['BOOK-PET-'+String(i+1).padStart(2,'0'),c.file,c.line,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),c.id])].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.mkdirSync(path.dirname(baseline),{recursive:true});fs.writeFileSync(baseline,JSON.stringify({baseline:ORIG,...key(old),byFile:Object.fromEntries(files.map(f=>[f,key(old.filter(x=>x.file===f))]))},null,2)+'\n')
 } else{
  const want=JSON.parse(fs.readFileSync(baseline,'utf8'))
  assert.equal(want.baseline,ORIG)
- assert.deepEqual(key(curr),{count:want.count,sha256:want.sha256},'control inventory or guards diverged from the accepted UI scope')
+ assert.deepEqual(key(retained),{count:want.count,sha256:want.sha256},'control inventory or guards diverged from the accepted UI scope')
 }
 const theme=fs.readFileSync(path.join(ROOT,'apps/shared/newpet-theme.css'),'utf8'),expected=JSON.parse(read('apps/shared/design/newpet.tokens.json'))
 assert.equal(Object.keys(expected).length,75)
@@ -81,4 +92,4 @@ assert.equal(config.window.navigationBarBackgroundColor,'#F7F3ED')
 const nativePage=id=>fs.readFileSync(path.join(dist,id+'.wxml'),'utf8')
 assert.match(nativePage('pages/index/index'),/np-store-pick/);assert.match(nativePage('pages/index/index'),/np-nav-icon/);assert.match(nativePage('workbench/pages/index/index'),/np-workspace/)
 assert.match(nativePage('components/K2Login'),/open-type="getPhoneNumber"/)
-console.log('PASS design: '+curr.length+' original control occurrences, '+files.length+' registered template sources, 75 original tokens, 57 embedded original icon sources, compiled native shells, no external visual dependencies.')
+console.log('PASS design: '+retained.length+' original control occurrences plus '+added.length+' explicit booking-pet additions, '+files.length+' registered template sources, 75 original tokens, 57 embedded original icon sources, compiled native shells, no external visual dependencies.')

@@ -32,4 +32,6 @@ for r in mapped:
     assert tuple(r[10:12])==ops[r[1]]
     if r[0]:assert r[2:4]==r[10:12]
 assert len(rows("controls.csv"))==583
+delta=rows("booking-controls-added.csv")
+assert {(r[0],r[3]) for r in delta}=={("BOOK-PET-01","重新加载宠物"),("BOOK-PET-02","添加宠物后继续预约")} and len(delta)==2
 print("PASS 185 classified samples, 46 proposal and 7 gated distinct; 86 anchors incl three explicitly retired, 28 original prototypes, 28 old Vue entries, 26 current Vue files, 147 retained methods+paths plus 2 current operations, 21 single-AppID states, 583 mapped native controls/events.")

@@ -50,7 +50,8 @@
         </view>
         <ServicePhotos v-if="albumPet && photoScope && ownResult" :key="'album:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="album"/>
         <button class="secondary np-action np-secondary" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
-        <view v-if="adding">
+        <view v-if="adding" id="newpet-personal-pet-editor">
+          <text v-if="bookingPetOrigin" class="np-note">保存宠物后会返回预约，已填写的预约内容会保留。</text>
           <view v-if="editing">编辑 {{editing.pet_name}}</view>
           <input aria-label="宠物昵称" class="np-field" v-model="petName" placeholder="宠物昵称" maxlength="64"/>
           <picker class="np-field np-picker" :range="['狗','猫','其他']" @change="petType=['dog','cat','other'][$event.detail.value]">{{ speciesName[petType] }}</picker>
@@ -61,7 +62,8 @@
       </view>
       </view>
       <view v-show="activeTab==='book'">
-      <view v-if="shop" class="card np-card">
+      <text v-if="!shop" class="np-note">请先在页面顶部选择门店，读取门店后再预约。</text>
+      <view v-if="shop" id="newpet-booking-form" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>提交预约</view>
         <view aria-live="polite" v-if="submittedId && !busy" class="notice np-feedback">
           <template v-if="appointment?.appointment_id===submittedId">
@@ -83,10 +85,22 @@
         </view>
         <template v-else>
           <picker class="np-field np-picker" :range="['洗护','美容','寄养']" @change="setType">{{ types[kind] }}</picker>
+          <view class="np-heading">预约宠物</view>
+          <text v-if="petReadState==='idle' || petReadState==='loading'" class="np-loading" role="status">正在读取你的宠物档案…</text>
+          <view v-if="petReadState==='failed'" class="np-booking-pet-state">
+            <text class="np-feedback" role="status">宠物档案读取失败，请重新加载后再选择。</text>
+            <button class="secondary np-action np-secondary" :disabled="busy" @click="retryBookingPets">重新加载宠物</button>
+          </view>
+          <view v-if="petReadState==='ready' && !pets.length" class="np-booking-pet-state">
+            <text class="np-empty">还没有添加宠物，请先添加宠物。</text>
+            <button class="np-action np-primary" :disabled="busy" @click="openBookingPetForm">添加宠物后继续预约</button>
+          </view>
+          <text v-if="petReadState==='ready' && pets.length" class="np-note">{{chosen.length ? '已选择 '+chosen.length+' 只宠物。' : '请选择本次预约的宠物。'}}</text>
           <checkbox-group @change="selected=$event.detail.value">
             <label v-for="pet in pets" :key="pet.pet_id" class="row np-row"><checkbox :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/>{{ pet.pet_name }}</label>
           </checkbox-group>
           <template v-if="kind!=='boarding'">
+            <text v-if="chosen.length && !options.length" class="np-note">本店暂无可预约的{{types[kind]}}项目，请切换预约类型或门店。</text>
             <picker class="np-field np-picker" v-for="pet in chosen" :key="pet.pet_id" :range="options" range-key="service_item_name" @change="choices[pet.pet_id]=options[$event.detail.value]?.service_item_id">
               {{ pet.pet_name }} · {{ serviceLabel(pet.pet_id) }}
             </picker>
@@ -98,6 +112,7 @@
             <picker class="np-field np-picker" mode="time" :value="endTime" @change="endTime=$event.detail.value">离店时间　{{ endTime || '请选择' }}</picker>
           </template>
           <textarea aria-label="本次特殊要求（选填）" class="np-field np-area" v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
+          <text v-if="bookingTried && bookingFieldIssue" class="np-feedback" role="status">{{bookingFieldIssue}}</text>
           <button class="np-action np-primary" :disabled="busy" @click="submit">提交给门店确认</button>
         </template>
       </view>
@@ -279,11 +294,13 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
+const bookingPetOrigin=ref<{user:string,store:string}|null>(null)
 let waitingForInbox=false
 type PublicTarget={store:string,product?:string}
 let publicReturn:PublicTarget|null=null, publicRevision=0
 function clearPublicReturn(){publicReturn=null;publicRevision++}
 function selectTab(tab:CustomerTab){
+  if(tab!=='me')bookingPetOrigin.value=null
   if(tab==='me'&&activeTab.value==='home'&&phase.value!=='ready')rememberPublicReturn()
   if(tab!=='me'){waitingForInbox=false;clearPublicReturn()}
   activeTab.value=tab
@@ -301,6 +318,9 @@ let apptSeq=0
 
 const stores=ref<S['StoreBrief'][] >([]),shop=ref<S['StoreBrief'] | null>(null)
 const pets=ref<S['OwnerPet'][] >([]),services=ref<S['PublicServiceItem'][] >([])
+const petReadStatus=ref<'idle'|'loading'|'ready'|'failed'>('idle'),petReadFor=ref(''),bookingTried=ref(false)
+const petReadState=computed(()=>phase.value==='ready' && petReadFor.value && context.value?.platform_user_id===petReadFor.value ? petReadStatus.value : 'idle')
+let petReadSeq=0
 const appointment=ref<S['CustomerAppointmentDetail']|null>(null)
 const linkedServices=ref<string[]>([])
 const ownResult=ref<S['CustomerService']|null>(null)
@@ -512,6 +532,22 @@ const speciesName:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
 const types:Record<string,string>={wash:'洗护',groom:'美容',boarding:'寄养'}
 const options=computed(()=>services.value.filter(s=>s.service_category===kind.value))
 const chosen=computed(()=>pets.value.filter(p=>selected.value.includes(p.pet_id)))
+// Explain only the first field that prevents the original submission. Business
+// hours, temporary closures, time windows and service eligibility remain authoritative on the API.
+const bookingFieldIssue=computed(()=>{
+  if(!shop.value)return '请先选择预约门店。'
+  if(petReadState.value==='failed')return '宠物档案尚未读取成功，请重新加载宠物。'
+  if(petReadState.value!=='ready')return '请等待宠物档案读取完成。'
+  if(!pets.value.length)return '还没有添加宠物，请先添加宠物。'
+  if(!chosen.value.length)return '请选择本次预约的宠物。'
+  if(!day.value)return '请选择到店日期。'
+  if(!time.value)return '请选择到店时间。'
+  if(kind.value!=='boarding' && !options.value.length)return '本店暂无可预约的'+types[kind.value]+'项目，请切换预约类型或门店。'
+  if(kind.value!=='boarding' && chosen.value.some(p=>!options.value.some(s=>s.service_item_id===choices.value[p.pet_id])))return '请为每只已选宠物选择服务项目。'
+  if(kind.value==='boarding' && !endDay.value)return '请选择离店日期。'
+  if(kind.value==='boarding' && !endTime.value)return '请选择离店时间。'
+  return ''
+})
 const revisionServices=computed(()=>services.value.filter(s=>s.service_category===appointment.value?.appointment_type))
 const revisedPets=computed(()=>pets.value.filter(p=>changePets.value.includes(p.pet_id)))
 const apptEditable=computed(()=>!!appointment.value && ['pending','confirmed','awaiting_customer','awaiting_store'].includes(appointment.value.appointment_status))
@@ -569,16 +605,35 @@ async function loadOwnAppointments(more=false){
   }catch{if(current())apptListError.value='暂时无法核对本店预约，请重新查看。'}
 }
 function editPet(row:S['OwnerPet']){
+  bookingPetOrigin.value=null
   editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
 }
 function resetBookingDraft(){
+  bookingTried.value=false;bookingPetOrigin.value=null
   selected.value=[];choices.value={};note.value='';kind.value='wash';day.value='';time.value='';endDay.value='';endTime.value=''
   showReschedule.value=false;replacePets.value=false;changePets.value=[];changeItems.value={}
   changeDay.value='';changeTime.value='';changeEndDay.value='';changeEndTime.value=''
 }
 function resetPetForm(){
+  bookingPetOrigin.value=null
   editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
 }
+watch(adding,open=>{if(!open)bookingPetOrigin.value=null},{flush:'sync'})
+function scrollAfterRender(selector:string,stillHere:()=>boolean){
+  void nextTick(()=>{
+    if(stillHere() && typeof uni.pageScrollTo==='function'){
+      uni.pageScrollTo({selector,duration:0,fail:()=>{ /* Anchor scrolling is optional; the tab and editor are already open. */ }})
+    }
+  })
+}
+function openBookingPetForm(){
+  const user=context.value?.platform_user_id,store=currentStore()
+  if(!user || !store || phase.value!=='ready' || activeTab.value!=='book' || busy.value || appointmentPending.value
+      || petReadState.value!=='ready' || pets.value.length)return
+  resetPetForm();selectTab('me');bookingPetOrigin.value={user,store};adding.value=true;error.value=''
+  scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me' && !!bookingPetOrigin.value && adding.value)
+}
+function retryBookingPets(){return safe(async()=>{await loadPrivate()})}
 const petKey=actionKey()
 let shopLoad=0,catalogLoad=0,loadedUser='',requestedShop=''
 // Public store data is not a credential. Its in-memory selection still belongs
@@ -666,13 +721,22 @@ async function readBack(apptId?:string){
 }
 async function loadPrivate(){
   const id=context.value?.platform_user_id
-  if(!id)return
+  if(!id || phase.value!=='ready')return
   if(id!==loadedUser){
-    selected.value=[];petName.value='';breed.value='';note.value='';choices.value={};loadedUser=id
+    pets.value=[];selected.value=[];petName.value='';breed.value='';note.value='';choices.value={};loadedUser=id
   }
-  const rows=await api.all<S['OwnerPet']>('/customer/pets')
-  if(id!==context.value?.platform_user_id)return
-  pets.value=rows;await readBack();await openTargetService()
+  const seq=++petReadSeq,token=customerToken()
+  const current=()=>seq===petReadSeq && phase.value==='ready' && id===context.value?.platform_user_id && token===customerToken()
+  petReadFor.value=id;petReadStatus.value='loading'
+  try{
+    const rows=await api.all<S['OwnerPet']>('/customer/pets')
+    if(!current())return
+    pets.value=rows;petReadStatus.value='ready'
+  }catch(e){
+    if(!current())return
+    pets.value=[];petReadStatus.value='failed';throw e
+  }
+  await readBack();await openTargetService()
 }
 async function safe(task:()=>Promise<void>){
   if(busy.value)return
@@ -761,23 +825,36 @@ watch(phase,(p,previous)=>{
     // an explicit logout clears them too.
     guestSelection='';guestHandoff=null
   }
-  if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
+  if(p!=='ready'){++petReadSeq;petReadFor.value='';petReadStatus.value='idle';boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
 },{flush:'sync'})
 function savePet(){return safe(async()=>{
+  const user=context.value?.platform_user_id,token=customerToken(),store=currentStore(),origin=bookingPetOrigin.value
+  if(!user || !token || phase.value!=='ready')throw new Error('请重新登录后管理宠物。')
+  const same=()=>phase.value==='ready' && context.value?.platform_user_id===user && customerToken()===token
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
   const row=editing.value
   const payload=row?{...body,row_version:row.row_version,pet_breed:breed.value.trim() || null}:body
   const path='/customer/pets'+(row?'/'+row.pet_id:'')
   const pet=await api.call<S['OwnerPet']>(path,row?'PATCH':'POST',payload,petKey([path,payload]))
+  if(!same())return
+  if(!isId(pet?.pet_id))throw new Error('无法核实宠物保存结果，请刷新宠物档案后再操作。')
+  const back=!!origin && bookingPetOrigin.value===origin && !row && activeTab.value==='me' && origin.user===user && origin.store===store && currentStore()===store
   petKey([path,payload],true);resetPetForm()
-  await loadPrivate();selected.value=[...new Set([...selected.value,pet.pet_id])]
+  if(currentStore()===store)selected.value=[...new Set([...selected.value,pet.pet_id])]
+  if(back){
+    selectTab('book');bookingTried.value=false
+    scrollAfterRender('#newpet-booking-form',()=>activeTab.value==='book' && same() && currentStore()===store)
+  }
+  // A persisted save is never repeated solely because its subsequent list read failed.
+  // Preserve the returned ID so a successful list retry selects the saved pet.
+  await loadPrivate()
 })}
 function submit(){return safe(async()=>{
   if(appointmentPending.value)return
-  if(!shop.value || !chosen.value.length || !day.value || !time.value)throw new Error('请选择宠物及到店时间。')
-  if(kind.value!=='boarding' && chosen.value.some(p=>!options.value.some(s=>s.service_item_id===choices.value[p.pet_id]))) throw new Error('请为每只宠物选择服务项目。')
-  if(kind.value==='boarding' && (!endDay.value || !endTime.value))throw new Error('请选择离店时间。')
+  bookingTried.value=true
+  if(bookingFieldIssue.value)return
+  bookingTried.value=false
   const body:S['AppointmentInput']={appointment_type:kind.value,requested_start_at:day.value+'T'+time.value+':00+08:00',
     items:chosen.value.map(p=>({pet_id:p.pet_id,...(kind.value!=='boarding'?{service_item_id:choices.value[p.pet_id]}:{})})),
     ...(kind.value==='boarding'?{boarding_checkout_at:endDay.value+'T'+endTime.value+':00+08:00'}:{}),
