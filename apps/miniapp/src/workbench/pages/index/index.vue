@@ -34,10 +34,11 @@
           </view>
           <view v-else class="fd-notice fd-neutral">目前没有进行中的服务。</view>
           <view class="fd-between fd-group-title"><text>异常与临期</text><text class="fd-muted">{{deskIssues.length}} 项</text></view>
-          <view v-if="desk.exception_and_due.length" class="fd-card fd-list" :class="{'fd-off':!deskIssues.length}"><view role="button" v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row np-row fd-menurow" @click="openTask(entry)">
-            <view class="np-glyph np-i-bell"/><view class="fd-grow"><text class="fd-menu-name">{{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约需核验'):entry.kind==='boarding'?'寄养异常或到店，请核对':entry.kind==='settlement'?(deskUI.fact(entry)?.type==='held'?'原结算已挂单 · 查看跟进':'原结算待核对'):'业务需跟进'}}</text><text class="fd-muted">{{displayTime(entry.occurred_at)}}</text></view><text>›</text>
+          <view v-if="desk.exception_and_due.length" class="fd-card fd-list fd-desk-issues" :class="{'fd-off':!deskIssues.length}"><view role="button" v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row np-row fd-menurow" :class="{'fd-off':!deskUI.showIssue(entry)}" @click="openTask(entry)">
+            <view class="np-glyph np-i-bell"/><view class="fd-grow"><text class="fd-menu-name">{{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约需核验'):entry.kind==='boarding'?'寄养异常或临期，请核对':entry.kind==='settlement'?(deskUI.fact(entry)?.type==='held'?'原结算已挂单 · 查看跟进':'原结算待核对'):'业务需跟进'}}</text><text class="fd-muted">{{displayTime(entry.occurred_at)}}</text></view><text>›</text>
           </view></view>
           <view v-if="!deskIssues.length" class="fd-notice">暂无异常或临期记录。</view>
+          <view v-if="deskUncertain.length" class="fd-card fd-list"><text class="fd-muted">原结算待核对（未计作待结算或异常）</text><button class="fd-menurow" v-for="entry in deskUncertain" :key="entry.order_id+':'+entry.resource_id" @click="openTask(entry)"><view class="fd-grow"><text>查看原结算</text><text class="fd-muted">订单 {{entry.order_id}}</text></view><view class="np-glyph np-i-right"/></button></view>
         </template>
         <view class="fd-support-links"><button class="secondary np-action np-secondary np-link-row" @click="showBoardings('in_store')"><view class="np-glyph np-i-bed" aria-hidden="true"/>寄养：在住、待结、历史</button><button class="secondary np-action np-secondary np-link-row" @click="manage.run(manage.loadDesk)"><view class="np-glyph np-i-list" aria-hidden="true"/>刷新门店待办</button></view>
       </view>
@@ -52,14 +53,21 @@
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('member')"><view class="np-glyph np-i-user" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">会员开单</text><text class="fd-muted">带入本店顾客和宠物</text></view></button>
           <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode"
             @created="openQuickOrder" @appointment="leaveForAppointment"/>
-          <button class="secondary np-action np-secondary np-link-row" @click="selectStaffTab('customers')"><view class="np-glyph np-i-bed" aria-hidden="true"/>顾客查询／现场寄养入住</button>
+          <button class="secondary np-action np-secondary np-link-row fd-menurow" aria-label="客户查询" @click="selectStaffTab('customers')"><view class="np-glyph np-i-search" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">客户查询</text><text class="fd-muted">查找本店顾客或宠物</text></view></button>
+          <button class="fd-menurow" aria-label="寄养入住" @click="openAdmissionLookup"><view class="np-glyph np-i-bed" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">寄养入住</text><text class="fd-muted">核对到店与本次日价</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
         </template>
         <template v-else>
+          <text v-if="admissionLookup" class="fd-muted">先选择本店顾客和宠物，核对原预约后再办理入住。</text>
+          <view id="staff-customer-search"><text class="fd-field-label">本店查询</text>
           <input aria-label="姓名、电话、微信或宠物名" class="np-field" v-model="query" placeholder="姓名、电话、微信或宠物名"/>
           <button class="secondary np-action np-secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
+          </view><view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':lookupMode==='customer'}" @click="lookupMode='customer'">按顾客</button><button class="fd-seg-btn" :class="{'fd-on':lookupMode==='pet'}" @click="lookupMode='pet'">按宠物</button></view>
+          <view :class="{'fd-off':lookupMode!=='customer'}">
           <button v-for="row in people" :key="row.customer_id" class="secondary np-action np-secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
             <view class="fd-pet-record"><view class="fd-initial small"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-menu-name">{{row.customer_name}}</text><text class="fd-muted">{{row.pets.map(p=>p.pet_name).join('、')||'暂无本店宠物档案'}}</text></view><view class="np-glyph np-i-right"/></view>
           </button>
+          </view>
+          <view v-if="lookupMode==='pet'" class="fd-list"><button v-for="p in petSearchRows" :key="p.customer+':'+p.id" class="fd-menurow" @click="manage.run(()=>manage.openCustomer(p.customer))"><view class="np-glyph np-i-paw" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{p.name}}</text><text class="fd-muted">{{p.owner}} · {{p.breed || '未填品种'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
           <button class="secondary np-action np-secondary" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
           <view v-if="addingCustomer">
             <input aria-label="顾客称呼" class="np-field" v-model="newCustomer" placeholder="顾客称呼"/>
@@ -93,7 +101,7 @@
           </view>
         </template>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='trade'}">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='trade'||walletOpen}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bag"/></view>商品处理</view>
         <button class="secondary np-action np-secondary np-link-row" @click="openWallet()"><view class="np-glyph np-i-wallet" aria-hidden="true"/>订单与收银 · 充值记录</button>
         <button class="secondary np-action np-secondary np-link-row" @click="showProductOrders()"><view class="np-glyph np-i-bag" aria-hidden="true"/>商品需求 · 待处理与待付款</button>
@@ -383,7 +391,7 @@
       <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text>{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?'站内消息':'我的业绩'}}</text></view>
       <view v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
-        <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='performance'"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
+        <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="staffPane='performance'"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
         <view v-if="context.staff_context.role_key==='merchant_owner'" class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='owner'"><view class="np-glyph np-i-brief"/><view class="fd-grow"><text class="fd-menu-name">老板管理</text><text class="fd-muted">仅限本店老板</text></view><text>›</text></button></view>
       </view>
       <view :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
@@ -556,7 +564,7 @@ function deskType(id:string){const a=deskAppointment(id);return a?(a.appointment
 function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||''}catch{return ''}}
 const deskActor=()=>[api.context.value?.platform_user_id,api.context.value?.staff_context?.store_id,api.context.value?.staff_context?.staff_id,api.context.value?.staff_context?.role_key,staffCredential()].join(':')
 const deskUI=deskPresentation(api,desk,deskActor)
-const {regular:deskDue,issues:deskIssues,activeCount:deskStays,expandedDue,expandedBoard,petNames:deskPetNames}=deskUI
+const {regular:deskDue,issues:deskIssues,uncertain:deskUncertain,activeCount:deskStays,expandedDue,expandedBoard,petNames:deskPetNames}=deskUI
 async function refreshDesk(){
  const m=context.value?.staff_context;if(!m||phase.value!=='ready')return
  const scope=deskActor(),revision=++deskTitleRevision
@@ -578,6 +586,12 @@ async function confirmDeskAppointment(id:string){
  await confirm();if(actor===deskActor())await refreshDesk()
 }
 async function openDeskService(id:string){const actor=deskActor();await selectService(id);await focusOpened(service.value?.service_record_id===id,'staff-service',()=>actor===deskActor())}
+const lookupMode=ref<'customer'|'pet'>('customer'),admissionLookup=ref(false)
+const petSearchRows=computed(()=>{
+ const key=query.value.trim()
+ return people.value.flatMap(c=>c.pets.filter(p=>!key||[c.customer_name,c.customer_contact_mobile,c.customer_contact_wechat,p.pet_name].some(v=>v?.includes(key))).map(p=>({customer:c.customer_id,owner:c.customer_name,id:p.pet_id,name:p.pet_name,breed:p.pet_breed})))
+})
+function openAdmissionLookup(){if(phase.value!=='ready'||!context.value?.staff_context)return;selectStaffTab('customers');admissionLookup.value=true}
 const businessMenu=[
  [{key:'schedule',icon:'calendar',title:'预约管理',note:'列表、今日时段'},{key:'trade',icon:'bag',title:'商品处理',note:'商品需求、柜台开单、库存'},{key:'stays',icon:'bed',title:'寄养',note:'入住、在住照护、分批离店'}],
  [{key:'orders',icon:'receipt',title:'订单与收银',note:'待结算、挂单和历史记录'},{key:'wash',icon:'bath',title:'洗美',note:'接宠、服务与历史记录'}]
@@ -620,9 +634,10 @@ async function removeEmployee(row:S['StaffDirectoryEntry']){
       && roster===team.value && roster.includes(row))await manage.run(()=>manage.changeMember(row,'remove'))
 }
 async function openTask(entry:S['WorkflowEntry']){
-  if(entry.kind==='appointment')return open(entry.resource_id)
-  if(entry.kind==='boarding')return openBoardRow(entry.resource_id)
-  if(entry.order_id)await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined)
+  const actor=deskActor()
+  if(entry.kind==='appointment')return openDeskAppointment(entry.resource_id)
+  if(entry.kind==='boarding'){const ok=await openBoardRow(entry.resource_id);return focusOpened(ok,'staff-boarding',()=>deskActor()===actor)}
+  if(entry.order_id){await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined);return focusOpened(bill.value?.order.order_id===entry.order_id,bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',()=>deskActor()===actor)}
 }
 const cashier=settlementWork(api)
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
@@ -733,7 +748,7 @@ function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
     if(walletOpen.value&&!closeWallet())return
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
-    staffTab.value=tab;staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk()
+    staffTab.value=tab;admissionLookup.value=false;lookupMode.value='customer';staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk();if(tab==='customers')void manage.run(manage.findCustomers)
   }
 }
 function toggleQuick(mode:'temporary'|'member'){
@@ -987,7 +1002,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}

@@ -196,6 +196,108 @@
   ],
   "extra": [
     {
+      "id": "d8ffa51e184c893422809bbffc137706a6bc76b23156a863ffe224c44dd6c4ed",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "bind:key",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "bind:src",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropFailed(p.product_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='catalog'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.product_id"
+          ],
+          [
+            "for:",
+            "p in catalog"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "mediaURLs[p.product_id]"
+          ],
+          [
+            "if:",
+            "mediaURLs[p.product_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "70e16e91f91d4d76c838d12805cf41636597e9b7256531854bae53d9084a57a0",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "bind:key",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "bind:src",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "mode",
+          "aspectFit"
+        ],
+        [
+          "on:error",
+          "dropFailed(product.product_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "mediaURLs[product.product_id]"
+          ],
+          [
+            "if:",
+            "mediaURLs[product.product_id]"
+          ]
+        ]
+      ]
+    },
+    {
       "id": "556b4598cd3b0d2a1250d5c20f198b6885c0dda21810777f21fcf2b5fd30c00b",
       "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
       "tag": "button",
@@ -1290,6 +1392,58 @@
       ]
     },
     {
+      "id": "05ec197ecb763694ca1d8cebd1c2a507d2b8ba04eacfce4180cf922206e7161b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看原结算 订单 {{entry.order_id}}",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.order_id+':'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskUncertain.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.order_id+':'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in deskUncertain"
+          ]
+        ]
+      ]
+    },
+    {
       "id": "c0634c5d1b474c212ab9f02e1d2e97bc44ba3a5f55c515789493f872efb84a96",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "tag": "button",
@@ -1361,6 +1515,166 @@
           [
             "if:",
             "staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "fe9551d35d405eb14391e08be64a99bcbd9cf07e61263cf46b654bbf2fbf21e6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "寄养入住 核对到店与本次日价",
+      "behavior": [
+        [
+          "on:click",
+          "openAdmissionLookup"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f69ba6eb0934b8d2f721242bda32cc3413a0c54f07ddd89a285d35efd7a11d76",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "按顾客",
+      "behavior": [
+        [
+          "on:click",
+          "lookupMode='customer'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "191e3cacf5d34517194dfb3dd2c10f432a7f48e382301ef71aa0844c5918c564",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "按宠物",
+      "behavior": [
+        [
+          "on:click",
+          "lookupMode='pet'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1b583b1fa304174280d8a13c41d109f7f77c129be2c5cb61dd91bf2b3ac82214",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{p.name}} {{p.owner}} · {{p.breed || '未填品种'}}",
+      "behavior": [
+        [
+          "bind:key",
+          "p.customer+':'+p.id"
+        ],
+        [
+          "on:click",
+          "manage.run(()=>manage.openCustomer(p.customer))"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "lookupMode==='pet'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.customer+':'+p.id"
+          ],
+          [
+            "for:",
+            "p in petSearchRows"
           ]
         ]
       ]

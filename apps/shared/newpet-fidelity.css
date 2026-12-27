@@ -116,3 +116,14 @@
 .fd-result-hero{padding-bottom:12px}.fd-facts{margin:11px 0;color:#655b53;font-size:14px}.fd-facts .fd-between{padding:6px 0;align-items:flex-start}.fd-facts .fd-between>text:last-child{color:#302820;font-weight:620;text-align:right}
 .fd-timeline{border-left:2px solid #dccbbb;padding:12px 10px!important;margin-left:6px}.fd-due-total{display:flex;align-items:center;justify-content:space-between;margin:14px 0}.fd-due-total .fd-money{font-size:28px;font-weight:700;color:#8a431b}.fd-itemfact{border-top:1px solid #efe8e0;padding:8px 0}
 .fd-booking-detail>.fd-muted{margin-top:14px}.fd-booking-detail .fd-detail-title{margin-top:3px}
+
+.fd-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.fd-customer .fd-shop{padding:0;background:transparent;border:0;margin:0}
+.fd-customer .fd-shop .fd-shop-list{padding:0 14px}.fd-merch{display:flex;align-items:center;gap:10px;min-height:64px}
+.fd-customer .fd-merch-thumb{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;background:#f3e4d3;border-radius:50%;overflow:hidden}.fd-merch-thumb image,.fd-product-image image{width:100%;height:100%}
+.fd-price{font-size:16px;color:#8a431b;font-weight:650}.fd-shop .fd-icon-open{min-width:44px;width:44px;min-height:44px;margin:0!important;display:flex!important;align-items:center;justify-content:center;padding:0!important}.fd-icon-open .np-glyph{width:16px;height:16px}
+.fd-product-image{height:160px;border-radius:13px;background:#f3ebe2;overflow:hidden}.fd-image-empty{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#6d5b4d;font-size:14px}.fd-image-empty .np-glyph{width:32px;height:32px}
+.fd-shop-nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.fd-shop-nav .np-action{flex:1;min-width:76px;margin:0}
+
+.fd-staff .fd-seg{margin:12px 0}.fd-staff .fd-seg-btn{flex:1;min-width:44px;min-height:44px;background:transparent;border:0;border-radius:10px;color:#655b53;font-size:15px;font-weight:550;margin:0;padding:5px}
+.fd-staff .fd-seg-btn.fd-on{color:#8a431b;background:#fff;font-weight:650}.fd-staff #staff-customer-search .fd-field-label{margin-bottom:6px}

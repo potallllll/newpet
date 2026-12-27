@@ -27,9 +27,9 @@
       </view>
       <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{mineLabels[minePane]}}</text></view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
-      <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id"/></view>
+      <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" :active="minePane==='coupons'"/></view>
       <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'"/></view>
-      <view v-if="minePane==='overview'" class="fd-list fd-card"><button class="fd-menurow" v-for="entry in myEntries" :key="entry.id" @click="openMineSection(entry.id)"><view :class="'np-glyph np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text v-if="entry.id==='pets' && petReadState==='ready'" class="fd-muted">{{pets.length}} 只</text></view><text v-if="entry.id==='inbox' && inbox.unreadCount.value" class="fd-flag wait">{{inbox.unreadCount.value}} 条未读</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
+      <view v-if="minePane==='overview'" class="fd-list fd-card"><button class="fd-menurow" :aria-label="entry.title" v-for="entry in myEntries" :key="entry.id" @click="openMineSection(entry.id)"><view :class="'np-glyph np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text v-if="entry.id==='pets' && petReadState==='ready'" class="fd-muted">{{pets.length}} 只</text></view><text v-if="entry.id==='inbox' && inbox.unreadCount.value" class="fd-flag wait">{{inbox.unreadCount.value}} 条未读</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
       <view class="card np-identity-card np-card fd-card fd-identity-switch" :class="{'fd-off':minePane!=='overview'}">
 
         <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>进入门店工作台</button>
@@ -91,6 +91,7 @@
             <text class="np-empty">还没有添加宠物，请先添加宠物。</text>
             <button class="np-action np-primary" :disabled="busy" @click="openBookingPetForm">添加宠物后继续预约</button>
           </view>
+          <text v-if="petReadState==='ready' && pets.length && !chosen.length" class="fd-muted">请选择本次预约的宠物。</text>
           <text v-if="petReadState==='ready' && chosen.length>1" class="np-note">已选择 {{chosen.length}} 只宠物，将一起提交。</text>
           <checkbox-group class="fd-pets" @change="selected=$event.detail.value">
             <label v-for="pet in pets" :key="pet.pet_id" class="fd-pet-tile" :class="{'fd-picked':selected.includes(pet.pet_id)}"><checkbox class="fd-native-check" :value="pet.pet_id" :checked="selected.includes(pet.pet_id)"/><view class="fd-pet-avatar"><image v-if="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" mode="aspectFill"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><text class="fd-petname">{{pet.pet_name}}</text><text class="fd-petcheck">{{selected.includes(pet.pet_id)?'已选':'选择'}}</text></label>
@@ -108,8 +109,8 @@
           </template>
           </view>
           <view class="fd-section-label"><text>{{kind==='boarding'?'期望入住时间':'期望到店时间'}}</text></view>
-          <view class="fd-card fd-time-card"><view class="fd-gridform"><view><text class="fd-field-label">日期</text><picker class="np-field np-picker" mode="date" :value="day" @change="day=$event.detail.value">{{ day || '请选择日期' }}</picker></view>
-          <view><text class="fd-field-label">时间</text><picker class="np-field np-picker" mode="time" :value="time" @change="time=$event.detail.value">{{ time || '请选择时间' }}</picker></view></view><text class="fd-muted fd-hours-note">{{bookingHours}}</text>
+          <view class="fd-card fd-time-card"><view class="fd-gridform"><view><text class="fd-field-label">日期</text><picker class="np-field np-picker" mode="date" aria-label="到店日期" :value="day" @change="day=$event.detail.value">{{ day || '请选择日期' }}</picker></view>
+          <view><text class="fd-field-label">时间</text><picker class="np-field np-picker" mode="time" aria-label="到店时间" :value="time" @change="time=$event.detail.value">{{ time || '请选择时间' }}</picker></view></view><text class="fd-muted fd-hours-note">{{bookingHours}}</text>
           </view>
           <template v-if="kind==='boarding'">
             <picker class="np-field np-picker" mode="date" :value="endDay" @change="endDay=$event.detail.value">离店日期　{{ endDay || '请选择' }}</picker>
@@ -194,7 +195,7 @@
           <view class="fd-card-actions"><button v-if="row.done && !deferredCards.includes(row.key)" class="fd-subtle" @click="feed.defer(row.key)">稍后查看</button><button class="fd-card-button" :class="{'fd-primary':row.done||row.kind==='appointment'}" @click="openCurrent(row)">{{row.action}}</button></view>
           <view v-if="row.activity" class="fd-activity"><view class="np-glyph np-i-clock"/><text>{{row.activity}}</text></view><view v-if="row.count!==undefined" class="fd-between"><text class="fd-muted">今日动态 {{row.count}} 条</text><text v-if="row.media" class="fd-flag hint">有照片</text></view>
         </view>
-        <view v-if="feedError" class="fd-card fd-state"><text class="fd-service-name">当前服务暂时无法读取</text><text class="fd-muted">已有订单不会因此改变。</text><button class="fd-card-button" @click="loadCurrent">重新读取</button></view>
+        <view v-if="feedError" class="fd-card fd-state"><text class="fd-service-name">当前服务暂时无法读取</text><text class="fd-muted">{{feedError}} 已有订单不会因此改变。</text><button class="fd-card-button" @click="loadCurrent">重新读取</button></view>
         <text v-else-if="feedBusy" class="fd-muted">正在读取本店当前服务…</text>
         <view v-else-if="feedReady && !feedRows.length && !feedMore" class="fd-card fd-state"><view class="np-glyph np-i-paw"/><text class="fd-service-name">本店暂无当前服务</text><text class="fd-muted">预约确认、洗护进度和在店照护会在这里更新。</text><button class="fd-card-button fd-primary" @click="selectTab('book')">去预约</button></view>
         <button v-if="!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)" class="fd-subtle fd-all" @click="showAllCurrent">{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}</button>
@@ -271,7 +272,7 @@
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary np-action np-secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
-      <button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button>
+      <button class="secondary np-action np-secondary np-alert-action" :class="{'fd-off':minePane!=='overview'}" @click="signOut">退出登录</button>
       </view>
     </template>
     <text aria-live="polite" class="notice np-feedback" v-if="error && !bookingServerErrorHere">{{ error }}</text>
@@ -297,7 +298,7 @@
       </view>
 
     </view>
-    <view class="customer-nav" aria-label="顾客端一级导航">
+    <view class="customer-nav" aria-label="顾客端一级导航" :class="{'fd-off':productPanel || phase==='ready' && (activeTab==='home' && homePane!=='overview' || activeTab==='me' && minePane!=='overview' || activeTab==='book' && bookingPane!=='form')}">
       <button v-for="nav in customerTabs" :key="nav.key" class="customer-nav-button np-action" :class="{selected:activeTab===nav.key}" :aria-label="nav.label" @click="selectTab(nav.key)" :aria-current="activeTab===nav.key?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+nav.icon" aria-hidden="true"/></view><text class="np-nav-label">{{nav.label}}</text></button>
     </view>
   </view>
@@ -307,6 +308,7 @@ import {ref,computed,watch,nextTick,getCurrentScope,onScopeDispose} from 'vue'
 import {launchTarget,messageQuery,type LaunchTarget} from '../../../../shared/launch-target'
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
+import {currentResultState} from './current-result-state'
 import {currentServices,type ServiceCard} from './current-services'
 import {appointmentActions} from '../../../../shared/appointment-actions'
 import {appointmentSubmission,readableAppointment,readableAppointmentList} from './appointment-submit'
@@ -592,7 +594,7 @@ async function readService(store:string,id:string,forAlbumPet?:string){
   try{
     const row=await api.call<S['CustomerService']>('/customer/stores/'+store+'/service-records/'+id)
     if(!current())return
-    if(!row||row.service_record_id!==id||!isId(row.pet_id)||!isId(row.order_id)||
+    if(!row||row.service_record_id!==id||!isId(row.pet_id)||!isId(row.order_id)||currentResultState(row)==='invalid'||
       !Object.prototype.hasOwnProperty.call(resultStatus,row.service_customer_status)||!Array.isArray(row.media)||
       (['pending','cancelled','interrupted'].includes(row.service_customer_status)&&
         (row.media.length!==0||row.service_summary!==null||row.service_result_version!==null))||

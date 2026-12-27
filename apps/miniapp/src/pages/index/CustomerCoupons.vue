@@ -1,5 +1,5 @@
 <template>
-  <view class="card np-widget np-card">
+  <view class="card np-widget np-card fd-coupon-sheet">
     <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>本店会员资产</view>
     <button class="secondary np-action np-secondary np-link-row" @click="load()"><view class="np-glyph np-i-coupon" aria-hidden="true"/>我的优惠券</button>
     <view v-if="opened">
@@ -23,12 +23,12 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,computed,unref,onBeforeUnmount} from 'vue'
+import {ref,computed,unref,watch,onBeforeUnmount} from 'vue'
 import {displayTime} from '../../../../shared/k2'
 import type {miniapp} from '../../../../shared/k2'
 import type {components} from '../../../../../contracts/generated/openapi'
 type S=components['schemas']
-const props=defineProps<{api:ReturnType<typeof miniapp>,store:string}>()
+const props=defineProps<{api:ReturnType<typeof miniapp>,store:string,active?:boolean}>()
 const who=()=>unref(props.api.context)?.platform_user_id,initialUser=who(),store=props.store
 let active=true,seq=0
 const current=()=>active&&!!initialUser&&initialUser===who()&&store===props.store
@@ -60,5 +60,6 @@ async function load(more=false){
   finally{if(valid())busy.value=false}
 }
 onBeforeUnmount(()=>{active=false})
+watch(()=>props.active,active=>{if(active)void load()},{immediate:true})
 </script>
 <style scoped>.tabs{display:flex;gap:12rpx;margin-top:12rpx}.active{font-weight:700}.coupon-line{padding:14rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}</style>

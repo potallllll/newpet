@@ -1,12 +1,6 @@
 <template>
-  <view class="card shop-panel np-widget np-card">
-    <button class="secondary np-action np-secondary" @click="emit('close')">返回门店</button>
-    <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>本店商品</view>
-    <view class="shop-actions">
-      <button class="secondary np-action np-secondary" :disabled="saving" @click="w.showProducts()">商品列表</button>
-      <button class="secondary np-action np-secondary" :disabled="saving || !signedIn" @click="w.showCart()">购物车{{cartSize ? '（'+cartSize+' 种）' : ''}}</button>
-      <button class="secondary np-action np-secondary" :disabled="saving || !signedIn" @click="w.showOrders()">我的商品订单</button>
-    </view>
+  <view class="shop-panel np-widget fd-shop">
+    <view class="fd-navtitle"><button class="secondary np-action np-secondary fd-back" aria-label="返回门店" @click="emit('close')"><view class="np-glyph np-i-back"/><text class="fd-sr">返回门店</text></button><text>{{view==='catalog'?'本店商品':view==='product'?'商品详情':view==='cart'?'购物车':view==='orders'?'我的商品订单':'购买需求详情'}}</text></view>
     <text v-if="!signedIn" class="shop-muted np-note">可直接浏览。登录并验证手机号后可加购、提交需求和查看原单。</text>
     <text v-if="loading" class="shop-muted np-loading np-note">正在读取，请稍候…</text>
     <text v-if="saving" class="shop-muted np-loading np-note">正在提交，请勿重复操作…</text>
@@ -22,26 +16,28 @@
       <button class="secondary np-action np-secondary" :disabled="busy" @click="w.retryAdd()">核实上次加购</button>
     </view>
     <template v-if="view==='catalog'">
+      <view class="fd-card fd-searchcard"><text class="fd-field-label">商品搜索</text>
       <input aria-label="搜索本店商品" class="np-field" v-model="query" maxlength="128" placeholder="搜索本店商品" @confirm="w.showProducts()"/>
       <view class="shop-actions">
         <button class="secondary np-action np-secondary" :disabled="saving" @click="w.showProducts()">搜索／刷新</button>
         <button class="secondary np-action np-secondary" :disabled="saving" @click="toggleRecommended">{{recommended?'显示全部':'只看本店推荐'}}</button>
       </view>
-      <button v-if="category" class="secondary np-action np-secondary" :disabled="saving" @click="w.clearCategory()">取消「{{categoryTitle}}」同分类筛选</button>
-      <view v-for="p in catalog" :key="p.product_id" class="shop-row">
-        <view class="shop-title np-heading">{{p.product_name}} <text v-if="p.is_recommended" class="shop-muted np-note">本店推荐</text></view>
-        <view>¥{{p.sale_price}} · {{availability(p.inventory_status)}}</view>
-        <text v-if="p.sku_spec_values">{{p.sku_spec_values.label}}</text>
-        <button class="secondary np-action np-secondary np-inline" size="mini" @click="w.openProduct(p.product_id)">商品详情</button>
       </view>
+      <button v-if="category" class="secondary np-action np-secondary" :disabled="saving" @click="w.clearCategory()">取消「{{categoryTitle}}」同分类筛选</button>
+      <view class="fd-card fd-shop-list" :class="{'fd-off':!catalog.length}"><view v-for="p in catalog" :key="p.product_id" class="shop-row fd-merch">
+        <view class="fd-merch-thumb" aria-hidden="true"><image v-if="mediaURLs[p.product_id]" :key="mediaURLs[p.product_id]" :src="mediaURLs[p.product_id]" :data-source="mediaURLs[p.product_id]" mode="aspectFill" @error="dropFailed(p.product_id,$event)"/><view v-else class="np-glyph np-i-bag"/></view>
+        <view class="fd-grow"><view class="fd-between"><text class="fd-menu-name">{{p.product_name}}</text><text class="fd-price">¥{{p.sale_price}}</text></view>
+        <text class="fd-muted">{{p.sku_spec_values?.label||'单品'}} · {{availability(p.inventory_status)}}</text><text v-if="p.is_recommended" class="fd-flag hint">本店推荐</text></view>
+        <button class="secondary np-action np-secondary np-inline fd-icon-open" size="mini" aria-label="商品详情" @click="w.openProduct(p.product_id)"><view class="np-glyph np-i-right"/><text class="fd-sr">商品详情</text></button>
+      </view></view>
       <text v-if="loaded && !catalog.length" class="shop-muted np-note">没有匹配的在售商品。</text>
     </template>
 
     <template v-if="view==='product' && product">
-      <view class="shop-title np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bag"/></view>{{product.product_name}}</view>
-      <view>售价 ¥{{product.sale_price}} · {{availability(product.inventory_status)}}</view>
-      <view v-if="product.sku_spec_values">规格　{{product.sku_spec_values.label}}</view>
-      <view v-if="product.product_description" class="shop-description">{{product.product_description}}</view>
+      <view class="fd-card fd-product-hero"><view class="fd-product-image"><image v-if="mediaURLs[product.product_id]" :key="mediaURLs[product.product_id]" :src="mediaURLs[product.product_id]" :data-source="mediaURLs[product.product_id]" mode="aspectFit" @error="dropFailed(product.product_id,$event)"/><view v-else class="fd-image-empty"><view class="np-glyph np-i-bag"/><text>暂无可用商品图片</text></view></view>
+        <view class="fd-between"><text class="fd-detail-title">{{product.product_name}}</text><text class="fd-price">¥{{product.sale_price}}</text></view>
+        <text class="fd-muted">{{availability(product.inventory_status)}}{{product.sku_spec_values?' · '+product.sku_spec_values.label:''}}</text>
+        <view v-if="product.product_description" class="shop-description">{{product.product_description}}</view></view>
       <button class="secondary np-action np-secondary" :disabled="saving" @click="w.sameCategory()">浏览同分类商品</button>
       <template v-if="signedIn && product.inventory_status==='available'">
         <input aria-label="数量（正整数）" class="np-field" v-model="quantity" type="number" :disabled="busy" placeholder="数量（正整数）"/>
@@ -93,6 +89,11 @@
       <text v-if="order.order.customer_visible_status==='completed'" class="shop-muted np-note">交易已完成不代表已经领走商品。</text>
       <button class="secondary np-action np-secondary" @click="w.openOrder(order.order.order_id)">刷新原单</button>
     </template>
+    <view class="fd-shop-nav">
+      <button class="secondary np-action np-secondary" :disabled="saving" @click="w.showProducts()">商品列表</button>
+      <button class="secondary np-action np-secondary" :disabled="saving || !signedIn" @click="w.showCart()">购物车{{cartSize ? '（'+cartSize+' 种）' : ''}}</button>
+      <button class="secondary np-action np-secondary" :disabled="saving || !signedIn" @click="w.showOrders()">我的商品订单</button>
+    </view>
   </view>
 </template>
 
@@ -103,8 +104,9 @@ import {displayTime} from '../../../../shared/k2'
 const props=defineProps<{work:CustomerProducts}>(),emit=defineEmits<{(e:'close'):void}>()
 const w=props.work
 const {view,loading,saving,busy,error,notice,catalog,product,query,category,categoryTitle,recommended,loaded,
-  cart,cartSize,lines,cartNote,quantity,directNote,orders,order,signedIn,pending,pendingAdd}=w
+  cart,cartSize,lines,cartNote,quantity,directNote,orders,order,signedIn,pending,pendingAdd,mediaURLs}=w
 const availability=(status?:'out_of_stock'|'available')=>status==='available'?'有货':'暂时无货'
+function dropFailed(id:string,event:Event){const el=event.currentTarget as {dataset?:{source?:string}}|null;w.dropMedia(id,el?.dataset?.source)}
 function toggleRecommended(){recommended.value=!recommended.value;return w.showProducts()}
 </script>
 

@@ -11,15 +11,19 @@ export function deskPresentation(api:ReturnType<typeof miniapp>,desk:Ref<S['Work
  const facts=shallowRef<Record<string,Fact>>({}),petNames=ref<string[]>([]),expandedDue=ref(false),expandedBoard=ref(false)
  let epoch=0
  const key=(e:Entry)=>e.order_id+':'+e.resource_id
- const regular=computed(()=>(desk.value?.exception_and_due||[]).filter(e=>e.kind==='settlement'&&facts.value[key(e)]?.type==='regular'))
- const issues=computed(()=>(desk.value?.exception_and_due||[]).filter(showIssue))
- function showIssue(e:Entry){const kind=facts.value[key(e)]?.type;return e.kind!=='settlement'||kind!=='regular'&&kind!=='closed'}
- const activeCount=computed(()=>new Set((desk.value?.active_boarding||[]).map(e=>e.resource_id)).size)
- function reset(){epoch++;facts.value={};petNames.value=[];expandedDue.value=false;expandedBoard.value=false}
+ const stamp=ref('')
+ const snapshot=()=>api.phase.value==='ready'&&api.context.value?.staff_context&&identity()===stamp.value?desk.value:null
+ const regular=computed(()=>(snapshot()?.exception_and_due||[]).filter(e=>e.kind==='settlement'&&facts.value[key(e)]?.type==='regular'))
+ const issues=computed(()=>(snapshot()?.exception_and_due||[]).filter(showIssue))
+ const uncertain=computed(()=>(snapshot()?.exception_and_due||[]).filter(e=>e.kind==='settlement'&&!facts.value[key(e)]))
+ function showIssue(e:Entry){return e.kind!=='settlement'||facts.value[key(e)]?.type==='held'}
+ const activeCount=computed(()=>new Set((snapshot()?.active_boarding||[]).map(e=>e.resource_id)).size)
+ function reset(){epoch++;stamp.value='';facts.value={};petNames.value=[];expandedDue.value=false;expandedBoard.value=false}
  async function hydrate(){
   reset();const snapshot=desk.value,token=identity(),rev=epoch
   if(!snapshot||!token||api.phase.value!=='ready'||!api.context.value?.staff_context)return
   const valid=()=>epoch===rev&&desk.value===snapshot&&identity()===token&&api.phase.value==='ready'&&!!api.context.value?.staff_context
+  stamp.value=token
   const tasks=snapshot.exception_and_due.filter(e=>e.kind==='settlement'&&isId(e.resource_id)&&isId(e.order_id))
   let next=0
   async function worker(){
@@ -53,5 +57,5 @@ export function deskPresentation(api:ReturnType<typeof miniapp>,desk:Ref<S['Work
  }
  watch(desk,()=>{void hydrate()},{flush:'sync'})
  watch(identity,reset,{flush:'sync'})
- return {facts,regular,issues,activeCount,expandedDue,expandedBoard,petNames,showIssue,fact:(e:Entry)=>facts.value[key(e)],reset}
+ return {facts,regular,issues,uncertain,activeCount,expandedDue,expandedBoard,petNames,showIssue,fact:(e:Entry)=>facts.value[key(e)],reset}
 }

@@ -12,8 +12,13 @@ global.uni={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
 async function raw(route,method='GET',body,token,aud='customer',key){const r=await fetch(base.toString().replace(/\/$/,'')+route,{method,headers:{'Content-Type':'application/json','X-Miniapp-Client':aud,...token&&{Authorization:'Bearer '+token},...key&&{'Idempotency-Key':'fh-client-'+key}},body:body===undefined?undefined:JSON.stringify(body)});A.ok(r.ok,[method,route,r.status]);return (await r.json()).data}
 async function credential(name){const r=await raw('/auth/wechat/exchange','POST',{wx_login_code:'local-'+name});A.equal(r.state,'authenticated');return r.access_token}
 ;(async()=>{
- const file=path.join(temp,'feed.cjs');await esbuild.build({stdin:{contents:"export {currentServices} from './apps/miniapp/src/pages/index/current-services';export {miniapp} from './apps/shared/k2';",resolveDir:root,loader:'ts'},outfile:file,platform:'node',target:'node22',bundle:true,format:'cjs',define:{'import.meta.env':JSON.stringify({VITE_NEWPET_API_BASE:base.toString().replace(/\/$/,'')})},logLevel:'silent'})
- const {currentServices,miniapp}=require(file);let token=await credential('customer');store.set('newpet:customer:token',token)
+ const file=path.join(temp,'feed.cjs');await esbuild.build({stdin:{contents:"export {currentServices} from './apps/miniapp/src/pages/index/current-services';export {currentResultState} from './apps/miniapp/src/pages/index/current-result-state';export {miniapp} from './apps/shared/k2';",resolveDir:root,loader:'ts'},outfile:file,platform:'node',target:'node22',bundle:true,format:'cjs',define:{'import.meta.env':JSON.stringify({VITE_NEWPET_API_BASE:base.toString().replace(/\/$/,'')})},logLevel:'silent'})
+ const {currentServices,currentResultState,miniapp}=require(file);
+ for(const value of [null,'',0,1,'0','01','18446744073709551616'])A.equal(currentResultState({service_customer_status:'completed',service_result_version:value,service_result_viewed:false}),'invalid')
+ for(const viewed of [undefined,null,0,'false'])A.equal(currentResultState({service_customer_status:'completed',service_result_version:'1',service_result_viewed:viewed}),'invalid')
+ A.equal(currentResultState({service_customer_status:'completed',service_result_version:'1',service_result_viewed:false}),'unread')
+ A.equal(currentResultState({service_customer_status:'completed',service_result_version:'1',service_result_viewed:true}),'read')
+ let token=await credential('customer');store.set('newpet:customer:token',token)
  const api=miniapp('customer');await api.boot();A.equal(api.phase.value,'ready')
  const scope={store:'910001',user:api.context.value.platform_user_id,token};let selected=scope
  const pets=await api.all('/customer/pets'),feed=currentServices(api,()=>selected,()=>pets)

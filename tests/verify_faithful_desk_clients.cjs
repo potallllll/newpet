@@ -19,6 +19,6 @@ async function http(route,method='GET',body,token,aud='staff'){
  A.ok(model.issues.value.some(e=>e.kind==='settlement'&&model.fact(e).type==='held'))
  A.ok(model.issues.value.some(e=>e.kind==='boarding'));A.equal(model.issues.value.some(e=>e.kind==='settlement'&&model.fact(e).type==='regular'),false)
  A.equal(model.activeCount.value,2);A.deepEqual(new Set(model.petNames.value),new Set(['云团','煤球']))
- scope.value=null;A.deepEqual(model.facts.value,{});A.deepEqual(model.petNames.value,[])
+ scope.value=null;A.deepEqual(model.facts.value,{});A.deepEqual(model.petNames.value,[]);A.equal(model.activeCount.value,0);A.deepEqual(model.issues.value,[]);A.deepEqual(model.regular.value,[])
  A.ok(calls.some(r=>r.startsWith('/staff/orders/')));console.log('PASS actual canonical due/hold scope, distinct receipt amounts, no doubled settlement, two actual boarding names and cleared projection at identity loss; overview issued GET only.')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{if(path.dirname(temp)===os.tmpdir()&&path.basename(temp).startsWith('newpet-desk-read-'))fs.rmSync(temp,{recursive:true,force:true})})

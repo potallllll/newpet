@@ -52,7 +52,7 @@ async function run(){
  const send=(method,params={})=>new Promise(ok=>{const id=++seq;queue.set(id,ok);cdp.send(JSON.stringify({id,method,params}))})
  const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});if(r.result?.exceptionDetails)throw Error('browser expression failed: '+r.result.exceptionDetails.text);return r.result.result.value}
  const visit=async rel=>{await send('Page.navigate',{url:origin+rel});await nap(550)}
- const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='+text(s)+')'
+ const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()==='+text(s)+'||b.getAttribute("aria-label")==='+text(s)+'||b.querySelector(".fd-menu-name")?.textContent.trim()==='+text(s)+'))'
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
  const click=async s=>{const r=present(s);await wait(r);await ev(r+'.click()');await nap(260)}
  const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await nap(75)}
@@ -79,12 +79,12 @@ async function run(){
  if(process.env.UI_DESIGN_SCENARIO==='booking-pets'){await require('./verify_booking_pet_flow.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='modules'){
   await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)
-  await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('查看门店待办'));await click('寄养：在住、离店与待结批次');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
-  await click('业务');await click('商品管理 · 分类、入库与库存纠错');await wait(present('商品分类'));await snap('modules-stock',320);await click('商品分类');await wait(present('新增分类'));await snap('modules-categories',375);await click('返回业务')
+  await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('寄养：在住、待结、历史');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
+  await click('业务');await click('商品处理');await click('商品管理 · 分类、入库与库存纠错');await wait(present('商品分类'));await snap('modules-stock',320);await click('商品分类');await wait(present('新增分类'));await snap('modules-categories',375);await click('返回业务')
   await click('商品需求 · 待处理与待付款');await wait(present('柜台开单'));await snap('modules-product-orders',320);await click('柜台开单');await snap('modules-counter',375);await click('返回业务')
   await click('订单与收银 · 充值记录');await wait(present('返回'));await snap('modules-wallet-register',320);await click('返回')
   await click('快捷入口');await click('临时开单');await snap('modules-quick-service',320);await click('我的')
-  await click('我的业绩');await wait(present('查询'));await snap('modules-personal-results',375);await click('经营统计');await snap('modules-business-results',320);await click('优惠券管理');await wait('document.body.innerText.includes("调整模板只影响以后发出的券")');await snap('modules-owner-coupons',375)
+  await click('我的业绩');await wait(present('查询'));await snap('modules-personal-results',375);await click('返回工作台我的');await click('老板管理');await click('经营统计');await snap('modules-business-results',320);await click('优惠券管理');await wait('document.body.innerText.includes("调整模板只影响以后发出的券")');await snap('modules-owner-coupons',375)
   if(output)fs.writeFileSync(path.join(output,'modules-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))
   console.log('PASS '+shots.length+' additional module layouts / '+traffic.length+' real HTTP receipts; actual stock, commerce, care and role-owned controls.');return
  }
@@ -100,7 +100,7 @@ async function run(){
   await ev("sessionStorage.lag='/auth/session'");await visit('/pages/index/index');await wait('document.body.innerText.includes("正在核对登录状态") || document.body.innerText.includes("正在核验当前身份")');await snap('id-restoring',320)
   await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await phone('local-conflict-phone','getPhoneNumber:ok');await wait(present('确认换绑'));await click('确认换绑');await wait(present('加入或开设门店'));await snap('id-rebound',375)
   await click('加入或开设门店');await wait('location.pathname.includes("/workbench/pages/entry/")');await wait(present('查看邀请'));await snap('id-onboarding',320)
-  await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await visit('/pages/index/index?to=workbench');await wait('document.body.innerText.includes("没有有效门店任职")');await snap('id-no-membership',320)
+  await click('返回工作台我的');await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await visit('/pages/index/index?to=workbench');await wait('document.body.innerText.includes("没有有效门店任职")');await snap('id-no-membership',320)
   const status=await ev("(async()=>{const t=JSON.parse(localStorage.getItem('newpet:customer:token'));return (await fetch('/api/v1/auth/session',{method:'DELETE',headers:{'X-Miniapp-Client':'customer',Authorization:'Bearer '+t}})).status})()");A.equal(status,204)
   await visit('/pages/index/index');await wait(present('微信一键登录'));A.equal(await ev("localStorage.getItem('newpet:customer:token')"),null);await snap('id-explicitly-revoked',375)
   if(output)fs.writeFileSync(path.join(output,'identity-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))
@@ -114,16 +114,16 @@ async function run(){
  await wait('document.body.innerText.includes("权限")');await snap('phone-permission-denied',320)
  await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-customer'");await click('微信一键登录');await click('我的')
  await wait(present('加入或开设门店'));A.equal(await ev('Boolean('+present('进入门店工作台')+')'),false);await snap('customer-me',320)
- await click('查看余额明细');await wait('document.body.innerText.includes("余额明细")');await snap('wallet',375)
- await click('我的优惠券');await wait(present('可使用'));await snap('coupons',375);await click('预约');await wait(present('提交给门店确认').replace('&&!b.disabled',''));await snap('booking',320)
+ await click('我的钱包');await click('查看余额明细');await wait('document.body.innerText.includes("余额明细")');await snap('wallet',375);await click('返回上一级')
+ await click('我的优惠券');await wait(present('可使用'));await snap('coupons',375);await click('返回上一级');await click('预约');await wait(present('提交给门店确认').replace('&&!b.disabled',''));await snap('booking',320)
  await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await wait(present('进入门店工作台'));await snap('owner-in-customer',375)
- await click('进入门店工作台');await wait('location.pathname.includes("/workbench/pages/index/index")');await wait(present('查看门店待办'));await click('查看门店待办');await snap('staff-desk',320)
+ await click('进入门店工作台');await wait('location.pathname.includes("/workbench/pages/index/index")');await wait(present('刷新门店待办'));await click('刷新门店待办');await snap('staff-desk',320)
  for(const t of ['业务','快捷入口','客户','我的']){await click(t);await snap('staff-'+({'业务':'business','快捷入口':'quick','客户':'customers','我的':'me'}[t]),320)}
- await click('员工管理');await wait(present('邀请员工'));await snap('owner-team',375)
+ await click('老板管理');await click('员工管理');await wait(present('邀请员工'));await snap('owner-team',375)
  await click('营业与预约设置');await wait('document.body.innerText.includes("营业时间")');await snap('owner-hours',375)
- await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await snap('return-customer',375)
+ await click('返回工作台我的');await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await snap('return-customer',375)
  await ev("sessionStorage.offline='on'");await click('刷新');await nap(180);const failed=await ev('Array.from(document.querySelectorAll(".np-feedback")).filter(e=>e.getClientRects().length).length');A.ok(failed>0);await snap('offline',320);await ev('delete sessionStorage.offline');await click('刷新')
- await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-join'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('查看门店待办'));await click('我的')
+ await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-join'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('我的')
  A.equal(await ev('Boolean('+present('员工管理')+')'),false);A.equal(await ev('document.body.innerText.includes("老板管理")'),false);await snap('employee-no-owner-menu',320)
  await click('返回顾客端');await wait('!location.pathname.includes("workbench")')
  A.ok(traffic.some(x=>x[1].endsWith('/auth/session/switch')&&x[2]===200));A.ok(traffic.some(x=>x[1].includes('/wallet')&&x[2]===200));A.ok(traffic.some(x=>x[1].includes('/owner/')&&x[2]===200))
