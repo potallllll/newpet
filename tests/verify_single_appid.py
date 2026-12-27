@@ -80,6 +80,35 @@ def fresh(base,sql):
         if monotonic()>until:raise AssertionError("missing real staff appointment notification")
         sleep(.15)
     print("PASS guest, customer, owner and context rotation: concurrent consume once, old token revoked, stale workbench cannot read, personal identity preserved.")
+def product_targets(base,sql):
+    api=http_client(base,set())
+    staff=identity(api,"owner","staff")
+    # Disposable public product targets. Use actual staff API, including inventory,
+    # rather than fake DTOs; the Vue client will close one listing during login.
+    category=api("createStoreProductCategory","POST","/staff/product-categories",**staff,
+        key="qa2-target-category",want=201,body={"product_category_name":"QA2 target catalogue","product_category_sort_order":5})
+    products=[]
+    for name in ("QA2 Original Detail","QA2 Alternate Detail"):
+        item=api("createStoreProduct","POST","/staff/products",**staff,key="qa2-product-"+name.split()[1],want=201,
+            body={"product_category_id":category["product_category_id"],"product_name":name,"sale_price":"10.00",
+                  "product_enabled":True,"is_recommended":True,"product_description":"Disposable public detail"})
+        products.append(item)
+    lot=api("startStockIntake","POST","/staff/stock-intakes",**staff,key="qa2-intake-target",want=201,
+        body={"stock_intake_method":"manual"})
+    api("postStockIntake","POST","/staff/stock-intakes/"+lot["stock_intake_id"]+"/post",**staff,key="qa2-post-target",
+        body={"stock_intake_row_version":lot["stock_intake_row_version"],
+              "items":[{"sku_id":p["sku_id"],"stock_intake_quantity":10} for p in products]})
+    founder=identity(api,"founder","customer")
+    api("registerOwnerStore","POST","/owner/store",**founder,key="qa2-alternate-store",want=201,
+        body={"store_name":"QA2 alternate public store","store_address":"Local fixture only"})
+    # Explicit verification of fixture visibility before launching the Vue probes.
+    items=api("listPublicProducts","GET","/stores/910001/products")["items"]
+    assert {p["product_name"] for p in items}>={"QA2 Original Detail","QA2 Alternate Detail"}
+
 if __name__=="__main__":
     main(upgrade,None,server_control=True,server_env={"SPRING_FLYWAY_TARGET":"3"})
     main(fresh,"verify_single_appid_ui.cjs")
+    # Separate public-IP rate limit buckets by using genuinely distinct
+    # disposable servers/databases/Redis instances, not changing production policy.
+    main(product_targets,"verify_single_appid_product_primary.cjs")
+    main(product_targets,"verify_single_appid_product_cancellation.cjs")

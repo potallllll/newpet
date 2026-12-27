@@ -29,7 +29,7 @@
       </button>
       <button class="secondary" @click="showProducts()">查看本店商品</button>
     </view>
-    <view v-show="activeTab==='home'"><CustomerProducts v-if="shop && productPanel" :work="products" @close="closeProducts"/></view>
+    <view v-show="activeTab==='home'"><CustomerProducts v-if="shop && productPanel" :work="products" @close="exitProducts"/></view>
     <template v-if="phase==='ready'">
       <view v-show="activeTab==='me'">
       <MessageCenter :inbox="inbox"/>
@@ -271,8 +271,14 @@ const customerTabs=[{key:'book',label:'预约'},{key:'home',label:'首页'},{key
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
 let waitingForInbox=false
-let publicReturn:{store:string,product?:string}|null=null
-function selectTab(tab:CustomerTab){activeTab.value=tab;if(tab!=='me'){waitingForInbox=false;publicReturn=null}}
+type PublicTarget={store:string,product?:string}
+let publicReturn:PublicTarget|null=null, publicRevision=0
+function clearPublicReturn(){publicReturn=null;publicRevision++}
+function selectTab(tab:CustomerTab){
+  if(tab==='me'&&activeTab.value==='home'&&phase.value!=='ready')rememberPublicReturn()
+  if(tab!=='me'){waitingForInbox=false;clearPublicReturn()}
+  activeTab.value=tab
+}
 const api=miniapp('customer')
 const {context,phase,message,authBusy,authPrompt}=api
 const openHours=ref<S['BusinessHours']|null>(null),showHours=ref(false)
@@ -297,9 +303,10 @@ const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/cust
   readableOrderRow,r=>r.order_id,'订单')
 const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
-async function openInbox(){selectTab('me');waitingForInbox=phase.value!=='ready';if(!waitingForInbox)await inbox.list()}
+async function openInbox(){selectTab('me');clearPublicReturn();waitingForInbox=phase.value!=='ready';if(!waitingForInbox)await inbox.list()}
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
 const products=customerProducts(api,currentStore),productPanel=ref(false)
+watch(products.publicNavigation,clearPublicReturn,{flush:'sync'})
 const shopRecommendations=ref<S['ProductPublic'][] >([])
 let recommendationsSeq=0
 async function recommend(id:string){
@@ -311,17 +318,32 @@ async function recommend(id:string){
     if(seq===recommendationsSeq && currentStore()===id)shopRecommendations.value=row.items
   }catch{/* Optional recommendations must not prevent opening the catalogue. */}
 }
-async function showProducts(productId?:string){
+async function showProducts(productId?:string,restoring=false){
   if(!currentStore())return
   productPanel.value=true
-  if(productId)await products.openProduct(productId)
-  else await products.showProducts()
+  if(productId)await products.openProduct(productId,restoring)
+  else await products.showProducts(restoring)
 }
 function closeProducts(){productPanel.value=false;products.close()}
-function openAccount(){
-  if(activeTab.value==='home' && productPanel.value && currentStore())
-    publicReturn={store:currentStore(),product:products.product.value?.product_id}
-  selectTab('me')
+function exitProducts(){clearPublicReturn();closeProducts()}
+function visiblePublicTarget():PublicTarget|null{
+  if(activeTab.value!=='home'||!productPanel.value||!currentStore())return null
+  return {store:currentStore(),product:products.view.value==='product'&&isId(products.requestedProduct.value)?products.requestedProduct.value:undefined}
+}
+function rememberPublicReturn(){
+  // Only a public navigation target, not a user's private cart, quantity,
+  // note or a pending purchase. Explicit browsing changes clear this intent.
+  if(!publicReturn)publicReturn=visiblePublicTarget()
+}
+function openAccount(){selectTab('me')}
+async function restorePublicReturn(expected:PublicTarget|null,revision:number){
+  if(!expected || publicReturn!==expected || revision!==publicRevision || phase.value!=='ready' ||
+      expected.store!==currentStore())return false
+  // Consume the intent before navigating; the detail endpoint still checks
+  // current product visibility and exact store. Never invoke a purchase here.
+  selectTab('home')
+  await showProducts(expected.product,true)
+  return true
 }
 watch(currentStore,id=>{void recommend(id)},{flush:'sync'})
 const boarding=ownBoarding(api,currentStore)
@@ -380,7 +402,7 @@ async function resumeWorkbench(){
   if(workbenchTarget){
     workbenchTarget=false
     if(context.value?.staff_context)await enterWorkbench()
-    else {messageTarget=null;error.value='当前账号没有有效门店任职，已返回顾客首页。'}
+    else {messageTarget=null;closeProducts();selectTab('home');error.value='当前账号没有有效门店任职，已返回顾客首页。'}
   }else if(messageTarget && !messageTarget.workbench){
     const t=messageTarget;messageTarget=null
     if(t.store&&t.store!==currentStore()||!await inbox.openReference(t.id))error.value='消息已失效或不可访问，请在消息列表核对。'
@@ -582,7 +604,7 @@ function rememberedStore(){
 }
 async function chooseStore(e:any){
   try{
-    target=null;messageTarget=null;workbenchTarget=false;publicReturn=null
+    target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn()
     const id=stores.value[Number(e.detail.value)]?.store_id,user=context.value?.platform_user_id
     if(!isId(id))return
     ++catalogLoad;guestHandoff=null
@@ -669,7 +691,7 @@ async function restoreCatalog(){
   const explicit=target?.store||messageTarget?.store||publicReturn?.store
   const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
   if(explicit && !available(explicit)){
-    target=null;messageTarget=null;workbenchTarget=false;publicReturn=null
+    target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn()
     error.value='目标门店不可用，请从有效门店重新选择。'
   }
   const id=available(explicit)||available(carryGuest)||
@@ -681,27 +703,36 @@ async function restoreCatalog(){
 }
 async function refresh(){
   error.value=''
+  const visible=visiblePublicTarget(), expected=publicReturn, revision=publicRevision
   try{
     await api.boot();if(!await restoreCatalog())return
     await loadPrivate();await openTargetService()
-    if(productPanel.value && currentStore())await products.showProducts()
+    if(await restorePublicReturn(expected,revision))return
+    // A foreground refresh may reset the product composable even for a
+    // restricted/guest viewer. Re-read its visible public detail only when
+    // the user hasn't navigated away or changed the store.
+    if(revision===publicRevision && visible && activeTab.value==='home' && visible.store===currentStore())
+      await showProducts(visible.product,true)
   }catch(e){error.value=(e as Error).message}
 }
 async function afterIdentity(){
+  const expected=publicReturn,revision=publicRevision
   if(phase.value==='phone'||phase.value==='rebind'){
-    if(shopSubject!==storeSubject()||!shop.value)await restoreCatalog()
+    if(shopSubject!==storeSubject()||!shop.value){if(!await restoreCatalog())return}
+    if(expected && publicReturn===expected && revision===publicRevision && activeTab.value==='home' &&
+        expected.store===currentStore() && (!productPanel.value || (expected.product
+          ? products.view.value!=='product'||products.product.value?.product_id!==expected.product
+          : products.view.value!=='catalog')))
+      await showProducts(expected.product,true)
     return
   }
   if(phase.value!=='ready'||!storeSubject())return
-  const restoreProduct=publicReturn
   if(shopSubject!==storeSubject()||!shop.value){if(!await restoreCatalog())return}
-  publicReturn=null
   await loadPrivate()
-  if(restoreProduct && restoreProduct.store===currentStore()){
-    selectTab('home');await showProducts(restoreProduct.product)
-  }else if(productPanel.value)await products.showProducts()
+  if(await restorePublicReturn(expected,revision))return
+  if(revision===publicRevision && productPanel.value && currentStore() && activeTab.value==='home')await products.showProducts(true)
 }
-async function login(){await safe(async()=>{await api.login();await afterIdentity()});await resumeWorkbench()}
+async function login(){await safe(async()=>{rememberPublicReturn();await api.login();await afterIdentity()});await resumeWorkbench()}
 async function phone(code?:string,errMsg?:string,prompt?:number){await safe(async()=>{await api.phone(code,errMsg,prompt);await afterIdentity()});await resumeWorkbench()}
 async function rebind(){await safe(async()=>{await api.rebind();await afterIdentity()});await resumeWorkbench()}
 async function signOut(){
@@ -709,7 +740,7 @@ async function signOut(){
   await safe(async()=>{
     await api.logout()
     if(phase.value==='login'){
-      target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;publicReturn=null;selectTab('home')
+      target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;clearPublicReturn();selectTab('home')
       await restoreCatalog()
     }
   })
