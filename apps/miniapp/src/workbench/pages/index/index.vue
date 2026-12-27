@@ -1,5 +1,5 @@
 <template>
-  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing'}">
+  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel}">
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
@@ -7,7 +7,7 @@
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
       <view class="fd-service-underlay" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="fd-desktop fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
@@ -443,31 +443,48 @@
         <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
       </view>
       <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" role="group" aria-labelledby="workbench-my-pane-title" class="card np-card fd-card fd-owner-list fd-service-underlay" :class="{'fd-off':staffPane!=='owner'}">
-        <button class="secondary np-action np-secondary np-link-row" @click="openOwnerStore"><view class="np-glyph np-i-shop" aria-hidden="true"/>门店资料</button>
-        <view v-if="panel==='store'" class="fd-inset-detail"><text class="fd-service-name">{{deskStore || '正在读取本店名称…'}}</text><text class="fd-muted">{{deskAddress || '门店地址暂不可用'}}</text><text class="fd-muted">本页只读。</text></view>
-        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>
-        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('items',manage.loadItems)"><view class="np-glyph np-i-bath" aria-hidden="true"/>服务项目</button>
-        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('team',manage.loadTeam)"><view class="np-glyph np-i-group" aria-hidden="true"/>员工管理</button>
-        <StaffPerformance surface="store" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
-        <button class="secondary np-action np-secondary np-link-row" @click="panel=panel==='coupons'?'':'coupons'"><view class="np-glyph np-i-coupon" aria-hidden="true"/>优惠券管理</button>
-        <button class="secondary np-action np-secondary np-link-row" @click="openOwnerInvitation"><view class="np-glyph np-i-gift" aria-hidden="true"/>创建邀请码</button>
+        <view v-if="panel" class="fd-navtitle fd-owner-nav"><button class="fd-back" aria-label="返回老板管理上一级" :disabled="manageBusy" @click="backOwnerSection"><view class="np-glyph np-i-back"/></button><text>{{ownerSectionTitle}}</text></view>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="openOwnerStore"><view class="np-glyph np-i-shop" aria-hidden="true"/>门店资料</button>
+        <view v-if="panel==='store'" class="fd-card fd-inset-detail"><text class="fd-service-name">{{deskStore || '正在读取本店名称…'}}</text><text class="fd-muted">{{deskAddress || '门店地址暂不可用'}}</text><text class="fd-muted">本页显示当前生效的公开资料。资料变更申请与资质审核尚未开放，不展示营业执照。</text></view>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('items',manage.loadItems)"><view class="np-glyph np-i-bath" aria-hidden="true"/>服务项目</button>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('team',manage.loadTeam)"><view class="np-glyph np-i-group" aria-hidden="true"/>员工管理</button>
+        <StaffPerformance :class="{'fd-off':!!panel}" surface="store" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="panel=panel==='coupons'?'':'coupons'"><view class="np-glyph np-i-coupon" aria-hidden="true"/>优惠券管理</button>
+        <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="openOwnerInvitation"><view class="np-glyph np-i-gift" aria-hidden="true"/>创建邀请码</button>
+        <view v-if="!panel" class="fd-owner-closed"><view class="np-glyph np-i-list"/><view class="fd-grow"><text class="fd-menu-name">操作日志</text><text class="fd-muted">当前未开放店内查询</text></view></view>
+        <view v-if="panel==='benefit-invite'" class="fd-card"><text class="fd-section-name">顾客权益邀请码</text><text class="fd-muted">仅本店老板可办理。顾客权益码限一次兑换、72 小时内有效；当前正式通道未开放，不生成、复制或分享。</text><text class="fd-code-closed">正式通道未开放</text><text class="fd-notice fd-neutral">这是顾客权益，不是员工入职邀请。邀请员工请从“员工管理”单独办理。</text></view>
         <OwnerCouponTemplates v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
         <view v-if="panel==='team'" id="owner-team-invite">
-          <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.createInvite)">邀请员工</button>
-          <view v-if="invitation">
+          <view v-if="ownerTeamMode==='list'" class="fd-section-line"><text class="fd-section-name">员工列表</text><text class="fd-muted">{{team.length}} 人</text></view>
+          <view class="fd-card fd-list" :class="{'fd-off':ownerTeamMode==='invite'}">
+          <view v-for="row in team" :key="row.staff_id" class="fd-team-record" :class="{'fd-off':ownerTeamMode==='detail'&&ownerStaffId!==row.staff_id}">
+            <button class="fd-menurow" :class="{'fd-off':ownerTeamMode!=='list'}" @click="ownerOpenStaff(row)"><view class="fd-initial">{{row.staff_display_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{row.staff_display_name}}</text><text class="fd-muted">{{maskStaffMobile(row.verified_mobile)}}{{row.staff_id===context.staff_context.staff_id?' · 本人':''}}</text></view><text class="fd-flag" :class="row.staff_status==='active'?'yes':'hint'">{{row.staff_status==='active'?'在职':'已停用'}}</text><view class="np-glyph np-i-right fd-chevron"/></button>
+            <view :class="{'fd-off':ownerTeamMode!=='detail'}"><view class="fd-between"><text class="fd-section-name">{{row.staff_display_name}}</text><text class="fd-flag">{{row.staff_status==='active'?'在职':'已停用'}}</text></view>
+              <view class="fd-between"><text>门店</text><text>{{deskStore || '本店'}}</text></view><button class="fd-menurow" @click="ownerShowContact=!ownerShowContact"><text>认证手机号</text><text class="fd-grow">{{ownerShowContact?row.verified_mobile:maskStaffMobile(row.verified_mobile)}}</text><text class="fd-muted">{{ownerShowContact?'收起':'查看'}}</text></button>
+              <text class="fd-notice">任职失效后不能再办理本店业务，历史经办事实及个人顾客身份保留。</text>
+              <template v-if="row.staff_id!==context.staff_context.staff_id">
+                <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.changeMember(row,row.staff_status==='active'?'disable':'restore'))">{{row.staff_status==='active'?'停用':'恢复'}}</button>
+                <button class="secondary np-action np-secondary np-inline np-alert-action" size="mini" :disabled="manageBusy" @click="removeEmployee(row)">移出</button>
+              </template>
+            </view>
+          </view></view>
+          <button v-if="ownerTeamMode==='list'" class="fd-card-button" @click="ownerTeamMode='invite'">邀请员工</button>
+          <view :class="{'fd-off':ownerTeamMode!=='invite'}"><view class="fd-card"><text class="fd-section-name">单人入职邀请</text><text class="fd-muted">12 小时内有效，仅供一人明确接受后加入本店。不会授予老板身份。</text></view>
+          <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.createInvite)">{{invitation?'生成新的入职邀请':'确认生成入职邀请'}}</button>
+          <view v-if="invitation" class="fd-card">
             <view>有效至 {{displayTime(invitation.staff_invitation_expires_at)}}，每份邀请限一人使用</view>
             <button class="np-action np-primary" id="newpet-recruitment-share" open-type="share">微信分享入职邀请</button>
-            <button class="secondary np-action np-secondary" @click="copyInvite">复制邀请码</button>
-          </view>
-          <view v-for="row in team" :key="row.staff_id" class="row np-row">
-            <view>{{row.staff_display_name}}　{{row.verified_mobile}}　{{row.staff_status==='active'?'在职':'已停用'}}</view>
-            <template v-if="row.staff_id!==context.staff_context.staff_id">
-              <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.changeMember(row,row.staff_status==='active'?'disable':'restore'))">{{row.staff_status==='active'?'停用':'恢复'}}</button>
-              <button class="secondary np-action np-secondary np-inline np-alert-action" size="mini" :disabled="manageBusy" @click="removeEmployee(row)">移出</button>
-            </template>
-          </view>
+            <button class="secondary np-action np-secondary" @click="copyInvite">复制入职邀请码</button>
+          </view></view>
         </view>
         <view v-if="panel==='hours' && hours">
+          <view v-if="hoursFace==='calendar'" class="fd-card fd-owner-calendar"><text class="fd-section-name">本店营业日历</text><picker class="np-field" mode="date" :value="ownerDay" @change="ownerDay=$event.detail.value">核对日期　{{ownerDay}}</picker><text class="fd-field-label">常规营业时段</text><text>{{calendarHours || '当日未设置常规营业时段'}}</text>
+            <text class="fd-field-label">涉及当日的临时关闭</text><view v-for="c in calendarClosures" :key="c.starts_at+c.ends_at">{{displayTime(c.starts_at)}} 至 {{displayTime(c.ends_at)}}</view><text v-if="!calendarClosures.length">当前没有该日的临时关闭。</text><text class="fd-notice">日历不售卖时段，也不取消已确认的预约；原预约仍须人工核实。</text></view>
+          <view v-if="hoursFace==='config'" class="fd-card fd-hours-preview"><text class="fd-section-name">常规营业时间</text><text class="fd-muted">{{ownerOverviewDay}} · 北京时间</text><text class="fd-detail-title">{{todayOwnerHours || '今天未登记常规时段'}}</text><view class="fd-facts"><text class="fd-section-name">临时关闭</text><text class="fd-muted">{{hours.store_temporary_closures.length?'已登记 '+hours.store_temporary_closures.length+' 段；请到日历核对具体日期。':'当前没有登记临时关闭。'}}</text><text class="fd-muted">已确认预约仍保留，不会因临休自动取消。</text></view></view>
+          <button class="fd-card-button" :class="{'fd-off':hoursFace!=='config'}" @click="hoursFace='calendar'">查看营业日历</button>
+          <button v-if="hoursFace==='config'" class="fd-text-link" @click="hoursFace='edit'">调整营业与临休</button>
+          <view class="fd-card fd-owner-hours" :class="{'fd-off':hoursFace!=='edit'}">
           <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>营业时间</view>
           <view v-for="(row,index) in hours.store_business_hours" :key="row.weekday+row.local_start">
             {{weekdays[row.weekday-1]}}　{{row.local_start}}–{{row.local_end}}
@@ -486,21 +503,22 @@
           <picker class="np-field np-picker" mode="time" :value="closedFrom" @change="closedFrom=$event.detail.value">开始　{{closedFrom}}</picker>
           <picker class="np-field np-picker" mode="date" :value="closedEndDay || closedDay" @change="closedEndDay=$event.detail.value">结束日期　{{closedEndDay || closedDay || '同一天'}}</picker>
           <picker class="np-field np-picker" mode="time" :value="closedTo" @change="closedTo=$event.detail.value">结束　{{closedTo}}</picker>
-          <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.addClosure)">添加临休</button>
+          <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.addClosure)">添加临休</button><text class="fd-muted">临休影响新申请；不会自动取消已有预约。</text></view>
         </view>
-        <view v-if="panel==='items'">
-          <view v-for="row in catalog" :key="row.service_item_id" class="row np-row">
-            {{row.service_item_name}} · ¥{{row.reference_price}} · {{row.service_item_enabled?'启用':'停用'}}
-            <button class="secondary np-action np-secondary np-inline" size="mini" @click="manage.edit(row)">编辑</button>
-            <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
+        <view v-if="panel==='items'" class="fd-owner-catalog"><view class="fd-card fd-list fd-owner-catalog-rows" :class="{'fd-off':ownerItemCreating,'fd-single-action':!!selectedItem}">
+          <view v-for="row in catalog" :key="row.service_item_id" class="row np-row fd-owner-item" :class="{'fd-off':!!selectedItem&&selectedItem.service_item_id!==row.service_item_id}">
+            <button class="secondary np-action np-secondary np-inline fd-menurow" size="mini" :class="{'fd-off':!!selectedItem}" :aria-label="'查看服务项目：'+row.service_item_name" @click="manage.edit(row)"><view class="fd-grow"><text class="fd-menu-name">{{row.service_item_name}}</text><text class="fd-muted">¥{{row.reference_price}} · {{row.service_item_enabled?'可预约':'已停用'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+            <button class="secondary np-action np-secondary np-inline" size="mini" :class="{'fd-off':selectedItem?.service_item_id!==row.service_item_id}" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
           </view>
-          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bath"/></view>{{selectedItem?'修改服务项目':'新增服务项目'}}</view>
+          </view><button v-if="!selectedItem&&!ownerItemCreating" class="fd-card-button fd-primary" @click="beginOwnerNewItem">新增服务项目</button>
+          <view class="fd-card fd-owner-item-form" :class="{'fd-off':!selectedItem&&!ownerItemCreating}"><text class="fd-section-name">{{selectedItem?selectedItem.service_item_name:'新增服务项目'}}</text><text v-if="selectedItem" class="fd-muted">{{selectedItem.service_item_enabled?'当前可预约':'当前已停用'}} · 原参考价格 ¥{{selectedItem.reference_price}}</text>
+          <text class="fd-notice">停用后新预约不能选择，恢复仍须核对当前版本；历史原单价格不随之改写。</text>
           <picker class="np-field np-picker" :range="categoryLabels" @change="category=Number($event.detail.value)">{{categoryLabels[category]}}</picker>
           <input aria-label="项目名称" class="np-field" v-model="itemName" placeholder="项目名称"/>
           <input aria-label="参考价" class="np-field" v-model="itemPrice" type="digit" placeholder="参考价"/>
           <input aria-label="服务说明（选填）" class="np-field" v-model="itemDescription" placeholder="服务说明（选填）"/>
           <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.saveItem)">保存项目</button>
-          <button v-if="selectedItem" class="secondary np-action np-secondary" @click="manage.edit(null)">取消编辑</button>
+          <button v-if="selectedItem" class="secondary np-action np-secondary" @click="manage.edit(null)">取消编辑</button></view>
         </view>
       </view>
       <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
@@ -616,7 +634,33 @@ async function refreshDesk(){
 }
 const isCurrentOwner=()=>phase.value==='ready'&&staffTab.value==='me'&&staffPane.value==='owner'&&context.value?.staff_context?.role_key==='merchant_owner'
 async function openOwnerStore(){if(!isCurrentOwner())return;panel.value=panel.value==='store'?'':'store';if(panel.value==='store'&&!deskStore.value)await refreshDesk()}
-async function openOwnerInvitation(){if(!isCurrentOwner())return;const actor=deskActor();panel.value='team';await manage.run(manage.loadTeam);await focusOpened(true,'owner-team-invite',()=>isCurrentOwner()&&actor===deskActor()&&panel.value==='team')}
+// Customer benefit invite codes and staff recruitment are different resources. This gate never creates either.
+function openOwnerInvitation(){if(isCurrentOwner())panel.value='benefit-invite'}
+const ownerTeamMode=ref<'list'|'detail'|'invite'>('list'),ownerStaffId=ref(''),ownerShowContact=ref(false)
+const hoursFace=ref<'config'|'calendar'|'edit'>('config'),ownerDay=ref(displayTime(new Date().toISOString()).slice(0,10)),ownerItemCreating=ref(false)
+const ownerSectionTitle=computed(()=>({store:'门店资料',hours:hoursFace.value==='calendar'?'营业日历':hoursFace.value==='edit'?'调整营业与临休':'营业与预约设置',items:selectedItem.value?'服务项目详情':ownerItemCreating.value?'新增服务项目':'服务项目管理',team:ownerTeamMode.value==='invite'?'邀请员工':ownerTeamMode.value==='detail'?'员工详情':'员工管理',coupons:'优惠券管理','benefit-invite':'创建顾客权益邀请码'}[panel.value]||'老板管理'))
+function openRangesFor(localDay:string){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(localDay))return ''
+ const date=new Date(localDay+'T12:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==localDay)return ''
+ return hours.value?.store_business_hours.filter(w=>w.weekday===(date.getUTCDay()||7)).map(w=>w.local_start+'–'+w.local_end).join('、')||''
+}
+const ownerOverviewDay=ref(displayTime(new Date().toISOString()).slice(0,10))
+const todayOwnerHours=computed(()=>openRangesFor(ownerOverviewDay.value))
+const calendarHours=computed(()=>openRangesFor(ownerDay.value))
+const calendarClosures=computed(()=>{const t=Date.parse(ownerDay.value+'T00:00:00+08:00');return hours.value?.store_temporary_closures.filter(c=>Date.parse(c.starts_at)<t+86400000&&Date.parse(c.ends_at)>t)||[]})
+function ownerOpenStaff(row:S['StaffDirectoryEntry']){if(!isCurrentOwner()||panel.value!=='team'||!team.value.includes(row))return;ownerStaffId.value=row.staff_id;ownerShowContact.value=false;ownerTeamMode.value='detail'}
+function maskStaffMobile(number:string){return number.length<5?'已认证':number.slice(0,3)+' •••• '+number.slice(-4)}
+function beginOwnerNewItem(){if(!isCurrentOwner()||manageBusy.value||panel.value!=='items')return;manage.edit(null);ownerItemCreating.value=true}
+function backOwnerSection(){
+ if(!isCurrentOwner()||manageBusy.value)return
+ if(panel.value==='team'&&ownerTeamMode.value!=='list'){ownerTeamMode.value='list';ownerStaffId.value='';ownerShowContact.value=false;return}
+ if(panel.value==='hours'&&hoursFace.value!=='config'){hoursFace.value='config';return}
+ if(panel.value==='items'&&(selectedItem.value||ownerItemCreating.value)){manage.edit(null);ownerItemCreating.value=false;return}
+ panel.value=''
+}
+watch(panel,()=>{ownerOverviewDay.value=displayTime(new Date().toISOString()).slice(0,10);ownerTeamMode.value='list';ownerStaffId.value='';ownerShowContact.value=false;hoursFace.value='config';ownerItemCreating.value=false;manage.edit(null)},{flush:'sync'})
+watch(team,rows=>{if(ownerTeamMode.value==='detail'&&!rows.some(r=>r.staff_id===ownerStaffId.value)){ownerTeamMode.value='list';ownerStaffId.value='';ownerShowContact.value=false}},{flush:'sync'})
+watch(catalog,()=>{ownerItemCreating.value=false},{flush:'sync'})
 async function openDeskAppointment(id:string){const actor=deskActor();await open(id);await focusOpened(detail.value?.appointment_id===id,'staff-appointment',()=>actor===deskActor())}
 async function confirmDeskAppointment(id:string){
  if(busy.value||changeBusy.value||phase.value!=='ready')return
@@ -685,11 +729,11 @@ onLoad(options=>{const t=launchTarget(options)
 // The ordinary page menu shares the public landing page. Only the dedicated
 // owner recruitment button on the active team panel may include an invite.
 onShareAppMessage(event=>event?.from==='button' && event.target?.id==='newpet-recruitment-share'
-  && phase.value==='ready' && staffTab.value==='me' && panel.value==='team'
-  && context.value?.staff_context?.role_key==='merchant_owner' && invitation.value
+  && phase.value==='ready' && staffTab.value==='me' && staffPane.value==='owner' && panel.value==='team' && ownerTeamMode.value==='invite'
+  && context.value?.staff_context?.role_key==='merchant_owner' && invitation.value && Date.parse(invitation.value.staff_invitation_expires_at)>Date.now()
   ? {title:'门店入职邀请',path:'/pages/index/index?invite_token='+encodeURIComponent(invitation.value.invite_token)}
   : {title:'NewPet',path:'/pages/index/index'})
-function copyInvite(){if(invitation.value)uni.setClipboardData({data:invitation.value.invite_token})}
+function copyInvite(){if(isCurrentOwner() && panel.value==='team' && ownerTeamMode.value==='invite' && invitation.value && Date.parse(invitation.value.staff_invitation_expires_at)>Date.now())uni.setClipboardData({data:invitation.value.invite_token})}
 function ownerMenu(menu:string,fn:()=>Promise<void>){panel.value=panel.value===menu?'':menu;if(panel.value)manage.run(fn)}
 async function removeEmployee(row:S['StaffDirectoryEntry']){
   const actor=context.value?.staff_context,roster=team.value

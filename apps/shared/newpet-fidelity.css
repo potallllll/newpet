@@ -308,3 +308,26 @@
 .fd-service-pages .fd-check-card .fd-field-label{color:#372b24;font-weight:600}
 .fd-service-pages .fd-svc-info>.fd-between .fd-section-name{font-size:17px;font-weight:650}
 .fd-staff.fd-service-focused .fd-service-underlay,.fd-staff.fd-service-focused.fd-hide-billing .fd-service-bill-underlay{display:none!important}
+.fd-owner-list .fd-owner-nav{margin-top:0}
+.fd-owner-list .fd-owner-closed,.fd-owner-list .fd-team-record>.fd-menurow{display:flex;align-items:center;gap:10px;min-height:59px}
+.fd-owner-list .fd-owner-closed{color:#776452;border-top:1px solid #e5dbcf}
+.fd-owner-list .fd-team-record>.fd-menurow{text-align:left;width:100%}
+.fd-owner-list .fd-team-record .fd-between,.fd-owner-list .fd-inset-detail>.fd-muted{padding:8px 0}
+.fd-owner-list .fd-team-record .fd-initial{width:40px;height:40px;font-size:16px}
+.fd-owner-list .fd-owner-item{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fd-owner-list .fd-owner-calendar .fd-field-label,.fd-owner-list .fd-section-name{display:block;margin:8px 0}
+.fd-owner-list .fd-owner-item-form .np-field,.fd-owner-list .fd-owner-hours .np-field{margin:5px 0}
+.fd-staff.fd-owner-subpage .fd-owner-list{padding:0!important;background:transparent!important;border:0!important}
+.fd-owner-list .fd-notice{display:block;margin:12px 0 0;line-height:1.5}
+.fd-owner-list .fd-hours-preview>.fd-muted{margin:7px 0}
+.fd-owner-list .fd-hours-preview .fd-facts{margin:12px 0 0;padding:10px 0 0;border-top:1px solid #e3d9cc}
+.fd-owner-list .fd-hours-preview .fd-facts>.fd-muted{margin:9px 0}
+.fd-owner-list .fd-section-line{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.fd-owner-list .fd-section-name{font-size:17px;line-height:1.4;font-weight:650}
+.fd-owner-list .fd-code-closed{display:block;text-align:center;border-radius:12px;background:#eee1cf;color:#715334;padding:5px;margin:12px 0}
+.fd-owner-list .fd-notice.fd-neutral{background:#f0e8dc;color:#614e3c}
+.fd-owner-list .fd-text-link{background:transparent;border:0;color:#814a29;padding:8px 2px;min-width:44px;min-height:44px}
+.fd-owner-list .fd-owner-catalog{display:flex;flex-direction:column}
+.fd-owner-list .fd-owner-catalog-rows.fd-single-action{order:2;border:0;background:transparent;padding:0}
+.fd-owner-list .fd-owner-catalog-rows .fd-menurow{width:100%;text-align:left}
+.fd-owner-list .fd-owner-catalog-rows .fd-owner-item{display:block;margin:0;padding:0}

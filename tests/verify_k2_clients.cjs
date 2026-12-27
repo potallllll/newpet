@@ -397,7 +397,10 @@ async function invitationPreview(){
       const token=m.invitation.value.invite_token
       const share=currentShare,button={from:'button',target:{id:'newpet-recruitment-share'}}
       const publicPath='/pages/index/index'
-      page.selectStaffTab('me');page.panel.value='team'
+      page.selectStaffTab('me');page.staffPane.value='owner';page.openOwnerInvitation()
+      assert.equal(share(button).path,publicPath,'the customer benefit-code gate may not share a staff invitation')
+      page.panel.value='team';assert.equal(share(button).path,publicPath,'the team roster alone may not share an active invite')
+      page.ownerTeamMode.value='invite'
       assert.equal(share(button).path,publicPath+'?invite_token='+encodeURIComponent(token))
       assert.equal(share({from:'menu'}).path,publicPath,'generic sharing must not include an invitation')
       assert.equal(share({from:'button',target:{id:'other'}}).path,publicPath)

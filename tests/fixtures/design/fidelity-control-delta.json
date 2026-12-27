@@ -3771,6 +3771,318 @@
           ]
         ]
       ]
+    },
+    {
+      "id": "4a91dac834b23ede8992903a4cbb5d1a32433a41b92a88e3c5b8b9101a303738",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "on:click",
+          "backOwnerSection"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "962733616feb86621d4c14c8e3200fa3af59c3f2ff1b2dc0360f0ab10d9e3d7e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{row.staff_display_name.slice(0,1)}} {{row.staff_display_name}} {{maskStaffMobile(row.verified_mobile)}} {{row.staff_id===context.staff_con",
+      "behavior": [
+        [
+          "on:click",
+          "ownerOpenStaff(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.staff_id"
+          ],
+          [
+            "for:",
+            "row in team"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d5cf1cb575027cd437a6af3845595a6d544795fa685ce0f42eb5dcd1e3b8b740",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "认证手机号 {{ownerShowContact?row.verified_mobile:maskStaffMobile(row.verified_mobile)}} {{ownerShowContact?'收起':'查看'}}",
+      "behavior": [
+        [
+          "on:click",
+          "ownerShowContact=!ownerShowContact"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.staff_id"
+          ],
+          [
+            "for:",
+            "row in team"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "267b7ab613e783864fe27fb6ed4ee5e05e7066fbd0b0b37f38e5aeff4aa120a6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "邀请员工",
+      "behavior": [
+        [
+          "on:click",
+          "ownerTeamMode='invite'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownerTeamMode==='list'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "afd6f8fe1673a0020078f2ab98838ba28bc7b73e8b00f108c6a410df5dacbaae",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "picker",
+      "name": "核对日期 {{ownerDay}}",
+      "behavior": [
+        [
+          "bind:value",
+          "ownerDay"
+        ],
+        [
+          "mode",
+          "date"
+        ],
+        [
+          "on:change",
+          "ownerDay=$event.detail.value"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "hoursFace==='calendar'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "31db5ec4a170138629cc509c8e0435845ab7fe593cdb33961212c9f7f1366bae",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看营业日历",
+      "behavior": [
+        [
+          "on:click",
+          "hoursFace='calendar'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a40fb65da82255e8e3448812f1a33783ee7c19f57c1ce5ff3706ed891116a5ce",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "调整营业与临休",
+      "behavior": [
+        [
+          "on:click",
+          "hoursFace='edit'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "hoursFace==='config'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e9f5ef7b83f59c6627b3a19516242c9343d8027de4c991d18700189f996e9669",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "新增服务项目",
+      "behavior": [
+        [
+          "on:click",
+          "beginOwnerNewItem"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='items'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!selectedItem&&!ownerItemCreating"
+          ]
+        ]
+      ]
     }
   ]
 }

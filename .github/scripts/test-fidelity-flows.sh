@@ -9,7 +9,7 @@ export UI_CHROME_BIN
 py="${NEWPET_TEST_PYTHON:-python}"
 # Each Python suite creates and tears down its own infra, account sessions and records.
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
-suites=(boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui)
+suites=(boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui)
 commit=$(git rev-parse --verify HEAD)
 if [[ -n "${UI_EVIDENCE_ROOT:-}" ]]; then
   mkdir -p "$UI_EVIDENCE_ROOT"

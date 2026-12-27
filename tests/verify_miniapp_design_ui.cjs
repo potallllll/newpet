@@ -92,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='owner-fidelity'){await require('./verify_faithful_owner_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='faithful-service'){await require('./verify_faithful_service_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='verified-arrival'){await require('./verify_faithful_arrival_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='appointment-two-roles'){await require('./verify_faithful_appointment_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
@@ -144,8 +145,8 @@ async function run(){
  await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await wait(present('进入门店工作台'));await snap('owner-in-customer',375)
  await click('进入门店工作台');await wait('location.pathname.includes("/workbench/pages/index/index")');await wait(present('刷新门店待办'));await click('刷新门店待办');await snap('staff-desk',320)
  for(const t of ['业务','快捷入口','客户','我的']){await click(t);await snap('staff-'+({'业务':'business','快捷入口':'quick','客户':'customers','我的':'me'}[t]),320)}
- await click('老板管理');await click('员工管理');await wait(present('邀请员工'));await snap('owner-team',375)
- await click('营业与预约设置');await wait('document.body.innerText.includes("营业时间")');await snap('owner-hours',375)
+ await click('老板管理');await click('员工管理');await wait(present('邀请员工'));await snap('owner-team',375);await click('返回老板管理上一级')
+ await click('营业与预约设置');await wait('document.body.innerText.includes("营业时间")');await snap('owner-hours',375);await click('返回老板管理上一级')
  await click('返回工作台我的');await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await snap('return-customer',375)
  await ev("sessionStorage.offline='on'");await click('刷新');await nap(180);const failed=await ev('Array.from(document.querySelectorAll(".np-feedback")).filter(e=>e.getClientRects().length).length');A.ok(failed>0);await snap('offline',320);await ev('delete sessionStorage.offline');await click('刷新')
  await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-join'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('我的')

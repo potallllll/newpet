@@ -14,6 +14,7 @@ SUITES={
  'wallet_inbox_ui':('CU12 CU13 CU44 CU45 CU46 ST08','03c、03f、03i、04','顾客、门店老板','钱包原单／分账与 read_at 主体；列表不记已读','PASS both genuine isolated mailbox'),
  'appointment_ui':('CU15 CU16 CU17 CU18 ST26 ST27 ST28','03a、04 §3.7','顾客、门店老板','双向改期六阶段、单次明确取消、无消费单','PASS one real booking through'),
  'arrival_ui':('ST02 ST29 ST30 ST31','03a §6/11、04 §3.7','顾客、门店老板','到点不自动失约，明确到店开单不自动开工、收款','PASS real near-term booking'),
+ 'owner_ui':('ST05 ST88 ST89 ST91 ST92 ST93 ST94 ST95 ST96 ST97 ST101','02、03a、04、10d；单 AppID 身份；权益码默认关闭','老板、普通员工、独立顾客','真实任职停用、复职、移出与令牌；12小时入职邀请；权益码门禁、营业日历和历史价格','PASS separate benefit-code gate'),
  'service_ui':('CU01 CU20 ST33 ST34 ST35 ST36 ST37 ST38 ST39 ST40 ST41 ST42','03d、04 §4','有效普通店员、独立顾客、老板','逐宠检查、开工、护理、完成、更正、重新处理；同单兄弟与未收款','PASS true staff check-to-start'),
 }
 W=(320,375,430)
@@ -32,6 +33,15 @@ def main():
  with (root/'docs/execution/complete-ui/faithful-visual-ledger.csv').open(encoding='utf-8-sig') as f:legacy=list(csv.DictReader(f))
  assert len(legacy)==185 and len({r['样本ID'] for r in legacy})==185
  if (args.run/'source-commit.txt').exists():assert (args.run/'source-commit.txt').read_text().strip()==hashed
+ def source_csv(name):
+  data=subprocess.check_output(['git','show',hashed+':docs/execution/complete-ui/'+name+'.csv'],cwd=root).decode('utf-8-sig')
+  return list(csv.DictReader(data.splitlines()))
+ cross={r['样本ID']:r for r in source_csv('sample-crosswalk')};assert set(cross)=={r['样本ID'] for r in legacy}
+ vue=source_csv('vue-route-diff');old_vue=[r for r in vue if r['原合成候选 Vue（catalog.vue）'].startswith('apps/')];assert len(vue)==29 and len(old_vue)==28 and len({r['现行完整路径'] for r in old_vue})==25 and len({r['现行完整路径'] for r in vue})==26
+ for entry in vue:
+  path=entry['现行完整路径'];entry['本次精确候选 git blob']=subprocess.check_output(['git','rev-parse',hashed+':'+path],cwd=root,text=True).strip()
+ ops=source_csv('ops-diff');assert len(ops)==149
+ identity=source_csv('single-appid-states');anchors=source_csv('anchor-diff');assert len(identity)==21 and len(anchors)==86
  complete=args.log.read_text();assert 'Traceback (most recent call last)' not in complete and 'AssertionError' not in complete
  out=args.output;out.mkdir(parents=True,exist_ok=True)
  if any(out.iterdir()):raise ValueError('Choose a fresh output directory to avoid mixing previous evidence.')
@@ -56,7 +66,7 @@ def main():
    for w in W:
     p=d/f'{name}-{w}.png';facts=filedata(p);assert facts['width']==w
     dest=evidence/p.name;shutil.copyfile(p,dest);frames.append({'width':w,'path':dest.relative_to(out).as_posix(),**facts})
-   proof[can].append({'state':name,'suite':key,'frames':frames,'note':'宿主确认框，非微信系统截图' if 'dialog-adapter' in name else '门禁外观：没有真实上传下载' if can=='ST39' else '真实 Vue + 临时 API；视觉证据不等于逐控件验收'})
+   proof[can].append({'state':name,'suite':key,'frames':frames,'note':'宿主确认框，非微信系统截图' if 'dialog-adapter' in name else '权益码默认关闭；无生成、分享或入职调用' if can=='ST101' else '门禁外观：没有真实上传下载' if can=='ST39' else '真实 Vue + 临时 API；视觉证据不等于逐控件验收'})
   suites.append(key)
  if (args.run/'passed-suites.txt').exists():assert set(suites)==set((args.run/'passed-suites.txt').read_text().splitlines())
  rows=[]
@@ -68,10 +78,10 @@ def main():
    facts=filedata(p);dest=out/'reference'/str(w)/p.name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest);refs.append({'viewport':w,'path':dest.relative_to(out).as_posix(),**facts})
   native={'stage':r['真实微信回执阶段'],'width':r['原生逻辑宽度'],'legacyPath':r['原生截图相对路径'],'recordedSHA256':r['原生截图 SHA256'],'scope':'历史 Windows 原生工具记录，仅转录旧清单；未在此候选重新执行'} if r['真实微信回执阶段'] else None
   states=proof.get(code,[])
-  rows.append({'id':code,'name':r['原稿页面／状态'],'role':r['端'],'classification':r['原分类'],'rule':r['正式依据'],'ops':r['对应操作'],'originalFrames':refs,'legacyNative':native,'cloudFrames':states,
+  rows.append({'id':code,'name':r['原稿页面／状态'],'role':r['端'],'classification':r['原分类'],'rule':r['正式依据'],'ops':r['对应操作'],'vueAtOriginalCatalogue':cross[code]['原 catalog.vue 文件'],'vueAtUnified':cross[code]['基线单端对应文件'],'methodPath':cross[code]['现方法/契约路径'],'scopeAtMapping':cross[code]['差异/门禁'],'originalFrames':refs,'legacyNative':native,'cloudFrames':states,
    'verdict':'本 SHA 有三宽浏览器回执，非原生验收' if states else '此 SHA 本轮无对应浏览器回执；不计通过','originalScope':r['未完成或范围说明']})
  totals={'samples':len(rows),'originalMobileThreeWidths':sum(len(r['originalFrames'])==3 for r in rows),'testedSampleIDs':sum(bool(r['cloudFrames']) for r in rows),'states':sum(map(len,proof.values())),'executedPNG':sum(len(f['frames']) for f in sum(proof.values(),[])),'legacyNativeIDs':sum(bool(r['legacyNative']) for r in rows),'recordedActionSteps':len(steps),'suites':suites,'sourceSHA':hashed}
- for name,data in [('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
+ for name,data in [('原稿映射与候选差量',{'sourceSHA':hashed,'vue28OriginalPlusOneNewEntry':vue,'operations149':ops,'singleAppID21':identity,'anchors86':anchors}),('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
   (out/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
  (out/'核对说明.md').write_text(f"""# 原稿与实跑按编号索引
 代码 {hashed}；原始185条。源截图指用户原稿，不是应用已实现。请双击 index.html 离线查看，也可直接看 PNG 和 JSON。
