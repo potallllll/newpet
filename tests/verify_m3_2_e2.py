@@ -186,42 +186,42 @@ UPDATE inventory_reservation SET expires_at=@expired WHERE order_id={int(due_id)
     assert care_count() == "1"
     # Deterministically force each race winner using real SQL locks in this
     # disposable fixture. No production hooks or fake HTTP responses.
-    def hold(select, marker):
-        sql(f"START TRANSACTION; {select}; SELECT GET_LOCK('{marker}',0); "
-            f"SELECT SLEEP(5); ROLLBACK; SELECT RELEASE_LOCK('{marker}')")
-
-    def marker_ready(marker):
-        eventually(lambda:sql(f"SELECT IS_USED_LOCK('{marker}')"),str.isdigit,marker,timeout=5)
-
-    def request_waiting(text):
-        return sql("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state='LOCK WAIT' "
-                   f"AND UPPER(trx_query) LIKE '%{text}%'",admin=True) != "0"
-
-    with ThreadPoolExecutor(3) as workers:
-        # The snack owns b's stay and then waits at SKU qualification. Checkout
-        # enters while that stay is still locked and must serialize behind it.
-        blocker=workers.submit(hold,f"SELECT sku_id FROM product_sku WHERE sku_id={int(snack)} FOR UPDATE", "e2-race-sku")
-        marker_ready("e2-race-sku")
-        purchase=workers.submit(submit,b,"purchase-before-checkout")
-        eventually(lambda:request_waiting("FROM PRODUCT_SKU"),bool,"purchase waiting while owning stay",timeout=4)
-        depart=workers.submit(checkout,b,"checkout-after-purchase")
-        winning_receipt=purchase.result(timeout=12)
-        b_batch=depart.result(timeout=12)
-        blocker.result(timeout=12)
+    # Observe the *actual waiting row and its actual blocking connection*, not a
+    # possibly truncated query string sampled during a fixed sleep. The driver
+    # releases the original row only after the required winning order is proved.
+    def wait_for_lock(blocker,table=None):
+        assert isinstance(blocker,int) and blocker>0 and table in (None,'product_sku','store_pet')
+        suffix=" AND l.OBJECT_NAME='"+table+"'" if table else ''
+        stmt=f"""SELECT DISTINCT t.PROCESSLIST_ID FROM performance_schema.data_lock_waits w
+JOIN performance_schema.data_locks l ON w.ENGINE=l.ENGINE AND w.REQUESTING_ENGINE_LOCK_ID=l.ENGINE_LOCK_ID
+JOIN performance_schema.threads t ON t.THREAD_ID=w.REQUESTING_THREAD_ID
+JOIN performance_schema.threads b ON b.THREAD_ID=w.BLOCKING_THREAD_ID
+WHERE b.PROCESSLIST_ID={blocker} AND t.PROCESSLIST_ID IS NOT NULL
+AND l.OBJECT_SCHEMA='newpet_dev' AND l.LOCK_STATUS='WAITING'{suffix}"""
+        return int(eventually(lambda:sql(stmt,admin=True),str.isdigit,'real row wait behind specified owner '+str(table),timeout=12))
+    with ThreadPoolExecutor(2) as workers:
+        with sql.held_row('product_sku',snack) as blocker:
+            purchase=workers.submit(submit,b,"purchase-before-checkout")
+            buyer=wait_for_lock(blocker,'product_sku')
+            depart=workers.submit(checkout,b,"checkout-after-purchase")
+            checkout_conn=wait_for_lock(buyer)
+            assert len({blocker,buyer,checkout_conn})==3 and not purchase.done() and not depart.done()
+        winning_receipt=purchase.result(timeout=15)
+        b_batch=depart.result(timeout=15)
+    print('PASS actual SQL wait chain: hold SKU → purchase owns stay and blocks checkout → release SKU explicitly',flush=True)
     assert b_batch["boarding_ids"]==[b]
     assert submit(b,"purchase-before-checkout")==winning_receipt
     assert shop.staff_order(order_id(winning_receipt))["order"]["customer_visible_status"]=="pending"
 
-    with ThreadPoolExecutor(3) as workers:
-        # The snack waits before it can own c's stay. Real checkout wins.
-        blocker=workers.submit(hold,f"SELECT store_pet_id FROM store_pet WHERE store_pet_id={int(pet3)} FOR UPDATE", "e2-race-pet")
-        marker_ready("e2-race-pet")
-        purchase=workers.submit(lambda:choice(lambda:submit(c,"checkout-wins"),{CONFLICT}))
-        eventually(lambda:request_waiting("FROM STORE_PET"),bool,"purchase waiting before owning stay",timeout=4)
-        c_batch=checkout(c,"checkout-first")
-        assert c_batch["boarding_ids"]==[c]
-        blocker.result(timeout=12)
-        assert purchase.result(timeout=12)==(False,CONFLICT)
+    with ThreadPoolExecutor(1) as workers:
+        with sql.held_row('store_pet',pet3) as blocker:
+            purchase=workers.submit(lambda:choice(lambda:submit(c,"checkout-wins"),{CONFLICT}))
+            buyer=wait_for_lock(blocker,'store_pet')
+            assert buyer!=blocker and not purchase.done()
+            c_batch=checkout(c,"checkout-first")
+            assert c_batch["boarding_ids"]==[c] and not purchase.done()
+        assert purchase.result(timeout=15)==(False,CONFLICT)
+    print('PASS actual SQL wait: purchase waits for pet while checkout completes → release pet explicitly → losing purchase rejected',flush=True)
     assert count(f"boarding_id={int(c)}")==0
     submit(c,"late-new",failure=CONFLICT)
     assert care_count() == "1"

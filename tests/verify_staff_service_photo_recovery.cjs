@@ -45,6 +45,8 @@ async function compile(){
     "const couponCustomerId=ref(''),walletReceipts=ref({}),walletOpen=ref(false),walletCustomer=ref(null),boardPanel=ref(false),"+
     "panel=ref(''),staffTab=ref('workbench'),appointments=ref([]),detail=ref(null),proposalPetNames=ref({}),serviceNames=ref({}),"+
     "stockPanel=ref(false),productOrderPanel=ref(false),error=ref(''),inviteToken=ref('');"+
+    "const servicePane=ref('detail'),quickMemberTarget=ref(''),directoryFace=ref('list'),directoryPetId=ref(''),directoryContact=ref(false),directoryWallet=ref(null),addingPet=ref(false),addingCustomer=ref(false),reportOrigin=ref(null),cashAttributionOpen=ref(false),cashActive=ref(false),priceReviewed=ref(null),cashPane=ref('detail'),careDisplayOwner=ref(null),serviceSurface=ref(false),lookupMode=ref('customer'),admissionLookup=ref(false),businessPane=ref('overview'),businessTitle=ref(''),staffPane=ref('overview'),deskStore=ref(''),deskAddress=ref('');"+
+    "let serviceCashReturn=null,cashOriginService=null,deskTitleRevision=0;const refreshDesk=()=>Promise.resolve();"+
     "const boarding=resettable,inbox=resettable,manage=resettable;let revision=0,detailRequest=0,inviteRoute='';"+
     source+'\n'+observer+";\nreturn {completeSelected,saveResult:()=>serviceEdit('result'),pageRefresh:refresh}}",
     resolveDir:root,loader:'ts'},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],

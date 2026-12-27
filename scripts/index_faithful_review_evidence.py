@@ -62,7 +62,7 @@ def main():
  # The published bundle is unchanged; reverify each touched source bytes against this exact commit.
  controls=source_csv('controls');assert len(controls)==583
  target_rows={r['候选源控件']:r for r in controls if r.get('候选源控件')};assert not target_rows or len(target_rows)==583
- verified_files={};touches=defaultdict(Counter);touch_routes=defaultdict(set);touch_phases=defaultdict(set);source_events=0
+ verified_files={};touches=defaultdict(Counter);touch_routes=defaultdict(set);touch_phases=defaultdict(set);source_events=0;trusted=Counter();trust_seen=False
  proof=defaultdict(list);steps=[];receipts=[];suites=[]
  for key,(allow,rule,role,effects,passed) in SUITES.items():
   d=args.run/key
@@ -89,10 +89,13 @@ def main():
      ref=event.get('source')
      if not ref:continue
      assert ref in known and event['event'] in {'click','input','change','getphonenumber','confirm','submit','error'} and event['event'] in known[ref]['eligibleEvents'];source_events+=1
+     if 'hostEventTrusted' in event:
+      trust_seen=True;assert event['targetVisible'] is True and event['enabled'] is True
+      if event['hostEventTrusted']:trusted[ref]+=1
      touches[ref][event['event']]+=1;touch_routes[ref].add(event['route']);touch_phases[ref].add(key+'/'+data['scenario'])
-   actions=data['actions'];assert all({'step','label','firstHttpIndex','throughHttpIndex','eventDelivered'}==set(s) for s in actions)
+   actions=data['actions'];action_fields={'step','label','firstHttpIndex','throughHttpIndex','eventDelivered'};assert all(set(s) in (action_fields,action_fields|{'inputMode'}) and s.get('inputMode') in (None,'chromium-pointer','source-dom-click') for s in actions)
    receipts.append({'suite':key,'phase':data['scenario'],'actions':len(actions),'lowLevelEvents':len(data['domEvents']),'requests':len(network),'validation':effects,'rule':rule,'role':role,'source':hashed})
-   for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':'已送达控件；事务结果见该场景独立持久化断言；非微信真机'})
+   for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'inputMode':step.get('inputMode','legacy host event'),'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':'已送达控件；事务结果见该场景独立持久化断言；非微信真机'})
    shutil.copyfile(t,evidence/t.name)
   for name in sorted(names):
    can=name.split('-')[0];frames=[]
@@ -115,13 +118,14 @@ def main():
    'verdict':'本 SHA 有三宽浏览器回执，非原生验收' if states else '此 SHA 本轮无对应浏览器回执；不计通过','originalScope':r['未完成或范围说明']})
  totals={'samples':len(rows),'originalMobileThreeWidths':sum(len(r['originalFrames'])==3 for r in rows),'testedSampleIDs':sum(bool(r['cloudFrames']) for r in rows),'states':sum(map(len,proof.values())),'executedPNG':sum(len(f['frames']) for f in sum(proof.values(),[])),'legacyNativeIDs':sum(bool(r['legacyNative']) for r in rows),'recordedActionSteps':len(steps),'suites':suites,'sourceSHA':hashed}
  if target_rows:
-  cols=['原控件编号','文件','原行','候选行','原作用','控件类型','候选源键','该原控件收到宿主事件次数','事件类型与次数','对应实际阶段','实际路由','证据边界']
+  cols=['原控件编号','文件','原行','候选行','原作用','控件类型','候选源键','该原控件收到宿主事件次数','事件类型与次数','对应实际阶段','实际路由','其中浏览器可信事件次数','证据边界']
   with (out/'原583控件实际触达台账.csv').open('w',encoding='utf-8-sig',newline='') as ledger:
    writer=csv.writer(ledger);writer.writerow(cols)
    for r in controls:
     ref=r['候选源控件'];count=sum(touches[ref].values())
-    writer.writerow([r['编号'],r['现有文件'],r['原行'],r['改后行'],r['原始功能'],r['控件'],ref,count,json.dumps(touches[ref],ensure_ascii=False),'; '.join(sorted(touch_phases[ref])),'; '.join(sorted(touch_routes[ref])),'该源控件实际接收事件；不是所有数据/权限分支或原生通过' if count else '这批没有该源控件的直接宿主事件；组件间事件也不冒充按钮点击'])
+    writer.writerow([r['编号'],r['现有文件'],r['原行'],r['改后行'],r['原始功能'],r['控件'],ref,count,json.dumps(touches[ref],ensure_ascii=False),'; '.join(sorted(touch_phases[ref])),'; '.join(sorted(touch_routes[ref])),trusted[ref] if trust_seen else '旧批次未测此维度','该源控件实际接收事件；不是所有数据/权限分支或原生通过' if count else '这批没有该源控件的直接宿主事件；组件间事件也不冒充按钮点击'])
   totals['originalControlOccurrences']=len(controls);totals['originalOccurrencesWithBrowserEvents']=sum(bool(touches[ref]) for ref in target_rows);totals['verifiedSourceDOMEvents']=source_events
+  if trust_seen:totals['originalOccurrencesWithBrowserTrustedEvents']=sum(trusted[ref]>0 for ref in target_rows);totals['browserTrustedSourceEvents']=sum(trusted.values())
  for name,data in [('原稿映射与候选差量',{'sourceSHA':hashed,'vue28OriginalPlusOneNewEntry':vue,'operations149':ops,'singleAppID21':identity,'anchors86':anchors}),('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
   (out/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
  (out/'核对说明.md').write_text(f"""# 原稿与实跑按编号索引

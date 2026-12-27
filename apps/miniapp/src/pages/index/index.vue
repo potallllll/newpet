@@ -248,6 +248,7 @@
         <view v-if="ownResult.service_summary" class="fd-result-note"><text class="fd-section-name">本次服务小结</text><text>{{ownResult.service_summary}}</text></view>
         <button v-if="viewAckFailed" class="secondary np-action np-secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary np-action np-secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
+        <button v-if="resultStore" class="fd-text-link" @click="openResultPet">查看本次服务的宠物档案</button>
       </view>
       <view v-if="shop" class="fd-own-stay-pages" :class="{'fd-off':homePane!=='boarding' && homePane!=='boarding-list'}">
         <view :class="{'fd-off':homePane!=='boarding-list'}">
@@ -686,6 +687,14 @@ function currentPhoto(s:PhotoSlot){
 }
 function clearResult(){
   ++serviceRead;++photoEpoch.value;albumPet.value='';resultToken='';resultStore.value='';ownResult.value=null;viewAckFailed.value=false
+}
+// Explicit route to the existing owned pet profile. No media request or new
+// album capability: any existing album entry still has to re-read its own parent.
+function openResultPet(){
+ const s=feedIdentity(),row=ownResult.value
+ if(!s||!row||s.token!==resultToken||s.store!==resultStore.value||activeTab.value!=='home'||homePane.value!=='service')return
+ const pet=pets.value.find(p=>p.pet_id===row.pet_id);if(!pet)return
+ petDetailReturn.value=null;selectTab('me');minePane.value='pets';openPetProfile(pet)
 }
 function toggleAlbum(pet:string){
   const s=photoScope.value

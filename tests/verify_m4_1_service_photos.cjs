@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {createHash}=require('node:crypto'),{PNG}=require('pngjs')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/miniapp/src/pages/index')
-const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider'.split(' '))
+const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider switch'.split(' '))
 async function load(){
   const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'; export * from './authorized-service-photo-reader'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':'"http://127.0.0.1:9090/api/v1"'},
@@ -18,7 +18,7 @@ async function load(){
         'export default {render(){return null}}'}))
       b.onLoad({filter:/.*/,namespace:'sfc'},a=>{
         const p=parse(fs.readFileSync(a.path,'utf8'),{filename:a.path,templateParseOptions:{isCustomElement:k=>custom.has(k)}});assert.deepEqual(p.errors,[])
-        return {contents:compileScript(p.descriptor,{id:path.basename(a.path),inlineTemplate:true,templateOptions:{compilerOptions:{isCustomElement:k=>custom.has(k)}}}).content,loader:'ts',resolveDir:path.dirname(a.path)}
+        return {contents:compileScript(p.descriptor,{id:path.basename(a.path),inlineTemplate:true,templateOptions:{compilerOptions:{hoistStatic:false,isCustomElement:k=>custom.has(k)}}}).content,loader:'ts',resolveDir:path.dirname(a.path)}
       })
     }}]})
   const m=new Module(__filename,module);m.paths=Module._nodeModulePaths(root);m._compile(r.outputFiles[0].text,__filename+'.out');return m.exports
@@ -30,6 +30,11 @@ const renderer=Vue.createRenderer({createElement:node,createText:t=>node('#text'
  insert:(v,p,anchor)=>{detach(v);v.parent=p;const i=anchor?p.children.indexOf(anchor):-1;p.children.splice(i<0?p.children.length:i,0,v)},remove:detach,parentNode:v=>v.parent,
  nextSibling:v=>v.parent?.children[v.parent.children.indexOf(v)+1]||null,patchProp:(v,k,_p,x)=>v.props[k]=x})
 const flatten=v=>[v,...v.children.flatMap(flatten)],content=v=>[typeof v.text==='string'?v.text:'',...v.children.map(content)].join('')
+// The UI may use a title + scope subtitle. Keep an exact title/accessible name;
+ // never accept a substring, a generic photo action, or a label from another pet.
+const named=(v,label)=>v.type==='button'&&(content(v).trim()===label||v.props['aria-label']===label||
+ flatten(v).some(c=>String(c.props?.class||'').split(/\s+/).includes('fd-menu-name')&&content(c).trim()===label))
+const petAncestor=v=>{for(let p=v.parent;p;p=p.parent)if(String(p.props?.class||'').split(/\s+/).includes('fd-owned-pet'))return p;return null}
 const tick=async()=>{for(let i=0;i<10;i++){await Promise.resolve();await Vue.nextTick()}}
 const data=(v,header={})=>({statusCode:200,data:{data:v},header}),denied=()=>({statusCode:404,data:{code:'NOT_FOUND',detail:'DO-NOT-SHOW'},header:{}})
 const page=items=>({items,next_cursor:null}),stamp='2026-12-01T05:00:00Z'
@@ -144,7 +149,7 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
   const life=global.__photoEvents
   life.Load(target?{store_id:target.store,service_record_id:target.row.service_record_id}:{})
   await life.Show();await tick()
-  const all=()=>flatten(host),find=label=>all().find(v=>v.type==='button'&&content(v).trim()===label)
+  const all=()=>flatten(host),find=label=>all().find(v=>named(v,label))
   function click(label){const v=find(label);assert.ok(v,'missing '+label);v.props.onClick()}
   const ok=async(i,row)=>{reads[i].resolve(data(row));await tick()}
   const frame=async(i,changes={})=>{const f=frames[i];openedFrames++;f.resolve({slot:f.slot,src:'wxfile://tmp_synthetic_'+i,release:()=>{f.released++;disposedFrames++;assert.equal(f.released,1)},...changes});await tick()}
@@ -214,7 +219,9 @@ async function run(){
   })
   await group('04 current pet album rechecks exact parent; no viewed write or AI',async h=>{
     h.click('查看服务 1');await h.ok(0,base('201','301',two));const count=h.viewed()
-    const buttons=h.all().filter(v=>v.type==='button'&&content(v).trim()==='本次服务照片');assert.equal(buttons.length,1);assert.ok(content(buttons[0].parent).includes('甲宠'))
+    h.click('查看本次服务的宠物档案');await tick()
+    const buttons=h.all().filter(v=>named(v,'本次服务照片'));assert.equal(buttons.length,1)
+    const correct=petAncestor(buttons[0]);assert.ok(correct&&content(correct).includes('甲宠')&&!content(correct).includes('乙宠'),'album entry must belong to exactly the original pet profile')
     h.click('本次服务照片');await tick();assert.equal(h.reads[1].p,'/customer/stores/41/service-records/201');assert.equal(h.img().length,0)
     await h.ok(1,{...base('201','301',two),service_result_version:'2'});assert.ok(h.text().includes('不是宠物的全部历史照片'))
     h.click('查看本组照片');await tick();assert.deepEqual(h.frames.map(f=>[f.slot.store,f.slot.user,f.slot.pet,f.slot.service,f.slot.version]),[0,1].map(()=>['41','501','301','201','2']))

@@ -38,6 +38,11 @@ module.exports=async function({ev,wait,click,present,snap,traffic}){
   await wait(v('#own-service')+'.some(e=>e.innerText.includes('+JSON.stringify(summary)+')&&e.innerText.includes('+JSON.stringify(oid)+'))')
   await wait(present('查看服务原单'));await click('查看服务原单');await wait(v('#own-bill')+'.some(e=>e.innerText.includes('+JSON.stringify(oid)+'))')
   await click('返回上一级');await wait(box);await wait(has(list,target));A.equal(await ev(has(list,wrong)),false)
+  if(dogMode){
+   await pick(row(target));await wait(present('查看本次服务的宠物档案'));await click('查看本次服务的宠物档案')
+   await wait(present('编辑个人档案'));await click('本次服务照片');await wait('document.body.innerText.includes("这里只显示本次服务") && document.body.innerText.includes("本次服务未记录照片")')
+   await click('收起本次服务照片');A.ok(!traffic.some(t=>/\/media\/[^/]+\/download$/.test(t[1])))
+  }
   const a=ack();A.equal(a.length,1);A.ok(a[0][1].endsWith('/'+(dogMode?dog:cat)+'/viewed')&&a[0][2]===200)
  }
 }

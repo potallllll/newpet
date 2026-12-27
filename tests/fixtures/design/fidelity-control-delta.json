@@ -6743,6 +6743,51 @@
         ]
       ],
       "reason": "10a §13.3设备/本人视觉偏好；只显式存储本机当前用户选择，不触达后端。"
+    },
+    {
+      "id": "fddc2610103623ba27a085526c5ecd22a703c644719ef6610c90de4127a51d30",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本次服务的宠物档案",
+      "behavior": [
+        [
+          "on:click",
+          "openResultPet"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownResult"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "resultStore"
+          ]
+        ]
+      ],
+      "reason": "只返回已核实的当前服务个人宠物档案；不会读取媒体或放开M4。后续已有本次相册继续核对本人/门店/原宠物/原服务。"
     }
   ]
 }

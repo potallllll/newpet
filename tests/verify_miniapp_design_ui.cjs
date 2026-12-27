@@ -58,23 +58,32 @@ async function run(){
  cdp.onmessage=e=>{const v=JSON.parse(e.data);if(v.id&&queue.has(v.id)){queue.get(v.id)(v);queue.delete(v.id)}
   if(v.method==='Runtime.bindingCalled'&&v.params?.name==='newpetEvidenceEvent'){
    try{const m=JSON.parse(v.params.payload);if(domEvents.length<12000&&/^(click|input|change|getphonenumber|confirm|submit|error)$/.test(m.event)&&/^[a-z0-9./:-]{1,220}$/.test(m.path)&&/^\/[a-zA-Z0-9/-]{1,80}$/.test(m.route))
-     {const candidate=typeof m.source==='string'?controlRegistry.get(m.source):undefined;const source=candidate?.eligibleEvents.includes(m.event)?candidate:undefined;if(source)touchedSources.set(source.ref,source)
-      domEvents.push({step:domEvents.length+1,event:m.event,path:m.path,route:m.route,afterHttp:traffic.length,...(source?{source:source.ref}:{})})}}catch{}
+     {const candidate=typeof m.source==='string'?controlRegistry.get(m.source):undefined;const source=m.targetVisible===true&&m.enabled===true&&candidate?.eligibleEvents.includes(m.event)?candidate:undefined;if(source)touchedSources.set(source.ref,source)
+      domEvents.push({step:domEvents.length+1,event:m.event,path:m.path,route:m.route,targetVisible:m.targetVisible===true,enabled:m.enabled===true,hostEventTrusted:m.trusted===true,afterHttp:traffic.length,...(source?{source:source.ref}:{})})}}catch{}
   }}
  const send=(method,params={})=>new Promise(ok=>{const id=++seq;queue.set(id,ok);cdp.send(JSON.stringify({id,method,params}))})
  const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});if(r.result?.exceptionDetails)throw Error('browser expression failed: '+r.result.exceptionDetails.text);return r.result.result.value}
  const visit=async rel=>{await send('Page.navigate',{url:origin+rel});await nap(550)}
  const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()==='+text(s)+'||b.getAttribute("aria-label")==='+text(s)+'||b.querySelector(".fd-menu-name")?.textContent.trim()==='+text(s)+'))'
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
- const click=async s=>{const r=present(s);await wait(r);const from=traffic.length;
-  await ev(r+'.click()');await nap(260);actions.push({step:actions.length+1,label:s,firstHttpIndex:from,throughHttpIndex:traffic.length,eventDelivered:true})}
- const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await nap(75)}
+ const pointerMode=process.env.UI_POINTER_INPUT==='1'
+ const click=async s=>{const r=present(s);await wait(r);const from=traffic.length
+  if(pointerMode){
+   await ev(r+'.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})');await nap(55)
+   const point=await ev('(()=>{const e='+r+';if(!e||e.disabled)return null;const b=e.getBoundingClientRect(),l=Math.max(0,b.left),t=Math.max(0,b.top),w=Math.min(innerWidth,b.right)-l,h=Math.min(innerHeight,b.bottom)-t;if(w<1||h<1)return null;for(const fy of [.5,.25,.75,.1,.9])for(const fx of [.5,.25,.75]){const x=l+w*fx,y=t+h*fy,n=document.elementFromPoint(x,y);if(n&&e.contains(n))return {x,y}}return null})()')
+   A.ok(point,'enabled control has no unobstructed viewport hit point: '+s)
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1})
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1})
+  }else await ev(r+'.click()')
+  await nap(260);actions.push({step:actions.length+1,label:s,firstHttpIndex:from,throughHttpIndex:traffic.length,eventDelivered:true,inputMode:pointerMode?'chromium-pointer':'source-dom-click'})
+ }
+ const viewHeights={320:568,375:812,430:932};const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:viewHeights[width]||844,deviceScaleFactor:1,mobile:true});await nap(75)}
  async function snap(name,width=375,scrollSelector){
   await viewport(width);await wait('document.querySelector(".np-shell")');if(scrollSelector){const q='document.querySelector('+JSON.stringify(scrollSelector)+')';await wait(q);await ev(q+'.scrollIntoView({block:"center"})')}else await ev('scrollTo(0,0)');await nap(130)
   const r=await ev(`(()=>({vw:innerWidth,screen:document.documentElement.scrollWidth,roleErrors:window.failures,background:getComputedStyle(document.documentElement).backgroundColor,visibleControls:[...document.querySelectorAll("button,input,picker,textarea")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width>0).map(e=>[e.tagName,e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focused:document.activeElement?.tagName}))()`)
   A.deepEqual(r.roleErrors,[],name);A.equal(r.background,'rgb(247, 243, 237)',name);A.ok(r.screen<=width+1,name+' overflow: '+r.screen+'/'+width)
   const bad=r.visibleControls.filter(x=>x[1]<43.95||x[2]<43.95);A.deepEqual(bad,[],name+' 44px hit area')
-  shots.push({name,width,controls:r.visibleControls.length,overflow:r.screen-width,background:r.background})
+  shots.push({name,width,height:viewHeights[width]||844,controls:r.visibleControls.length,overflow:r.screen-width,background:r.background})
   if(output){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
   console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
  }
@@ -83,8 +92,8 @@ async function run(){
   await send('Runtime.addBinding',{name:'newpetEvidenceEvent'})
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`for(const event of ['click','input','change','getphonenumber','confirm','submit','error'])document.addEventListener(event,e=>{
     let n=e.target?.closest?.('button,input,textarea,picker,slider,checkbox,checkbox-group,radio,radio-group,switch,label,[role=button],[data-newpet-qa]')
-    if(!n)return;const source=n.getAttribute('data-newpet-qa');const parts=[];for(let i=0;n&&n!==document.body&&i<14;i++,n=n.parentElement){let pos=1;for(let p=n.previousElementSibling;p;p=p.previousElementSibling)if(p.tagName===n.tagName)pos++;parts.push(n.tagName.toLowerCase()+':'+pos)}
-    window.newpetEvidenceEvent(JSON.stringify({event,path:parts.reverse().join('/'),route:location.pathname,source}))
+    if(!n)return;const source=n.getAttribute('data-newpet-qa'),rect=n.getBoundingClientRect(),targetVisible=!!n.getClientRects().length&&rect.width>0&&rect.height>0&&getComputedStyle(n).visibility!=='hidden',enabled=!n.disabled;const parts=[];for(let i=0;n&&n!==document.body&&i<14;i++,n=n.parentElement){let pos=1;for(let p=n.previousElementSibling;p;p=p.previousElementSibling)if(p.tagName===n.tagName)pos++;parts.push(n.tagName.toLowerCase()+':'+pos)}
+    window.newpetEvidenceEvent(JSON.stringify({event,path:parts.reverse().join('/'),route:location.pathname,source,targetVisible,enabled,trusted:e.isTrusted}))
    },true)`})
  }
  await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'))

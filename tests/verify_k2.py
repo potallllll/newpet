@@ -387,6 +387,10 @@ def main(scenario=exercise, client_probe='verify_k2_clients.cjs', *, server_cont
                 return subprocess.check_output(command,env={**env,"MYSQL_PWD":password},timeout=60)
             return subprocess.check_output(cli+["exec","-T","mysql","sh","-c",
                 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysqldump -uroot "$@"',"dump",*flags],cwd=work,env=env,timeout=60)
+        def held_row(table,identifier):
+            from fixture_row_lock import held_fixture_row
+            return held_fixture_row(sql,table,identifier,native=native,compose=cli,env=env,work=work,mysql_port=mysql,password=password)
+        sql.held_row=held_row
         sql.snapshot=snapshot
         sql.native=native
         process=None

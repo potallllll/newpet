@@ -6,6 +6,9 @@ cd "$root"
 : "${UI_CHROME_BIN:=$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"
 test -x "$UI_CHROME_BIN"
 export UI_CHROME_BIN
+# Use an unobstructed Chromium pointer for named buttons. Native widget payloads
+# are separately recorded as host events, not real WeChat authorizations.
+export UI_POINTER_INPUT=1
 py="${NEWPET_TEST_PYTHON:-python}"
 # Each Python suite creates and tears down its own infra, account sessions and records.
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
