@@ -492,6 +492,80 @@
         ]
       ],
       "reason": "保留原归属订单事件与老板权限；附加进入或退出真实经营统计的视图状态。"
+    },
+    {
+      "original": "f402736051dd1de4aa8ebcb76dd01bc516dbcf48aec3e8c9bbb3d461c6720bd9",
+      "updated": "26dac9486c866bef3d2a70dd0d21347ee2c9ef3408774437d079b3fbd96021a2",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && !productPanel"
+          ],
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.product_id"
+          ],
+          [
+            "for:",
+            "p in shopRecommendations"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "p.product_id"
+        ],
+        [
+          "on:click",
+          "showProducts(p.product_id)"
+        ]
+      ],
+      "reason": "登录核实和门店来源切换期间禁用，防止可点的商品入口被旧/新门店恢复覆盖。游客公开商品正常可达；保留原店、原商品和原点击事件。"
+    },
+    {
+      "original": "9369f8d79ed1fb1a7595876944fa7fb872da3023c2395ca1be0abd60e60cefe7",
+      "updated": "2d6858ca1ab9469ccb7cd04440629a2b89bcba102da40ea4ecaadaff4ff8c1c2",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && !productPanel"
+          ],
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "showProducts()"
+        ]
+      ],
+      "reason": "登录核实和门店来源切换期间禁用，防止可点的商品入口被旧/新门店恢复覆盖。游客公开商品正常可达；保留原店、原商品和原点击事件。"
     }
   ],
   "extra": [

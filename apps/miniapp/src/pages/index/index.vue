@@ -305,12 +305,12 @@
     <text aria-live="polite" class="notice np-feedback" v-if="error && !bookingServerErrorHere">{{ error }}</text>
     <view v-if="shop && !productPanel" v-show="activeTab==='home'" class="fd-recommended" :class="{'fd-off':homePane!=='overview'}">
       <view class="fd-section-label"><text>本店推荐</text></view><view class="fd-product-strip">
-      <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary np-action np-secondary np-merch-row" @click="showProducts(p.product_id)">
+      <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary np-action np-secondary np-merch-row" :disabled="shopNavigationBusy" @click="showProducts(p.product_id)">
         <view class="np-merch-icon" aria-hidden="true"><view class="np-glyph np-i-bag"/></view>
         <view class="np-merch-copy"><text class="np-merch-name">{{p.product_name}}</text><text class="np-merch-meta">{{p.inventory_status==='available'?'有货':'暂时无货'}}</text></view>
         <text class="np-price">¥{{p.sale_price}}</text>
       </button>
-      </view><button class="secondary np-action np-secondary np-link-row" @click="showProducts()"><view class="np-glyph np-i-shop" aria-hidden="true"/>查看本店商品</button>
+      </view><button class="secondary np-action np-secondary np-link-row" :disabled="shopNavigationBusy" @click="showProducts()"><view class="np-glyph np-i-shop" aria-hidden="true"/>{{shopNavigationBusy?'正在核对当前门店…':'查看本店商品'}}</button>
     </view>
     <view v-show="activeTab==='home'"><CustomerProducts class="fd-product-component" v-if="shop && productPanel" :work="products" @close="exitProducts"/></view>
     <view class="fd-foot-tools" :class="{'fd-off':productPanel || activeTab==='me' || homePane!=='overview' || activeTab==='book'&&bookingPane!=='form'}">
@@ -469,7 +469,7 @@ async function recommend(id:string){
   }catch{/* Optional recommendations must not prevent opening the catalogue. */}
 }
 async function showProducts(productId?:string,restoring=false){
-  if(!currentStore())return
+  if(!currentStore()||(!restoring&&shopNavigationBusy.value))return
   productPanel.value=true
   if(productId)await products.openProduct(productId,restoring)
   else await products.showProducts(restoring)
@@ -850,6 +850,9 @@ let shopLoad=0,catalogLoad=0,loadedUser='',requestedShop=''
 let shopSubject='',guestSelection=''
 let guestHandoff:{subject:string,store:string}|null=null
 const storeSubject=()=>context.value?.platform_user_id||''
+// Guest public browsing stays open. A login/store hand-off can replace the public
+// catalogue (and current store); only offer navigation again in the verified store.
+const shopNavigationBusy=computed(()=>busy.value||authBusy.value||!shop.value||phase.value==='checking'||shopSubject!==storeSubject())
 function serviceLabel(pet:string){
   const item=options.value.find(s=>s.service_item_id===choices.value[pet])
   return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
