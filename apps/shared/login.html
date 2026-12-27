@@ -1,9 +1,9 @@
-  <view class="gate np-widget np-gate" v-if="phase!=='ready'">
+  <view class="gate np-widget np-gate fd-account-gate" :class="{'fd-dedicated-auth':!compact}" v-if="phase!=='ready'">
     <text class="np-loading" v-if="phase==='checking'">正在核对登录状态…</text>
     <template v-if="phase==='login'">
-      <view class="np-auth-title"><view class="np-workspace-mark" aria-hidden="true"><view class="np-glyph np-i-np"/></view><view class="heading np-heading">微信登录</view></view>
-      <text>可先浏览公开内容，登录不要求立即绑定手机号。</text>
-      <button class="np-action np-primary" :disabled="busy" @click="$emit('login')">微信一键登录</button>
+      <view class="np-auth-title"><view class="np-workspace-mark" aria-hidden="true"><view class="np-glyph np-i-np"/></view><view class="heading np-heading">{{compact?'微信登录':'继续使用 NewPet'}}</view></view>
+      <text class="fd-auth-explainer">可先浏览公开内容。使用微信身份登录，无需立即绑定手机号。</text>
+      <view class="fd-login-footer"><button class="np-action np-primary" :disabled="busy" @click="$emit('login')">微信一键登录</button></view>
     </template>
     <template v-if="phase==='phone' || phase==='rebind'">
       <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shield"/></view>{{compact?'微信已登录':'账号与设置'}}</view>

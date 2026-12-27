@@ -6636,6 +6636,113 @@
         ]
       ],
       "reason": "替换此前新增的笼统全部订单跳转；原始我的订单入口不改。"
+    },
+    {
+      "id": "d44a7d564709f97829b734b15eb167f73fbbbd5bd3f0a97166168d72688c7859",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || authBusy"
+        ],
+        [
+          "on:click",
+          "selectTab('home')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "activeTab==='me' && phase!=='ready'"
+          ]
+        ]
+      ],
+      "reason": "未绑定/未登录的独立账号页可返回真实公开首页；不发身份写入。"
+    },
+    {
+      "id": "f331d76d360b7d529a1eb96e8b035fa9a178465e801e363fe7a6e910db9cb272",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的账号 {{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}",
+      "behavior": [
+        [
+          "on:click",
+          "openAccount"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ]
+      ],
+      "reason": "本地已核实的本人会话设置；不暴露电话，不增加换绑/注销能力。"
+    },
+    {
+      "id": "5b2e8dcc07ad75e24b17090ac7665d2a89fd9a6378215df928542fb6ac0514aa",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "switch",
+      "name": "switch",
+      "behavior": [
+        [
+          "bind:checked",
+          "reducedMotion"
+        ],
+        [
+          "on:change",
+          "setReducedMotion"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='account'"
+          ]
+        ]
+      ],
+      "reason": "10a §13.3设备/本人视觉偏好；只显式存储本机当前用户选择，不触达后端。"
     }
   ]
 }

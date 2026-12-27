@@ -3,7 +3,7 @@
     <text>{{resumeGate==='checking'?'正在核验当前身份…':'暂时无法核实身份，草稿尚未提交。'}}</text>
     <button class="np-action np-primary" v-if="resumeGate==='retry'" @click="resumeVisible">重新核验</button>
   </view>
-  <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell fd-customer" :class="{'fd-me-page':activeTab==='me','fd-book-page':activeTab==='book'}">
+  <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell fd-customer" :class="{'fd-me-page':activeTab==='me','fd-book-page':activeTab==='book','fd-auth-page':activeTab==='me' && phase!=='ready','fd-reduce-motion':reducedMotion}">
     <view class="np-storebar fd-head" :class="{'fd-off':productPanel || activeTab==='home' && homePane!=='overview' || activeTab==='book' && bookingPane!=='form'}">
       <view class="np-store-head">
         <view class="np-store-selector">
@@ -17,15 +17,22 @@
       </view>
     </view>
     <view v-if="activeTab==='home' && !productPanel && phase!=='ready'" class="fd-section-label"><text>当前服务</text></view>
+    <view v-if="activeTab==='me' && phase!=='ready'" class="fd-navtitle"><button class="fd-back" aria-label="返回公开首页" :disabled="busy || authBusy" @click="selectTab('home')"><view class="np-glyph np-i-back"/></button><text>{{phase==='phone'||phase==='rebind'?'账号与设置':'登录'}}</text></view>
     <K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
       :compact="activeTab==='home'" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"
       @cancel-rebind="api.cancelRebind" @logout="signOut" @account="openAccount"/>
     <template v-if="phase==='ready'">
       <view v-show="activeTab==='me'" class="fd-my-screens">
-      <view class="fd-account-head fd-card" :class="{'fd-off':minePane!=='overview'}">
-        <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
-      </view>
+      <button class="fd-account-head fd-card fd-account-entry" :class="{'fd-off':minePane!=='overview'}" aria-label="账号与设置" @click="openAccount">
+        <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
+      </button>
       <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" :class="{'fd-off':minePane==='pets'&&adding}" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
+      <view v-if="minePane==='account'" class="fd-account-settings fd-card fd-list">
+        <view class="fd-account-fact"><view class="np-glyph np-i-user" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">微信账号</text><text class="fd-muted">已登录</text></view></view>
+        <view class="fd-account-fact"><view class="np-glyph np-i-shield" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">手机号</text><text class="fd-muted">已绑定 · 不显示号码</text></view></view>
+        <view class="fd-account-fact"><view class="np-glyph np-i-clock" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">减少动态效果</text><text class="fd-muted">{{reducedMotion?'已开启 · 本机此账号':'跟随设备（若支持）'}}</text></view><switch class="fd-motion-switch" aria-label="减少动态效果" :checked="reducedMotion" @change="setReducedMotion"/></view>
+        <text v-if="motionNotice" class="fd-muted" aria-live="polite">{{motionNotice}}</text>
+      </view>
       <view v-if="minePane==='petHistory' && petProfile" class="fd-pet-history">
         <view v-if="petRecords.rows.value.length" class="fd-card fd-list">
           <button v-for="r in petRecords.rows.value" :key="r.kind+':'+r.id" class="fd-menurow fd-pet-history-row" :disabled="petOpening" @click="openPetRecord(r)">
@@ -311,7 +318,7 @@
           @click="readService(ownBill.order.store_id,id)">查看服务{{billServices.length>1?' '+(index+1):''}}</button>
         <button class="secondary np-action np-secondary" @click="openBill(ownBill.order.store_id,ownBill.order.order_id)">刷新原单</button>
       </view>
-      <button class="secondary np-action np-secondary np-alert-action" :class="{'fd-off':minePane!=='overview'}" @click="signOut">退出登录</button>
+      <button class="secondary np-action np-secondary np-alert-action fd-signout" :class="{'fd-off':minePane!=='overview' && minePane!=='account'}" @click="signOut">退出登录</button>
       </view>
     </template>
     <text aria-live="polite" class="notice np-feedback" v-if="error && !bookingServerErrorHere">{{ error }}</text>
@@ -337,7 +344,7 @@
       </view>
 
     </view>
-    <view class="customer-nav" aria-label="顾客端一级导航" :class="{'fd-off':productPanel || phase==='ready' && (activeTab==='home' && homePane!=='overview' || activeTab==='me' && minePane!=='overview' || activeTab==='book' && bookingPane!=='form')}">
+    <view class="customer-nav" aria-label="顾客端一级导航" :class="{'fd-off':productPanel || activeTab==='me' && phase!=='ready' || phase==='ready' && (activeTab==='home' && homePane!=='overview' || activeTab==='me' && minePane!=='overview' || activeTab==='book' && bookingPane!=='form')}">
       <button v-for="nav in customerTabs" :key="nav.key" class="customer-nav-button np-action" :class="{selected:activeTab===nav.key}" :aria-label="nav.label" @click="selectTab(nav.key)" :aria-current="activeTab===nav.key?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+nav.icon" aria-hidden="true"/></view><text class="np-nav-label">{{nav.label}}</text></button>
     </view>
   </view>
@@ -377,7 +384,7 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',petHistory:'服务记录',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
+const mineLabels={overview:'我的',account:'账号与设置',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',petHistory:'服务记录',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
 const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
 const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
@@ -400,6 +407,16 @@ function selectTab(tab:CustomerTab){
 }
 const api=miniapp('customer')
 const {context,phase,message,authBusy,authPrompt}=api
+const reducedMotion=ref(false),motionNotice=ref('')
+function motionKey(){const id=context.value?.platform_user_id;return phase.value==='ready'&&isId(id)?'newpet:customer:reduce-motion:'+id:''}
+watch(motionKey,key=>{motionNotice.value='';try{reducedMotion.value=!!key&&uni.getStorageSync(key)==='reduce'}catch{reducedMotion.value=false}},{flush:'sync'})
+function setReducedMotion(event:unknown){
+ const key=motionKey(),value=(event as {detail?:{value?:unknown}}|null)?.detail?.value
+ if(!key||activeTab.value!=='me'||minePane.value!=='account'||typeof value!=='boolean')return
+ motionNotice.value=''
+ try{if(value)uni.setStorageSync(key,'reduce');else uni.removeStorageSync(key);reducedMotion.value=value}
+ catch{motionNotice.value='本机未能保存，请重试。'}
+}
 const openHours=ref<S['BusinessHours']|null>(null),showHours=ref(false)
 const change=appointmentActions(api,'customer')
 const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:changeEndDay,endTime:changeEndTime}=change
@@ -498,7 +515,7 @@ function rememberPublicReturn(){
   // note or a pending purchase. Explicit browsing changes clear this intent.
   if(!publicReturn)publicReturn=visiblePublicTarget()
 }
-function openAccount(){selectTab('me')}
+function openAccount(){selectTab('me');if(phase.value==='ready')minePane.value='account'}
 async function restorePublicReturn(expected:PublicTarget|null,revision:number){
   if(!expected || publicReturn!==expected || revision!==publicRevision || phase.value!=='ready' ||
       expected.store!==currentStore())return false

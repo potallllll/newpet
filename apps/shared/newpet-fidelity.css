@@ -451,3 +451,17 @@
 .fd-public-result .fd-record-tile .fd-service-avatar{width:68px;height:68px}
 .fd-public-result .fd-result-note{margin:14px 0;line-height:1.6;overflow-wrap:anywhere}
 .fd-result-note .fd-section-name{display:block;font-size:16px;font-weight:650;margin-bottom:6px}
+
+.fd-customer .fd-account-entry{width:100%;min-height:78px;text-align:left;align-items:center;gap:12px}
+.fd-account-fact{display:flex;min-height:56px;align-items:center;gap:12px;border-bottom:1px solid #e9dfd5}.fd-account-fact:last-child{border:0}
+.fd-account-settings .fd-muted{display:block;margin-top:3px}.fd-account-settings .np-glyph{width:20px;height:20px}
+.fd-customer .fd-account-gate.fd-dedicated-auth{border-radius:17px;background:#fff;border:1px solid #efe8e0;padding:18px 16px}
+.fd-dedicated-auth .fd-auth-explainer{display:block;color:#655b53;line-height:1.55;margin:10px 0 16px}
+.fd-customer .fd-signout{width:100%;background:white}
+
+.fd-auth-page .fd-login-footer{position:fixed;z-index:6;bottom:0;left:0;right:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #ded4c8}
+.fd-auth-page .fd-login-footer .np-action{width:100%;margin:0}
+.fd-auth-page .fd-auth-explainer{margin-bottom:6px}
+.fd-account-settings .fd-motion-switch{min-width:56px;min-height:44px;display:flex;align-items:center;justify-content:center}
+.fd-customer.fd-reduce-motion{--np-motion-press:0ms;--np-motion-snap:0ms;--np-motion-carousel:0ms}
+.fd-reduce-motion .np-action,.fd-reduce-motion .fd-card-button{transition:none!important;animation:none!important}
