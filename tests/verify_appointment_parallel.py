@@ -7,7 +7,7 @@ import verify_k2 as k2
 def check(base,sql):
     api=k2.http_client(base,set())
     t0=api("exchangeWeChat","POST","/auth/wechat/exchange",body={"wx_login_code":"local-customer"})["access_token"]
-    ch=api("exchangeWeChat","POST","/auth/wechat/exchange",body={"wx_login_code":"local-new"})["challenge_token"]
+    ch=api("exchangeWeChat","POST","/auth/wechat/exchange",body={"wx_login_code":"local-new"})["access_token"]
     t1=api("verifyWeChatPhone","POST","/auth/wechat/phone",token=ch,body={"wx_phone_code":"local-new-phone"})["access_token"]
     p1=api("createOwnedPet","POST","/customer/pets",token=t1,body={"pet_name":"并发预约猫","pet_type":"cat","pet_breed":"短毛猫"},key="app02-new-pet",want=201)["pet_id"]
     ts=[t0,t1]

@@ -19,7 +19,7 @@ def exercise(base, sql):
         from unified_login import exchange,select_context
         return select_context(api,exchange(api,identity),role)[0]
 
-    challenge = login("customer", "new")["challenge_token"]
+    challenge = login("customer", "new")["access_token"]
     customer = api("verifyWeChatPhone", "POST", "/auth/wechat/phone", token=challenge,
                    body={"wx_phone_code": "local-new-phone"})["access_token"]
     outsider = login("customer", "customer")["access_token"]

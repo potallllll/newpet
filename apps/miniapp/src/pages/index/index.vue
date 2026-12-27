@@ -19,7 +19,9 @@
       </view>
       <button class="secondary" @click="refresh">刷新</button>
     </view>
-    <K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"/>
+    <K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
+      :compact="activeTab==='home'" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"
+      @cancel-rebind="api.cancelRebind" @logout="signOut" @account="openAccount"/>
     <view v-if="shop && !productPanel" v-show="activeTab==='home'" class="card">
       <view class="heading">本店推荐</view>
       <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary" @click="showProducts(p.product_id)">
@@ -269,9 +271,10 @@ const customerTabs=[{key:'book',label:'预约'},{key:'home',label:'首页'},{key
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
 let waitingForInbox=false
-function selectTab(tab:CustomerTab){activeTab.value=tab;if(tab!=='me')waitingForInbox=false}
+let publicReturn:{store:string,product?:string}|null=null
+function selectTab(tab:CustomerTab){activeTab.value=tab;if(tab!=='me'){waitingForInbox=false;publicReturn=null}}
 const api=miniapp('customer')
-const {context,phase,message}=api
+const {context,phase,message,authBusy,authPrompt}=api
 const openHours=ref<S['BusinessHours']|null>(null),showHours=ref(false)
 const change=appointmentActions(api,'customer')
 const {busy:changeBusy,error:changeError,day:changeDay,time:changeTime,endDay:changeEndDay,endTime:changeEndTime}=change
@@ -315,6 +318,11 @@ async function showProducts(productId?:string){
   else await products.showProducts()
 }
 function closeProducts(){productPanel.value=false;products.close()}
+function openAccount(){
+  if(activeTab.value==='home' && productPanel.value && currentStore())
+    publicReturn={store:currentStore(),product:products.product.value?.product_id}
+  selectTab('me')
+}
 watch(currentStore,id=>{void recommend(id)},{flush:'sync'})
 const boarding=ownBoarding(api,currentStore)
 const {rows:boardingRows,row:ownStay,next:boardingNext,error:boardingError,loaded:boardingLoaded,loading:boardingLoading}=boarding
@@ -389,6 +397,7 @@ onLoad((options:any)=>{
   if(t?.kind==='workbench')workbenchTarget=true
   if(t?.kind==='message'){messageTarget=t;workbenchTarget=t.workbench}
   if(t?.kind==='service')target={store:t.store,id:t.id}
+  if(t?.kind==='workbench'||t?.kind==='message'||t?.kind==='service')selectTab('me')
 })
 let serviceRead=0,resultToken='',pageVisible=true
 const photoEpoch=ref(0),albumPet=ref('')
@@ -573,7 +582,7 @@ function rememberedStore(){
 }
 async function chooseStore(e:any){
   try{
-    target=null;messageTarget=null;workbenchTarget=false
+    target=null;messageTarget=null;workbenchTarget=false;publicReturn=null
     const id=stores.value[Number(e.detail.value)]?.store_id,user=context.value?.platform_user_id
     if(!isId(id))return
     ++catalogLoad;guestHandoff=null
@@ -657,10 +666,10 @@ async function restoreCatalog(){
   const list=await api.all<S['StoreBrief']>('/stores')
   if(!same())return false
   stores.value=list
-  const explicit=target?.store||messageTarget?.store
+  const explicit=target?.store||messageTarget?.store||publicReturn?.store
   const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
   if(explicit && !available(explicit)){
-    target=null;messageTarget=null;workbenchTarget=false
+    target=null;messageTarget=null;workbenchTarget=false;publicReturn=null
     error.value='目标门店不可用，请从有效门店重新选择。'
   }
   const id=available(explicit)||available(carryGuest)||
@@ -679,25 +688,41 @@ async function refresh(){
   }catch(e){error.value=(e as Error).message}
 }
 async function afterIdentity(){
+  if(phase.value==='phone'||phase.value==='rebind'){
+    if(shopSubject!==storeSubject()||!shop.value)await restoreCatalog()
+    return
+  }
   if(phase.value!=='ready'||!storeSubject())return
+  const restoreProduct=publicReturn
   if(shopSubject!==storeSubject()||!shop.value){if(!await restoreCatalog())return}
+  publicReturn=null
   await loadPrivate()
-  if(productPanel.value)await products.showProducts()
+  if(restoreProduct && restoreProduct.store===currentStore()){
+    selectTab('home');await showProducts(restoreProduct.product)
+  }else if(productPanel.value)await products.showProducts()
 }
 async function login(){await safe(async()=>{await api.login();await afterIdentity()});await resumeWorkbench()}
-async function phone(code:string){await safe(async()=>{await api.phone(code);await afterIdentity()});await resumeWorkbench()}
+async function phone(code?:string,errMsg?:string,prompt?:number){await safe(async()=>{await api.phone(code,errMsg,prompt);await afterIdentity()});await resumeWorkbench()}
 async function rebind(){await safe(async()=>{await api.rebind();await afterIdentity()});await resumeWorkbench()}
 async function signOut(){
   clearResult();closeProducts()
   await safe(async()=>{
     await api.logout()
     if(phase.value==='login'){
-      target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;selectTab('home')
+      target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;publicReturn=null;selectTab('home')
       await restoreCatalog()
     }
   })
 }
-watch(phase,p=>{if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}},{flush:'sync'})
+watch(phase,(p,previous)=>{
+  if(p==='login' && previous!=='login'){
+    // An expired/revoked session may not transfer its old store preference
+    // to another user. Explicit public/launch/inbox targets may be revalidated;
+    // an explicit logout clears them too.
+    guestSelection='';guestHandoff=null
+  }
+  if(p!=='ready'){boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
+},{flush:'sync'})
 function savePet(){return safe(async()=>{
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')

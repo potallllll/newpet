@@ -22,7 +22,7 @@ M42_CONTRACT_SHA256 = {
 }
 C2_FROZEN = {NEW: "A"}
 M42_FROZEN = C2_FROZEN | dict.fromkeys(M42_CONTRACT_SHA256, "M")
-C2_STATE, M42_STATE, UNIFIED_STATE = 0, 1, 2
+C2_STATE, M42_STATE, UNIFIED_STATE, OPENID_STATE = 0, 1, 2, 3
 # Only the exact approved architecture delta; earlier migrations and earlier states stay frozen.
 UNIFIED_FROZEN = M42_FROZEN | {MIGRATIONS+"V004__unified_wechat_issuer.sql": "A"}
 UNIFIED_POSTIMAGES = {
@@ -31,6 +31,17 @@ UNIFIED_POSTIMAGES = {
     "contracts/field-trace.csv": "7e798fcee463f5d0aeb9bb9206e987c39910f6ad65943ebf12bfa8ee9b92a290",
     "contracts/parameter-trace.csv": "a0e1cc10b2050c64bec7ab4659afad8c2a1a8ac981be985381e13fed7f76fee4",
     "backend/src/main/resources/db/migration/V004__unified_wechat_issuer.sql": "602b865858bb7ffd83e2c64498281fd646c9db586e2aa9766b7cc96b99a7ebb0"
+}
+
+# The authorized OpenID-first stage is one additive migration and three updated
+# contract blobs. Pin the whole resulting set; never relax earlier historical states.
+OPENID_MIGRATION = MIGRATIONS + "V005__restricted_wechat_identity_session.sql"
+OPENID_FROZEN = UNIFIED_FROZEN | {OPENID_MIGRATION: "A"}
+OPENID_POSTIMAGES = UNIFIED_POSTIMAGES | {
+    "contracts/openapi.batch-a.json": "1299356b968ce85a52c34f87ab23488d163f46228bf0ea0dfd7821dec7bf5751",
+    "contracts/authorization-matrix.csv": "3b59f08fdfd4853c1ccca82140cf3db981436e0dfc1f790d04bf43a9401a09b2",
+    "contracts/field-trace.csv": "43af33a5a8642566fd316246fcc5cb16241d60ed24dead528e61d507849a0379",
+    OPENID_MIGRATION: "1d2850af536d29c65f80a9804e2587c68ad1b134e92e284004e8b9a179c01aff",
 }
 
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
@@ -109,9 +120,12 @@ def check_frozen(revision):
     frozen_changes = changes(revision, FROZEN)
     is_m42 = frozen_changes == M42_FROZEN
     unified = frozen_changes == UNIFIED_FROZEN
-    require(unified or is_m42 or frozen_changes == C2_FROZEN,
+    openid = frozen_changes == OPENID_FROZEN
+    require(openid or unified or is_m42 or frozen_changes == C2_FROZEN,
             f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
-    if unified:
+    if openid:
+        for filename, digest in OPENID_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
+    elif unified:
         for filename, digest in UNIFIED_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
     elif is_m42:
         for filename, sha256 in M42_CONTRACT_SHA256.items():
@@ -122,11 +136,12 @@ def check_frozen(revision):
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
-    return UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
+    return OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
 
 
 def advance_frozen(revision, previous):
     current = check_frozen(revision)
+    require(current != OPENID_STATE or previous >= UNIFIED_STATE, f"{revision}: OpenID-first requires the unified issuer baseline")
     require(current >= previous, f"{revision}: the approved M4.2 contract cannot be reverted")
     return current
 

@@ -1,10 +1,11 @@
 原接口,新接口,HTTP,路径,原上下文,新上下文,鉴权,对象边界,权限标识,条件权限,幂等,版本,状态
-exchangeWeChat,exchangeWeChat,POST,/auth/wechat/exchange,customer | staff,customer,public,仅当前可信 AppID；绑定已认证且有效才发会话,,,not_applicable,,原路由；微信应用收敛，功能保留
-verifyWeChatPhone,verifyWeChatPhone,POST,/auth/wechat/phone,customer | staff,customer,challenge,当前 app、当前挑战、一次性手机号证明；安全返回换绑状态,,,not_applicable,,原路由；微信应用收敛，功能保留
-confirmWeChatRebind,confirmWeChatRebind,POST,/auth/wechat/rebind,customer | staff,customer,challenge,已认证手机号的单次换绑挑战；无原身份访问权,,,required,,原路由；微信应用收敛，功能保留
-getSessionContext,getSessionContext,GET,/auth/session,customer | staff,customer | staff,user,当前已认证 User；当前有效经营关系重验,,,not_applicable,,原路由；微信应用收敛，功能保留
+exchangeWeChat,exchangeWeChat,POST,/auth/wechat/exchange,customer | staff,customer,public,当前可信 AppID；已绑定有效认证手机签完整会话，否则签受限微信会话,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
+verifyWeChatPhone,verifyWeChatPhone,POST,/auth/wechat/phone,customer | staff,customer,wechat,当前有效未绑微信会话、真实且一次性手机号证明；安全返回换绑状态或原子提升,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
+confirmWeChatRebind,confirmWeChatRebind,POST,/auth/wechat/rebind,customer | staff,customer,challenge,当前有效受限会话对应已认证手机号的单次换绑挑战；无原身份访问权,,,required,,原路由；先微信登录、独立绑定；受限身份不授予业务权
+,cancelWeChatRebind,POST,/auth/wechat/rebind/cancel,,customer,wechat,仅清除当前受限会话内与请求挑战摘要匹配的未过期换绑挑战；不透露匹配结果、不动原绑定及其他挑战,,,not_applicable,,新增受限会话的指定换绑挑战取消；无业务权
+getSessionContext,getSessionContext,GET,/auth/session,customer | staff,customer | staff,session,当前本人会话；未绑票仅返回微信登录及未绑状态；已绑票重验当前有效经营关系,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
 ,switchSessionContext,POST,/auth/session/switch,,customer | staff,user,当前本人会话，顾客转工作台需有效任职；原 token 在事务内撤销,,,not_applicable,,新增上下文轮换
-logoutSession,logoutSession,DELETE,/auth/session,customer | staff,customer | staff,user,仅当前 app 的本人会话,,,not_applicable,,原路由；微信应用收敛，功能保留
+logoutSession,logoutSession,DELETE,/auth/session,customer | staff,customer | staff,session,仅当前 app 的本人会话；受限票连同换绑挑战一并撤销,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
 previewStaffInvitation,previewStaffInvitation,POST,/staff-invitations/preview,staff,customer | staff,user,持有效邀请；仅显示邀请目标门店及本人认证号码,,,not_applicable,,原路由；微信应用收敛，功能保留
 acceptStaffInvitation,acceptStaffInvitation,POST,/staff-invitations/accept,staff,customer | staff,user,认证本人；邀请单次有效、当前店资格及一人一店,,,required,,原路由；微信应用收敛，功能保留
 registerOwnerStore,registerOwnerStore,POST,/owner/store,staff,customer | staff,user,本人无当前经营关系；提交资料及媒体有权,,,required,,原路由；微信应用收敛，功能保留

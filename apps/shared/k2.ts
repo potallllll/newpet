@@ -5,18 +5,25 @@ import type { components } from '../../contracts/generated/openapi'
 type Schema = components['schemas']
 type Audience = 'customer' | 'staff'
 type AuthResult = Schema['ExchangeResult'] | Schema['PhoneResult']
+type SessionContext = Schema['SessionContext']
 
 // entry_mode describes the user's membership, not the app used to sign in.
-function usableSession(ctx:Schema['UserContext']){
-  if(!isId(ctx?.platform_user_id))return false
+function usableSession(ctx:SessionContext):ctx is Schema['UserContext']{
+  if(!ctx || !('platform_user_id' in ctx) || !isId(ctx.platform_user_id) || 'state' in ctx)return false
   const staff=ctx.staff_context
   if(ctx.entry_mode==='customer')return staff===null
   return ctx.entry_mode==='staff' && isId(staff?.staff_id) && isId(staff?.store_id) &&
     (staff.role_key==='merchant_owner'||staff.role_key==='store_staff')
 }
 
+// This projection has no platform_user_id, membership or customer identity.
+function restrictedSession(ctx:SessionContext):ctx is Schema['WechatSessionContext']{
+  return !!ctx && 'state' in ctx && ctx.state==='wechat_authenticated' &&
+    ctx.phone_bound===false && Object.keys(ctx).every(k=>k==='state'||k==='phone_bound')
+}
 const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
 const messages: Record<string, string> = {
+  PHONE_BINDING_REQUIRED: '微信已登录，请先绑定手机号后使用此功能。',
   SESSION_REVOKED: '登录已失效，请重新登录。', AUTH_REQUIRED: '请先登录。',
   APP_AUDIENCE_MISMATCH: '操作身份已失效，请重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
   VERSION_CONFLICT: '记录已有变动，请刷新原单。', STATE_CONFLICT: '当前状态不支持此操作，请刷新原单。',
@@ -84,23 +91,27 @@ export function miniapp(audience: Audience) {
   const context = ref<Schema['UserContext'] | null>(null)
   const phase = ref<'checking'|'login'|'phone'|'rebind'|'ready'|'retry'>('checking')
   const message = ref('')
-  // Keep proof and its prompt together: boot may temporarily show 'retry' while
-  // a native authorization or an explicit rebind confirmation is still pending.
-  let challenge:{token:string,phase:'phone'|'rebind'}|null = null
+  // 'phone' and 'rebind' are verified, restricted WeChat sessions, never
+  // authenticated Platform User contexts. A rebind challenge is memory-only
+  // and is tied to the confirmed session token, not a second sign-in account.
+  let challenge:{token:string,parent:string}|null = null
+  let verifiedCredential=''
   let generation = 0, sessionRevision = 0
-  let authBusy = false
+  const authBusy = ref(false), authPrompt=ref(0), cancelPending=ref(false)
+  let booting:Promise<void>|null=null
+  function clearChallenge(){challenge=null;cancelPending.value=false}
   const rebindKey = actionKey()
 
   function forgetSession(){
     // The server has already rejected or revoked this credential. Device storage failure
     // must not leave the user looking at an authenticated page.
-    contextEpoch++;generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'
+    contextEpoch++;generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';clearChallenge();context.value=null;phase.value='login'
     try{uni.removeStorageSync(storage)}catch{message.value='请重新登录。'}
   }
 
   async function call<T>(path: string, method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE' = 'GET', body?: unknown, key?: string,
                          credential: string = uni.getStorageSync(storage) || '', onHeaders?: (headers:Record<string,unknown>)=>void,
-                         ifMatchVersion?: string): Promise<T> {
+                         ifMatchVersion?: string,expectedStatus?:number): Promise<T> {
     const started=generation, rev=sessionRevision, epoch=contextEpoch
     if(switching && path!=='/auth/session/switch')throw new Error('正在切换身份，请稍候。')
     const dev = uni.getAccountInfoSync().miniProgram.envVersion === 'develop'
@@ -146,6 +157,7 @@ export function miniapp(audience: Audience) {
       if(ticket && rejectedWrite(error,ticket.fresh))releaseMutation(ticket)
       throw error
     }
+    if(expectedStatus!==undefined && res.statusCode!==expectedStatus)throw Error('服务端结果尚未核实，请重试。')
     if(ticket){
       const rid=Object.entries(res.header||{}).find(([k])=>k.toLowerCase()==='x-request-id')?.[1]
       const envelope=res.data as {request_id?:unknown,data?:unknown}|undefined
@@ -169,7 +181,14 @@ export function miniapp(audience: Audience) {
     })
     return {data,ids}
   }
-  async function boot() {
+  function boot(force=false):Promise<void>{
+    if(authBusy.value && !force)return Promise.resolve()
+    if(booting)return booting
+    const pending=performBoot()
+    booting=pending
+    return pending.finally(()=>{if(booting===pending)booting=null})
+  }
+  async function performBoot() {
     const current=++generation
     context.value=null; message.value=''
     let credential:string
@@ -180,33 +199,42 @@ export function miniapp(audience: Audience) {
     catch {phase.value='retry';message.value='暂时无法读取登录信息，请重试。';return}
     if (staffCredential) {
       // Cold launch defaults to customer. Exchange the surviving workbench credential on the server.
-      try{await miniapp('staff').rotate('customer');if(current===generation) return boot()}
+      try{await miniapp('staff').rotate('customer');if(current===generation) return performBoot()}
       catch(e){if(current===generation){phase.value=uni.getStorageSync('newpet:staff:token')?'retry':'login';message.value=(e as Error).message}}
       return
     }
     if (!credential) {
-      phase.value=challenge?.phase ?? 'login'
+      if(verifiedCredential){authPrompt.value++;verifiedCredential=''}
+      clearChallenge();phase.value='login'
       return
     }
+    if(verifiedCredential!==credential){authPrompt.value++;clearChallenge();verifiedCredential=''}
     phase.value='checking'
     try {
-      const result = await call<Schema['UserContext']>('/auth/session','GET',undefined,undefined,credential)
+      const result = await call<SessionContext>('/auth/session','GET',undefined,undefined,credential)
       if(current!==generation)return
-      if(!usableSession(result))throw Error('未能确认账号或门店信息，请重试。')
-      challenge=null; context.value=result; phase.value='ready'
+      if(credential!==uni.getStorageSync(storage))throw Error('登录状态已变化，请重新核验。')
+      if(usableSession(result)){
+        clearChallenge();verifiedCredential=credential;context.value=result;phase.value='ready'
+      }else if(audience==='customer' && restrictedSession(result)){
+        verifiedCredential=credential;phase.value=challenge?.parent===credential?'rebind':'phone'
+      }else throw Error('未能确认账号或门店信息，请重试。')
     } catch(e) {
       if(current!==generation)return
       phase.value='retry'
       message.value=(e as Error).message
     }
   }
-  async function accept(result:AuthResult,expected?:'mobile_required'|'rebind_required') {
-    if(result?.state==='authenticated'){
+  async function accept(result:AuthResult,expected:'exchange'|'phone'|'rebind',parent='') {
+    if(result?.state==='authenticated' || result?.state==='wechat_authenticated'){
+      const validContext = result.state==='authenticated'?usableSession(result.context):
+        expected==='exchange' && audience==='customer' && restrictedSession(result.context)
       if(result.token_type!=='Bearer' || !/^[A-Za-z0-9_-]{43}$/.test(result.access_token) ||
-          !usableSession(result.context))throw Error('未能确认登录信息，请重新登录。')
+          !validContext)throw Error('未能确认登录信息，请重新登录。')
       // The server has accepted this proof. Do not present the consumed rebind
       // button if device storage is full; a fresh login can recover the session.
-      challenge=null;contextEpoch++
+      clearChallenge();contextEpoch++;sessionRevision++;authPrompt.value++;verifiedCredential=''
+      context.value=null;phase.value='checking'
       try{
         uni.removeStorageSync(storage)
         uni.removeStorageSync('newpet:'+(audience==='customer'?'staff':'customer')+':token')
@@ -216,45 +244,109 @@ export function miniapp(audience: Audience) {
         generation++;context.value=null;phase.value='login'
         throw Error('无法保存登录状态，请检查设备存储空间后重新登录。')
       }
-      await boot()
+      await boot(true)
     }else{
-      if(!expected || result?.state!==expected || typeof result.challenge_token!=='string' ||
-          !/^[A-Za-z0-9_-]{43}$/.test(result.challenge_token))throw Error('微信授权信息不完整，请重新登录。')
-      challenge={token:result.challenge_token,phase:expected==='mobile_required'?'phone':'rebind'}
-      phase.value=challenge.phase
+      if(expected!=='phone' || result?.state!=='rebind_required' || typeof result.challenge_token!=='string' ||
+          !/^[A-Za-z0-9_-]{43}$/.test(result.challenge_token) || !parent || parent!==verifiedCredential)
+        throw Error('微信授权信息不完整，请重新授权。')
+      challenge={token:result.challenge_token,parent};cancelPending.value=false
+      phase.value='rebind'
     }
+  }
+  function authStamp(){
+    const g=generation,e=contextEpoch,r=sessionRevision
+    return ()=>g===generation && e===contextEpoch && r===sessionRevision
   }
   async function login() {
-    if(authBusy) return
-    authBusy=true; message.value=''; challenge=null
+    if(authBusy.value || phase.value!=='login') return
+    authBusy.value=true; message.value=''; clearChallenge()
+    const active=authStamp()
     try {
       const {code} = await uni.login({provider:'weixin'})
-      await accept(await call<AuthResult>('/auth/wechat/exchange','POST',{wx_login_code:code},undefined,''),'mobile_required')
-    } catch(e){phase.value='login';message.value=(e as Error).message || '微信登录未完成。'}
-    finally {authBusy=false}
+      if(!active())return
+      const result=await call<AuthResult>('/auth/wechat/exchange','POST',{wx_login_code:code},undefined,'')
+      if(active())await accept(result,'exchange')
+    } catch(e){if(phase.value==='login' || active())message.value=(e as Error).message || '微信登录未完成。'}
+    finally {authBusy.value=false}
   }
-  async function phone(code?:string) {
-    if(authBusy || phase.value!=='phone' || challenge?.phase!=='phone')return
-    if(!code){message.value='需要授权微信验证手机号后才能继续。';return}
-    authBusy=true;message.value=''
-    try {await accept(await call<AuthResult>('/auth/wechat/phone','POST',{wx_phone_code:code},undefined,challenge.token),'rebind_required')}
-    catch(e){challenge=null;phase.value='login';message.value=(e as Error).message}
-    finally {authBusy=false}
+  async function phone(code?:string,errMsg?:string,prompt=authPrompt.value) {
+    if(authBusy.value || prompt!==authPrompt.value)return
+    // Returning from native authorization may start a foreground revalidation.
+    // Wait for that already-running read, but never accept another session's event.
+    if(phase.value==='checking' && verifiedCredential && booting)await booting
+    if(authBusy.value || phase.value!=='phone' || prompt!==authPrompt.value || !verifiedCredential)return
+    if(!code){
+      message.value=/no permission/i.test(errMsg||'')?'当前小程序暂无微信手机号授权权限。微信登录仍有效，可继续浏览公开内容。':
+        '未完成手机号授权。微信登录仍有效，可继续浏览公开内容或稍后再试。'
+      return
+    }
+    authBusy.value=true;message.value=''
+    const parent=verifiedCredential,active=authStamp()
+    try {
+      if(parent!==uni.getStorageSync(storage))throw Error('登录状态已变化，请刷新核验。')
+      const result=await call<AuthResult>('/auth/wechat/phone','POST',{wx_phone_code:code},undefined,parent)
+      if(active())await accept(result,'phone',parent)
+    } catch(e){
+      const reason=(e as Error).message
+      if(active()){
+        // An upstream refusal leaves the restricted session intact, but a
+        // lost successful response may have revoked it during promotion.
+        await boot(true)
+        const now=String(phase.value)
+        if(now==='phone')message.value=reason+' 微信登录仍有效，可稍后重试。'
+        else if(now==='login')message.value='授权结果尚未核实，请重新微信登录确认。'
+        else if(now==='retry')message.value='暂时无法核实授权结果，请重新连接。'
+      }else if(String(phase.value)==='login')message.value=reason
+    }
+    finally {authBusy.value=false}
+  }
+  async function cancelRebind(){
+    if(authBusy.value||phase.value!=='rebind'||!challenge||challenge.parent!==verifiedCredential)return
+    // A lost cancellation receipt is not permission to confirm. Keep the
+    // same challenge solely for idempotent cancellation until HTTP 204.
+    cancelPending.value=true;authBusy.value=true;message.value=''
+    const pending=challenge,active=authStamp()
+    try{
+      if(pending.parent!==uni.getStorageSync(storage))throw Error('登录状态已变化，请刷新核验。')
+      await call<void>('/auth/wechat/rebind/cancel','POST',{challenge_token:pending.token},undefined,
+        pending.parent,undefined,undefined,204)
+      if(active()&&challenge===pending){
+        clearChallenge();phase.value='phone';message.value='已取消换绑，原账号绑定保持不变。'
+      }
+    }catch(e){
+      if(active() && challenge===pending)
+        message.value='尚未确认取消换绑，请重试取消或退出登录。'
+    }finally{authBusy.value=false}
   }
   async function rebind(){
-    if(authBusy || phase.value!=='rebind' || challenge?.phase!=='rebind')return
-    authBusy=true;message.value=''
-    const body={confirmed:true}
-    try {await accept(await call<Schema['Session']>('/auth/wechat/rebind','POST',body,rebindKey(challenge.token),challenge.token))}
-    catch(e){
-      if(e instanceof ApiError && e.code==='INVALID_AUTH_PROOF'){challenge=null;phase.value='login'}
-      message.value=(e as Error).message
+    if(authBusy.value || cancelPending.value || phase.value!=='rebind' || !challenge || challenge.parent!==verifiedCredential)return
+    authBusy.value=true;message.value=''
+    const body={confirmed:true}, pending=challenge,active=authStamp()
+    try {
+      if(pending.parent!==uni.getStorageSync(storage))throw Error('登录状态已变化，请刷新核验。')
+      const result=await call<Schema['Session']>('/auth/wechat/rebind','POST',body,rebindKey(pending.token),pending.token)
+      if(active())await accept(result,'rebind')
     }
-    finally{authBusy=false}
+    catch(e){
+      if(active() && e instanceof ApiError && e.code==='INVALID_AUTH_PROOF'){
+        clearChallenge()
+        // A lost successful confirmation might have consumed the old session;
+        // revalidate, rather than asserting this stale restricted login is usable.
+        await boot(true)
+      }
+      if(active() || ['login','phone'].includes(phase.value))message.value=(e as Error).message
+    }
+    finally{authBusy.value=false}
   }
   async function logout(){
-    await call('/auth/session','DELETE')
-    forgetSession()
+    if(authBusy.value || switching)throw Error('请等当前微信操作完成后再退出。')
+    authBusy.value=true
+    try{
+      await call('/auth/session','DELETE')
+      forgetSession()
+    }catch(e){
+      if(!(e instanceof ApiError && ['SESSION_REVOKED','AUTH_REQUIRED'].includes(e.code) && phase.value==='login'))throw e
+    }finally{authBusy.value=false}
   }
   async function all<T>(path:string):Promise<T[]> {
     const result:T[]=[],seen=new Set<string>()
@@ -271,7 +363,7 @@ export function miniapp(audience: Audience) {
     return result
   }
   async function rotate(target:Audience) {
-    if(target===audience || switching || activeWrites)throw new Error('请等当前操作完成后再切换。')
+    if(target===audience || switching || activeWrites || authBusy.value)throw new Error('请等当前操作完成后再切换。')
     const token=uni.getStorageSync(storage)
     if(!token)throw new Error('请先登录。')
     switching=true;contextEpoch++
@@ -283,8 +375,8 @@ export function miniapp(audience: Audience) {
       uni.setStorageSync('newpet:'+target+':token',r.access_token)
     }finally{switching=false}
   }
-  function detach(){generation++;sessionRevision++;challenge=null;context.value=null;phase.value='login'}
-  return {audience,phase,context,message,call,detailWithServices,all,boot,login,phone,rebind,logout,rotate,detach}
+  function detach(){generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';clearChallenge();context.value=null;phase.value='login'}
+  return {audience,phase,context,message,authBusy,authPrompt,cancelPending,call,detailWithServices,all,boot,login,phone,rebind,cancelRebind,logout,rotate,detach}
 }
 
 export function actionKey() {

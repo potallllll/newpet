@@ -1539,3 +1539,11 @@ UI 颜色、字号、间距等 Design Token 不属于本业务字段注册表。
 ## 统一微信应用与上下文（2026-12-24）
 
 `appid` 为环境内微信应用身份；`auth_miniapp_session.app_audience` 固定记录签发的操作上下文，不代表第二个微信应用。沿用 `entry_mode` 描述任职资格提示，不作权限依据。`target_context` 仅是切换请求选择，服务端核验后签发新凭证。历史 `auth_wechat_app.app_audience` 仅标记登记来源。
+
+## 微信登录与手机号绑定独立（2026-12-27）
+
+业务永久字段仍为 734；不新增或空置 Platform User 的 F-AUTH-001/002，不在未绑状态产生 F-CORE-001、F-AUTH-005 或任何任职。F-AUTH-018 会话有效性不等于手机号业务认证。
+
+- API `WechatSessionContext` 是最小受限投影：`state=wechat_authenticated` 和 `phone_bound=false`，后者只表示本会话尚未绑定，不是用户任职、Customer 归属或永久手机号业务字段。`RebindCancel` 仅复用技术字段 `challenge_token` 指定要取消的单次挑战，与当前有效受限 Bearer 联合核验，不增加持久字段。`WechatSession` 复用技术传输字段 `access_token` / `token_type` / `expires_at` / `context`；完整 Session 和 UserContext 沿用原定义。
+- V005 `auth_wechat_session` 仅保存真实当前可信 AppID 微信身份登录证明与可撤销凭证；技术字段（非新增业务编号）见 [V005 追踪](v005-field-trace.csv)。`target_platform_user_id` 仅指一次性换绑待确认的目标（复用既有稳定 User 主键义），绝不授予当前未绑会话或外显该 ID。
+- 登录短码、手机号原生证明和微信原始身份不得回传；服务端随机 Bearer／挑战只在当前签发回包交付，所有裸凭证及原始身份不得进日志；身份摘要、密封上下文、阶段尝试摘要、换绑挑战、手机号证明摘要和版本均是认证服务端技术字段，不进入用户业务表或私有页面缓存。

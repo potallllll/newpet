@@ -74,6 +74,9 @@ class WeChatIdentityEntryIT {
                     .andRespond(withSuccess(data.toString(), MediaType.APPLICATION_JSON));
         }
         void phone(String app, String code, boolean newApp) {
+            phone(app,code,newApp,"2025550148");
+        }
+        void phone(String app, String code, boolean newApp,String number) {
             if (newApp) {
                 mock.expect(requestTo(BASE + "/cgi-bin/stable_token"))
                         .andExpect(method(HttpMethod.POST))
@@ -85,8 +88,14 @@ class WeChatIdentityEntryIT {
                     .andExpect(method(HttpMethod.POST))
                     .andExpect(content().json("{\"code\":\""+code+"\"}"))
                     .andRespond(withSuccess("{\"phone_info\":{\"watermark\":{\"appid\":\""+app+
-                            "\"},\"countryCode\":\"1\",\"purePhoneNumber\":\"2025550148\"}}",
+                            "\"},\"countryCode\":\"1\",\"purePhoneNumber\":\""+number+"\"}}",
                             MediaType.APPLICATION_JSON));
+        }
+        void rejectedPhone(String code) {
+            mock.expect(requestTo(BASE + "/wxa/business/getuserphonenumber?access_token=stub"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(content().json("{\"code\":\""+code+"\"}"))
+                    .andRespond(withSuccess("{\"errcode\":40163}", MediaType.APPLICATION_JSON));
         }
     }
 
@@ -137,9 +146,19 @@ class WeChatIdentityEntryIT {
         return api(audience, "/auth/wechat/exchange", null, Map.of("wx_login_code", code));
     }
     private JsonNode phone(String audience, JsonNode challenge, String code) throws Exception {
-        assertEquals("mobile_required", challenge.required("state").asText());
-        return api(audience, "/auth/wechat/phone", challenge.required("challenge_token").asText(),
+        assertEquals("wechat_authenticated", challenge.required("state").asText());
+        return api(audience, "/auth/wechat/phone", challenge.required("access_token").asText(),
                 Map.of("wx_phone_code", code));
+    }
+    private void cancel(String limited,String challenge,int status) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/auth/wechat/rebind/cancel"))
+                .header("X-Miniapp-Client","customer").header("Authorization","Bearer "+limited)
+                .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(
+                    json.writeValueAsString(Map.of("challenge_token",challenge)))).build();
+        var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+        assertEquals(status,response.statusCode());
+        assertEquals("no-store",response.headers().firstValue("Cache-Control").orElse(""));
+        if(status==204)assertEquals("",response.body());
     }
     private int n(String sql) { return db.queryForObject(sql, Integer.class); }
     private void state(int bindings, int groups, int links) {
@@ -165,7 +184,28 @@ class WeChatIdentityEntryIT {
         upstream.login(CUSTOMER,"verified-link",current,u);upstream.phone(CUSTOMER,"verified-phone",false);
         upstream.login(CUSTOMER,"changed","fixture-new-c","fixture-other-subject");upstream.phone(CUSTOMER,"changed-phone",false);
 
-        var original=phone("customer",login("customer","old-first"),"old-phone");
+        upstream.login(CUSTOMER,"fresh-account","fixture-new-account",null);
+        upstream.phone(CUSTOMER,"fresh-phone",false,"2025550159");
+        upstream.login(CUSTOMER,"new-wechat","fixture-rebind-account",null);
+        upstream.login(CUSTOMER,"sibling","fixture-rebind-account",null);
+        upstream.phone(CUSTOMER,"rebind-phone-first",false,"2025550159");
+        upstream.phone(CUSTOMER,"rebind-phone-second",false,"2025550159");
+        upstream.rejectedPhone("provider-refuses");
+        upstream.phone(CUSTOMER,"rebind-phone-third",false,"2025550159");
+
+        var limited=login("customer","old-first");
+        assertEquals("wechat_authenticated",limited.required("state").asText());
+        String limitedToken=limited.required("access_token").asText();
+        assertEquals(0,n("SELECT COUNT(*) FROM platform_user"));
+        assertEquals(limited.required("context"),api("customer","/auth/session",limitedToken,null));
+        assertEquals(false,limited.required("context").required("phone_bound").asBoolean());
+        assertFalse(limited.required("context").has("platform_user_id"));
+        api("customer","/stores",limitedToken,null);
+        assertEquals("PHONE_BINDING_REQUIRED",api("customer","/customer/pets",limitedToken,null,403).required("code").asText());
+        assertEquals("PHONE_BINDING_REQUIRED",api("customer","/auth/session/switch",limitedToken,
+                Map.of("target_context","staff"),403).required("code").asText());
+        var original=phone("customer",limited,"old-phone");
+        assertEquals("SESSION_REVOKED",api("customer","/auth/session",limitedToken,null,401).required("code").asText());
         String uid=original.required("context").required("platform_user_id").asText();
         state(1,0,0);
         var observed=login("customer","old-proof");state(1,1,1);
@@ -175,8 +215,8 @@ class WeChatIdentityEntryIT {
             var rejected=api("customer","/auth/session",oldSession.required("access_token").asText(),null,401);
             assertEquals("SESSION_REVOKED",rejected.required("code").asText());
         }
-        var challenge=login("customer","string-collision");assertEquals("mobile_required",challenge.required("state").asText());
-        var conflict=api("customer","/auth/wechat/phone",challenge.required("challenge_token").asText(),
+        var challenge=login("customer","string-collision");assertEquals("wechat_authenticated",challenge.required("state").asText());
+        var conflict=api("customer","/auth/wechat/phone",challenge.required("access_token").asText(),
                 Map.of("wx_phone_code","collision-phone"),409);
         assertEquals("ACCOUNT_BINDING_CONFLICT",conflict.required("code").asText());state(1,1,1);
         var linked=phone("customer",login("customer","verified-link"),"verified-phone");
@@ -185,12 +225,46 @@ class WeChatIdentityEntryIT {
         assertEquals(1,n("SELECT COUNT(DISTINCT wechat_group_id) FROM auth_wechat_binding_group"));
         assertEquals(2,n("SELECT COUNT(DISTINCT appid) FROM auth_wechat_binding_group"));
         var cutover=login("customer","changed");
-        var blocked=api("customer","/auth/wechat/phone",cutover.required("challenge_token").asText(),
+        var blocked=api("customer","/auth/wechat/phone",cutover.required("access_token").asText(),
                 Map.of("wx_phone_code","changed-phone"),409);
         assertEquals("ACCOUNT_BINDING_CONFLICT",blocked.required("code").asText());state(2,1,2);
         var still=api("customer","/auth/session",linked.required("access_token").asText(),null);
         assertEquals(uid,still.required("platform_user_id").asText());
         assertEquals(0,n("SELECT COUNT(*) FROM audit_log WHERE action_key='auth.rebind'"));
-        assertEquals(2,revokedSessions);upstream.mock.verify();
+        assertEquals(3,revokedSessions);
+
+        var fresh=phone("customer",login("customer","fresh-account"),"fresh-phone");
+        String freshId=fresh.required("context").required("platform_user_id").asText();
+        var candidate=login("customer","new-wechat");
+        String candidateToken=candidate.required("access_token").asText();
+        String siblingToken=login("customer","sibling").required("access_token").asText();
+        String cancelledChallenge=phone("customer",candidate,"rebind-phone-first").required("challenge_token").asText();
+        cancel(siblingToken,cancelledChallenge,204);
+        assertEquals(1,n("SELECT COUNT(*) FROM auth_wechat_session WHERE rebind_token_digest IS NOT NULL"));
+        cancel(candidateToken,cancelledChallenge,204);
+        cancel(candidateToken,cancelledChallenge,204);
+        assertEquals(0,n("SELECT COUNT(*) FROM auth_wechat_session WHERE rebind_token_digest IS NOT NULL"));
+        assertEquals("INVALID_AUTH_PROOF",api("customer","/auth/wechat/rebind",cancelledChallenge,
+                Map.of("confirmed",true),401).required("code").asText());
+        String staleChallenge=phone("customer",candidate,"rebind-phone-second").required("challenge_token").asText();
+        assertEquals(candidate.required("context"),api("customer","/auth/session",candidateToken,null));
+        assertEquals("INVALID_AUTH_PROOF",api("customer","/auth/wechat/phone",candidateToken,
+                Map.of("wx_phone_code","provider-refuses"),401).required("code").asText());
+        assertEquals(candidate.required("context"),api("customer","/auth/session",candidateToken,null));
+        assertEquals("INVALID_AUTH_PROOF",api("customer","/auth/wechat/rebind",staleChallenge,
+                Map.of("confirmed",true),401).required("code").asText());
+        String challengeToken=phone("customer",candidate,"rebind-phone-third").required("challenge_token").asText();
+        cancel(candidateToken,staleChallenge,204);
+        var changed=api("customer","/auth/wechat/rebind",challengeToken,Map.of("confirmed",true));
+        assertEquals(freshId,changed.required("context").required("platform_user_id").asText());
+        assertEquals("INVALID_AUTH_PROOF",api("customer","/auth/wechat/rebind",challengeToken,
+                Map.of("confirmed",true),401).required("code").asText());
+        for(String oldToken:java.util.List.of(candidateToken,siblingToken,fresh.required("access_token").asText()))
+            assertEquals("SESSION_REVOKED",api("customer","/auth/session",oldToken,null,401).required("code").asText());
+        cancel(candidateToken,challengeToken,401);
+        assertEquals(2,n("SELECT COUNT(*) FROM platform_user"));
+        state(3,1,2);
+        assertEquals(1,n("SELECT COUNT(*) FROM audit_log WHERE action_key='auth.rebind'"));
+        assertEquals(6,revokedSessions);upstream.mock.verify();
     }
 }

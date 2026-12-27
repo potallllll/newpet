@@ -132,3 +132,7 @@
 - `tests/verify_same_user_results.py`（7 处）
 - `tests/verify_staff_service_photo_recovery.cjs`（11 处）
 - `tests/verify_stage11.py`（22 处）
+
+## 后续登录顺序变更（2026-12-27）
+
+以上为统一 AppID 原决议的历史影响清单。现行增量：未绑定微信独立会话、手机号绑定分开处理；新受限会话不授予 Platform User 或任何个人／经营访问。正式来源 03g §3.1、02、03i 与 08 契约；V005 和部署/回退见统一运行手册。原清单不等于本次真实微信验收或发布授权。

@@ -33,6 +33,72 @@ async function guestInboxIntent(root){
   }finally{global.uni.request=request}
   console.log('PASS guest Messages intent: no protected guest read, switching tab cancels it, explicit login reads one real authorized inbox.')
 }
+async function independentWechatSession(){
+  // Use the real Vue root + local synthetic-WeChat Spring HTTP endpoint. This
+  // proves session and permission behavior, not WeChat's real-account phone eligibility.
+  const request=global.uni.request, login=global.uni.login
+  let privateReads=0,phoneCalls=0,cancelCalls=0,challenge=''
+  global.uni.request=async args=>{
+    const path=new URL(args.url).pathname
+    if(path.endsWith('/customer/pets') || path.endsWith('/messages'))privateReads++
+    if(path.endsWith('/auth/wechat/phone'))phoneCalls++
+    if(path.endsWith('/auth/wechat/rebind/cancel'))cancelCalls++
+    const result=await request(args)
+    if(path.endsWith('/auth/wechat/phone')&&result.data?.data?.state==='rebind_required')
+      challenge=result.data.data.challenge_token
+    return result
+  }
+  try{
+    storage.clear()
+    const root=(await mount('customer',{},'same')).page
+    global.uni.login=async()=>({code:'local-new'})
+    await root.login()
+    const token=storage.get('newpet:customer:token'),oldPrompt=root.authPrompt.value
+    assert.match(token,/^[A-Za-z0-9_-]{43}$/);assert.equal(root.phase.value,'phone')
+    assert.equal(root.context.value,null);assert.ok(root.shop.value)
+    assert.equal(privateReads,0,'restricted login must not read private records')
+    root.selectTab('me')
+    await root.phone(undefined,'getPhoneNumber:fail no permission',oldPrompt)
+    assert.equal(root.phase.value,'phone');assert.ok(root.message.value.includes('权限'))
+    assert.equal(storage.get('newpet:customer:token'),token);assert.equal(phoneCalls,0)
+    await root.phone(undefined,'getPhoneNumber:fail user deny',oldPrompt)
+    assert.equal(phoneCalls,0)
+    const cold=(await mount('customer',{},'same')).page
+    assert.equal(cold.phase.value,'phone');assert.equal(cold.context.value,null)
+    assert.equal(storage.get('newpet:customer:token'),token);assert.equal(privateReads,0)
+    assert.ok(cold.shop.value)
+    await assert.rejects(()=>cold.api.call('/customer/pets'),e=>e.status===403&&e.code==='PHONE_BINDING_REQUIRED')
+    await assert.rejects(()=>cold.api.rotate('staff'),e=>e.status===403&&e.code==='PHONE_BINDING_REQUIRED')
+    assert.equal(cold.phase.value,'phone');assert.equal(storage.get('newpet:customer:token'),token)
+    assert.equal(storage.has('newpet:staff:token'),false)
+    await cold.signOut()
+    assert.equal(cold.phase.value,'login');assert.equal(storage.has('newpet:customer:token'),false)
+    const revoked=await fetch(endpoint.href+'/auth/session',{headers:{Authorization:'Bearer '+token}})
+    assert.equal(revoked.status,401)
+    await cold.openInbox()
+    await cold.login()
+    assert.equal(cold.phase.value,'phone');assert.equal(cold.inbox.visible.value,false)
+    const second=storage.get('newpet:customer:token')
+    await cold.phone(undefined,'getPhoneNumber:fail user deny',oldPrompt)
+    assert.equal(phoneCalls,0,'old native prompt must not trigger a server write')
+    await cold.phone('local-conflict-phone')
+    assert.equal(cold.phase.value,'rebind');assert.equal(cold.context.value,null)
+    await cold.api.cancelRebind()
+    assert.equal(cancelCalls,1);assert.equal(cold.phase.value,'phone');assert.equal(storage.get('newpet:customer:token'),second)
+    const replay=await fetch(endpoint.href+'/auth/wechat/rebind',{method:'POST',headers:{
+      Authorization:'Bearer '+challenge,'Content-Type':'application/json','X-Miniapp-Client':'customer',
+      'Idempotency-Key':'cancelled-vue-challenge-01'},body:JSON.stringify({confirmed:true})})
+    assert.equal(replay.status,401,'server must reject previously cancelled challenge')
+    await cold.phone('local-new-phone')
+    assert.equal(cold.phase.value,'ready');assert.ok(cold.context.value.platform_user_id)
+    assert.equal(cold.context.value.staff_context,null);assert.equal(cold.inbox.visible.value,true)
+    assert.notEqual(storage.get('newpet:customer:token'),second)
+    const promoted=await fetch(endpoint.href+'/auth/session',{headers:{Authorization:'Bearer '+second}})
+    assert.equal(promoted.status,401)
+    await cold.signOut()
+    console.log('PASS independent WeChat login through Vue + real local HTTP: public browsing, denied native phone callback, token cold restoration, server 403 without logout, restricted logout/revocation, explicit rebind cancellation, phone promotion and original inbox restoration.')
+  }finally{global.uni.request=request;global.uni.login=login;storage.clear()}
+}
 async function run(){
   const compiled=require('esbuild').buildSync({entryPoints:[require.resolve('../apps/shared/launch-target.ts')],bundle:true,
     platform:'node',format:'cjs',write:false,define:{'import.meta.env.VITE_NEWPET_API_BASE':'""'}})
@@ -45,6 +111,7 @@ async function run(){
   assert.equal(parse({scene:encodeURIComponent('message_id=1&message_id=2')},approved),null)
   assert.equal(parse({message_id:'01',to:'workbench'}),null)
   assert.equal(parse({invite_token:'x'.repeat(43),service_record_id:'2'}),null)
+  await independentWechatSession()
   storage.clear()
   const root=(await mount('customer',{},'same')).page
   assert.equal(root.phase.value,'login');assert.ok(root.shop.value)

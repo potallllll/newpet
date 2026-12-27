@@ -41,10 +41,12 @@ public class Sessions {
 
     private final Data db;
     private final Secrets secrets;
+    private final RestrictedSessions restricted;
 
-    Sessions(Data db, Secrets secrets) {
+    Sessions(Data db, Secrets secrets, RestrictedSessions restricted) {
         this.db = db;
         this.secrets = secrets;
+        this.restricted = restricted;
     }
 
     static String bearer(String header) {
@@ -188,7 +190,13 @@ WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.acco
                                 + clause,
                         digest,
                         secrets.epoch);
-        if (current.isEmpty()) throw new Fault(401, "SESSION_REVOKED");
+        if (current.isEmpty()) {
+            if(restricted.find(bearer(header),false,false)!=null) {
+                RestrictedSessions.customerHint(audienceHint);
+                throw new Fault(403,"PHONE_BINDING_REQUIRED");
+            }
+            throw new Fault(401,"SESSION_REVOKED");
+        }
         var row = current.getFirst();
         String aud = row.get("app_audience").toString(), user = row.get("uid").toString();
         if ((audienceHint != null && !audienceHint.equals(aud))
@@ -226,8 +234,15 @@ WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UT
         return result;
     }
 
-    public Map<String, Object> currentContext(Actor actor) {
-        return actor.context();
+    public Map<String, Object> currentContext(String header,String hint) {
+        var context=restricted.current(bearer(header),hint);
+        return context!=null?context:require(header,hint,null).context();
+    }
+
+    public void revokeCurrent(String header,String hint) {
+        if(restricted.logout(bearer(header),hint))return;
+        require(header,hint,null,Lock.SESSION);
+        logout(header);
     }
 
     public void logout(String header) {

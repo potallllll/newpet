@@ -1,0 +1,9 @@
+id,stage08_scope,physical_name,classification,authority_or_validation
+V005-01,A_AUTH,auth_wechat_session.token_digest,credential_digest,256位随机受限凭证摘要，原凭证只给调用者
+V005-02,A_AUTH,auth_wechat_session.appid | auth_wechat_session.session_epoch,issuer_and_restore_fence,可信单一 AppID、恢复点外纪元；旧票不能升权
+V005-03,A_AUTH,auth_wechat_session.identity_digest,identity_digest,HMAC 绑定当前 AppID 与微信 OpenID，用于同身份受限凭证撤销；不外显
+V005-04,A_AUTH,auth_wechat_session.sealed_context,encrypted_evidence,AES-GCM 密封微信证明，消费或撤销清除
+V005-05,A_AUTH,auth_wechat_session.issued_at | auth_wechat_session.idle_expires_at | auth_wechat_session.hard_expires_at | auth_wechat_session.revoked_at,session_lifecycle,主库时间双截止及撤销；同身份提升清理
+V005-06,A_AUTH,auth_wechat_session.phone_attempt_digest,transaction_guard,当前独立原生手机验证尝试的随机摘要，旧并发响应不能提升
+V005-07,A_AUTH,auth_wechat_session.rebind_token_digest | auth_wechat_session.rebind_expires_at,credential_digest,最多一个待确认的短期换绑挑战，原凭证只给调用者，不能访问业务
+V005-08,A_AUTH,auth_wechat_session.target_platform_user_id | auth_wechat_session.expected_auth_version | auth_wechat_session.phone_proof_digest,transaction_guard,仅待确认换绑的已证实目标、版本及手机号证明 HMAC，锁行重验并消费

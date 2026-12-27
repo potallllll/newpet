@@ -65,6 +65,17 @@ assert.throws(()=>verifyBase(staffCss.replace(/\.notice\s*\{[^}]*\}/g,''),'workb
 const entry='workbench/pages/entry/index', entryCss=read(path.join(dist,entry+'.wxss'))
 verifyBase(entryCss,'entry')
 assert.doesNotMatch(entryCss, /\.customer-nav|\.staff-nav/)
+// Account gates are native custom components: the page stylesheet cannot
+// substitute for their own styles or for a real phone authorization button.
+const login='components/K2Login'
+const loginMarkup=read(path.join(dist,login+'.wxml'))
+verifyBase(read(path.join(dist,login+'.wxss')),'account')
+assert.match(loginMarkup, /<button\b[^>]*open-type="getPhoneNumber"[^>]*bindgetphonenumber=/)
+assert.match(loginMarkup,/微信一键登录/)
+assert.match(loginMarkup,/手机号未绑定/)
+assert.match(loginMarkup,/取消换绑/)
+assert.match(loginMarkup,/退出登录/)
+
 
 // Probe completions: omitted original styles, off-scope copies and later incorrect overrides must fail.
 assert.throws(()=>verify(wxss.replace(/\.notice\s*\{[^}]*\}/g,'')), /original customer style/)

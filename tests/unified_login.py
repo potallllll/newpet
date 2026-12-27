@@ -10,8 +10,8 @@ def select_context(api,state,requested):
 
 def identity(api,name,target,phone=None):
     state=exchange(api,name)
-    if state["state"]=="mobile_required":
-        state=api("verifyWeChatPhone","POST","/auth/wechat/phone",audience="customer",token=state["challenge_token"],
+    if state["state"]=="wechat_authenticated":
+        state=api("verifyWeChatPhone","POST","/auth/wechat/phone",audience="customer",token=state["access_token"],
                   body={"wx_phone_code":"local-"+(phone or name)+"-phone"})
     assert state["state"]=="authenticated"
     state,scope=select_context(api,state,target)

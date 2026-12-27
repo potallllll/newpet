@@ -1,13 +1,30 @@
   <view class="gate" v-if="phase!=='ready'">
     <text v-if="phase==='checking'">正在核对登录状态…</text>
-    <button v-if="phase==='login'" @click="$emit('login')">微信登录</button>
-    <button v-if="phase==='phone'" open-type="getPhoneNumber" @getphonenumber="$emit('phone', $event.detail.code)">验证手机号</button>
-    <view v-if="phase==='rebind'">
-      <view class="heading">手机号异常</view>
-      <text>该手机号已绑定其他微信，是否换绑？也可选择其他手机号重新认证。</text>
-      <button @click="$emit('login')">更换手机号</button>
-    </view>
-  <button v-if="phase==='rebind'" @click="$emit('rebind')">确认换绑</button>
-    <button v-if="phase==='retry'" @click="$emit('retry')">重新连接</button>
-    <text v-if="message">{{ message }}</text>
+    <template v-if="phase==='login'">
+      <view class="heading">微信登录</view>
+      <text>可先浏览公开内容，登录不要求立即绑定手机号。</text>
+      <button :disabled="busy" @click="$emit('login')">微信一键登录</button>
+    </template>
+    <template v-if="phase==='phone' || phase==='rebind'">
+      <view class="heading">{{compact?'微信已登录':'账号与设置'}}</view>
+      <view>微信身份已登录 · 手机号未绑定</view>
+      <template v-if="compact && phase==='phone'">
+        <button class="secondary" :disabled="busy" @click="$emit('account')">账号与设置</button>
+      </template>
+      <template v-else>
+        <text>可以继续浏览公开内容。预约、个人资产、消息和门店身份等功能需要先绑定手机号。</text>
+        <button v-if="phase==='phone'" :disabled="busy" open-type="getPhoneNumber" @getphonenumber="nativePhone">绑定手机号</button>
+        <view v-if="phase==='rebind'">
+          <view class="heading">手机号异常</view>
+          <text>该手机号已绑定其他微信，是否换绑？确认后将沿用原账号及历史资料，原微信登录会话将失效。取消不会更改原绑定。</text>
+          <text v-if="cancelPending">取消换绑尚未确认，未收到取消确认前不能继续换绑。</text>
+          <button v-if="!cancelPending" :disabled="busy" @click="$emit('rebind')">确认换绑</button>
+          <button class="secondary" :disabled="busy" @click="$emit('cancel-rebind')">{{cancelPending?'重试取消换绑':'取消换绑／选择其他手机号'}}</button>
+        </view>
+        <button class="secondary" :disabled="busy" @click="$emit('logout')">退出登录</button>
+      </template>
+    </template>
+    <button v-if="phase==='retry'" :disabled="busy" @click="$emit('retry')">重新连接</button>
+    <text v-if="busy" role="status">正在核对微信授权…</text>
+    <text v-if="message" class="notice" role="status">{{ message }}</text>
   </view>

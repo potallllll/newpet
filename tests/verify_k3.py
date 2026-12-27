@@ -165,7 +165,7 @@ def exercise(base, sql):
     canonical=lambda rows: sorted((r["comparison_group"],r["media_stage"],r["media_asset_ref"]) for r in rows)
     assert canonical(api("getStaffService","GET","/staff/service-records/"+other,**auth)["media"])==canonical(photos)
     assert canonical(api("getOwnService","GET",store+"/service-records/"+other,token=customer)["media"])==canonical(photos)
-    newbie=api("exchangeWeChat","POST","/auth/wechat/exchange",body={"wx_login_code":"local-new"})["challenge_token"]
+    newbie=api("exchangeWeChat","POST","/auth/wechat/exchange",body={"wx_login_code":"local-new"})["access_token"]
     outsider=api("verifyWeChatPhone","POST","/auth/wechat/phone",token=newbie,body={"wx_phone_code":"local-new-phone"})["access_token"]
     api("getOwnService","GET",store+"/service-records/"+service,token=outsider,want=404,error="NOT_FOUND")
     api("getOwnService","GET","/customer/stores/999999/service-records/"+service,token=customer,want=404,error="NOT_FOUND")

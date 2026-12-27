@@ -156,10 +156,16 @@ class M21Controller {
                         requestId()));
     }
 
+    @PostMapping("/auth/wechat/rebind/cancel")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    ResponseEntity<?> cancelRebind(@RequestBody JsonNode body) {
+        auth.cancelRebind(authorization(),audience(),body);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @DeleteMapping("/auth/session")
     ResponseEntity<?> logout() {
-        sessions.require(authorization(), audience(), null, Lock.SESSION);
-        sessions.logout(authorization());
+        sessions.revokeCurrent(authorization(), audience());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
