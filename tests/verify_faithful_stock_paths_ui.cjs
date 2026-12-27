@@ -16,7 +16,9 @@ module.exports=async function(h){
   await change(picker('状态'),2);await change(picker('分类'),0);await click('查询／刷新');await wait(rows+'.length===1');await click('查看商品资料：训练饼')
   await click('删除误建商品');await wait(H('有库存或预占的商品不能删除'));A.equal(del().length,0)
   await click('编辑／上下架');await fill('商品名称（必填）','不保存的改名');await click('收起');await click('编辑／上下架');await fill('商品名称（必填）','烘焙训练饼');await fill('商品介绍（选填）','本店独立描述')
-  const inputs=v('.fd-stock-pages .stock-form switch');await change(inputs+'[0]',false);await change(inputs+'[1]',true);await change(inputs+'[2]',true);await frames('ST70-edit-stocked');await click('保存商品');await wait(H('商品已保存'))
+  // At >=375 the plain Vue/Chromium host has no intrinsic WeChat switch box. Do not dispatch to a zero-size node:
+  // operate the original CSS's laid-out narrow control, retain all three visual frames, and leave actual native widgets to device QA.
+  await h.viewport(320);const inputs=v('.fd-stock-pages .stock-form switch');await change(inputs+'[0]',false);await change(inputs+'[1]',true);await change(inputs+'[2]',true);await frames('ST70-edit-stocked');await click('保存商品');await wait(H('商品已保存'))
   if(await ev(present('返回库存上一级')))await click('返回库存上一级');if(!await ev(field('搜索商品名称或条码')))await click('搜索与筛选')
   await fill('搜索商品名称或条码','');await change(picker('状态'),2);await click('查询／刷新');await wait(present('查看商品资料：误建饼干条目'));await click('查看商品资料：误建饼干条目');await dialogs()
   await click('删除误建商品');await click('返回不修改');A.equal(del().length,0);await click('删除误建商品');await click('删除商品');await wait(H('商品已删除'));A.equal(del().filter(t=>t[2]===204).length,1)

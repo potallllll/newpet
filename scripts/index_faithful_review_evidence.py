@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'owner_filters_ui':('ST86 ST98 ST99 ST100','04 §3.0.10/.15、03c §8、M3.2-B/E1；模板条款及业绩按归属独立读','门店老板、两位不同的普通员工、实名测试顾客','准确0.8750折扣比例、门槛30、最多7.50、仅真实客户项目与SKU；老板分页/普通员工与全店收款10/13.20/23.20，不因筛选改账','PASS actual owner percentage template'),
  'identity_inbox_paths_ui':('CU08 CU12 CU36','03f §3 与 02/10d；同一User当前门店截止时点、已有同AppID换绑确认','原顾客、未绑定的新微信、另一家本店任职的收件人','真实批量确认只动旧31条；过程中新增1条、另一店及其他用户保持未读。取消丢204重试不换绑；一次合法换绑保留全部原宠物与原预约，旧完整会话401且无充值或收款','PASS real original-account rebind and scoped inbox'),
  'stock_paths_ui':('ST66 ST70 ST71 ST72 ST73','04 商品、M3.1-A/B；原单预占、原库存单据与本店兜底分类','普通有效门店员工、已绑定本人顾客','有库存原商品不删，误建无引用零库存仅删特定一笔；改分类/上下架不改原记录，6库存的预占3→2→0，原订单显式取消，不收款；新SKU随入库2件成本3.60','PASS real stock admin'),
  'commerce_paths_ui':('CU28 CU29 CU31 CU33 CU34 CU46','03d、03e、03c §8，本人本店商品原单/历史与持券投影','本人顾客、隔离其他顾客、原店经办','非虚构回执：实际加购和直接提单后分别丢一次成功回执，原请求重读不重算；22笔历史、20张可用+1张历史券，原库存/收款不变','PASS real commerce paths'),
