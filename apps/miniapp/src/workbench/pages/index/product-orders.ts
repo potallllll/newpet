@@ -295,7 +295,8 @@ export function staffProductOrders(api:Miniapp){
             checkCatalogue(page.items)
             const values={...lineAvailability.value}
             for(const line of originalItems){const match=page.items.find(i=>i.sku_id===line.sku_id)
-              if(match&&Number.isInteger(match.available_inventory_qty)&&match.available_inventory_qty>=0)values[line.order_item_id]=match.available_inventory_qty}
+              if(match?.product_enabled && [match.on_hand_inventory_qty,match.reserved_inventory_qty,match.available_inventory_qty].every(n=>Number.isSafeInteger(n)&&n>=0)
+                 && match.on_hand_inventory_qty-match.reserved_inventory_qty===match.available_inventory_qty)values[line.order_item_id]=match.available_inventory_qty}
             lineAvailability.value=values
           }catch{/* Never substitute zero inventory for an unknown read. */}
         }

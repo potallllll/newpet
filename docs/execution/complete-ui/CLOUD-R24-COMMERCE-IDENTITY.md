@@ -15,3 +15,5 @@
 
 ## 如何复验
 运行 tests/verify_faithful_switch_ui.py、tests/verify_faithful_stock_ui.py、tests/verify_faithful_shop.py，以及既有 tests/verify_m3_1_a.py、tests/verify_m3_1_b.py。程序会建立全新隔离库。前端与持续集成新增的是二次核对和业务台账，不改原权威 API、数据库、鉴权或支付结果。未对接的微信环境与三宽 Chromium 分开记录。
+
+**旧测试失败与修复说明：** M3.1-B 全部后端/并发阶段通过后，旧 Vue 的绑定负例记录了一次意外请求：ST66 新增的同名查询没有纳入严格的网络白名单。没有移除 `unexpected===0`，也未用单元测试代替实际数据库；要求请求是已认证 staff 的 GET，参数严格为原商品名和 limit=50，之后核对精确 SKU 及“实库－预占＝可用”。补入 SKU 不符、下架、数量不自洽三组反例，均必须显示未知，不可填 0；独立真实商品专项仍从后端和 SQL 复验。若不满足所有条件，原提交一直由服务端重新验库，并不会靠这个显示数量决定成功。
