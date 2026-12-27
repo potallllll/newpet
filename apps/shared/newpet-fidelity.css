@@ -558,3 +558,12 @@
 .fd-customer .fd-catalog-related{display:block;min-height:44px;margin:3px 0;padding:0 4px;text-align:left;border:0;background:transparent;color:#80502e;font-size:14px}
 .fd-customer .fd-product-disclaimer{display:flex;align-items:center;gap:8px;background:#f4eadc;border-radius:12px;padding:12px 14px;margin:7px 0}
 .fd-product-disclaimer .np-glyph{width:19px;height:19px;min-width:19px}.fd-product-data .np-area{margin-top:10px}
+.fd-board-panel .fd-incident-original{margin:10px 0;padding:16px}.fd-incident-original>.fd-muted{display:block;margin:6px 0 14px}
+.fd-incident-original .fd-incident-content{display:block;font-weight:650;line-height:1.45;margin:8px 0 15px;white-space:pre-wrap;word-break:break-word}
+.fd-incident-original>.fd-between{gap:8px}.fd-incident-original>.fd-between+.fd-between{margin-top:6px}
+.fd-staff .fd-incident-warn{display:flex;align-items:flex-start;gap:8px;margin:12px 0;background:#fae7d2;border-radius:12px;padding:12px 14px;color:#71491f}
+.fd-incident-warn .np-glyph{width:16px;min-width:16px;height:16px;margin-top:2px}
+.fd-incident-editor .fd-incident-toggle{min-width:44px;min-height:44px;text-align:left;padding:0 4px}
+.fd-incident-editor .np-area{box-sizing:border-box;width:100%;min-height:96px}
+.fd-incident-editor .fd-handled-choice{display:flex;align-items:center;gap:8px;min-height:48px}
+.fd-incident-editor .fd-handled-value{margin-left:auto;color:#6e5545;font-size:14px}

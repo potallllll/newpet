@@ -1,4 +1,4 @@
-import {computed,ref} from 'vue'
+import {computed,ref,watch} from 'vue'
 import type {components} from '../../api-types'
 import {recordWindow} from '../../../../../shared/record-window'
 import {actionKey,miniapp} from '../../../../../shared/k2'
@@ -41,7 +41,8 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   const loading=ref(false),busy=ref(false),error=ref(''),listError=ref(''),info=ref('')
   const names=ref<Record<string,string>>({}),subtitles=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
   const checkout=ref<Checkout|null>(null),matches=ref<S['AppointmentSummary'][]>([])
-  const admissionFocus=ref(''),admissionPosting=ref(false)
+  const admissionFocus=ref(''),admissionPosting=ref(false),followupSourceOpen=ref(false)
+  function toggleFollowupSource(){if(!busy.value&&care.value?.id&&care.value.wasAbnormal)followupSourceOpen.value=!followupSourceOpen.value}
   function focusAdmissionPet(id:string){if(!busy.value&&admission.value?.pets.some(p=>p.petId===id))admissionFocus.value=id}
   const hasDeclined=computed(()=>admission.value?.pets.some(p=>p.declined)??false)
   const seen=recordWindow()
@@ -52,9 +53,17 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     return s?[c.platform_user_id,s.store_id,s.staff_id,s.role_key].join(':'):''
   }
   function active(seq:number,owner:string){return !!owner && seq===selection && owner===scope()}
+  const missingOutcome='请填写实际处理结果。'
+  let localOutcomeIssue:{draft:CareDraft,seq:number,owner:string}|null=null
+  watch([()=>care.value?.handled,()=>care.value?.outcome],()=>{
+    const i=localOutcomeIssue,d=care.value
+    if(i&&d===i.draft&&active(i.seq,i.owner)&&error.value===missingOutcome&&(!d.handled||!!d.outcome.trim())){
+      localOutcomeIssue=null;error.value=''
+    }
+  },{flush:'sync'})
   function clearSelection(){
-    onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';rateOpen.value=false;busy.value=false
-    admission.value=null;admissionFocus.value='';admissionPosting.value=false;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
+    localOutcomeIssue=null;onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';rateOpen.value=false;busy.value=false
+    admission.value=null;admissionFocus.value='';admissionPosting.value=false;followupSourceOpen.value=false;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
   }
   function reset(){
     clearSelection();listing++;seen.reset();view.value='in_store';rows.value=[];next.value=null;loaded.value=false
@@ -145,7 +154,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   }
   async function run(op:(seq:number,owner:string)=>Promise<void>){
     const seq=selection,owner=scope();if(!owner || busy.value)return
-    busy.value=true;error.value='';info.value=''
+    localOutcomeIssue=null;busy.value=true;error.value='';info.value=''
     try{await op(seq,owner)}catch(e){if(active(seq,owner))error.value=(e as Error).message || '操作未完成。'}
     finally{if(active(seq,owner))busy.value=false}
   }
@@ -251,7 +260,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   })}
   function beginCare(event?:S['BoardingCare']){
     const r=row.value;if(!r || busy.value || (event?event.boarding_id!==r.boarding_id:r.boarding_status!=='in_store'))return
-    checkout.value=null
+    checkout.value=null;followupSourceOpen.value=false
     const abnormal=!!event?.boarding_abnormal_handling_status, handled=event?.boarding_abnormal_handling_status==='handled'
     care.value={id:event?.boarding_event_id || '',version:event?.row_version || '',type:event?.boarding_event_type || '',
       at:event?localClock(event.occurred_at):localClock(),content:event?.boarding_event_content || '',
@@ -263,7 +272,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     const r=row.value,d=care.value;if(!r || !d)return
     if(!d.type)throw new Error('请选择真实发生的一种照护。')
     if(d.abnormal && d.type!=='other')throw new Error('异常事项请选“其他”。')
-    if(d.handled && !d.outcome.trim())throw new Error('请填写实际处理结果。')
+    if(d.handled && !d.outcome.trim()){localOutcomeIssue={draft:d,seq,owner};throw new Error(missingOutcome)}
     const at=toInstant(d.at), t=Date.parse(at)
     if(t>Date.now() || t<Date.parse(r.check_in_at) || (r.actual_checkout_at && t>Date.parse(r.actual_checkout_at)))
       throw new Error('照护时间须在实际入住期间内，不能晚于现在。')
@@ -352,6 +361,6 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     if(active(opened,owner)){info.value='本批离店费用已确认。收款请回原批次登记。';await list('pending_settlement')}
   })}
   return {rows,row,siblings,order,view,next,loaded,loading,busy,error,listError,info,rate,rateReason,rateOpen,closeRate,petSubtitle,admission,care,checkout,matches,
-    clearSelection,reset,browse,list,open,petName,admissionFocus,admissionPosting,focusAdmissionPet,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
+    clearSelection,reset,browse,list,open,petName,admissionFocus,admissionPosting,followupSourceOpen,toggleFollowupSource,focusAdmissionPet,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
 }
 export type BoardingWork=ReturnType<typeof boardingWork>

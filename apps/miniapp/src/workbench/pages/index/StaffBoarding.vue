@@ -1,6 +1,6 @@
 <template>
   <view class="np-widget fd-board-panel">
-    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'寄养入住':care?'记录照护':checkout?(checkout.settlement?'更正实际时间':'核对离店'):rateOpen?'更正日价':row?'寄养详情':'寄养'}}</text></view>
+    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'寄养入住':care?(incident?'异常跟进':'记录照护'):checkout?(checkout.settlement?'更正实际时间':'核对离店'):rateOpen?'更正日价':row?'寄养详情':'寄养'}}</text></view>
     <view :class="{'fd-off':admission||row||care||checkout}">
       <view class="fd-section-line"><text class="fd-section-name">在住与历史</text><button class="fd-text-action" :disabled="busy" @click="emit('admit')">办理入住</button></view>
       <view class="fd-seg"><button v-for="tab in tabs" :key="tab.key" size="mini" class="secondary np-action np-secondary np-inline fd-seg-btn" :class="{'fd-on':view===tab.key}" @click="w.browse(tab.key)">{{tab.name}}</button></view>
@@ -84,8 +84,19 @@
       <view class="fd-section-line" :class="{'fd-off':siblings.length<2}"><text class="fd-section-name">同单其他宠物</text></view>
       <view class="fd-card fd-list" :class="{'fd-off':siblings.length<2}"><button v-for="s in siblings" :key="s.boarding_id" size="mini" class="secondary np-action np-secondary np-inline fd-menurow" :class="{'fd-off':s.boarding_id===row.boarding_id}" @click="w.open(s.boarding_id)"><view class="fd-svc-thumb fd-stay-icon" aria-hidden="true">{{w.petName(s.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{w.petName(s.pet_id)}}</text><text class="fd-muted">{{status[s.boarding_status]}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view></view>
       </view>
-      <template v-if="care"><view class="fd-card fd-pet-context"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{w.petName(row.pet_id)}}</text><text class="fd-muted">{{w.petSubtitle(row.pet_id)}}</text></view></view>
-      <view class="fd-section-line"><text class="fd-section-name">{{care.id?'更正原照护':'发生了什么？'}}</text></view><view class="fd-card fd-care-editor">
+      <template v-if="care"><view class="fd-card fd-pet-context" :class="{'fd-off':!!incident}"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{w.petName(row.pet_id)}}</text><text class="fd-muted">{{w.petSubtitle(row.pet_id)}}</text></view></view>
+      <view v-if="incident" class="fd-card fd-incident-original"><view class="fd-between"><text class="fd-section-name">{{w.petName(row.pet_id)}}</text><text class="fd-flag" :class="incident.boarding_abnormal_handling_status==='handled'?'yes':'hint'">{{incident.boarding_abnormal_handling_status==='handled'?'已处理':'待处理'}}</text></view>
+        <text class="fd-muted">实际发生 {{localClock(incident.occurred_at)}}</text><text class="fd-incident-content">{{incident.boarding_event_content||'原记录未填写说明。'}}</text>
+        <view class="fd-between"><text>可见范围</text><text>{{incident.boarding_event_visibility==='customer_visible'?'顾客可见':'仅本店'}}</text></view><view class="fd-between" v-if="incident.boarding_abnormal_handling_result"><text>已记录的处理结果</text><text>{{incident.boarding_abnormal_handling_result}}</text></view></view>
+      <view v-if="incident" class="fd-reopen-notice fd-incident-warn"><view class="np-glyph np-i-alert" aria-hidden="true"/><text>消息已读不等于异常已处理。请按现场事实记录处理结果。</text></view>
+      <view class="fd-section-line" :class="{'fd-off':!!incident}"><text class="fd-section-name">{{care.id?'更正原照护':'发生了什么？'}}</text></view><view class="fd-card fd-care-editor" :class="{'fd-incident-editor':!!incident}">
+        <text v-if="incident" class="fd-field-label">更新本条异常的实际处理</text>
+        <template v-if="care.id && care.abnormal">
+          <label class="row np-row fd-handled-choice"><text>已实际处理</text><text v-if="incident" class="fd-handled-value">{{care.handled?'已勾选':'未勾选'}}</text><switch :checked="care.handled" :disabled="care.wasHandled" @change="care.handled=switchValue($event,care.handled)"/></label>
+          <text v-if="incident && care.handled" class="fd-field-label">实际处理结果</text><textarea aria-label="填写实际处理结果" class="np-field np-area" v-if="care.handled" v-model="care.outcome" maxlength="500" placeholder="填写实际处理结果"/>
+        </template>
+        <button v-if="incident" class="fd-text-action fd-incident-toggle" :disabled="busy" @click="w.toggleFollowupSource()">{{w.followupSourceOpen.value?'收起原照护内容':'核对或更正原照护内容'}}</button>
+        <view :class="{'fd-off':!!incident&&!w.followupSourceOpen.value}">
         <view class="fd-seg fd-care-seg" aria-label="选择实际发生的一种照护">
         <button class="np-action np-inline fd-seg-btn" v-for="kind in careTypes" :key="kind" size="mini" :class="care.type===kind?'active':'secondary'" :disabled="busy" @click="care.type=kind">{{careNames[kind]}}</button></view>
         <BoardingTime v-model="care.at" label="实际发生"/>
@@ -98,14 +109,11 @@
         <label v-if="care.type==='other' || care.wasAbnormal" class="row np-row">异常事项
           <switch :checked="care.abnormal" :disabled="care.wasAbnormal" @change="setAbnormal(switchValue($event,care.abnormal))"/>
         </label>
-        <template v-if="care.id && care.abnormal">
-          <label class="row np-row">已实际处理 <switch :checked="care.handled" :disabled="care.wasHandled" @change="care.handled=switchValue($event,care.handled)"/></label>
-          <textarea aria-label="填写实际处理结果" class="np-field np-area" v-if="care.handled" v-model="care.outcome" maxlength="500" placeholder="填写实际处理结果"/>
-        </template>
+
         <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="busy" @click="w.pickPhotos()">选照护图片（选填）</button>
         <button v-for="(id,i) in care.refs" :key="id" size="mini" class="secondary np-action np-secondary np-inline" :disabled="busy" @click="care.refs.splice(i,1)">移除原图 {{i+1}}</button>
         <button v-for="(p,i) in care.pictures" :key="p.key" size="mini" class="secondary np-action np-secondary np-inline" :disabled="busy" @click="care.pictures.splice(i,1)">移除新图 {{i+1}}</button>
-        <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="w.saveCare()">保存本宠这一次照护</button></view>
+        </view><view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" aria-label="保存本宠这一次照护" :disabled="busy" @click="w.saveCare()">{{incident?(care.handled?'记录结果并保存原异常':'保存原异常跟进'):'保存本宠这一次照护'}}</button></view>
       </view></template>
       <view :class="{'fd-off':care||checkout||rateOpen}">
       <button v-if="siblings.some(s=>s.boarding_status==='in_store')" aria-label="核对本次实际接走的宠物" class="secondary np-action np-secondary fd-card-button fd-stay-primary-action" :class="{'fd-solo':row.boarding_status!=='in_store'||row.boarding_checkout_confirmed_at}" :disabled="busy" @click="w.beginCheckout()">核对离店</button>
@@ -181,6 +189,11 @@ const originalConfirmations=computed(()=>{
 })
 const selectedCount=computed(()=>checkout.value?.items.filter(p=>p.selected).length ?? 0)
 const todayPublic=computed(()=>{const day=localClock().slice(0,10);return row.value?.care_timeline.filter(e=>e.boarding_event_visibility==='customer_visible'&&localClock(e.occurred_at).slice(0,10)===day).length ?? 0})
+const incident=computed(()=>{
+ const d=care.value,r=row.value
+ if(!d?.id||!d.wasAbnormal||!r)return null
+ return r.care_timeline.find(e=>e.boarding_id===r.boarding_id&&e.boarding_event_id===d.id&&e.row_version===d.version&&!!e.boarding_abnormal_handling_status)||null
+})
 const pendingCare=computed(()=>rows.value.flatMap(s=>s.care_timeline.filter(e=>e.boarding_abnormal_handling_status==='pending').map(e=>({id:e.boarding_event_id,stay:s.boarding_id,pet:w.petName(s.pet_id),label:careNames[e.boarding_event_type],at:e.occurred_at}))))
 const tabs=[{key:'in_store',name:'在住'},{key:'pending_settlement',name:'已离店待结'},{key:'history',name:'寄养历史'}] as const
 function checked(event:unknown,key:string,previous:boolean){

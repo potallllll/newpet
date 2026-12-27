@@ -14,11 +14,13 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  if(process.env.UI_BOARDING_PHASE==='resolve'){
   await click('已离店待结');await wait($visible(row)+'.length===1&&'+$visible(row)+'[0].textContent.includes("云团")');await pick(row)
   await wait('document.body.innerText.includes("异常待处理")');await click('更正此条')
+  await wait($visible(root+' .fd-incident-original')+'[0].innerText.includes("待处理")');A.ok(!await ev($visible(root+' .fd-incident-original')+'[0].innerText.includes("暂未联系")'))
   const flag=$visible(root+' .fd-care-editor label')+'.find(e=>e.textContent.includes("已实际处理")).querySelector("switch")'
   await elEvent(flag,true);const field=$visible(root+' textarea[aria-label="填写实际处理结果"]')+'[0]';await wait(field)
   const from=traffic.length;await click('保存本宠这一次照护');await wait('document.body.innerText.includes("请填写实际处理结果")')
   A.equal(traffic.slice(from).filter(x=>x[0]==='PUT').length,0)
   await ev(field+".value='已核对现场情况并完成处理';"+field+".dispatchEvent(new Event('input',{bubbles:true}))")
+  await wait('!document.body.innerText.includes("请填写实际处理结果")');A.equal(traffic.slice(from).filter(x=>x[0]==='PUT').length,0)
   await snapAt('ST53-handling',root+' textarea[aria-label="填写实际处理结果"]');await click('保存本宠这一次照护')
   await wait('document.body.innerText.includes("已核对现场情况并完成处理") && '+$visible(root+' .fd-stay-hero')+'[0]')
   A.equal(traffic.slice(from).filter(x=>x[0]==='PUT'&&x[1].includes('/care-events/')&&x[2]===200).length,1)
@@ -42,7 +44,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  A.ok((await page()).includes('云团 · 寄养'));A.match(await page(),/40\.00/);A.ok((await page()).includes('隔离测试跟进'))
  await screen('ST47')
  await ev("window.uni.showModal=async()=>({confirm:true,cancel:false})")
- await click('更正此条');await wait($visible(root+' .fd-care-editor')+'[0]');await screen('ST53')
+ await click('更正此条');await wait($visible(root+' .fd-incident-original')+'[0]');await wait($visible(root+' .fd-care-editor')+'[0]');A.ok(await ev($visible(root+' .fd-incident-original')+'[0].innerText.includes("隔离测试跟进")'));await screen('ST53');await click('核对或更正原照护内容');await wait($visible(root+' .fd-care-editor picker[range]')+'[0]')
  await snapAt('ST53-visibility',root+' .fd-care-editor picker[range]')
  await click('返回寄养上一级');await wait($visible(root+' .fd-stay-hero')+'[0]');await click('更正日价');await wait($visible(root+' input[aria-label="更正本次日价（元）"]')+'[0]');await screen('ST49')
  A.ok((await page()).includes('本次整段日价'));A.ok(!(await page()).includes('本宠照护时间轴'))

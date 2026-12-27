@@ -8001,6 +8001,42 @@
         ]
       ],
       "reason": "核对页可编辑的原备注，同一请求字段与500字上限。"
+    },
+    {
+      "id": "a5e0993790f6f29b8551ad02501bbc2fc2de3a63e36bc87935508cb05b321bcd",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.toggleFollowupSource()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "care"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "incident"
+          ]
+        ]
+      ],
+      "reason": "只展开当前原寄养照护事件已有字段以供核对或更正；不写入、不改变异常状态。"
     }
   ]
 }
