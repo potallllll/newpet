@@ -389,3 +389,9 @@
 .fd-performance .fd-perf-record.np-action{display:block}
 .fd-staff.fd-attribution-focused .fd-service-underlay,.fd-staff.fd-attribution-focused .fd-service-pages,.fd-staff.fd-attribution-focused .fd-service-bill-underlay,.fd-staff.fd-attribution-focused .fd-return-report,.fd-staff.fd-attribution-focused #staff-settlement{display:none!important}
 .fd-staff.fd-attribution-focused .fd-attrib-parent.fd-service-bill-underlay{display:block!important}
+.fd-coupon-templates .fd-card{margin:12px 0;padding:16px}
+.fd-coupon-templates .coupon-line .fd-between{padding:7px 0;gap:8px}
+.fd-coupon-templates .coupon-line .fd-between>text:last-child{text-align:right;font-weight:650}
+.fd-coupon-templates .fd-field-label{display:block;font-weight:650;margin:12px 0 4px}
+.fd-coupon-templates .fd-template-form label{display:inline-flex;align-items:center;min-height:44px;padding-right:12px}
+.fd-coupon-templates .fd-template-form checkbox{min-width:44px;min-height:44px;display:inline-flex;align-items:center}

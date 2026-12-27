@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'coupon_ui':('ST99 ST100','03c §8、04 §3.0.15 与 M3.2-B','老板、普通员工、已领券顾客','模板实际保存、丢失/错额回执、本人已领实例快照与禁用后的权限','PASS template mismatch after real commit'),
  'report_ui':('ST85 ST86 ST87 ST98','04 §3.0.10、§3.0.4.2；M3.2-E1 原单归属','有效普通员工、另一员工、老板','明确转出本人一单，收款、分账、库存不变；两人及本店独立合计','PASS own original/paid/due/waived separately'),
  'switch_ui':('CU35','02、现行单 AppID 会话契约；授权员工/老板显式切换','门店老板、普通员工、普通顾客','真正的慢回执、一次切换与旧令牌拒绝、跨用户冷启动；业务行数不变','PASS real slow receipt'),
  'stock_ui':('ST66 ST67 ST69 ST70 ST71 ST72 ST73 ST74','04、M3.1-A/B；商品与库存的原单/流水约束','普通员工、顾客','原单预占、实收、实退与可再售、匿名柜台、独立 SQL 可用库存','PASS actual staff category + single SKU'),

@@ -471,7 +471,7 @@
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="openOwnerInvitation"><view class="np-glyph np-i-gift" aria-hidden="true"/>创建邀请码</button>
         <view v-if="!panel" class="fd-owner-closed"><view class="np-glyph np-i-list"/><view class="fd-grow"><text class="fd-menu-name">操作日志</text><text class="fd-muted">当前未开放店内查询</text></view></view>
         <view v-if="panel==='benefit-invite'" class="fd-card"><text class="fd-section-name">顾客权益邀请码</text><text class="fd-muted">仅本店老板可办理。顾客权益码限一次兑换、72 小时内有效；当前正式通道未开放，不生成、复制或分享。</text><text class="fd-code-closed">正式通道未开放</text><text class="fd-notice fd-neutral">这是顾客权益，不是员工入职邀请。邀请员工请从“员工管理”单独办理。</text></view>
-        <OwnerCouponTemplates v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
+        <OwnerCouponTemplates ref="ownerCoupons" v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
         <view v-if="panel==='team'" id="owner-team-invite">
           <view v-if="ownerTeamMode==='list'" class="fd-section-line"><text class="fd-section-name">员工列表</text><text class="fd-muted">{{team.length}} 人</text></view>
           <view class="fd-card fd-list" :class="{'fd-off':ownerTeamMode==='invite'}">
@@ -654,9 +654,10 @@ const isCurrentOwner=()=>phase.value==='ready'&&staffTab.value==='me'&&staffPane
 async function openOwnerStore(){if(!isCurrentOwner())return;panel.value=panel.value==='store'?'':'store';if(panel.value==='store'&&!deskStore.value)await refreshDesk()}
 // Customer benefit invite codes and staff recruitment are different resources. This gate never creates either.
 function openOwnerInvitation(){if(isCurrentOwner())panel.value='benefit-invite'}
+const ownerCoupons=ref<InstanceType<typeof OwnerCouponTemplates>|null>(null)
 const ownerTeamMode=ref<'list'|'detail'|'invite'>('list'),ownerStaffId=ref(''),ownerShowContact=ref(false)
 const hoursFace=ref<'config'|'calendar'|'edit'>('config'),ownerDay=ref(displayTime(new Date().toISOString()).slice(0,10)),ownerItemCreating=ref(false)
-const ownerSectionTitle=computed(()=>({store:'门店资料',performance:'经营统计',hours:hoursFace.value==='calendar'?'营业日历':hoursFace.value==='edit'?'调整营业与临休':'营业与预约设置',items:selectedItem.value?'服务项目详情':ownerItemCreating.value?'新增服务项目':'服务项目管理',team:ownerTeamMode.value==='invite'?'邀请员工':ownerTeamMode.value==='detail'?'员工详情':'员工管理',coupons:'优惠券管理','benefit-invite':'创建顾客权益邀请码'}[panel.value]||'老板管理'))
+const ownerSectionTitle=computed(()=>({store:'门店资料',performance:'经营统计',hours:hoursFace.value==='calendar'?'营业日历':hoursFace.value==='edit'?'调整营业与临休':'营业与预约设置',items:selectedItem.value?'服务项目详情':ownerItemCreating.value?'新增服务项目':'服务项目管理',team:ownerTeamMode.value==='invite'?'邀请员工':ownerTeamMode.value==='detail'?'员工详情':'员工管理',coupons:ownerCoupons.value?.title||'优惠券管理','benefit-invite':'创建顾客权益邀请码'}[panel.value]||'老板管理'))
 function openRangesFor(localDay:string){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(localDay))return ''
  const date=new Date(localDay+'T12:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==localDay)return ''
@@ -673,6 +674,7 @@ function ownerItemScope(row:S['ServiceItem']){return !row.service_item_enabled?'
 function beginOwnerNewItem(){if(!isCurrentOwner()||manageBusy.value||panel.value!=='items')return;manage.edit(null);ownerItemCreating.value=true}
 function backOwnerSection(){
  if(!isCurrentOwner()||manageBusy.value)return
+ if(panel.value==='coupons'&&ownerCoupons.value?.stepBack())return
  if(panel.value==='performance'){storeReport.value?.closeReport();panel.value='';return}
  if(panel.value==='team'&&ownerTeamMode.value!=='list'){ownerTeamMode.value='list';ownerStaffId.value='';ownerShowContact.value=false;return}
  if(panel.value==='hours'&&hoursFace.value!=='config'){hoursFace.value='config';return}

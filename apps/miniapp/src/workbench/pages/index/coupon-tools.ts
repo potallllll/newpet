@@ -1,5 +1,6 @@
+import {sameTemplateTerms} from './coupon-template-terms'
 import {ref,shallowRef,unref,onBeforeUnmount} from 'vue'
-import {isId} from '../../../../../shared/product-sales'
+import {isId,oneVersionAfter} from '../../../../../shared/product-sales'
 import {actionKey,rejectedWrite} from '../../../../../shared/k2'
 import type {miniapp} from '../../../../../shared/k2'
 import type {components} from '../../../../../../contracts/generated/openapi'
@@ -51,8 +52,9 @@ function confirmed(a:Saved,value:unknown){
   if(a.path.startsWith('/owner/coupon-templates')){
     const t=value as S['CouponTemplate'],b=a.body as S['CouponTemplateEdit']
     return isId(t?.coupon_template_id)&&isId(t.row_version)&&t.coupon_name===b.coupon_name&&
-      t.coupon_enabled===(b.coupon_enabled??true)&&t.terms?.coupon_type===b.terms.coupon_type&&
-      (a.method==='POST'||a.path==='/owner/coupon-templates/'+t.coupon_template_id)
+      t.coupon_enabled===(b.coupon_enabled??true)&&(t.coupon_note??null)===(b.coupon_note??null)&&sameTemplateTerms(b.terms,t.terms)&&
+      (a.method==='POST'?t.row_version==='1':a.path==='/owner/coupon-templates/'+t.coupon_template_id&&
+        (t.row_version===b.row_version||oneVersionAfter(b.row_version,t.row_version)))
   }
   const ids=(value as S['CouponMutation'])?.coupon_instance_ids
   if(!Array.isArray(ids)||!ids.length||!ids.every(isId)||new Set(ids).size!==ids.length)return false

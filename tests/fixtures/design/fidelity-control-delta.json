@@ -5139,6 +5139,30 @@
           ]
         ]
       ]
+    },
+    {
+      "id": "daceb692d5441f93262f917df66abc9434e00a2743e546995eee9c87317cbf5c",
+      "file": "apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue",
+      "tag": "button",
+      "name": "查看模板状态",
+      "behavior": [
+        [
+          "on:click",
+          "viewTemplate(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "bind:key",
+            "row.coupon_template_id"
+          ],
+          [
+            "for:",
+            "row in rows"
+          ]
+        ]
+      ]
     }
   ]
 }
