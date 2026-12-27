@@ -115,6 +115,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='identity-inbox-paths'){await require('./verify_faithful_identity_inbox_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='stock-paths'){await require('./verify_faithful_stock_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='commerce-paths'){await require('./verify_faithful_commerce_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='admit-real'){await require('./verify_faithful_admission_ui.cjs')({ev,wait,click,present,snap,traffic});return}
