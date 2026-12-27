@@ -567,3 +567,21 @@
 .fd-incident-editor .np-area{box-sizing:border-box;width:100%;min-height:96px}
 .fd-incident-editor .fd-handled-choice{display:flex;align-items:center;gap:8px;min-height:48px}
 .fd-incident-editor .fd-handled-value{margin-left:auto;color:#6e5545;font-size:14px}
+
+/* Appointment originals CU17/18, ST02/28/29: optional and destructive decisions have distinct places. */
+.fd-visit-clocks{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end;gap:8px}
+.fd-visit-clocks .np-picker{display:block;width:100%;min-height:48px;margin:0;padding:12px 10px;font-variant-numeric:tabular-nums}
+.fd-cancel-summary>.fd-detail-title,.fd-cancel-summary>.fd-muted{display:block}
+.fd-booking-detail .fd-cancel-summary>.fd-detail-title{font-size:21px;font-weight:700;margin:2px 0 11px}
+.fd-cancel-summary .fd-cancel-warning{display:flex;gap:8px;align-items:flex-start;padding:12px;margin:12px 0 0;background:#f9e5d3;border-radius:12px;color:#8a3518;font-size:14px}
+.fd-cancel-summary .np-area{min-height:94px}
+.fd-visit-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;box-sizing:border-box}
+.fd-visit-choice button.np-action{width:100%;margin:0;min-height:48px}
+.fd-visit-choice .fd-cancel-commit,.fd-staff-visit.fd-cancel-choice .fd-cancel-commit{background:#963825;color:white;border:1px solid #963825}
+.fd-staff-visit.fd-pending-choice:after,.fd-staff-visit.fd-cancel-choice:after{content:"";position:fixed;bottom:0;left:0;right:0;height:calc(66px + env(safe-area-inset-bottom));background:white;border-top:1px solid #ded4c8;z-index:5}
+.fd-staff-visit.fd-pending-choice .fd-pending-reject,.fd-staff-visit.fd-pending-choice .fd-pending-accept,.fd-staff-visit.fd-cancel-choice .fd-cancel-back,.fd-staff-visit.fd-cancel-choice .fd-cancel-commit{position:fixed;bottom:calc(9px + env(safe-area-inset-bottom));box-sizing:border-box;min-height:48px;width:calc(50% - 20px)!important;z-index:6;margin:0;box-shadow:none}
+.fd-staff-visit.fd-pending-choice .fd-pending-reject,.fd-staff-visit.fd-cancel-choice .fd-cancel-back{left:16px;right:auto}
+.fd-staff-visit.fd-pending-choice .fd-pending-accept,.fd-staff-visit.fd-cancel-choice .fd-cancel-commit{left:auto;right:16px}
+.fd-visit-actions .fd-reschedule-form{margin-bottom:12px}
+.fd-visit-rule{display:flex;align-items:flex-start;gap:8px;padding:12px;background:#f0eae1;color:#493a2e;border-radius:12px;font-size:14px;line-height:1.5;margin-bottom:calc(82px + env(safe-area-inset-bottom))}
+.fd-visit-rule .np-glyph{flex:none;width:16px;height:16px;margin-top:2px}

@@ -187,9 +187,10 @@
         </button>
         <button class="secondary np-action np-secondary" v-if="apptCursor" @click="loadOwnAppointments(true)">更多预约</button>
       </view>
-      <view v-if="bookingPane==='detail'" class="fd-navtitle"><button class="fd-back" :aria-label="showReschedule?'返回预约详情':'返回我的预约'" @click="leaveOwnVisit"><view class="np-glyph np-i-back"/></button><text>{{showReschedule?'改期建议':'预约详情'}}</text></view>
+      <view v-if="bookingPane==='detail'" class="fd-navtitle"><button class="fd-back" :aria-label="showReschedule||cancelReview?'返回预约详情':'返回我的预约'" @click="leaveOwnVisit"><view class="np-glyph np-i-back"/></button><text>{{cancelReview?'终止预约':showReschedule?'改期建议':'预约详情'}}</text></view>
       <view id="own-appointment" v-if="appointment" class="fd-booking-detail" :class="{'fd-off':bookingPane!=='detail'}">
-        <view class="fd-card" :class="{'fd-off':showReschedule}"><view class="fd-between"><text class="fd-menu-name">{{appointment.items.map(i=>petLabel(i.pet_id)).join('、')}}</text><text class="fd-flag wait">{{statusLabel(appointment.appointment_status)}}</text></view>
+        <view v-if="cancelReview" class="fd-card fd-cancel-summary"><text class="fd-detail-title">{{displayTime(appointment.confirmed_start_at || appointment.requested_start_at)}}</text><text class="fd-muted">{{appointment.items.map(i=>petLabel(i.pet_id)).join('、')}} · {{types[appointment.appointment_type]}}</text><view class="fd-cancel-warning"><text aria-hidden="true">ⓘ</text><text>此操作会结束整笔预约及改期提议。</text></view></view>
+        <view class="fd-card" :class="{'fd-off':showReschedule||cancelReview}"><view class="fd-between"><text class="fd-menu-name">{{appointment.items.map(i=>petLabel(i.pet_id)).join('、')}}</text><text class="fd-flag wait">{{statusLabel(appointment.appointment_status)}}</text></view>
         <text class="fd-muted">{{appointment.confirmed_start_at?'当前确认到店时间':'期望到店时间'}}</text><text class="fd-detail-title">{{displayTime(appointment.confirmed_start_at || appointment.requested_start_at)}}</text>
         <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{shop?.store_name}}</text></view><view class="fd-between"><text>项目</text><text>{{types[appointment.appointment_type]}}</text></view><view class="fd-between"><text>预约号</text><text>{{appointment.appointment_id}}</text></view></view>
         <view v-if="appointment.appointment_cancel_reason==='no_show'">未到店</view>
@@ -209,15 +210,14 @@
           <button v-else class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回申请</button>
         </view>
         </view><view v-if="apptEditable" class="fd-visit-actions">
-          <button v-if="!appointment.active_proposal" class="secondary np-action np-secondary fd-card-button" :class="{'fd-off':showReschedule}" @click="beginReschedule">{{showReschedule?'收起改期':'修改预约'}}</button>
-          <button class="secondary np-action np-secondary np-alert-action fd-card-button" :class="{'fd-off':showReschedule}" :disabled="changeBusy" @click="cancelAppointment">取消预约</button>
+          <button v-if="!appointment.active_proposal" class="secondary np-action np-secondary fd-card-button" :class="{'fd-off':showReschedule||cancelReview}" @click="beginReschedule">{{showReschedule?'收起改期':'修改预约'}}</button>
+          <button class="secondary np-action np-secondary np-alert-action fd-card-button" :class="{'fd-off':showReschedule||cancelReview}" :disabled="changeBusy" @click="beginCancelReview">取消预约</button>
+          <view class="fd-visit-bar fd-visit-choice" :class="{'fd-off':!cancelReview}"><button class="np-action np-secondary fd-card-button" :disabled="changeBusy" @click="leaveOwnVisit">再想想</button><button class="np-action fd-cancel-commit" :disabled="changeBusy" @click="cancelAppointment">确认取消</button></view>
           <template v-if="showReschedule"><view class="fd-card fd-reschedule-form">
-            <text class="fd-section-name">当前时间 · {{displayTime(appointment.confirmed_start_at || appointment.requested_start_at)}}</text><text class="fd-field-label">建议到店日期与时间</text>
-            <picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
-            <picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
+            <text class="fd-section-name">当前时间 · {{displayTime(appointment.confirmed_start_at || appointment.requested_start_at)}}</text>
+            <view class="fd-visit-clocks"><view><text class="fd-field-label">新到店日期</text><picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value" aria-label="新到店日期">{{changeDay || '请选择'}}</picker></view><view><text class="fd-field-label">新到店时间</text><picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value" aria-label="新到店时间">{{changeTime || '请选择'}}</picker></view></view>
             <template v-if="appointment.appointment_type==='boarding'">
-              <picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
-              <picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
+            <view class="fd-visit-clocks"><view><text class="fd-field-label">新离店日期</text><picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value" aria-label="新离店日期">{{changeEndDay || '请选择'}}</picker></view><view><text class="fd-field-label">新离店时间</text><picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value" aria-label="新离店时间">{{changeEndTime || '请选择'}}</picker></view></view>
             </template>
             <checkbox-group @change="replacePets=$event.detail.value.includes('yes')">
               <label class="fd-change-pets" :class="{'fd-pet-checked':replacePets}"><checkbox class="fd-source-check" value="yes" :checked="replacePets"/><text class="fd-check-sign" aria-hidden="true">{{replacePets?'✓':''}}</text><text>同时调整宠物或项目</text></label>
@@ -231,13 +231,13 @@
                 {{pet.pet_name}} · {{revisionLabel(pet.pet_id)}}
               </picker>
             </template>
-            <text v-if="bookingHoursHint" class="fd-muted fd-form-foot">{{bookingHoursHint}}</text><text class="fd-muted fd-form-foot">{{appointment.confirmed_start_at?'双方确认后才切换已确认时间；请在原预约和建议时间较早者的 6 小时前办理。':'未确认申请修改后仍待门店确认，不表示已经占用时段。'}}</text>
+            <text v-if="bookingHoursHint" class="fd-muted fd-form-foot">{{bookingHoursHint}}</text>
             <view class="fd-visit-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">提交修改</button></view>
-          </view></template>
+          </view><view class="fd-visit-rule"><view class="np-glyph np-i-alert" aria-hidden="true"/><text class="fd-rule-text">{{appointment.confirmed_start_at?'双方确认后才切换已确认时间；请在原预约和建议时间较早者的 6 小时前办理。':'未确认申请修改后仍待门店确认，不表示已经占用时段。'}}</text></view></template>
         </view>
         <text aria-live="polite" v-if="changeError" class="notice np-feedback">{{changeError}}</text>
-        <button class="secondary np-action np-secondary" v-for="(id,index) in linkedServices" :key="id" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
-        <button class="secondary np-action np-secondary" :class="{'fd-off':showReschedule}" @click="readBack()">查看最新状态</button>
+        <button class="secondary np-action np-secondary" v-for="(id,index) in linkedServices" :key="id" :class="{'fd-off':cancelReview}" @click="readService(appointment.store_id,id)">查看服务{{ linkedServices.length>1?' '+(index+1):'' }}</button>
+        <button class="secondary np-action np-secondary" :class="{'fd-off':showReschedule||cancelReview}" @click="readBack()">查看最新状态</button>
       </view>
       </view>
       <view v-show="activeTab==='home' && !productPanel">
@@ -448,6 +448,8 @@ const bookingHoursHint=computed(()=>{
  if(!ranges.length)return '门店未登记该日营业时段。'
  return '该日登记时段 '+ranges.join('、')+'；临时休业以门店实际设置为准。'
 })
+const cancelReview=ref(false)
+let cancelReviewCurrent:(()=>boolean)|undefined
 const showReschedule=ref(false),replacePets=ref(false),changePets=ref<string[]>([]),changeItems=ref<Record<string,string>>({})
 const ownAppointments=ref<S['AppointmentSummary'][] >([]),apptCursor=ref<string|null>(null)
 const editing=ref<S['OwnerPet']|null>(null)
@@ -681,7 +683,7 @@ const backToBoardingList=ref(false)
 function closeHomePane(){if(homePane.value==='boarding'&&snackFocused.value){if(snacks.busy.value)return;if(!snacks.pending.value){snacks.leaveChoice();return}}++navigationEpoch;if(restorePetHistory())return;if(homePane.value==='boarding-list'&&backToBoardingList.value){selectTab('me');minePane.value='overview';backToBoardingList.value=false;return}if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
 function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
-function leaveOwnVisit(){if(changeBusy.value)return;if(showReschedule.value){showReschedule.value=false;changeError.value='';return}openMyAppointments()}
+function leaveOwnVisit(){if(changeBusy.value)return;if(cancelReview.value){clearCancelReview();return}if(showReschedule.value){showReschedule.value=false;changeError.value='';return}openMyAppointments()}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
 const couponReturn=ref<'overview'|'wallet'>('overview')
 function returnMine(){if(minePane.value==='petHistory'){++navigationEpoch;clearPetPath();minePane.value='pets';return}if(minePane.value==='bill'&&ownBill.value?.order.order_id===petDetailReturn.value?.order&&restorePetHistory())return;if(minePane.value==='history'){minePane.value='orders';return}if(minePane.value==='bill'&&fromHistory){minePane.value='history';return}if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
@@ -836,11 +838,24 @@ async function appointmentAction(action:string){
     if(sameOwner())await loadOwnAppointments()
   },items)
 }
+function clearCancelReview(){cancelReviewCurrent=undefined;cancelReview.value=false}
+function beginCancelReview(){
+  const row=appointment.value,user=context.value?.platform_user_id,view=readBackSeq,version=row?.appointment_version
+  if(!row||!user||!apptEditable.value||changeBusy.value||showReschedule.value||phase.value!=='ready'||currentStore()!==row.store_id||activeTab.value!=='book'||bookingPane.value!=='detail')return
+  cancelReviewCurrent=()=>row===appointment.value && view===readBackSeq && version===row.appointment_version && phase.value==='ready' &&
+    context.value?.platform_user_id===user && currentStore()===row.store_id && activeTab.value==='book' && bookingPane.value==='detail' && apptEditable.value
+  cancelReview.value=true
+}
+watch([currentStore,phase,()=>context.value?.platform_user_id,appointment,activeTab,bookingPane],clearCancelReview,{flush:'sync'})
+let pendingCancelModal:(()=>boolean)|undefined
 async function cancelAppointment(){
-  const row=appointment.value,view=readBackSeq
-  if(!row || changeBusy.value)return
-  if((await uni.showModal({title:'取消这笔预约？',content:displayTime(row.confirmed_start_at||row.requested_start_at)+' · '+row.items.map(i=>petLabel(i.pet_id)).join('、')+'。取消后原预约与正在协商的改期建议都会终止。',confirmText:'确认取消',cancelText:'再想想'})).confirm && row===appointment.value && view===readBackSeq
-      && phase.value==='ready' && currentStore()===row.store_id)await appointmentAction('cancel')
+  const row=appointment.value,review=cancelReviewCurrent
+  if(!row || !review || !cancelReview.value || !review() || changeBusy.value || pendingCancelModal===review)return
+  pendingCancelModal=review
+  try{
+    const decision=await uni.showModal({title:'取消这笔预约？',content:displayTime(row.confirmed_start_at||row.requested_start_at)+' · '+row.items.map(i=>petLabel(i.pet_id)).join('、')+'。取消后原预约与正在协商的改期建议都会终止。',confirmText:'确认取消',cancelText:'再想想'})
+    if(decision.confirm && review===cancelReviewCurrent && review() && !changeBusy.value)await appointmentAction('cancel')
+  }finally{if(pendingCancelModal===review)pendingCancelModal=undefined}
 }
 async function loadOwnAppointments(more=false){
   const store=currentStore(),user=context.value?.platform_user_id,cursor=more?apptCursor.value:null

@@ -21,7 +21,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   const delay=at-Date.now();if(delay>0)await nap(delay+450);await wait(present('标记未到店'));await images('ST30-eligible')
   A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
  }else if(phase==='no-show'||phase==='cancel'){
-  const no=phase==='no-show',open=no?'标记未到店':'取消预约',submit=no?'确认标记未到店':'确认取消预约';await click(open);await click('返回预约上一级');A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
+  const no=phase==='no-show',open=no?'标记未到店':'取消预约',submit=no?'确认标记未到店':'确认取消预约';await click(open);await click(no?'返回预约上一级':'再想想');A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
   await click(open);const field=visible('textarea[aria-label="本次核实说明（选填）"]')+'[0]';await wait(field);await ev(field+".value='本次隔离联调已逐项核实';"+field+".dispatchEvent(new Event('input',{bubbles:true}))");await images(no?'ST30':'ST29')
   // Reproduce the platform's asynchronous confirm/cancel contract with actual human-clickable test controls.
   await ev(`window.uni.showModal=opt=>new Promise(resolve=>{const d=document.createElement('dialog');d.textContent=opt.title;for(const [caption,confirm] of [['继续核对',false],['确认登记',true]]){const b=document.createElement('button');b.textContent=caption;b.onclick=()=>{d.close();d.remove();resolve({confirm})};d.append(b)}document.body.append(d);d.showModal()})`)

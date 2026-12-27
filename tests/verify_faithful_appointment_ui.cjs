@@ -37,9 +37,13 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  if(step==='customer-cancel'){
   // Host adapter uses an actual browser dialog with explicit buttons. Do not auto-accept.
   await ev(`window.uni.showModal=opt=>new Promise(resolve=>{const d=document.createElement('dialog');d.style.cssText='max-width:80%;border:1px solid #dacbb9;border-radius:14px;padding:20px;color:#34291f';d.setAttribute('aria-label','测试适配的微信确认框');const title=document.createElement('h3');title.textContent=opt.title;const body=document.createElement('p');body.textContent=opt.content;d.append(title,body);for(const [label,confirm] of [[opt.cancelText||'取消',false],[opt.confirmText||'确定',true]]){const b=document.createElement('button');b.textContent=label;b.style.cssText='min-width:88px;min-height:44px;margin:4px';b.onclick=()=>{d.close();d.remove();resolve({confirm,cancel:!confirm})};d.appendChild(b)}document.body.appendChild(d);d.showModal()})`)
-  await click('取消预约');await wait(present('再想想'));await screenshot('CU18-dialog-adapter')
-  await click('再想想');A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
-  await click('取消预约');await click('确认取消');await wait('document.querySelector("#own-appointment")?.innerText.includes("已取消")')
+  // First look / back never opens the host dialog and never submits. The secondary native dialog is retained.
+  const domDialog='document.querySelector("dialog[open]")'
+  const nativeClick=async(label)=>{const q='[...document.querySelectorAll("dialog[open] button")].find(b=>b.textContent==='+JSON.stringify(label)+')';await selectEl(q)}
+  await click('取消预约');await wait(present('再想想'));A.ok(!await ev(domDialog));await screenshot('CU18');await click('再想想');A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
+  await click('取消预约');await click('确认取消');await wait(domDialog);await screenshot('CU18-dialog-adapter');await nativeClick('再想想');A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST').length,0)
+  await click('确认取消');await wait(domDialog);await nativeClick('确认取消');await wait('document.querySelector("#own-appointment")?.innerText.includes("已取消")')
+
  }
  A.equal(traffic.slice(boundary).filter(x=>x[0]==='POST'&&x[1].includes('/appointments/'+id+'/')&&x[2]>=200&&x[2]<300).length,1,step+' should cause one intended write')
  if(output)fs.writeFileSync(path.join(output,'appointment-'+step+'.json'),JSON.stringify({scope:'source Vue + real local API; not WeChat. Staff phone redacted only in evidence; modal is host adapter.',shots,traffic},null,2))

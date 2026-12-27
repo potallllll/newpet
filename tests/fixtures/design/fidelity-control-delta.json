@@ -8037,6 +8037,144 @@
         ]
       ],
       "reason": "只展开当前原寄养照护事件已有字段以供核对或更正；不写入、不改变异常状态。"
+    },
+    {
+      "id": "6b6ec2fb58dc3bf1985e3d3b6a3c979bfca0c8e082bdc6c77b4681333d26b35f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginCancelReview"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "apptEditable"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "88901331d6a0e41276282d6f3139883d365bf7d6d5b63c6db24d0753861e5f76",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "leaveOwnVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "apptEditable"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "99a8c546246c74aca2ab5dbbf813ec1c550753fdb3b0f534343c12e37dec3b5b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy || busy || serviceBusy"
+        ],
+        [
+          "on:click",
+          "leaveStaffVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview==='cancel'"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
     }
   ]
 }

@@ -135,16 +135,18 @@
         </view>
         <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view id="staff-appointment" v-if="detail" class="fd-staff-visit fd-service-underlay" :class="{'fd-off':boardPanel}">
+      <view id="staff-appointment" v-if="detail" class="fd-staff-visit fd-service-underlay" :class="{'fd-off':boardPanel,'fd-pending-choice':detail.appointment_status==='pending'&&!showReschedule&&!visitReview,'fd-cancel-choice':visitReview==='cancel'}">
         <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{visitReview==='arrive'?'核实到店':visitReview==='no-show'?'标记未到店':visitReview==='cancel'?'终止预约':showReschedule?'改期建议':'预约详情'}}</text></view>
-        <view v-if="visitReview" class="fd-card fd-arrive-facts">
+        <view v-if="visitReview" class="fd-card fd-arrive-facts" :class="{'fd-cancel-summary':visitReview==='cancel'}">
           <text class="fd-detail-title">{{visitReview==='cancel'?displayTime(detail.confirmed_start_at || detail.requested_start_at):detail.items.map(p=>p.pet_name).join('、')}}</text>
-          <view class="fd-between"><text>原预约</text><text>{{detail.appointment_id}}</text></view><view class="fd-between"><text>预约时间</text><text>{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text></view>
-          <view class="fd-between" v-for="pet in detail.items" :key="pet.pet_id"><text>{{pet.pet_name}}</text><text>{{pet.service_item_id?serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id:'寄养'}}</text></view>
+          <text v-if="visitReview==='cancel'" class="fd-muted">{{detail.items.map(p=>p.pet_name).join('、')}} · {{detail.appointment_type==='boarding'?'寄养':detail.appointment_type==='groom'?'美容':'洗护'}}</text>
+          <view class="fd-between" :class="{'fd-off':visitReview==='cancel'}"><text>原预约</text><text>{{detail.appointment_id}}</text></view><view class="fd-between" :class="{'fd-off':visitReview==='cancel'}"><text>预约时间</text><text>{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text></view>
+          <view class="fd-between" :class="{'fd-off':visitReview==='cancel'}" v-for="pet in detail.items" :key="pet.pet_id"><text>{{pet.pet_name}}</text><text>{{pet.service_item_id?serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id:'寄养'}}</text></view>
           <button v-if="visitReview==='arrive'" class="fd-attest" role="checkbox" :aria-checked="arrivalAttested" @click="arrivalAttested=!arrivalAttested"><text class="fd-box">{{arrivalAttested?'✓':''}}</text>已逐宠核对，确实到店</button>
           <view v-else><text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="本次核实说明（选填）" v-model="changeNote" maxlength="255" placeholder="可记录本次核实情况"/></view>
+          <view v-if="visitReview==='cancel'" class="fd-cancel-warning"><text aria-hidden="true">ⓘ</text><text>此操作会结束整笔预约及改期提议。</text></view>
         </view>
-        <view v-if="visitReview" class="fd-notice">{{visitReview==='arrive'?'建单后先检查，再由店员手动开始服务。':visitReview==='cancel'?'此操作会结束整笔预约及尚待回应的改期提议。':'到点不代表失约。请核实本次确未到店，再手动登记；不会生成服务单。'}}</view>
+        <view v-if="visitReview" :class="visitReview==='cancel'?'fd-off':'fd-notice'">{{visitReview==='arrive'?'建单后先检查，再由店员手动开始服务。':visitReview==='cancel'?'此操作会结束整笔预约及尚待回应的改期提议。':'到点不代表失约。请核实本次确未到店，再手动登记；不会生成服务单。'}}</view>
         <view class="fd-card" :class="{'fd-off':showReschedule||!!visitReview}"><view class="fd-between"><text class="fd-menu-name">{{detail.items.map(p=>p.pet_name).join('、')}} · {{detail.customer_name}}</text><text class="fd-flag" :class="detail.appointment_status==='confirmed'?'go':'wait'">{{statusLabel(detail.appointment_status)}}</text></view>
         <text class="fd-muted">{{detail.confirmed_start_at?'当前确认时间':'期望到店时间'}}</text><text class="fd-detail-title">{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text>
         <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{deskStore || '本店'}}</text></view><view class="fd-between"><text>预约号</text><text class="fd-visit-id">{{detail.appointment_id}}</text></view></view>
@@ -173,27 +175,26 @@
         </view>
         </view><view v-if="appointmentEditable" class="fd-visit-actions">
           <button class="fd-message-link fd-add-visit-note" :class="{'fd-off':showReschedule||!!visitReview}" @click="staffNoteOpen=!staffNoteOpen">{{staffNoteOpen?'收起说明':'添加说明（选填）'}}</button><view :class="{'fd-off':!staffNoteOpen||showReschedule||!!visitReview}"><text class="fd-field-label">说明（选填）</text><input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="门店处理说明" maxlength="255"/></view>
-          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="appointmentAction('reject')">拒绝预约</button>
-          <button v-else class="secondary np-action np-secondary np-alert-action fd-review-submit" :disabled="changeBusy" :class="{'fd-off':visitReview!=='cancel'}" @click="confirmAppointmentAction('cancel','取消这笔预约？')">确认取消预约</button>
+          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary fd-pending-reject" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-else class="secondary np-action np-secondary np-alert-action fd-review-submit fd-cancel-commit" :disabled="changeBusy" :class="{'fd-off':visitReview!=='cancel'}" @click="confirmAppointmentAction('cancel','取消这笔预约？')">确认取消预约</button>
+          <button v-if="visitReview==='cancel'" class="np-action np-secondary fd-cancel-back" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit">再想想</button>
           <button v-if="canMarkNoShow" class="secondary np-action np-secondary np-alert-action fd-review-submit" :disabled="changeBusy" :class="{'fd-off':visitReview!=='no-show'}" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">确认标记未到店</button>
           <button v-if="detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('cancel')">取消预约</button>
           <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('no-show')">标记未到店</button>
           <text v-if="detail.confirmed_start_at && !serviceIds.length && !showReschedule && !visitReview" class="fd-muted fd-no-show-hint">{{canMarkNoShow?'已到预约时间；请先人工核实，系统不会自动标记未到店。':'尚未到预约时间，不能标记未到店。'}}</text>
           <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
-          <template v-if="showReschedule"><view class="fd-card fd-reschedule-form"><text class="fd-section-name">当前时间 · {{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text><text class="fd-field-label">建议到店日期与时间</text>
-            <picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
-            <picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
+          <template v-if="showReschedule"><view class="fd-card fd-reschedule-form"><text class="fd-section-name">当前时间 · {{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text>
+            <view class="fd-visit-clocks"><view><text class="fd-field-label">新到店日期</text><picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value" aria-label="新到店日期">{{changeDay || '请选择'}}</picker></view><view><text class="fd-field-label">新到店时间</text><picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value" aria-label="新到店时间">{{changeTime || '请选择'}}</picker></view></view>
             <template v-if="detail.appointment_type==='boarding'">
-              <picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
-              <picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
+            <view class="fd-visit-clocks"><view><text class="fd-field-label">新离店日期</text><picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value" aria-label="新离店日期">{{changeEndDay || '请选择'}}</picker></view><view><text class="fd-field-label">新离店时间</text><picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value" aria-label="新离店时间">{{changeEndTime || '请选择'}}</picker></view></view>
             </template>
-            <text class="fd-muted fd-form-foot">{{staffHoursHint}}</text><text class="fd-muted fd-form-foot">顾客申请修改须在原预约与建议时间较早者的 6 小时前；门店建议由顾客回应。</text><text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="改期原因（选填）" v-model="changeNote" placeholder="留空也可提交" maxlength="255"/>
-            <text class="fd-muted fd-form-foot">建议不会自动改变原已确认时间，由顾客核对并回应。</text>
+            <text class="fd-muted fd-form-foot">{{staffHoursHint}}</text><text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="改期原因（选填）" v-model="changeNote" placeholder="留空也可提交" maxlength="255"/>
+
             <view class="fd-visit-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button></view>
-          </view></template>
+          </view><view class="fd-visit-rule"><view class="np-glyph np-i-alert" aria-hidden="true"/><text>建议不会自动改变原已确认时间，由顾客核对并回应。顾客修改或接受须在原预约与建议时间较早者的 6 小时前。</text></view></template>
         </view>
         <text aria-live="polite" v-if="changeError" class="notice np-feedback">{{changeError}}</text>
-        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" :class="{'fd-off':showReschedule||!!visitReview}" @click="confirm">确认预约</button>
+        <button class="np-action np-primary fd-pending-accept" v-if="detail.appointment_status==='pending'" :disabled="busy" :class="{'fd-off':showReschedule||!!visitReview}" @click="confirm">确认预约</button>
         <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitBoarding">从本预约办理实际入住</button>
         <button class="np-action np-primary fd-arrive-open" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('arrive')">核实到店</button>
         <button class="np-action np-primary fd-review-submit" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy || !arrivalAttested" :class="{'fd-off':visitReview!=='arrive'}" aria-label="到店转服务单" @click="convertVisit">从原预约开单</button>
