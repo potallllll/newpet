@@ -15,8 +15,11 @@ module.exports=async function({ev,wait,click,present,snap,traffic}){
   await click('查看关联顾客 · 南窗顾客');await wait(has('¥58.00'));await wait(has('尚未绑定顾客微信'));await frames('ST15')
   A.ok(!await ev(has('13700001871')));await click('查看本店联系方式');await wait(has('13700001871'));await click('收起联系方式')
   await click('寄养入住');await wait(present('查同次到店预约'));A.ok(!await ev(present('为所选宠物办理现场寄养')));await click('返回客户上一级');await wait(present('会员开单'))
-  await click('会员开单');await wait('Array.from(document.querySelectorAll(".quick-service picker")).some(e=>e.getClientRects().length&&e.innerText.includes("南窗顾客"))')
-  A.equal(changes().length,0);A.ok(!traffic.some(x=>x[0]==='POST'&&x[1].includes('/quick-orders')))
+  await click('会员开单');await wait(vis('.quick-service .fd-q-customer-locked')+'.some(e=>e.innerText.includes("顾客 · 南窗顾客"))')
+  await wait(vis('.quick-service .fd-q-pet-grid button')+'.some(e=>e.innerText.includes("团团"))');A.ok(!await ev(has('北窗顾客')))
+  await click('更换顾客');await wait('Array.from(document.querySelectorAll(".quick-service picker")).some(e=>e.getClientRects().length&&e.innerText.includes("南窗顾客"))')
+  await click('保留此顾客');await wait(vis('.quick-service .fd-q-customer-locked')+'.some(e=>e.innerText.includes("南窗顾客"))');
+  A.equal(changes().length,0);A.ok(!traffic.some(x=>x[0]==='POST'&&(x[1].includes('/quick-orders')||x[1].endsWith('/staff/service-orders'))))
  }else if(mode==='create'){
   await click('新增顾客');await wait(field('顾客称呼'));await click('保存顾客');await wait(has('至少提供一种本店联系方式'));A.equal(changes().length,0)
   await fill('顾客称呼','窗边小店新客');await fill('微信号','qa_store_verified_contact');await wait('!'+has('至少提供一种本店联系方式。'));await frames('ST17');await click('保存顾客');await wait(present('查看本店联系方式'))

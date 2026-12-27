@@ -115,6 +115,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='booking-paths'){await require('./verify_faithful_booking_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='owner-filters'){await require('./verify_faithful_owner_filters_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='identity-inbox-paths'){await require('./verify_faithful_identity_inbox_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='stock-paths'){await require('./verify_faithful_stock_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,viewport});return}
@@ -204,7 +205,7 @@ async function run(){
 run().then(()=>{scenarioPassed=true}).catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  if(output){
   if(scenarioPassed&&actions.length&&!touchedSources.size){scenarioPassed=false;process.exitCode=1;console.error('No verified source-bound control events in successful interactive run')}
-  const name=['UI_DESIGN_SCENARIO','UI_ENTRY_MODE','UI_APT_PHASE','UI_BOARDING_PHASE','UI_PET_PHASE','UI_INBOX_ROLE'].map(k=>process.env[k]||'').filter(Boolean).join('-').replace(/[^a-z0-9-]/gi,'').slice(0,100)||'default'
+  const name=['UI_DESIGN_SCENARIO','UI_ENTRY_MODE','UI_APT_PHASE','UI_BOARDING_PHASE','UI_PET_PHASE','UI_INBOX_ROLE','UI_EVIDENCE_CASE'].map(k=>process.env[k]||'').filter(Boolean).join('-').replace(/[^a-z0-9-]/gi,'').slice(0,100)||'default'
   fs.writeFileSync(path.join(output,'control-trace-'+name+'.json'),JSON.stringify({evidence:'Isolated real Vue/HTTP in Chromium; event delivery alone is not proof of a persisted operation, a native test, or one-to-one AST coverage.',scenario:name,scenarioPassed,actions,domEvents,traffic,layouts,sourceBindings:[...new Map([...touchedSources,...presentedSources]).values()]},null,2))
  }
  cdp?.close();if(chrome&&!chrome.killed){const done=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([done,nap(1500)])}srv?.closeAllConnections();srv?.close();if(profile&&path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('newpet-ui-layout-'))try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})}catch{console.error('Disposable browser profile cleanup deferred')}})

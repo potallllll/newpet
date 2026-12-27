@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'booking_paths_ui':('CU14 CU15 CU17 ST28','03a、04 预约与改期；03j寄养意向非入住；既有幂等恢复','同店顾客与实名测试店员、两只本人宠物','寄养申请真实201和已有详情200先后丢失，只有1个原预约。四次双方修改建议各自查原版本/原宠物/离店日，明确撤回或保留原预约，独立拒绝留原因；另查22条本人预约，不开服务原单','PASS original boarding appointment lost real creation'),
  'owner_filters_ui':('ST86 ST98 ST99 ST100','04 §3.0.10/.15、03c §8、M3.2-B/E1；模板条款及业绩按归属独立读','门店老板、两位不同的普通员工、实名测试顾客','准确0.8750折扣比例、门槛30、最多7.50、仅真实客户项目与SKU；老板分页/普通员工与全店收款10/13.20/23.20，不因筛选改账','PASS actual owner percentage template'),
  'identity_inbox_paths_ui':('CU08 CU12 CU36','03f §3 与 02/10d；同一User当前门店截止时点、已有同AppID换绑确认','原顾客、未绑定的新微信、另一家本店任职的收件人','真实批量确认只动旧31条；过程中新增1条、另一店及其他用户保持未读。取消丢204重试不换绑；一次合法换绑保留全部原宠物与原预约，旧完整会话401且无充值或收款','PASS real original-account rebind and scoped inbox'),
  'stock_paths_ui':('ST66 ST70 ST71 ST72 ST73','04 商品、M3.1-A/B；原单预占、原库存单据与本店兜底分类','普通有效门店员工、已绑定本人顾客','有库存原商品不删，误建无引用零库存仅删特定一笔；改分类/上下架不改原记录，6库存的预占3→2→0，原订单显式取消，不收款；新SKU随入库2件成本3.60','PASS real stock admin'),
