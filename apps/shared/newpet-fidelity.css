@@ -135,3 +135,6 @@
 .fd-customer .fd-shop .fd-shop-orders{position:absolute;right:0;top:0;margin:0;padding:0 5px;min-width:44px;min-height:44px;width:auto;border:0;background:transparent;color:#8a431b;font-size:14px}
 .fd-customer .fd-shop-nav{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 16px calc(8px + env(safe-area-inset-bottom));margin:0;background:white;border-top:1px solid #ded4c8}
 .fd-customer .fd-merch-thumb>.np-glyph{filter:brightness(0) saturate(100%) invert(29%) sepia(70%) saturate(1000%) hue-rotate(348deg) brightness(95%) contrast(98%)}
+
+.fd-staff .fd-board-panel>.fd-navtitle{margin-top:0}.fd-staff .fd-board-panel .fd-stay-icon{width:44px;height:44px;border-radius:13px}
+.fd-staff .fd-board-panel .fd-stay-hero .fd-svc-thumb{width:64px;height:64px}

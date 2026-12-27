@@ -3,12 +3,12 @@
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
-      <view class="fd-work-head" :class="{'fd-off':staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head" :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
       <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
-      <view v-if="staffTab==='workbench'" class="fd-desktop">
+      <view v-if="staffTab==='workbench'" class="fd-desktop" :class="{'fd-off':boardPanel}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
         <template v-if="desk">
           <view class="fd-between fd-group-title"><text>待处理</text><text class="fd-muted">{{desk.pending_appointment.length+(desk.pending_product.length?1:0)+(deskDue.length?1:0)}} 组</text></view>
@@ -45,7 +45,7 @@
       <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
+      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle" :class="{'fd-off':boardPanel}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
@@ -227,8 +227,8 @@
         <text class="np-empty" v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
         <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
       </view>
-      <StaffBoarding id="staff-boarding" v-if="boardPanel" :work="boarding" @pay="cashier.open" @appointment="leaveForAppointment"/>
-      <view :class="{'fd-off':staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
+      <StaffBoarding id="staff-boarding" class="fd-boarding-component" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @pay="cashier.open" @appointment="leaveForAppointment"/>
+      <view :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
       <view id="staff-service" v-if="service" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
         <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
@@ -463,7 +463,7 @@
         </view>
       </view>
       <view v-if="staffTab==='me'" class="np-signout" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav" aria-label="门店工作台一级导航" :class="{'fd-off':staffTab==='me' && staffPane!=='overview'}">
+      <view class="staff-nav" aria-label="门店工作台一级导航" :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
@@ -709,6 +709,11 @@ function beginWalkin(){
   if(!customer || !ids.length)return
   selectStaffTab('business')
   boardPanel.value=true;boarding.prepareWalkin(customer,ids)
+}
+function leaveBoardingSurface(){
+ if(boarding.busy.value||cashier.blocked.value){error.value='请先核对正在处理的原记录。';return}
+ boarding.clearSelection();boardPanel.value=false
+ if(staffTab.value==='business'&&businessPane.value==='stays'){businessPane.value='overview';businessTitle.value=''}
 }
 function showBoardings(v:'in_store'|'pending_settlement'|'history'){
   boardPanel.value=true;return boarding.browse(v)
