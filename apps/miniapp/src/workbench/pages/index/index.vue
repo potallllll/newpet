@@ -1,13 +1,14 @@
 <template>
-  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused}">
+  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused,'fd-attribution-focused':attributionFocused}">
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
+      <view v-if="canReturnReport" class="fd-return-report"><button class="fd-card-button" @click="backReportOrder"><view class="np-glyph np-i-back" aria-hidden="true"/>返回本人归属订单</button></view>
       <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel || staffPane==='performance'&&personalReport?.ordersOpen}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
       <view class="fd-service-underlay" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="fd-desktop fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
@@ -445,7 +446,7 @@
           <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
         <text aria-live="polite" v-if="payError" class="notice np-feedback fd-service-bill-underlay">{{payError}}</text>
-      <view class="fd-service-bill-underlay" :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value) || cashFocused && (cashPane!=='detail'||!cashAttributionOpen)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
+      <view class="fd-service-bill-underlay fd-attrib-parent" :class="{'fd-off':!attributionFocused&&(boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value) || cashFocused && (cashPane!=='detail'||!cashAttributionOpen))}"><view v-if="attributionFocused" class="fd-navtitle"><button class="fd-back" aria-label="返回归属原单" :disabled="attributionEditor?.working" @click="exitAttribution"><view class="np-glyph np-i-back"/></button><text>更正归属</text></view><OrderAttribution ref="attributionEditor" @editor="focusAttribution" v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
       <view class="fd-service-underlay" v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
@@ -465,7 +466,7 @@
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('items',manage.loadItems)"><view class="np-glyph np-i-bath" aria-hidden="true"/>服务项目</button>
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="ownerMenu('team',manage.loadTeam)"><view class="np-glyph np-i-group" aria-hidden="true"/>员工管理</button>
-        <StaffPerformance :class="{'fd-off':!!panel}" surface="store" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
+        <StaffPerformance ref="storeReport" :class="{'fd-off':!!panel&&panel!=='performance'}" surface="store" @report="ownerReportFace" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="panel=panel==='coupons'?'':'coupons'"><view class="np-glyph np-i-coupon" aria-hidden="true"/>优惠券管理</button>
         <button class="secondary np-action np-secondary np-link-row" :class="{'fd-off':!!panel}" @click="openOwnerInvitation"><view class="np-glyph np-i-gift" aria-hidden="true"/>创建邀请码</button>
         <view v-if="!panel" class="fd-owner-closed"><view class="np-glyph np-i-list"/><view class="fd-grow"><text class="fd-menu-name">操作日志</text><text class="fd-muted">当前未开放店内查询</text></view></view>
@@ -655,7 +656,7 @@ async function openOwnerStore(){if(!isCurrentOwner())return;panel.value=panel.va
 function openOwnerInvitation(){if(isCurrentOwner())panel.value='benefit-invite'}
 const ownerTeamMode=ref<'list'|'detail'|'invite'>('list'),ownerStaffId=ref(''),ownerShowContact=ref(false)
 const hoursFace=ref<'config'|'calendar'|'edit'>('config'),ownerDay=ref(displayTime(new Date().toISOString()).slice(0,10)),ownerItemCreating=ref(false)
-const ownerSectionTitle=computed(()=>({store:'门店资料',hours:hoursFace.value==='calendar'?'营业日历':hoursFace.value==='edit'?'调整营业与临休':'营业与预约设置',items:selectedItem.value?'服务项目详情':ownerItemCreating.value?'新增服务项目':'服务项目管理',team:ownerTeamMode.value==='invite'?'邀请员工':ownerTeamMode.value==='detail'?'员工详情':'员工管理',coupons:'优惠券管理','benefit-invite':'创建顾客权益邀请码'}[panel.value]||'老板管理'))
+const ownerSectionTitle=computed(()=>({store:'门店资料',performance:'经营统计',hours:hoursFace.value==='calendar'?'营业日历':hoursFace.value==='edit'?'调整营业与临休':'营业与预约设置',items:selectedItem.value?'服务项目详情':ownerItemCreating.value?'新增服务项目':'服务项目管理',team:ownerTeamMode.value==='invite'?'邀请员工':ownerTeamMode.value==='detail'?'员工详情':'员工管理',coupons:'优惠券管理','benefit-invite':'创建顾客权益邀请码'}[panel.value]||'老板管理'))
 function openRangesFor(localDay:string){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(localDay))return ''
  const date=new Date(localDay+'T12:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==localDay)return ''
@@ -672,6 +673,7 @@ function ownerItemScope(row:S['ServiceItem']){return !row.service_item_enabled?'
 function beginOwnerNewItem(){if(!isCurrentOwner()||manageBusy.value||panel.value!=='items')return;manage.edit(null);ownerItemCreating.value=true}
 function backOwnerSection(){
  if(!isCurrentOwner()||manageBusy.value)return
+ if(panel.value==='performance'){storeReport.value?.closeReport();panel.value='';return}
  if(panel.value==='team'&&ownerTeamMode.value!=='list'){ownerTeamMode.value='list';ownerStaffId.value='';ownerShowContact.value=false;return}
  if(panel.value==='hours'&&hoursFace.value!=='config'){hoursFace.value='config';return}
  if(panel.value==='items'&&(selectedItem.value||ownerItemCreating.value)){manage.edit(null);ownerItemCreating.value=false;return}
@@ -713,6 +715,8 @@ const petSearchRows=computed(()=>{
  return people.value.flatMap(c=>c.pets.filter(p=>!key||[c.customer_name,c.customer_contact_mobile,c.customer_contact_wechat,p.pet_name].some(v=>v?.includes(key))).map(p=>({customer:c.customer_id,owner:c.customer_name,id:p.pet_id,name:p.pet_name,breed:p.pet_breed})))
 })
 function openAdmissionLookup(){if(phase.value!=='ready'||!context.value?.staff_context)return;selectStaffTab('customers');admissionLookup.value=true}
+const storeReport=ref<InstanceType<typeof StaffPerformance>|null>(null)
+function ownerReportFace(open:boolean){if(isCurrentOwner()&&(!panel.value||panel.value==='performance'))panel.value=open?'performance':''}
 const personalReport=ref<InstanceType<typeof StaffPerformance>|null>(null)
 async function openOwnPerformance(){
  if(phase.value!=='ready'||!context.value?.staff_context||staffTab.value!=='me')return
@@ -888,6 +892,10 @@ const attributionOrder=computed(()=>{
   if(productOrderPanel.value)return productOrders.view.value==='detail'?productOrders.order.value:null
   return bill.value || (boardPanel.value?boarding.order.value:null)
 })
+const attributionEditor=ref<InstanceType<typeof OrderAttribution>|null>(null),attributionFace=ref<{scope:string,id:string}|null>(null)
+const attributionFocused=computed(()=>!!attributionFace.value&&attributionFace.value.scope===perfIdentity.value&&attributionFace.value.id===attributionOrder.value?.order.order_id)
+function focusAttribution(id:string){if(attributionOrder.value?.order.order_id===id&&phase.value==='ready'&&context.value?.staff_context){attributionFace.value={scope:perfIdentity.value,id};void nextTick(()=>{if(attributionFocused.value&&typeof uni.pageScrollTo==='function')uni.pageScrollTo({scrollTop:0,duration:0})})}}
+function exitAttribution(){if(attributionEditor.value?.leaveEditor())attributionFace.value=null}
 function syncAttribution(row:S['StaffOrder']){
   if(!attributionOrder.value || attributionOrder.value.order.order_id!==row.order.order_id || context.value?.staff_context?.store_id!==row.order.store_id)return
   productOrders.syncOrder(row);boarding.syncOrder(row)
@@ -909,7 +917,7 @@ const inbox=messageInbox(api,()=>api.context.value?.staff_context?.store_id || '
     bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',current)}
   await selectService(target.service_record_id);return focusOpened(service.value?.service_record_id===target.service_record_id,'staff-service',current)
 })
-watch(staffPane,pane=>{if(pane==='inbox' && staffTab.value==='me' && phase.value==='ready' && context.value?.staff_context)void inbox.list()})
+watch(staffPane,pane=>{if(pane!=='owner'&&panel.value==='performance'){storeReport.value?.closeReport();panel.value=''};if(pane==='inbox' && staffTab.value==='me' && phase.value==='ready' && context.value?.staff_context)void inbox.list()})
 function beginVisitBoarding(){
   if(!detail.value)return
   boardPanel.value=true;boarding.prepareVisit(detail.value)
@@ -1007,6 +1015,7 @@ async function payProductOrder(id:string){
 function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
+    reportOrigin.value=null
     if(walletOpen.value&&!closeWallet())return
     cashActive.value=false;priceReviewed.value=null;cashPane.value='detail'
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
@@ -1021,7 +1030,22 @@ function toggleQuick(mode:'temporary'|'member'){
   quickMode.value=mode
 }
 async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}
-async function openQuickOrder(order:S['StaffOrder']){selectStaffTab('business');await openBusinessOrder(order)}
+type ReportBack=NonNullable<ReturnType<InstanceType<typeof StaffPerformance>['captureReport']>>
+const reportOrigin=ref<{actor:string,id:string,criteria:ReportBack}|null>(null)
+const canReturnReport=computed(()=>{const t=reportOrigin.value
+ if(!t||t.actor!==deskActor()||staffTab.value!=='business'||attributionFocused.value||payBusy.value||cashierBlocked.value||serviceBusy.value||productOrders.busy.value)return false
+ if(productOrderPanel.value)return !cashActive.value&&!productOrders.edit.value&&!productOrders.cancelling.value&&!productOrders.returnForm.value&&productOrders.order.value?.order.order_id===t.id
+ return bill.value?.order.order_id===t.id&&cashPane.value==='detail'&&!boardPanel.value
+})
+async function backReportOrder(){const t=reportOrigin.value;if(!t||!canReturnReport.value)return
+ selectStaffTab('me');if(t.actor!==deskActor()||staffTab.value!=='me')return;staffPane.value='performance';await nextTick()
+ if(t.actor===deskActor()&&staffPane.value==='performance')await personalReport.value?.restoreReport(t.criteria)
+}
+async function openQuickOrder(order:S['StaffOrder']){
+ const actor=deskActor(),criteria=staffTab.value==='me'&&staffPane.value==='performance'?personalReport.value?.captureReport():null
+ selectStaffTab('business');await openBusinessOrder(order)
+ if(criteria&&actor===deskActor()&&staffTab.value==='business')reportOrigin.value={actor,id:order.order.order_id,criteria}
+}
 function orderTime(id:string){
   const row=business.orderFor(id)
   return row?displayTime(row.order.created_at):''
@@ -1161,6 +1185,7 @@ async function selectService(id:string){try{
  if(service.value?.service_record_id===id){serviceSurface.value=true;servicePane.value='detail';serviceFrom.value=detail.value?'visit':'source'}
 }catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
+watch([perfIdentity,()=>attributionOrder.value?.order.order_id],()=>{attributionFace.value=null},{flush:'sync'})
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
 const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !serviceIsolated.value && (!bill.value || !!service.value) && !walletOpen.value && !productOrderPanel.value && !stockPanel.value &&
  (staffTab.value==='workbench' || staffTab.value==='business'&&businessPane.value==='schedule' || staffTab.value==='me'&&staffPane.value==='inbox'))
@@ -1316,7 +1341,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){reportOrigin.value=null;cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}

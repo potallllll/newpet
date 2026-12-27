@@ -371,3 +371,21 @@
 .fd-product-pages .fd-qty-adjust .fd-count[disabled]{color:#998e82;background:#f5f0e9}
 .fd-product-pages .fd-qty-adjust .np-field{min-width:44px;flex:1;text-align:center}
 .fd-product-pages .fd-field-label{display:block;margin-top:10px;font-weight:650}
+.fd-performance .fd-perf-hero,.fd-performance .fd-perf-total{padding:18px}
+.fd-performance .fd-perf-total .fd-between{padding:9px 0;border-bottom:1px solid #eee8de}
+.fd-performance .fd-perf-total .fd-between>text:last-child{font-weight:650}
+.fd-performance .fd-report-search{margin:8px 0;min-height:44px}
+.fd-performance .fd-report-range{gap:6px;align-items:center}
+.fd-performance .fd-report-range .fd-text-link{background:transparent;border:0;color:#86502b}
+.fd-performance .fd-report-filters,.fd-performance .fd-perf-orders{margin:10px 0}
+.fd-performance .fd-perf-record{padding:16px;width:100%;margin:8px 0;border:0;text-align:left;color:#352d24}
+.fd-performance .fd-perf-record .fd-between{width:100%;gap:6px}
+.fd-performance .fd-perf-record .fd-muted{display:block}
+.fd-performance .fd-perf-seg{display:flex;gap:0}
+.fd-performance .fd-perf-seg .fd-seg-btn{flex:1;min-width:44px;margin:0;font-size:14px}
+.fd-return-report .fd-card-button{display:flex;align-items:center;justify-content:flex-start;gap:7px;background:transparent;border:0;color:#79513b}
+.fd-attribution .fd-between{gap:8px;padding:8px 0;border-bottom:1px solid #eee8de}
+.fd-attribution .fd-field-label{display:block;font-weight:650;margin:10px 0 4px}
+.fd-performance .fd-perf-record.np-action{display:block}
+.fd-staff.fd-attribution-focused .fd-service-underlay,.fd-staff.fd-attribution-focused .fd-service-pages,.fd-staff.fd-attribution-focused .fd-service-bill-underlay,.fd-staff.fd-attribution-focused .fd-return-report,.fd-staff.fd-attribution-focused #staff-settlement{display:none!important}
+.fd-staff.fd-attribution-focused .fd-attrib-parent.fd-service-bill-underlay{display:block!important}

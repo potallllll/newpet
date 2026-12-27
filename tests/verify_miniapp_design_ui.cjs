@@ -92,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='report-real'){await require('./verify_faithful_report_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='switch-real'){await require('./verify_faithful_switch_ui.cjs')({ev,wait,click,present,snap,traffic,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='stock-real'){await require('./verify_faithful_stock_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='cash-original'){await require('./verify_faithful_cash_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
@@ -113,7 +114,7 @@ async function run(){
   await click('商品需求 · 待处理与待付款');await wait(present('柜台开单'));await snap('modules-product-orders',320);await click('柜台开单');await snap('modules-counter',375);await click('返回商品上一级');await click('返回业务')
   await click('订单与收银 · 充值记录');await wait(present('返回'));await snap('modules-wallet-register',320);await click('返回')
   await click('快捷入口');await click('临时开单');await snap('modules-quick-service',320);await click('我的')
-  await click('我的业绩');await wait(present('查询'));await snap('modules-personal-results',375);await click('返回工作台我的');await click('老板管理');await click('经营统计');await snap('modules-business-results',320);await click('优惠券管理');await wait('document.body.innerText.includes("调整模板只影响以后发出的券")');await snap('modules-owner-coupons',375)
+  await click('我的业绩');await wait(present('查询'));await snap('modules-personal-results',375);await click('返回工作台我的');await click('老板管理');await click('经营统计');await snap('modules-business-results',320);await click('返回老板管理上一级');await click('优惠券管理');await wait('document.body.innerText.includes("调整模板只影响以后发出的券")');await snap('modules-owner-coupons',375)
   if(output)fs.writeFileSync(path.join(output,'modules-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))
   console.log('PASS '+shots.length+' additional module layouts / '+traffic.length+' real HTTP receipts; actual stock, commerce, care and role-owned controls.');return
  }

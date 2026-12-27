@@ -372,6 +372,126 @@
         ]
       ],
       "reason": "CU35 保留当前顾客/有效任职及原切换事件，在核实资料或正在切换时禁用，不排队跨主体切换。"
+    },
+    {
+      "original": "de8c5c4cb2d866995491229a5f82398626a463ecb2ac2b1103e9c797540073dc",
+      "updated": "cce9af90b7fc2558297d7b47c0ff8d82f0741c960d0f39b2df6d01e5a2d33989",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "mode==='me'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "model:",
+          "historical"
+        ],
+        [
+          "on:input",
+          "invalidate()"
+        ],
+        [
+          "type",
+          "number"
+        ]
+      ],
+      "reason": "将编号按字符串接收以避免大 ID 被原生数值绑定转为浮点。保留原模型和失效处理；限 20 位、数字键盘、正整数字符串验证，原服务端授权不改。"
+    },
+    {
+      "original": "40acf3e781020b56e0d355c7b09ba3052734ed8a96d1b51d4d33066602ee9c87",
+      "updated": "8e45068841bb40624ac62a8665e2809523c8feba4ba1afb7ff1407067dde0933",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':'+attributionOrder.order.order_id"
+          ],
+          [
+            "if:",
+            "attributionOrder"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':'+attributionOrder.order.order_id"
+        ],
+        [
+          "bind:order",
+          "attributionOrder"
+        ],
+        [
+          "on:fresh",
+          "syncAttribution"
+        ]
+      ],
+      "reason": "保留原单账户、稳定键、按新版本回读；附加同单独立编辑页，不改写接口。"
+    },
+    {
+      "original": "274b6cda0bdcd11befe1c772dfcdddd97ea6f82ba9658b8dd7c644d2ac35e79d",
+      "updated": "33971eecb23d2216f107535fbabcd49b9ccc3ffcb08728e9d313b351938d2b67",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':store'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':store'"
+        ],
+        [
+          "on:order",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "保留原归属订单事件与老板权限；附加进入或退出真实经营统计的视图状态。"
     }
   ],
   "extra": [
@@ -4848,6 +4968,174 @@
           [
             "if:",
             "draft"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5abd90614e10eda193ea8d2f401f0c5e326343f2f3fc9155c1f588d41b4c574c",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "closeOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ordersOpen"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7a63115d7d2345e11cf60046a06ca80fbe040780f3a396c09a3d09a86a03f789",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "{{filters?'收起筛选':'筛选条件'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filters=!filters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5a8963f82d89758e00fe03d462bb77c87b5d69c1877ef43d94474a812da6f180",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "本人归属订单",
+      "behavior": [
+        [
+          "on:click",
+          "openOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5f697b0457613497daf221e4e1dffbe8d58ee60a8b2cf112ddd4d1bf1aeda137",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "{{tab.name}}",
+      "behavior": [
+        [
+          "bind:key",
+          "tab.id"
+        ],
+        [
+          "on:click",
+          "group=tab.id"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "tab.id"
+          ],
+          [
+            "for:",
+            "tab in stateTabs"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a0c9ea7e698cc5d9453959fbf1549c66278067f014785fb14ac2a9ccea0d087f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回本人归属订单",
+      "behavior": [
+        [
+          "on:click",
+          "backReportOrder"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "canReturnReport"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d1b84de212505bcdafdd083803287c022e67694fc1dd6b33f97ea2379973f2ee",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "attributionEditor?.working"
+        ],
+        [
+          "on:click",
+          "exitAttribution"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "attributionFocused"
           ]
         ]
       ]

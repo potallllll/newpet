@@ -54,7 +54,7 @@ const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.jso
 assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
 const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
 const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
-assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[115,115,9])
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[121,121,12])
 for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
 const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
 for(const c of mapped){
@@ -65,11 +65,16 @@ for(const c of mapped){
  // original keyed resource wrapper. Additional predicates cannot grant access.
  for(const v of a.originalGates.flat(1))assert.ok(c.ctx.flat(1).some(w=>pair(v,w)),c.file+' original ancestor '+v)
  for(const v of a.originalBehavior)assert.ok(c.behavior.some(w=>pair(v,w)) ||
+   // This exact employee ID field is an identifier, not a JS Number. Keep its original model/input event.
+   a.original==='de8c5c4cb2d866995491229a5f82398626a463ecb2ac2b1103e9c797540073dc' && c.id==='cce9af90b7fc2558297d7b47c0ff8d82f0741c960d0f39b2df6d01e5a2d33989' && pair(v,['type','number']) && c.behavior.some(w=>pair(w,['type','text'])) && c.behavior.some(w=>pair(w,['maxlength','20'])) ||
    // Only these two exact busy→busy-or-missing-confirmation strengthenings are allowed.
    a.original==='de81bb89fc358edfa3cc2e820c426003b13c703f42d2eb47c5edb95d36647bf0' && pair(v,['bind:disabled','busy']) && c.behavior.some(w=>pair(w,['bind:disabled','busy || !quote'])) ||
    a.original==='c024228aabd474e31936499f31785619cd06a70a93c4f3b89cc3fdc18ecbf876' && pair(v,['bind:disabled','serviceBusy']) && c.behavior.some(w=>pair(w,['bind:disabled','serviceBusy || !arrivalAttested'])) ||
    v[0]==='bind:key' && c.ctx.some(g=>g.some(w=>pair(v,w))),c.file+' original control '+v)
 }
+const reportSource=read('apps/miniapp/src/workbench/pages/index/StaffPerformance.vue')
+assert.match(reportSource,/<input[^>]*v-model="historical" type="text" inputmode="numeric" maxlength="20"/)
+assert.ok(reportSource.includes("!/^[1-9]\\d{0,19}$/.test(selected)"),'historical staff ID still needs a complete strict positive-ID check')
 const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id)&&!extraMap.has(c.id)).map(c=>{
  const a=approvedMap.get(c.id);return a?{...c,id:a.original}:c
 })
