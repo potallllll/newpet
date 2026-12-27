@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'hours_temp_ui':('ST32 ST91 ST94','04 §3/4：门店营业与项目、临时顾客及逐宠开单，03a 原预约不随营业调整自动变化','老板、有效员工、门店临时顾客和另一位已绑定顾客','真实改每周营业、增加并移除临休，原预约不取消、新单422/201；店内护理项目不向顾客开放；临时客新建猫、六项检查及已成功201丢回执后只一原单，零收款','PASS actual weekly replacement'),
  'booking_paths_ui':('CU14 CU15 CU17 ST28','03a、04 预约与改期；03j寄养意向非入住；既有幂等恢复','同店顾客与实名测试店员、两只本人宠物','寄养申请真实201和已有详情200先后丢失，只有1个原预约。四次双方修改建议各自查原版本/原宠物/离店日，明确撤回或保留原预约，独立拒绝留原因；另查22条本人预约，不开服务原单','PASS original boarding appointment lost real creation'),
  'owner_filters_ui':('ST86 ST98 ST99 ST100','04 §3.0.10/.15、03c §8、M3.2-B/E1；模板条款及业绩按归属独立读','门店老板、两位不同的普通员工、实名测试顾客','准确0.8750折扣比例、门槛30、最多7.50、仅真实客户项目与SKU；老板分页/普通员工与全店收款10/13.20/23.20，不因筛选改账','PASS actual owner percentage template'),
  'identity_inbox_paths_ui':('CU08 CU12 CU36','03f §3 与 02/10d；同一User当前门店截止时点、已有同AppID换绑确认','原顾客、未绑定的新微信、另一家本店任职的收件人','真实批量确认只动旧31条；过程中新增1条、另一店及其他用户保持未读。取消丢204重试不换绑；一次合法换绑保留全部原宠物与原预约，旧完整会话401且无充值或收款','PASS real original-account rebind and scoped inbox'),
