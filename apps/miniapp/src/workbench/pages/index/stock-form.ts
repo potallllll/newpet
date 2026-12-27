@@ -35,9 +35,11 @@ export function productBody(f:ProductForm):S['ProductInput']{
 export type Line={key:string;kind:'existing'|'new';sku:string;title:string;qty:string;cost:string;product:ProductForm}
 export const blankLine=(kind:Line['kind'],category=''):Line=>({key:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
   kind,sku:'',title:'',qty:'',cost:'',product:blankProduct(category)})
+export const invalidIntakeQuantity='入库数量须为大于 0 的整数（最多 2147483647）。'
+export function validIntakeQuantity(value:string){const q=String(value).trim();return /^[1-9]\d{0,9}$/.test(q)&&Number(q)<=2147483647}
 export function lineBody(row:Line):S['IntakeLine']{
   const q=String(row.qty).trim()
-  if(!/^[1-9]\d{0,9}$/.test(q)||Number(q)>2147483647)throw new Error('入库数量须为大于 0 的整数（最多 2147483647）。')
+  if(!validIntakeQuantity(q))throw new Error(invalidIntakeQuantity)
   const amounts={stock_intake_quantity:Number(q),...(String(row.cost).trim()===''?{}:{purchase_unit_price:money(row.cost)})}
   if(row.kind==='new')return {...amounts,new_product:productBody(row.product)}
   if(!/^[1-9]\d{0,19}$/.test(row.sku))throw new Error('请选择商品。')

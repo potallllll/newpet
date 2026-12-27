@@ -40,7 +40,8 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await click('返回服务上一级')
  }else if(phase==='finish'){
   await click('完成前复检');await click('完成服务');await wait('document.body.innerText.includes("请确认复检结果")');A.equal(traffic.slice(from).filter(x=>x[0]==='POST').length,0)
-  await pick(v('.fd-finish-form picker')+'[0]',0);await fill(v('#staff-service textarea[aria-label="服务小结（选填）"]')+'[0]','梳理完毕，请关注眼周');await mobile('ST40')
+  await pick(v('.fd-finish-form picker')+'[0]',1);await wait('document.body.innerText.includes("请确认复检结果")');A.equal(traffic.slice(from).filter(x=>x[0]==='POST').length,0)
+  await pick(v('.fd-finish-form picker')+'[0]',0);await wait('!document.body.innerText.includes("请确认复检结果")');await fill(v('#staff-service textarea[aria-label="服务小结（选填）"]')+'[0]','梳理完毕，请关注眼周');await mobile('ST40')
   await click('完成服务');await wait(present('更正普通说明'));await wait('document.body.innerText.includes("K1 豆豆") && document.body.innerText.includes("梳理完毕，请关注眼周")');await mobile('ST35');await click('本次结算')
   await wait(v('#staff-settlement')+'[0]');A.ok((await ev('document.querySelector("#staff-settlement").innerText')).includes('完成本单业务并确认应收后'))
   A.ok(!await ev(present('确认免单')));A.equal(traffic.slice(from).filter(x=>x[1].endsWith('/payments')&&x[0]==='POST').length,0)

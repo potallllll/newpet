@@ -81,9 +81,16 @@ export function serviceWork(api:StaffApi){
     const n=epoch,r=retryEpoch,scope=recordScope
     return ()=>n===epoch&&r===retryEpoch&&record.value===row&&scope()
   }
+  const finishPrompt='请确认复检结果，有新增异常时填写说明。'
+  let ownsFinishPrompt:(()=>boolean)|null=null
+  watch([abnormal,note],()=>{
+    if(ownsFinishPrompt?.() && error.value===finishPrompt && abnormal.value!==null && (!abnormal.value||!!note.value.trim())){
+      ownsFinishPrompt=null;error.value=''
+    }
+  },{flush:'sync'})
   const startKey=actionKey(),finishKey=actionKey(),editKey=actionKey()
   function clearSelection(){
-    recordScope=()=>false
+    recordScope=()=>false;ownsFinishPrompt=null
     epoch++;appointmentId='';appointmentVersion='';services.value=[];record.value=null;error.value=''
     checks.value={};decision.value='';abnormal.value=null;note.value='';summary.value=''
   }
@@ -211,7 +218,7 @@ export function serviceWork(api:StaffApi){
     const id=current.service_record_id
     const isCurrent=currentRecord(current)
     if(!isCurrent())return
-    busy.value=true;error.value=''
+    ownsFinishPrompt=null;busy.value=true;error.value=''
     try{
       let body:Record<string,unknown>={service_record_version:current.service_record_version}
       let media:S['ServicePhoto'][]=[]
@@ -219,7 +226,7 @@ export function serviceWork(api:StaffApi){
         body={...body,...(appointmentVersion?{appointment_version:appointmentVersion}:{}),
           pre_service_check_items:precheck(current.service_type)}
       }else{
-        if(abnormal.value===null || (abnormal.value && !note.value.trim()))throw new Error('请确认复检结果，有新增异常时填写说明。')
+        if(abnormal.value===null || (abnormal.value && !note.value.trim())){ownsFinishPrompt=isCurrent;throw new Error(finishPrompt)}
         media=await preparePhotos(id,isCurrent)
         body={...body,post_service_has_new_abnormality:abnormal.value,...(abnormal.value?{new_abnormality_note:note.value.trim()}:{}),
           ...(summary.value.trim()?{service_summary:summary.value.trim()}:{}),media}

@@ -312,9 +312,9 @@
           :class="{'fd-off':service.service_internal_status==='in_progress'}" v-model="serviceReason" placeholder="操作原因（选填）" maxlength="255"/>
         <button v-if="service.service_internal_status==='not_started'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
         <button v-if="service.service_internal_status==='in_progress'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
-        </view><template v-if="service.service_internal_status==='completed'"><view class="fd-card" :class="{'fd-off':servicePane!=='edit-result'}"><text class="fd-field-label">本次服务说明（可清空）</text>
+        </view><template v-if="service.service_internal_status==='completed'"><view class="fd-card fd-service-edit-card" :class="{'fd-off':servicePane!=='edit-result'}"><text class="fd-field-label">本次服务说明（可清空）</text>
           <textarea aria-label="更正普通说明（可清空）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
-          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button><text class="fd-muted">仅更正记录，不改账。</text></view>
+          <button class="secondary np-action np-secondary fd-reopen-primary" aria-label="保存普通说明或补图" :disabled="serviceBusy" @click="serviceEdit('result')">保存说明</button><view class="fd-edit-note"><view class="np-glyph np-i-alert" aria-hidden="true"/><text>只改普通说明或已有权限范围内的照片，不改账、不重复通知。</text></view></view>
           <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'" class="fd-card-button" :class="{'fd-off':servicePane!=='detail'}" @click="servicePane='reopen'">核对重新处理条件</button>
           <view v-if="servicePane==='reopen'" class="fd-card fd-reopen-card">
             <view class="fd-reopen-notice"><view class="np-glyph np-i-alert" aria-hidden="true"/><text>仅未结算且符合条件的服务可重新处理；原结果保留，不能直接改账。</text></view>

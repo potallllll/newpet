@@ -1,3 +1,4 @@
+import {invalidIntakeQuantity,validIntakeQuantity} from './stock-form'
 import {computed,ref,shallowRef,watch} from 'vue'
 import {actionKey,ApiError,miniapp} from '../../../../../shared/k2'
 import {blankLine,blankProduct,lineBody,productBody,productFormOf,localDraftNotice} from './stock-form'
@@ -28,8 +29,16 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
     return ctx?.platform_user_id && m?.store_id && m.staff_id ? [ctx.platform_user_id,m.store_id,m.staff_id].join(':') : ''}
   const visible=computed(()=>products.value.filter(p=>!byCategory.value || p.product_category_id===byCategory.value))
   const fallback=()=>categories.value.find(c=>c.product_category_is_fallback)?.product_category_id??''
+  let quantityWarning:{draft:Intake,owner:string,identity:typeof api.context.value}|null=null
+  watch(()=>lines.value.map(line=>String(line.qty)),()=>{
+    const warning=quantityWarning
+    if(warning&&draft.value===warning.draft&&view.value==='intake'&&scope()===warning.owner&&api.context.value===warning.identity&&
+       error.value===invalidIntakeQuantity&&lines.value.every(line=>validIntakeQuantity(line.qty))){
+      quantityWarning=null;error.value=''
+    }
+  },{flush:'sync'})
   let epoch=0
-  function unbind(){remembering.value=false;draft.value=null;lines.value=[];adjustment.value=null}
+  function unbind(){quantityWarning=null;remembering.value=false;draft.value=null;lines.value=[];adjustment.value=null}
   function reset(){
     ++epoch;busy.value=false;error.value='';note.value='';view.value='products';products.value=[];categories.value=[];choices.value=[]
     query.value='';enabled.value='true';byCategory.value='';categoryForm.value=catEmpty();productForm.value=blankProduct()
@@ -51,7 +60,7 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
   async function run(fn:(s:Stamp)=>Promise<void>){
     if(busy.value)return
     const s=stamp();if(!s.ok())return
-    busy.value=true;error.value='';note.value=''
+    quantityWarning=null;busy.value=true;error.value='';note.value=''
     try{await fn(s)}catch(e){if(s.ok())error.value=(e as Error).message}
     finally{if(s.ok())busy.value=false}
   }
@@ -202,7 +211,7 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
   function cancelReview(){review.value=null}
   watch([draft,lines,view,api.context],cancelReview,{flush:'sync',deep:true})
   function prepareReview(){
-    error.value='';const d=draft.value
+    quantityWarning=null;error.value='';const d=draft.value
     if(!d||view.value!=='intake'||d.stock_intake_status!=='editing'||busy.value||!scope())return
     try{
       if(!lines.value.length)throw new Error('请先添加实际到货的商品。')
@@ -210,7 +219,7 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
       review.value={draft:d,owner:scope(),identity:api.context.value,signature:JSON.stringify([d.stock_intake_id,d.stock_intake_row_version,items]),
         rows:items.map((item,i)=>({name:lines.value[i].kind==='existing'?lines.value[i].title:lines.value[i].product.name,
           qty:item.stock_intake_quantity,...(item.purchase_unit_price!==undefined?{cost:item.purchase_unit_price}:{})}))}
-    }catch(e){cancelReview();error.value=(e as Error).message}
+    }catch(e){cancelReview();error.value=(e as Error).message;if(error.value===invalidIntakeQuantity)quantityWarning={draft:d,owner:scope(),identity:api.context.value}}
   }
   async function postReviewed(){
     const r=review.value,d=draft.value

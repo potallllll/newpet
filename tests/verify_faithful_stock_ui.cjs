@@ -51,7 +51,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  }else if(phase==='intake'){
   await click('商品入库');await wait(q('筛选待入库的商品名称或规格'));await fill(q('筛选待入库的商品名称或规格'),'猫用随身杯');await wait(H('选择已有商品（1 项）'));await pick(v('.fd-stock-intake picker')+'[0]',0)
   await fill(q('本次增加数量（正整数）'),'0');await click('核对实际到货');await wait(H('大于 0'));let after=traffic.length
-  await fill(q('本次增加数量（正整数）'),'6');await shots3('ST72');await click('核对实际到货');await wait(H('未填写'));await click('返回库存上一级');A.equal(writes(after).length,0)
+  await fill(q('本次增加数量（正整数）'),'0');await wait(H('入库数量须为大于 0'));await fill(q('本次增加数量（正整数）'),'6');await wait('!'+H('入库数量须为大于 0'));A.equal(writes(after).length,0);await shots3('ST72');await click('核对实际到货');await wait(H('未填写'));await click('返回库存上一级');A.equal(writes(after).length,0)
   await click('核对实际到货');await wait(v('.fd-stock-review')+'[0]');await shots3('ST73')
   const lot=(await ev('document.querySelector(".fd-stock-review .fd-section-name").innerText')).match(/\d+/)[0]
   const draft=await read('/staff/stock-intakes/'+lot);A.equal(draft.stock_intake_status,'editing');A.deepEqual(draft.items,[])
@@ -63,7 +63,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await wait(present('查看商品资料：猫用随身杯'));await shots3('ST70');await click('查看商品资料：猫用随身杯');await click('修改库存')
   await fill(q('正确的当前总库存'),'1');await wait(H('小于预占 2 件'));await shots3('ST74-reserved');await click('保存库存纠错')
   await wait(v('.fd-stock-pages .np-feedback')+'[0]');const a=(await read('/staff/products')).items.find(p=>p.sku_id===sku);A.deepEqual([a.on_hand_inventory_qty,a.reserved_inventory_qty,a.available_inventory_qty],[6,2,4])
-  await fill(q('正确的当前总库存'),'5');await fill(q('纠错说明（选填）'),'按现场盘点核对总库存');await shots3('ST74');await click('保存库存纠错');await wait(H('总库存 5、预占 2、可用 3'))
+  await fill(q('正确的当前总库存'),'5');await fill(q('纠错说明（选填）'),'按现场盘点核对总库存');await wait(H('上次保存未成功'));A.equal(writes(start).filter(t=>t[1].endsWith('/inventory-adjustments')&&t[2]===422).length,1);await shots3('ST74');await click('保存库存纠错');await wait(H('总库存 5、预占 2、可用 3'))
   A.deepEqual(writes(start).filter(t=>t[1].endsWith('/inventory-adjustments')).map(t=>t[2]),[422,200])
  }
  if(output)fs.writeFileSync(path.join(output,'stock-'+phase+'.json'),JSON.stringify({scope:'real current store, ordinary employee, local stock movement; no shared customer/employee credential exported',shots,traffic},null,2))
