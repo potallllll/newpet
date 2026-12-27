@@ -12,8 +12,8 @@
 .np-action::after { border:0; }
 .np-primary { color:var(--np-color-brand-ink);background:var(--np-color-brand-fill);border-color:var(--np-color-brand-strong); }
 .np-secondary { color:var(--np-color-text-primary);background:var(--np-color-surface-subtle);border-color:var(--np-color-border-control); }
-.np-link-row { display:flex;justify-content:flex-start;text-align:left;padding:12px 0;border:0;border-bottom:1px solid var(--np-color-border-subtle);border-radius:0;background:var(--np-color-surface);color:var(--np-color-text-primary);margin:0;font-size:var(--np-type-body-small-size); }
-.np-link-row::after { position:static;transform:none;display:block;box-sizing:border-box;flex:none;width:7px;height:7px;margin:0 6px 0 auto;border:0;border-right:1.5px solid var(--np-color-brand-strong);border-top:1.5px solid var(--np-color-brand-strong);border-radius:0;transform:rotate(45deg);content:""; }
+.np-action.np-link-row { display:flex;justify-content:flex-start;text-align:left;padding:12px 0;border:0;border-bottom:1px solid var(--np-color-border-subtle);border-radius:0;background:var(--np-color-surface);color:var(--np-color-text-primary);margin:0;font-size:var(--np-type-body-small-size); }
+.np-action.np-link-row::after { position:static;transform:none;display:block;box-sizing:border-box;flex:none;width:7px;height:7px;margin:0 6px 0 auto;border:0;border-right:1.5px solid var(--np-color-brand-strong);border-top:1.5px solid var(--np-color-brand-strong);border-radius:0;transform:rotate(45deg);content:""; }
 .np-quiet { width:auto;display:inline-flex;min-width:44px;background:transparent;color:var(--np-color-brand-strong);border-color:transparent;padding:8px; }
 .np-inline { width:auto;display:inline-flex;min-width:44px;min-height:44px;margin:2px 4px 2px 0; }
 .np-field { box-sizing:border-box;display:block;min-height:44px;width:100%;margin:8px 0;padding:10px 12px;color:var(--np-color-text-primary);background:var(--np-color-surface);border:1px solid var(--np-color-border-control);border-radius:var(--np-radius-control);font-size:var(--np-type-body-small-size);line-height:1.45; }

@@ -12,7 +12,7 @@
             <view class="np-store-line"><text class="np-store-name">{{ shop?.store_name || '选择门店' }}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
           </picker>
         </view>
-        <button v-if="activeTab==='home'" size="mini" class="secondary np-inbox np-action np-secondary np-inline" aria-label="消息" @click="openInbox"><view class="np-glyph np-i-bell" aria-hidden="true"/><text>消息</text></button>
+        <button v-if="activeTab==='home'" class="secondary np-inbox np-action np-secondary" aria-label="消息" @click="openInbox"><view class="np-glyph np-i-bell" aria-hidden="true"/><text>消息</text></button>
       </view>
       <view v-if="shop" class="np-store-location"><view class="np-glyph np-i-pin np-location-glyph" aria-hidden="true"/>{{ shop.store_address }}</view>
       <view class="np-store-tools">
@@ -844,6 +844,13 @@ onShow(resumeVisible)
 <style>
 /* The mp-weixin page must emit one stylesheet: keep the legacy base and navigation together. */
 @import "../../../../shared/k2.css";
+/* Native WeChat button[size=mini] injects horizontal padding independent of
+   the browser. Reserve a fixed slot and permit neither the label nor the store
+   choice to squeeze its neighbour. Deliberately page-scoped, not a global reset. */
+.newpet-customer-surface .np-inbox { box-sizing:border-box;flex:0 0 48px;width:48px;min-width:48px;max-width:48px;min-height:48px;padding:4px 0;margin:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;border:0;border-radius:12px;background:var(--np-color-brand-tint);color:var(--np-color-brand-ink);font-size:var(--np-type-label-size);line-height:1.3;white-space:nowrap;word-break:keep-all; }
+.newpet-customer-surface .np-inbox text { display:block;width:100%;text-align:center;white-space:nowrap; }
+.newpet-customer-surface .np-store-tools .np-quiet { box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:44px;min-height:44px;margin:0;padding:8px 10px;background:transparent;color:var(--np-color-brand-strong);border:0;font-size:var(--np-type-caption-size);line-height:1.45; }
+.newpet-customer-surface .np-store-tools .np-quiet:first-child { padding-left:0; }
 /* Page-local: do not style the workbench navigation. Minimum logical height
    remains 44px even at 320px widths. Existing tab order and handlers are unchanged. */
 .newpet-customer-surface{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
