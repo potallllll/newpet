@@ -15,6 +15,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await click('已离店待结');await wait($visible(row)+'.length===1&&'+$visible(row)+'[0].textContent.includes("云团")')
   await pick(row);await click('更正本批实际时间');await wait($visible(root+' .fd-check-facts')+'[0]')
   A.equal(await ev($visible(root+' .fd-checkout-check checkbox-group')+'.length'),0)
+  A.match(await page(),/首次确认 \d{4}-\d{2}-\d{2}/);A.ok((await page()).includes('更正说明（选填）')&&(await page()).includes('不登记收款'))
   const d=clockPicker('实际入住','picker[mode=date]');const before=await ev(d+".textContent.match(/\\d{4}-\\d{2}-\\d{2}/)[0]");const old=new Date(before+'T12:00:00Z');old.setUTCDate(old.getUTCDate()-1)
   await elEvent(d,old.toISOString().slice(0,10));await screen('ST51');await snapAt('ST51-amount',root+' .fd-check-totals')
   await click('确认更正原批实际时间');await wait($visible(root+' .fd-stay-hero')+'[0]')

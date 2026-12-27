@@ -117,6 +117,7 @@
       </view>
       </view>
       <template v-if="checkout"><view class="fd-checkout-check">
+        <view v-if="checkout.settlement" class="fd-notice fd-neutral fd-first-confirmation"><text class="fd-menu-name">更正后将按实际时间重算应收</text><text>仅未收款且未锁券的原批次可在这里更正，首次确认时间不会被覆盖。</text><view v-for="pet in originalConfirmations" :key="pet.id"><text>{{pet.name}} · 首次确认 {{pet.at?localClock(pet.at)+'（北京时间）':'暂未读取，请核对原记录'}}</text></view></view>
         <view class="fd-section-line"><text class="fd-section-name">{{checkout.settlement?'原批次宠物':'本次离店的宠物'}}</text><text v-if="!checkout.settlement" class="fd-muted">已选 {{selectedCount}} / {{checkout.items.length}} 只</text></view>
         <view class="fd-card fd-list fd-choose-stays">
           <view v-for="p in checkout.items" :key="p.id">
@@ -140,10 +141,10 @@
           <text class="fd-section-name">本批应收核对</text>
           <view v-if="quote" class="fd-facts"><view class="fd-between"><text>本批基础费</text><text>¥{{quote.base}}</text></view><view v-if="quote.delta!=='0.00'" class="fd-between"><text>保留原批调整</text><text>¥{{quote.delta}}</text></view><view class="fd-between fd-total-amount"><text>预计应收</text><text>¥{{quote.total}}</text></view></view>
           <text v-else class="fd-muted">{{selectedCount?'请核对已选宠物的实际时间。':'请选择本次实际接走的宠物，选好后逐只核对时间与费用。'}}</text>
-          <input aria-label="更正原因（选填）" class="np-field" v-if="checkout.settlement" v-model="checkout.reason" maxlength="255" placeholder="更正原因（选填）"/>
+          <text v-if="checkout.settlement" class="fd-field-label">更正说明（选填）</text><input aria-label="更正原因（选填）" class="np-field" v-if="checkout.settlement" v-model="checkout.reason" maxlength="255" placeholder="更正原因（选填）"/>
         </view>
         <text class="fd-notice fd-neutral fd-check-notice">按北京时间 03:00 计晚，入住恰在截点不计，离店恰在截点计，0 晚合法。核对并交还随带物品；保存应收后只有本批宠物离店，不能当作已收款。</text>
-        <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy || !quote" @click="w.submitCheckout()">{{checkout.settlement?'确认更正原批实际时间':'确认已接走并保存本批应收'}}</button></view>
+        <view class="fd-board-bar"><text class="fd-bar-note">{{checkout.settlement?'更正原批应收，不登记收款':'保存应收，不代表已收款'}}</text><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy || !quote" @click="w.submitCheckout()">{{checkout.settlement?'确认更正原批实际时间':'确认已接走并保存本批应收'}}</button></view>
       </view></template>
     </template>
     <text v-if="busy">正在处理…</text><text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text><text v-if="info">{{info}}</text>
@@ -172,6 +173,10 @@ async function back(){
  emit('close')
 }
 const {rateOpen}=w
+const originalConfirmations=computed(()=>{
+ const f=checkout.value;if(!f?.settlement)return []
+ return siblings.value.filter(s=>s.settlement_id===f.settlement&&f.items.some(p=>p.id===s.boarding_id)).map(s=>({id:s.boarding_id,name:w.petName(s.pet_id),at:s.boarding_checkout_confirmed_at}))
+})
 const selectedCount=computed(()=>checkout.value?.items.filter(p=>p.selected).length ?? 0)
 const todayPublic=computed(()=>{const day=localClock().slice(0,10);return row.value?.care_timeline.filter(e=>e.boarding_event_visibility==='customer_visible'&&localClock(e.occurred_at).slice(0,10)===day).length ?? 0})
 const pendingCare=computed(()=>rows.value.flatMap(s=>s.care_timeline.filter(e=>e.boarding_abnormal_handling_status==='pending').map(e=>({id:e.boarding_event_id,stay:s.boarding_id,pet:w.petName(s.pet_id),label:careNames[e.boarding_event_type],at:e.occurred_at}))))

@@ -186,3 +186,8 @@
 .fd-board-panel .fd-total-amount{border-top:1px solid #e5dace;font-weight:700;color:#80411e}
 .fd-board-panel .fd-check-totals>.fd-muted,.fd-board-panel .fd-check-notice{display:block;margin-top:8px}
 .fd-board-panel .fd-board-bar .fd-primary[disabled]{opacity:.55}
+
+.fd-board-panel .fd-first-confirmation{display:block;margin:10px 0 16px;line-height:1.5}
+.fd-board-panel .fd-first-confirmation>text{display:block}
+.fd-board-panel .fd-bar-note{display:block;text-align:center;margin-bottom:4px;color:#645347;font-size:12px;line-height:1.25}
+.fd-board-panel .fd-check-totals>.fd-field-label{margin-top:14px;display:block}
