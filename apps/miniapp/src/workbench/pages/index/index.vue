@@ -729,7 +729,7 @@ function selectDirectoryPet(id:string){if(person.value?.pets.some(p=>p.pet_id===
 async function openDirectoryPet(cid:string,pid:string){if(manageBusy.value)return;const actor=deskActor()
  await manage.run(()=>manage.openCustomer(cid));if(actor===deskActor()&&staffTab.value==='customers'&&person.value?.customer_id===cid)selectDirectoryPet(pid)
 }
-function memberFromDirectory(){const row=person.value;if(!row||staffTab.value!=='customers'||!context.value?.staff_context)return;selectStaffTab('quick');if(staffTab.value==='quick')toggleQuick('member',row.customer_id)}
+function memberFromDirectory(){const row=person.value;if(!row||staffTab.value!=='customers'||!context.value?.staff_context)return;if(selectStaffTab('quick'))toggleQuick('member',row.customer_id)}
 function backDirectory(){if(manageBusy.value)return
  if(directoryFace.value==='coupons'){couponCustomerId.value='';directoryFace.value='profile';return}
  if(directoryFace.value==='new-pet'){addingPet.value=false;newPet.value='';newBreed.value='';directoryFace.value='profile';return}
@@ -1051,12 +1051,13 @@ async function payProductOrder(id:string){
 function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
-    if(walletOpen.value&&!closeWallet())return
+    if(walletOpen.value&&!closeWallet())return false
     reportOrigin.value=null;quickMemberTarget.value='';manage.closeCustomer();directoryFace.value='list';addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryContact.value=false
     cashActive.value=false;priceReviewed.value=null;cashPane.value='detail'
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab;admissionLookup.value=false;lookupMode.value='customer';staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk();if(tab==='customers')void manage.run(manage.findCustomers)
   }
+  return staffTab.value===tab
 }
 function toggleQuick(mode:'temporary'|'member',initialCustomer=''){
   quickMemberTarget.value=mode==='member'?initialCustomer:''
