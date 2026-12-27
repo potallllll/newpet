@@ -465,3 +465,13 @@
 .fd-account-settings .fd-motion-switch{min-width:56px;min-height:44px;display:flex;align-items:center;justify-content:center}
 .fd-customer.fd-reduce-motion{--np-motion-press:0ms;--np-motion-snap:0ms;--np-motion-carousel:0ms}
 .fd-reduce-motion .np-action,.fd-reduce-motion .fd-card-button{transition:none!important;animation:none!important}
+
+.fd-customer .np-store-selector{position:relative;padding-right:64px;min-width:0}
+.fd-customer .fd-store-chooser-button{position:absolute;right:0;bottom:0;padding:0 3px}
+.fd-store-chooser .fd-section-name{display:block;margin:15px 0 8px;font-weight:650}
+.fd-store-chooser .fd-store-option{width:100%;text-align:left;min-height:64px;gap:10px}
+.fd-store-chooser .fd-notice{margin:12px 0}.fd-store-chooser .fd-muted{display:block}
+.fd-no-booking-main{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:24px 16px}
+.fd-no-booking-main .fd-section-name{display:block;font-size:18px;font-weight:650}
+.fd-no-booking-main .fd-card-button{width:auto;min-width:98px}
+.fd-no-booking-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px}

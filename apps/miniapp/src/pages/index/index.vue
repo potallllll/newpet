@@ -3,14 +3,28 @@
     <text>{{resumeGate==='checking'?'正在核验当前身份…':'暂时无法核实身份，草稿尚未提交。'}}</text>
     <button class="np-action np-primary" v-if="resumeGate==='retry'" @click="resumeVisible">重新核验</button>
   </view>
-  <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell fd-customer" :class="{'fd-me-page':activeTab==='me','fd-book-page':activeTab==='book','fd-auth-page':activeTab==='me' && phase!=='ready','fd-reduce-motion':reducedMotion}">
+  <view v-if="!resumeGate && storeChooser" class="screen np-shell np-widget fd-customer fd-store-chooser" :class="{'fd-reduce-motion':reducedMotion}">
+    <view class="fd-navtitle"><button v-if="!storeBarrier" class="fd-back" aria-label="返回原页面" :disabled="storeSelecting" @click="closeStoreChooser"><view class="np-glyph np-i-back"/></button><text>{{storeBarrier?'选择可用门店':'切换门店'}}</text></view>
+    <view v-if="storeBarrier" class="fd-notice fd-neutral"><text class="fd-menu-name">{{storeBarrier==='target'?'目标门店不可用':'最近选择的门店已不可用'}}</text><text class="fd-muted">未将原业务改到其他门店。请重新选择可用门店。</text></view>
+    <text class="fd-section-name">可选门店</text>
+    <view v-if="storeListBusy" class="fd-muted" aria-live="polite">正在核对可用门店…</view>
+    <view v-else-if="storeListError" class="fd-notice" aria-live="polite"><text>{{storeListError}}</text><button class="fd-card-button" @click="openStoreChooser">重新读取门店</button></view>
+    <view v-else-if="stores.length" class="fd-card fd-list"><button v-for="s in stores" :key="s.store_id" class="fd-menurow fd-store-option" :aria-label="'选择门店：'+s.store_name" :disabled="storeSelecting" @click="pickListedStore(s.store_id)">
+      <view class="np-glyph np-i-shop" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{s.store_name}}</text><text class="fd-muted">{{s.store_address}}</text></view><text class="fd-flag yes" v-if="shop?.store_id===s.store_id">当前门店</text><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
+    </button></view>
+    <text v-else class="np-empty">当前暂无可选门店。不展示任何门店私有资料。</text>
+    <text v-if="storeSelecting" class="fd-muted" aria-live="polite">正在切换并重新核对本店资料…</text>
+    <view class="fd-notice fd-neutral">切店后只看所选门店的预约、服务、订单和资产。个人宠物不会因此转给其他门店。</view>
+  </view>
+  <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell fd-customer" :class="{'fd-off':storeChooser,'fd-me-page':activeTab==='me','fd-book-page':activeTab==='book','fd-auth-page':activeTab==='me' && phase!=='ready','fd-reduce-motion':reducedMotion}">
     <view class="np-storebar fd-head" :class="{'fd-off':productPanel || activeTab==='home' && homePane!=='overview' || activeTab==='book' && bookingPane!=='form'}">
       <view class="np-store-head">
         <view class="np-store-selector">
           <text class="np-overline fd-eyebrow">{{ activeTab==='book'?(shop?.store_name || '预约门店'):(shop?.store_address || '当前门店') }}</text>
           <picker class="np-store-pick" :aria-label="shop?.store_name?'选择门店，当前：'+shop.store_name:'选择预约门店'" :range="stores" range-key="store_name" @change="chooseStore">
-            <view class="np-store-line fd-storeline"><text class="np-store-name">{{activeTab==='book'?'预约':(shop?.store_name || '选择门店')}}</text><text class="fd-switch">切换门店</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
+            <view class="np-store-line fd-storeline"><text class="np-store-name">{{activeTab==='book'?'预约':(shop?.store_name || '选择门店')}}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
           </picker>
+          <button class="fd-subtle fd-store-chooser-button" aria-label="切换门店" @click="openStoreChooser">切换门店</button>
         </view>
         <button v-if="activeTab==='book'" class="fd-subtle" @click="openMyAppointments">我的预约</button>
         <button v-if="activeTab==='home'" class="secondary np-inbox np-action np-secondary" aria-label="消息" @click="openInbox"><view class="np-glyph np-i-bell" aria-hidden="true"/><text class="fd-bell-count" v-if="inbox.unreadCount.value">{{inbox.unreadCount.value>99?'99+':inbox.unreadCount.value}}</text></button>
@@ -97,6 +111,11 @@
       <view v-show="activeTab==='book'">
       <view class="fd-navtitle" v-if="bookingPane==='appointments'"><button aria-label="返回预约" class="fd-back" @click="bookingPane='form'"><view class="np-glyph np-i-back"/></button><text>我的预约</text></view>
       <text v-if="!shop" class="np-note">请先在页面顶部选择门店，读取门店后再预约。</text>
+      <view v-if="shop && bookingPane==='unavailable'" class="fd-no-booking">
+        <view class="fd-navtitle"><button class="fd-back" aria-label="返回当前门店首页" @click="selectTab('home')"><view class="np-glyph np-i-back"/></button><text>当前门店</text></view>
+        <view class="fd-card fd-no-booking-main"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view><text class="fd-section-name">本店暂无可预约的洗护或美容项目</text><text class="fd-muted">{{shop.store_name}} · 仍可核对本店现有订单和预约。</text><button class="fd-card-button fd-primary" @click="openStoreChooser">切换门店</button></view>
+        <view class="fd-no-booking-links"><button class="fd-subtle" @click="openMyOrders">查看本店订单</button><button class="fd-subtle" @click="openMyAppointments">查看本店预约</button><button class="fd-subtle" @click="bookingPane='form'">其他预约类型</button></view>
+      </view>
       <view v-if="shop" id="newpet-booking-form" class="fd-book-form" :class="{'fd-off':bookingPane!=='form'}">
 
         <view aria-live="polite" v-if="submittedId && !busy" class="notice np-feedback">
@@ -387,7 +406,7 @@ type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
 const mineLabels={overview:'我的',account:'账号与设置',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',petHistory:'服务记录',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
-const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
+const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'|'unavailable'>('form')
 const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
 const bookingNoteOpen=ref(false)
 const bookingPetOrigin=ref<{user:string,store:string}|null>(null)
@@ -404,7 +423,7 @@ function selectTab(tab:CustomerTab){
   activeTab.value=tab
   if(tab==='me')minePane.value='overview'
   if(tab==='home'){homePane.value='overview';if(phase.value==='ready')void loadCurrent()}
-  if(tab==='book')bookingPane.value='form'
+  if(tab==='book')bookingPane.value=phase.value==='ready'&&shop.value&&!services.value.length&&!appointmentPending.value?'unavailable':'form'
 }
 const api=miniapp('customer')
 const {context,phase,message,authBusy,authPrompt}=api
@@ -930,6 +949,24 @@ function openBookingPetForm(){
 function retryBookingPets(){return safe(async()=>{await loadPrivate()})}
 const petKey=actionKey()
 let shopLoad=0,catalogLoad=0,loadedUser='',requestedShop=''
+const storeChooser=ref(false),storeBarrier=ref<''|'target'|'recent'>(''),storeSelecting=ref(false),storeListBusy=ref(false),storeListError=ref('')
+let chooserRead=0,selectionSeq=0,barrierSubject=''
+const validStores=(items:S['StoreBrief'][])=>Array.isArray(items)&&items.every(s=>isId(s?.store_id)&&typeof s.store_name==='string'&&!!s.store_name.trim()&&typeof s.store_address==='string')&&new Set(items.map(s=>s.store_id)).size===items.length
+async function openStoreChooser(){
+ if(storeSelecting.value)return
+ const n=++chooserRead,who=storeSubject();storeChooser.value=true;storeListBusy.value=true;storeListError.value=''
+ try{const list=await api.all<S['StoreBrief']>('/stores');if(n!==chooserRead||!storeChooser.value||who!==storeSubject())return
+  if(!validStores(list))throw Error('stores');stores.value=list
+ }catch{if(n===chooserRead&&storeChooser.value&&who===storeSubject()){stores.value=[];storeListError.value='暂时不能核对可选门店，请重试。'}}
+ finally{if(n===chooserRead)storeListBusy.value=false}
+}
+function closeStoreChooser(){if(storeBarrier.value||storeSelecting.value)return;chooserRead++;storeChooser.value=false;storeListBusy.value=false;storeListError.value=''}
+async function pickListedStore(id:string){
+ if(!storeChooser.value||storeListBusy.value||storeSelecting.value||!isId(id))return
+ const i=stores.value.findIndex(s=>s.store_id===id);if(i<0)return
+ await chooseStore({detail:{value:i}})
+}
+
 // Public store data is not a credential. Its in-memory selection still belongs
 // to the viewer who chose or loaded it. Only an explicit guest gesture may carry
 // a store across the next login; a previous customer's preference may not.
@@ -953,10 +990,10 @@ async function loadShop(id:string){
     if(previous || (appointment.value && appointment.value.store_id!==id)){readBackSeq++;appointment.value=null;linkedServices.value=[]}
   }
   const version=++shopLoad,subject=storeSubject()
-  shop.value=null;services.value=[];choices.value={}
+  shop.value=null;services.value=[];openHours.value=null;choices.value={}
   const [store,items,hours]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),
     api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services'),api.call<S['BusinessHours']>('/stores/'+id+'/business-hours')])
-  if(version===shopLoad&&subject===storeSubject()){shop.value=store;shopSubject=subject;services.value=items;openHours.value=hours}
+  if(version===shopLoad&&subject===storeSubject()){if(!validStores([store])||store.store_id!==id)throw Error('门店资料尚未核对。');shop.value=store;shopSubject=subject;services.value=items;openHours.value=hours}
 }
 function rememberedStore(){
   const user=context.value?.platform_user_id
@@ -964,18 +1001,26 @@ function rememberedStore(){
   try{const saved=uni.getStorageSync('newpet:customer:last-store:'+user);return isId(saved)?saved:''}catch{return ''}
 }
 async function chooseStore(e:any){
-  try{
-    target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn()
-    const id=stores.value[Number(e.detail.value)]?.store_id,user=context.value?.platform_user_id
-    if(!isId(id))return
-    ++catalogLoad;guestHandoff=null
+ const raw=e?.detail?.value
+ if(storeSelecting.value||!(typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>=0||typeof raw==='string'&&/^(0|[1-9][0-9]*)$/.test(raw)))return
+ const id=stores.value[Number(raw)]?.store_id,subject=storeSubject(),user=context.value?.platform_user_id
+ if(!isId(id))return
+ const seq=++selectionSeq;storeSelecting.value=true;storeListError.value=''
+ try{
+    target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn();++catalogLoad;guestHandoff=null
     await loadShop(id)
-    if(!user&&!storeSubject()&&id===currentStore())guestSelection=id
-    if(isId(user)&&user===context.value?.platform_user_id&&id===currentStore()){
+    if(seq!==selectionSeq||subject!==storeSubject()||id!==currentStore())return
+    const fromBarrier=!!storeBarrier.value
+    storeBarrier.value='';storeChooser.value=false;storeListBusy.value=false;chooserRead++;error.value=''
+    if(fromBarrier)selectTab('home')
+    else if(activeTab.value==='book')bookingPane.value=!services.value.length&&!appointmentPending.value?'unavailable':'form'
+    if(!user&&!storeSubject())guestSelection=id
+    if(isId(user)&&user===context.value?.platform_user_id){
       if(activeTab.value==='home')void loadCurrent();void resolveAvatars()
-      try{uni.setStorageSync('newpet:customer:last-store:'+user,id)}catch{/* Public navigation still works without a preference. */}
+      try{uni.setStorageSync('newpet:customer:last-store:'+user,id)}catch{/* Optional per-customer public choice. */}
     }
-  }catch(e){error.value=(e as Error).message}
+ }catch{if(seq===selectionSeq&&subject===storeSubject()){storeChooser.value=true;storeListError.value='该门店资料暂不可用，请重新读取可选门店。';error.value=storeListError.value}}
+ finally{if(seq===selectionSeq)storeSelecting.value=false}
 }
 function receipt(){return 'newpet:customer:last-appointment:'+context.value?.platform_user_id}
 function lastAppointment(){
@@ -1058,12 +1103,20 @@ async function restoreCatalog(){
   }
   const list=await api.all<S['StoreBrief']>('/stores')
   if(!same())return false
+  if(!validStores(list))throw Error('可用门店列表暂未核实。')
   stores.value=list
   const explicit=target?.store||messageTarget?.store||publicReturn?.store
   const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
-  if(explicit && !available(explicit)){
+  if(storeBarrier.value==='recent'&&barrierSubject!==subject){storeBarrier.value='';storeChooser.value=false}
+  const previous=rememberedStore()
+  const invalidTarget=!!explicit&&!available(explicit),expired=!explicit&&!carryGuest&&!!previous&&!available(previous)
+  if(invalidTarget||expired||storeBarrier.value){
+    if(invalidTarget||expired){storeBarrier.value=invalidTarget?'target':'recent';barrierSubject=subject}
     target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn()
-    error.value='目标门店不可用，请从有效门店重新选择。'
+    ++shopLoad;requestedShop='';shop.value=null;services.value=[];openHours.value=null
+    resetBookingDraft();resetPetForm();clearBills();boarding.reset();inbox.reset();clearResult()
+    ++readBackSeq;appointment.value=null;linkedServices.value=[];apptSeq++;ownAppointments.value=[];apptCursor.value=null
+    storeChooser.value=true;storeListBusy.value=false;storeListError.value='';shopSubject=subject;error.value='';return true
   }
   const id=available(explicit)||available(carryGuest)||
     (shopSubject===subject&&available(shop.value?.store_id))||available(rememberedStore())||list[0]?.store_id
@@ -1111,6 +1164,7 @@ async function signOut(){
   await safe(async()=>{
     await api.logout()
     if(phase.value==='login'){
+      selectionSeq++;chooserRead++;storeBarrier.value='';storeChooser.value=false;storeListBusy.value=false;storeSelecting.value=false;storeListError.value=''
       target=null;messageTarget=null;workbenchTarget=false;guestSelection='';guestHandoff=null;clearPublicReturn();selectTab('home')
       await restoreCatalog()
     }

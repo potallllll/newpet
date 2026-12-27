@@ -6788,6 +6788,333 @@
         ]
       ],
       "reason": "只返回已核实的当前服务个人宠物档案；不会读取媒体或放开M4。后续已有本次相册继续核对本人/门店/原宠物/原服务。"
+    },
+    {
+      "id": "1b1285c11efe02a96bd60b6310d44918f4d7c8104dd819a83c8baf0f5e7a1efd",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "storeSelecting"
+        ],
+        [
+          "on:click",
+          "closeStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!storeBarrier"
+          ]
+        ]
+      ],
+      "reason": "仅关闭选择层，保留未改门店的原表单。"
+    },
+    {
+      "id": "7d8079a897ff81b7ef406a44c241a9c18d435f6d02e498da6f9b8267892b7ae6",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "storeListError"
+          ],
+          [
+            "else-of",
+            "storeListBusy"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "db350b5483bb1e0dbd00baeb85e35517b5c2ad5c5eef44a3a0ff94ec9f56056a",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{s.store_name}} {{s.store_address}} 当前门店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "storeSelecting"
+        ],
+        [
+          "bind:key",
+          "s.store_id"
+        ],
+        [
+          "on:click",
+          "pickListedStore(s.store_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "stores.length"
+          ],
+          [
+            "else-of",
+            "storeListBusy|storeListError"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "s.store_id"
+          ],
+          [
+            "for:",
+            "s in stores"
+          ]
+        ]
+      ],
+      "reason": "只按真实公开ID、主体及本次选择代次切换；失败不映射到别店。"
+    },
+    {
+      "id": "2300e24f5c2b8110cb22e2cecf92a8656ab889c0ea38f6f05ad437306216de72",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "切换门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "ee406a98f7dc0cf95945dbbb4ebf14f8e597c3d7dd2999124fbd9d003be4dc44",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "selectTab('home')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "从无可预约项目页回到已核实当前店。"
+    },
+    {
+      "id": "84779b43cff582a8867d5df5c680dc946a0fc65766add7488b36ee723b874296",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "切换门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "419b2fec94e7e21115b85b35ecf933e83a807bc713172548218685764c1cb936",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店订单",
+      "behavior": [
+        [
+          "on:click",
+          "openMyOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "读取本人本店原单，已停的服务项目不抹历史。"
+    },
+    {
+      "id": "61f7143874516a4cf9779622024ec977dd6d5a9abbcc88ad329a66296b5bfd65",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店预约",
+      "behavior": [
+        [
+          "on:click",
+          "openMyAppointments"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "读取本人本店预约历史。"
+    },
+    {
+      "id": "fbc52a09209bd83b1f04fcea3693c66b5e065c43e89bd99d7041ac6deb6aa816",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "其他预约类型",
+      "behavior": [
+        [
+          "on:click",
+          "bookingPane='form'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "公开洗护项目未提供时仍保留寄养和原表单入口。"
     }
   ]
 }

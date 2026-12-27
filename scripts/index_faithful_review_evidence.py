@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'store_switch_ui':('CU03 CU04 CU05 CU06','03g §11、03a、10b；当前有效门店与本人业务范围','顾客本人、两家真实隔离门店','选店/取消、乙店无公开项目但保留既有原单/其他预约类型、失效偏好及失效深链显式重选；资金和关联未迁移','PASS real two-store choices'),
  'booking_entry_ui':('CU07 CU08 CU14','03a、03g、03i、10a §13.3；正式微信登录／独立绑定','未绑微信、授权后的本人、另一名有宠顾客','独立绑定、拒绝、每次退出旧会话失效；本机动态效果不串号；双宠双项目、422及单次保存独立回读','PASS independent WeChat-only login'),
  'pet_history_ui':('CU42','03b §7：宠物维度历史与订单维度原单；本人本店','顾客本人，两只同名宠物、独立空档案','同单不同宠物、继续加载、实际寄养、选择后仅对目标结果登记已看，原金额和数量不动','PASS per-pet saved order'),
  'current_ui':('CU02 CU19','03 §5.1、03i §3.2–3.3、03b §7；现行本人当前结果版本只读字段','同店本人顾客、有效工作人员','首页3张、全部4项；未读结果首次显式查看后1/0→1/1，旧订单重进不重复写/不付款','PASS real customer home 3 → 4'),
