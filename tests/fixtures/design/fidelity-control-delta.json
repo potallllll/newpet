@@ -880,6 +880,42 @@
         ]
       ],
       "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。；增加当前钱包的只读回执通知，刷新同顾客目录余额。"
+    },
+    {
+      "original": "94f11cc279e6417eedf955c499f82f22306aafff6c64f7e2f51b5de88cc8aa48",
+      "updated": "ce758cd1c80107191d38b85a3febef8f8df765df74b6aee8311a8ceacb376bd9",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && productPanel"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:work",
+          "products"
+        ],
+        [
+          "on:close",
+          "exitProducts"
+        ]
+      ],
+      "reason": "原work与关闭事件/身份门禁保留，显式传递当前已读门店名称，仅展示用。"
     }
   ],
   "extra": [
@@ -7739,6 +7775,232 @@
         ]
       ],
       "reason": "ST42原服务重新处理的可选多行原因，使用现有serviceReason/255限制；原单行输入保留于其他原操作，零新增契约。"
+    },
+    {
+      "id": "55a72cd8501d1d612c03269c0d2b2e9bc4dca1850bc7a2add52b7303679be214",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "saving"
+        ],
+        [
+          "on:click",
+          "clearKeyword"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='catalog'"
+          ]
+        ]
+      ],
+      "reason": "清空已输入的搜索词后重新读取真实商品，不重置门店。"
+    },
+    {
+      "id": "9648e1f5c3214dc8193cc483b327d0dc3da1c698c20d0bc01610504e7e05d013",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(quantity,-1)===null"
+        ],
+        [
+          "on:click",
+          "stepDirect(-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "25e2448dfff118e2025705d32175fcf9577df30bddf1fce56ad6e5579de3026b",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(quantity,1)===null"
+        ],
+        [
+          "on:click",
+          "stepDirect(1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "9f9d1ea4bac9a1fbe4bb79bfa23751f42d50ae501c3fa2d69c82c3f969606a1c",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "maxlength",
+          "500"
+        ],
+        [
+          "model:",
+          "directNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing==='direct'"
+          ]
+        ]
+      ],
+      "reason": "核对页可编辑的原备注，同一请求字段与500字上限。"
+    },
+    {
+      "id": "c9d32e8d23cfe35b7a1b4691455f5bb5c54c8254ee44deee558ffc0ad1f37849",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(row.quantity,-1)===null"
+        ],
+        [
+          "on:click",
+          "stepCart(row,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.sku_id"
+          ],
+          [
+            "for:",
+            "row in lines"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "584b38a63c285351ac8e844c20fae16cda1169271e8dc6875818923011bacdac",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(row.quantity,1)===null"
+        ],
+        [
+          "on:click",
+          "stepCart(row,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.sku_id"
+          ],
+          [
+            "for:",
+            "row in lines"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "99720427827b3d4cf801220c38aec08b2a102a080f3aaa5ce2998edfa54fe2d8",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "maxlength",
+          "500"
+        ],
+        [
+          "model:",
+          "cartNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing==='cart'"
+          ]
+        ]
+      ],
+      "reason": "核对页可编辑的原备注，同一请求字段与500字上限。"
     }
   ]
 }

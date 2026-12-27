@@ -521,3 +521,40 @@
 .fd-staff .fd-service-edit-card .np-area{width:100%;box-sizing:border-box;min-height:96px;margin:8px 0}
 .fd-staff .fd-edit-note{display:flex;align-items:flex-start;gap:8px;margin:6px 0 0;padding:12px 14px;border-radius:12px;background:#f4eadb;color:#654e35}
 .fd-edit-note .np-glyph{width:16px;height:16px;min-width:16px;margin-top:2px}
+/* CU30–34: source-bound catalogue, editable quantity, cart and a separate
+   review. Currency is an estimate until the real original order confirms it. */
+.fd-customer .fd-catalog-search{background:#f2be8d;color:#58310f;border:1px solid #a45a27}
+.fd-shop .fd-catalog-filter{display:flex;justify-content:flex-end;margin-top:3px}
+.fd-shop .fd-catalog-filter button{margin:0;background:transparent;border:0;font-size:13px;min-height:44px;color:#804520}
+.fd-customer .fd-shop-purchase{padding-bottom:96px}
+.fd-customer .fd-shop-purchase .fd-shop-nav{position:static;display:flex;background:transparent;border:0;padding:8px 0 0;margin:12px 0 0}
+.fd-customer .fd-shop-reviewing .fd-shop-nav{display:none}
+.fd-product-hero .fd-product-image{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1.3;width:100%;min-height:190px;max-height:320px;height:auto;border-radius:15px;overflow:hidden}
+.fd-product-hero .fd-product-image image{position:absolute;inset:0}
+.fd-customer .fd-store-counter{display:inline-flex;align-items:center;gap:6px;max-width:100%;margin:3px 0}
+.fd-customer .fd-store-counter .fd-count{width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0;background:#f4eadb;color:#623b25;border-radius:11px}
+.fd-customer .fd-store-counter .fd-count[disabled]{color:#a29484;background:#f5f1ec}
+.fd-customer .fd-store-counter .np-field{width:63px;min-width:48px;flex:none;margin:0;padding:0 5px;text-align:center}
+.fd-shop .fd-cart-line,.fd-shop .fd-review-sku,.fd-shop .fd-check-shop,.fd-shop .fd-review-summary{padding:14px 16px;margin:10px 0;border-radius:16px}
+.fd-shop .fd-quote-info{display:flex;align-items:center;gap:12px}.fd-shop .fd-quote-info .fd-merch-thumb{background:#f3e6d7}
+.fd-shop .fd-cart-math,.fd-shop .fd-review-sku>.fd-between{margin-top:14px;gap:8px}
+.fd-shop .fd-cart-math .fd-line-price,.fd-cart-total .fd-price,.fd-review-summary .fd-price{color:#88441d;font-weight:700}
+.fd-shop .fd-cart-total{padding:10px 4px}.fd-shop .fd-cart-edit{margin:12px 0}
+.fd-customer .fd-cart-line .fd-cart-remove{display:inline-flex;margin:0;padding:0 2px;background:transparent;border:0;font-size:13px;color:#7b5440;min-height:44px}
+.fd-shop .fd-review{padding:0;margin:0}.fd-shop .fd-review-summary .fd-field-label{display:block;margin:8px 0}.fd-shop .fd-review-summary .np-area{width:100%;box-sizing:border-box;min-height:90px}
+.fd-customer .fd-product-add,.fd-customer .fd-product-review,.fd-customer .fd-cart-review,.fd-customer .fd-shop-commit{position:fixed;z-index:7;bottom:calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;min-height:48px;margin:0;padding:8px;border:1px solid #a96637;border-radius:13px;box-shadow:0 0 0 10px white}
+.fd-customer .fd-product-add{left:16px;width:calc(50% - 20px);background:white;color:#553a28;z-index:8;box-shadow:none}
+.fd-customer .fd-product-review{right:16px;width:calc(50% - 20px);background:#f2be8d;color:#55300f}
+.fd-customer .fd-cart-review,.fd-customer .fd-shop-commit{left:16px;right:16px;width:calc(100% - 32px);background:#f2be8d;color:#55300f}
+@media (max-width:374.99px){.fd-customer .fd-store-counter{gap:3px}.fd-customer .fd-store-counter .np-field{width:51px}.fd-shop .fd-cart-line,.fd-shop .fd-review-sku{padding:12px}}
+
+.fd-customer .fd-shop-purchase::after{content:"";position:fixed;z-index:6;left:0;right:0;bottom:0;height:calc(66px + env(safe-area-inset-bottom));background:white;border-top:1px solid #dfd4c8;pointer-events:none}
+.fd-demand-identity .fd-section-name,.fd-check-shop .fd-section-name{font-weight:680}
+.fd-demand-identity .fd-muted,.fd-check-shop .fd-muted{display:block;margin-top:6px}
+.fd-customer .fd-product-hero{padding:0;background:transparent;border:0;border-radius:16px;overflow:hidden;margin:10px 0}
+.fd-customer .fd-product-hero .fd-product-image{width:100%;aspect-ratio:1;max-height:390px;margin:0;background:#f2ebe2}
+.fd-product-data .fd-price-row{gap:8px;margin:6px 0 12px}.fd-product-data .fd-detail-price{display:block;color:#85421b;font-size:27px;font-weight:690}
+.fd-product-data .fd-product-description{display:block;border-top:1px solid #e8ded2;padding-top:10px;margin-top:8px}
+.fd-customer .fd-catalog-related{display:block;min-height:44px;margin:3px 0;padding:0 4px;text-align:left;border:0;background:transparent;color:#80502e;font-size:14px}
+.fd-customer .fd-product-disclaimer{display:flex;align-items:center;gap:8px;background:#f4eadc;border-radius:12px;padding:12px 14px;margin:7px 0}
+.fd-product-disclaimer .np-glyph{width:19px;height:19px;min-width:19px}.fd-product-data .np-area{margin-top:10px}

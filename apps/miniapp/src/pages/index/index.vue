@@ -351,7 +351,7 @@
       </button>
       </view><button class="secondary np-action np-secondary np-link-row" :disabled="shopNavigationBusy" @click="showProducts()"><view class="np-glyph np-i-shop" aria-hidden="true"/>{{shopNavigationBusy?'正在核对当前门店…':'查看本店商品'}}</button>
     </view>
-    <view v-show="activeTab==='home'"><CustomerProducts class="fd-product-component" v-if="shop && productPanel" :work="products" @close="exitProducts"/></view>
+    <view v-show="activeTab==='home'"><CustomerProducts class="fd-product-component" v-if="shop && productPanel" :work="products" :shop-name="shop.store_name" @close="exitProducts"/></view>
     <view class="fd-foot-tools" :class="{'fd-off':productPanel || activeTab==='me' || homePane!=='overview' || activeTab==='book'&&bookingPane!=='form'}">
       <view class="np-store-tools">
         <button v-if="openHours" class="secondary np-quiet np-action np-secondary" @click="showHours=!showHours">{{showHours?'收起营业时间':'查看营业时间'}}</button>
