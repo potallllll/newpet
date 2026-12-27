@@ -173,3 +173,16 @@
 .fd-board-panel .fd-clock-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
 .fd-board-panel .fd-clock-grid .np-picker{width:100%;min-width:0;margin:0}
 .fd-board-panel .fd-clock-grid .np-picker:last-child{grid-column:2}
+
+.fd-board-panel .fd-choose-stays .fd-checkout-pet{border-bottom:1px solid #e2d8cc;position:relative;cursor:pointer}
+.fd-board-panel .fd-choose-stays .fd-menu-name,.fd-board-panel .fd-choose-stays .fd-muted{display:block}
+.fd-board-panel .fd-source-check{position:absolute;width:24px;height:24px;left:0;top:50%;transform:translateY(-50%);opacity:0}
+.fd-board-panel .fd-check-sign{box-sizing:border-box;width:23px;height:23px;border:1.5px solid #796752;border-radius:6px;display:flex;align-items:center;justify-content:center;color:white;flex:0 0 23px;background:white;font-size:15px}
+.fd-board-panel .fd-pet-checked .fd-check-sign{background:#8b441c;border-color:#8b441c}
+.fd-board-panel .fd-pick-status{font-size:13px;color:#604f42}.fd-board-panel .fd-pet-checked .fd-pick-status{font-weight:700;color:#813910}
+.fd-board-panel .fd-stay-hint{display:block;margin:10px 0 0}
+.fd-board-panel .fd-check-facts>.fd-between{padding:6px 0;gap:10px}
+.fd-board-panel .fd-check-facts>.fd-between>text:last-child{font-weight:600;text-align:right}
+.fd-board-panel .fd-total-amount{border-top:1px solid #e5dace;font-weight:700;color:#80411e}
+.fd-board-panel .fd-check-totals>.fd-muted,.fd-board-panel .fd-check-notice{display:block;margin-top:8px}
+.fd-board-panel .fd-board-bar .fd-primary[disabled]{opacity:.55}

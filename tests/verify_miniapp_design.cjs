@@ -54,7 +54,7 @@ const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.jso
 assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
 const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
 const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
-assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[56,56,5])
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[56,56,6])
 for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
 const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
 for(const c of mapped){
@@ -65,6 +65,8 @@ for(const c of mapped){
  // original keyed resource wrapper. Additional predicates cannot grant access.
  for(const v of a.originalGates.flat(1))assert.ok(c.ctx.flat(1).some(w=>pair(v,w)),c.file+' original ancestor '+v)
  for(const v of a.originalBehavior)assert.ok(c.behavior.some(w=>pair(v,w)) ||
+   // Single audited strengthening, not an arbitrary expression substitution.
+   a.original==='de81bb89fc358edfa3cc2e820c426003b13c703f42d2eb47c5edb95d36647bf0' && pair(v,['bind:disabled','busy']) && c.behavior.some(w=>pair(w,['bind:disabled','busy || !quote'])) ||
    v[0]==='bind:key' && c.ctx.some(g=>g.some(w=>pair(v,w))),c.file+' original control '+v)
 }
 const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id)&&!extraMap.has(c.id)).map(c=>{
@@ -81,7 +83,7 @@ if(process.argv.includes('--audit-original')){
  assert.deepEqual(key(retained),key(old),'events, native semantics, or gating changed')
  const outdir=path.join(ROOT,'docs/execution/complete-ui');fs.mkdirSync(outdir,{recursive:true})
  const csv=s=>'"'+String(s??'').replaceAll('"','""')+'"'
- fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；五项显式结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；六项显式结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.writeFileSync(path.join(outdir,'booking-controls-added.csv'),'\uFEFF'+[['新增ID','文件','行','名称','完整父级/自身条件链','原生属性与事件','精确结构SHA256'],...added.map((c,i)=>['BOOK-PET-'+String(i+1).padStart(2,'0'),c.file,c.line,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),c.id])].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.mkdirSync(path.dirname(baseline),{recursive:true});fs.writeFileSync(baseline,JSON.stringify({baseline:ORIG,...key(old),byFile:Object.fromEntries(files.map(f=>[f,key(old.filter(x=>x.file===f))]))},null,2)+'\n')
 } else{

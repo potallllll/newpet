@@ -53,7 +53,7 @@ function checkBindings(dir) {
   const file = join(dir, 'miniapp/workbench/pages/index/StaffBoarding')
   const same = x => x
   const vendor = {
-    defineComponent: same, unref: x => x?.value ?? x, computed: fn => ({ get value() { return fn() } }),
+    defineComponent: same, unref: x => x && typeof x === 'object' && 'value' in x ? x.value : x, computed: fn => ({ get value() { return fn() } }),
     t: same, o: same, p: same, localClock: value=>value||"2026-12-01 10:00:00", e: (...parts) => Object.assign({}, ...parts),
     f: (items, fn) => items.map((item, index) => fn(item, index, index))
   }
@@ -82,18 +82,32 @@ function checkBindings(dir) {
   } },{emit(){}})
   const data = render({}, [])
   const xml = read(file + '.wxml')
-  const loops = Array.from(xml.matchAll(/wx:for="{{(\w+)}}" wx:for-item="p"/g), m => data[m[1]])
-    .filter(rows => rows?.length)
-  assert.equal(loops.length, 2)
-  const bindings = Array.from(xml.matchAll(/<boarding-time [^>]*u-i="([^"]+)"/g), m => m[1])
-  assert.equal(bindings.length, 5)
-  bindings.forEach((binding, index) => {
-    const key = prefix('StaffBoarding') + '-' + index
-    if (index === 2) return assert.equal(binding, key)
-    const field = binding.match(/^{{p\.(\w+)}}$/)[1]
-    const rows = loops[index < 2 ? 0 : 1]
-    assert.equal(rows.length, 2)
-    rows.forEach((row, i) => assert.equal(row[field], key + '-' + i))
+  // Resolve each native component's closest *actual* WXML loop. ST50 has
+  // a separate list of selectable pets before the two per-pet time inputs;
+  // it must not be mistaken for the loop supplying the component IDs.
+  const ast=require('@vue/compiler-dom').parse(xml,{comments:false}),bindings=[]
+  const attr=(n,k)=>n.props.find(p=>p.type===6&&p.name===k)?.value?.content
+  function traverse(n,owner){
+    if(n.type===1){
+      if(attr(n,'wx:for-item')==='p'){
+        const source=attr(n,'wx:for')?.match(/^{{(\w+)}}$/);assert.ok(source,'unexpected pet loop source')
+        owner=source[1]
+      }
+      if(n.tag==='boarding-time')bindings.push({id:attr(n,'u-i'),owner})
+    }
+    for(const child of n.children||[])traverse(child,owner)
+  }
+  traverse(ast,null)
+  assert.equal(bindings.length,5)
+  assert.equal(bindings[0].owner,bindings[1].owner)
+  assert.equal(bindings[3].owner,bindings[4].owner)
+  assert.notEqual(bindings[0].owner,bindings[3].owner)
+  bindings.forEach(({id,owner},index)=>{
+    const key=prefix('StaffBoarding')+'-'+index
+    if(index===2){assert.equal(owner,null);assert.equal(id,key);return}
+    const match=id.match(/^{{p\.(\w+)}}$/);assert.ok(match,'per-pet native binding missing')
+    const mapped=data[owner];assert.equal(mapped.length,2)
+    mapped.forEach((item,i)=>assert.equal(item[match[1]],key+'-'+i))
   })
 }
 

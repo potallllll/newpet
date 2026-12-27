@@ -230,6 +230,36 @@
         ]
       ],
       "reason": "保留有效任职及寄养面板门禁和全部原事件；新增返回与已有顾客查找入口，不自动办理入住。"
+    },
+    {
+      "original": "de81bb89fc358edfa3cc2e820c426003b13c703f42d2eb47c5edb95d36647bf0",
+      "updated": "52e28ed82f590326c43dbe2c785c0095d170c59e378c8097bfc83e9f0d2f8938",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "checkout"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.submitCheckout()"
+        ]
+      ],
+      "reason": "原 busy 条件保留，未选宠或没有有效应收预览时 additionally disabled；服务端仍必验。"
     }
   ],
   "extra": [
