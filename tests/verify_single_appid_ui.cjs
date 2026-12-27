@@ -63,8 +63,21 @@ async function independentWechatSession(){
     assert.equal(storage.get('newpet:customer:token'),token);assert.equal(phoneCalls,0)
     await root.phone(undefined,'getPhoneNumber:fail user deny',oldPrompt)
     assert.equal(phoneCalls,0)
+    // The same external workbench message target can be opened again on a
+    // cold start. Merely resolving its public store must not read the message.
+    const link={to:'workbench',store_id:'910001',message_id:'1'}
+    const linked=await mount('customer',link,'same')
+    assert.equal(linked.page.workbenchTarget,true)
+    assert.equal(linked.page.messageTarget.id,link.message_id)
+    await linked.page.phone(undefined,'getPhoneNumber:fail user deny')
+    linked.page.suspendResult();await linked.onShow()
+    assert.equal(linked.page.phase.value,'phone');assert.equal(linked.page.workbenchTarget,true)
+    assert.equal(linked.page.messageTarget.id,link.message_id);assert.equal(privateReads,0)
+    // Opening from an ordinary icon launch does not resurrect a prior user's
+    // private route/draft. The verified restricted credential itself survives.
     const cold=(await mount('customer',{},'same')).page
     assert.equal(cold.phase.value,'phone');assert.equal(cold.context.value,null)
+    assert.equal(cold.workbenchTarget,false);assert.equal(cold.messageTarget,null)
     assert.equal(storage.get('newpet:customer:token'),token);assert.equal(privateReads,0)
     assert.ok(cold.shop.value)
     await assert.rejects(()=>cold.api.call('/customer/pets'),e=>e.status===403&&e.code==='PHONE_BINDING_REQUIRED')

@@ -77,7 +77,12 @@ async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':
 // member-checked rotation. It never creates a staff token or changes a response.
 async function signInWorkbench(view,device='staff'){
   audience='staff'
+  // Account switches now require explicitly ending the previous session.
+  // Exercise its real logout, then the normal customer boot/login entry.
+  if(global.k2Devices[device].getStorageSync('newpet:staff:token'))await view.api.logout()
   const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
+  await rootPage.api.boot()
+  if(['ready','phone','rebind'].includes(rootPage.api.phase.value))await rootPage.api.logout()
   await rootPage.api.login()
   if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
   await rootPage.enterWorkbench()
@@ -120,6 +125,16 @@ async function mountComponent(role,name,props){
 async function nativeLoginRecovery(){
   const original=global.uni,initial=new Map(storage),failures=[]
   try{
+    const events=[]
+    const gate=await mountComponent('customer','../../components/K2Login.vue',{
+      phase:'phone',message:'',busy:false,prompt:17,cancelPending:false,
+      onPhone:(...args)=>events.push(args)})
+    gate.setup.nativePhone({detail:{errMsg:'getPhoneNumber:fail no permission'}})
+    gate.setup.nativePhone({detail:{code:'synthetic-native-event',errMsg:'getPhoneNumber:ok'}})
+    gate.unmount()
+    assert.deepEqual(events,[[undefined,'getPhoneNumber:fail no permission',17],
+      ['synthetic-native-event','getPhoneNumber:ok',17]])
+
     for(const role of ['customer','entry']){
       storage.clear()
       const check=(ok,reason)=>{if(!ok)failures.push(role+': '+reason)}
