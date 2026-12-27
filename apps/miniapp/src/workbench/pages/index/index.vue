@@ -3,13 +3,13 @@
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
-      <view class="fd-work-head" :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle" :class="{'fd-off':boardPanel}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
       <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
-      <view v-if="staffTab==='workbench'" class="fd-desktop" :class="{'fd-off':boardPanel}">
+      <view v-if="staffTab==='workbench'" class="fd-desktop" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
         <template v-if="desk">
           <view class="fd-between fd-group-title"><text>待处理</text><text class="fd-muted">{{desk.pending_appointment.length+(desk.pending_product.length?1:0)+(deskDue.length?1:0)}} 组</text></view>
@@ -43,10 +43,10 @@
         </template>
         <view class="fd-support-links"><button class="secondary np-action np-secondary np-link-row" @click="showBoardings('in_store')"><view class="np-glyph np-i-bed" aria-hidden="true"/>寄养：在住、待结、历史</button><button class="secondary np-action np-secondary np-link-row" @click="manage.run(manage.loadDesk)"><view class="np-glyph np-i-list" aria-hidden="true"/>刷新门店待办</button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu">
+      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu" :class="{'fd-off':visitIsolated}">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle" :class="{'fd-off':boardPanel}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
+      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
@@ -113,26 +113,29 @@
         :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @close="closeWallet"/>
       <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='schedule'}">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>预约管理</view>
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule" :class="{'fd-off':businessPane!=='schedule'||visitIsolated}">
+        <view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':view!=='day_slots'}" @click="scheduleTab(false)">列表</button><button class="fd-seg-btn" :class="{'fd-on':view==='day_slots'}" @click="scheduleTab(true)">今日时段</button></view><text class="fd-muted">逐笔确认，不因预约自动占位或开单。</text>
+        <view class="fd-card fd-schedule-filters">
         <picker class="np-field np-picker" :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
         <picker class="np-field np-picker" :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
         <picker class="np-field np-picker" mode="date" :value="dateFilter" @change="filterDate">预约日期　{{ dateFilter || (view==='day_slots'?'今天':'全部日期') }}</picker>
         <button class="secondary np-action np-secondary" v-if="dateFilter" @click="dateFilter='';load()">清除日期</button>
-        <button class="secondary np-action np-secondary" @click="refresh">刷新预约</button>
-        <view role="button" v-for="item in appointments" :key="item.appointment_id" class="row np-row" @click="open(item.appointment_id)">
-          {{ displayTime(item.confirmed_start_at || item.requested_start_at) }}　{{ item.customer_name }} · {{ item.items.map(p=>p.pet_name).join('、') }}
+        <button class="secondary np-action np-secondary" @click="refresh">刷新预约</button></view>
+        <view role="button" v-for="item in appointments" :key="item.appointment_id" class="fd-card fd-appt-row" @click="open(item.appointment_id)">
+          <view class="fd-between"><text class="fd-menu-name">{{item.items.map(p=>p.pet_name).join('、')}} · {{item.customer_name}}</text><text class="fd-flag wait">{{statusLabel(item.appointment_status)}}</text></view><text class="fd-detail-title">{{displayTime(item.confirmed_start_at || item.requested_start_at)}}</text><text class="fd-muted">{{item.appointment_type==='boarding'?'寄养':item.appointment_type==='wash'?'洗护':'美容'}} · {{deskStore || '本店'}}</text><text class="fd-outline-label">查看预约</text>
         </view>
         <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view id="staff-appointment" v-if="detail" class="card np-card">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>{{ detail.customer_name }}的预约</view>
-        <view>{{ statusLabel(detail.appointment_status) }} · {{ displayTime(detail.confirmed_start_at || detail.requested_start_at) }}</view>
+      <view id="staff-appointment" v-if="detail" class="fd-staff-visit">
+        <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{showReschedule?'改期建议':'预约详情'}}</text></view>
+        <view class="fd-card" :class="{'fd-off':showReschedule}"><view class="fd-between"><text class="fd-menu-name">{{detail.items.map(p=>p.pet_name).join('、')}} · {{detail.customer_name}}</text><text class="fd-flag" :class="detail.appointment_status==='confirmed'?'go':'wait'">{{statusLabel(detail.appointment_status)}}</text></view>
+        <text class="fd-muted">{{detail.confirmed_start_at?'当前确认时间':'期望到店时间'}}</text><text class="fd-detail-title">{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text>
+        <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{deskStore || '本店'}}</text></view><view class="fd-between"><text>预约号</text><text>{{detail.appointment_id}}</text></view></view>
         <view v-if="detail.boarding_checkout_at">预计离店　{{ displayTime(detail.boarding_checkout_at) }}</view>
         <view v-for="pet in detail.items" :key="pet.pet_id" class="row np-row">
           {{ pet.pet_name }} · {{ pet.pet_breed || petTypes[pet.pet_type] }} · {{ pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养' }}
         </view>
-        <view role="button" v-if="detail.customer_contact_mobile" class="row np-row" @click="dial">电话　{{ detail.customer_contact_mobile }}</view>
+        <view role="button" v-if="detail.customer_contact_mobile" class="row np-row fd-phone-action" @click="dial">电话　{{ detail.customer_contact_mobile }}</view>
         <view v-if="detail.customer_contact_wechat">微信　{{ detail.customer_contact_wechat }}</view>
         <view v-if="detail.special_request">本次要求　{{ detail.special_request }}</view>
         <view v-if="detail.appointment_status==='pending'">共享提醒暂不可用，可继续。</view>
@@ -151,26 +154,28 @@
           </template>
           <button v-else class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回建议</button>
         </view>
-        <view v-if="appointmentEditable">
-          <input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="说明（选填）" maxlength="255"/>
-          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
-          <button v-else class="secondary np-action np-secondary np-alert-action" :disabled="changeBusy" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
-          <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
-          <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
-          <template v-if="showReschedule">
+        </view><view v-if="appointmentEditable" class="fd-visit-actions">
+          <button class="fd-message-link fd-add-visit-note" :class="{'fd-off':showReschedule}" @click="staffNoteOpen=!staffNoteOpen">{{staffNoteOpen?'收起说明':'添加说明（选填）'}}</button><view :class="{'fd-off':!staffNoteOpen||showReschedule}"><text class="fd-field-label">说明（选填）</text><input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="门店处理说明" maxlength="255"/></view>
+          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-else class="secondary np-action np-secondary np-alert-action" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
+          <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
+          <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule}" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
+          <template v-if="showReschedule"><view class="fd-card fd-reschedule-form"><text class="fd-section-name">当前时间 · {{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text><text class="fd-field-label">建议到店日期与时间</text>
             <picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
             <picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
             <template v-if="detail.appointment_type==='boarding'">
               <picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
               <picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
             </template>
-            <button class="np-action np-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button>
-          </template>
+            <text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="改期原因（选填）" v-model="changeNote" placeholder="留空也可提交" maxlength="255"/>
+            <text class="fd-muted fd-form-foot">建议不会自动改变原已确认时间，由顾客核对并回应。</text>
+            <view class="fd-visit-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button></view>
+          </view></template>
         </view>
         <text aria-live="polite" v-if="changeError" class="notice np-feedback">{{changeError}}</text>
-        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
-        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" @click="beginVisitBoarding">从本预约办理实际入住</button>
-        <button class="np-action np-primary" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
+        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" :class="{'fd-off':showReschedule}" @click="confirm">确认预约</button>
+        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule}" @click="beginVisitBoarding">从本预约办理实际入住</button>
+        <button class="np-action np-primary" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" :class="{'fd-off':showReschedule}" aria-label="到店转服务单" @click="convertVisit">核实到店并转服务单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='records'}">
@@ -229,7 +234,7 @@
         <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
       </view>
       <StaffBoarding id="staff-boarding" class="fd-boarding-component" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @admit="openAdmissionLookup" @pay="cashier.open" @appointment="leaveForAppointment"/>
-      <view :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
+      <view :class="{'fd-off':boardPanel || visitIsolated || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
       <view id="staff-service" v-if="service" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
         <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
@@ -463,7 +468,7 @@
         </view>
       </view>
       <view v-if="staffTab==='me'" class="np-signout" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav" aria-label="门店工作台一级导航" :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='overview'}">
+      <view class="staff-nav" aria-label="门店工作台一级导航" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
@@ -904,6 +909,17 @@ async function convertVisit(){
 async function selectService(id:string){try{await work.openService(id)}catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
+const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !service.value && !bill.value && !walletOpen.value && !productOrderPanel.value && !stockPanel.value &&
+ (staffTab.value==='workbench' || staffTab.value==='business'&&businessPane.value==='schedule' || staffTab.value==='me'&&staffPane.value==='inbox'))
+function leaveStaffVisit(){
+ if(changeBusy.value||busy.value||serviceBusy.value||cashier.blocked.value)return
+ if(showReschedule.value){showReschedule.value=false;changeError.value='';return}
+ if(work.keepPhotoRecovery()){error.value='请先完成原服务照片核对。';return}
+ ++detailRequest;detail.value=null;proposalPetNames.value={};showReschedule.value=false;work.reset()
+}
+function scheduleTab(slots:boolean){if(slots && view.value!=='day_slots')switchView({detail:{value:2}});else if(!slots&&view.value==='day_slots')switchView({detail:{value:0}})}
+const staffNoteOpen=ref(false)
+watch(()=>detail.value?.appointment_id,()=>{staffNoteOpen.value=false})
 const proposalPetNames=ref<Record<string,string>>({})
 const appointmentEditable=computed(()=>!!detail.value && ['pending','confirmed','awaiting_customer','awaiting_store'].includes(detail.value.appointment_status))
 const canMarkNoShow=computed(()=>!!detail.value?.confirmed_start_at && Date.parse(detail.value.confirmed_start_at)<=Date.now() && !serviceIds.value.length)

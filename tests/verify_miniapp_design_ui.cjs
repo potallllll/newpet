@@ -9,6 +9,9 @@ const read=p=>fs.readFileSync(path.resolve(root,p),'utf8'), text=s=>JSON.stringi
 const parts=['apps/shared/newpet-theme.css','apps/shared/k2.css','apps/shared/newpet-ui.css','apps/shared/newpet-fidelity.css'].map(read)
 const output=process.env.UI_SCREENSHOT_DIR?path.resolve(process.env.UI_SCREENSHOT_DIR):null
 if(output)fs.mkdirSync(output,{recursive:true})
+// No control values, usernames, invite codes, headers or query strings in the trace.
+const actions=[],domEvents=[]
+let scenarioPassed=false
 let srv,chrome,cdp,profile
 async function run(){
  const entry=`import {createApp} from 'vue';
@@ -48,13 +51,18 @@ async function run(){
  const targets=await(await fetch('http://127.0.0.1:'+fs.readFileSync(port,'utf8').split('\n')[0]+'/json/list')).json()
  cdp=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{cdp.onopen=ok;cdp.onerror=no})
  let seq=0;const queue=new Map()
- cdp.onmessage=e=>{const v=JSON.parse(e.data);if(v.id&&queue.has(v.id)){queue.get(v.id)(v);queue.delete(v.id)}}
+ cdp.onmessage=e=>{const v=JSON.parse(e.data);if(v.id&&queue.has(v.id)){queue.get(v.id)(v);queue.delete(v.id)}
+  if(v.method==='Runtime.bindingCalled'&&v.params?.name==='newpetEvidenceEvent'){
+   try{const m=JSON.parse(v.params.payload);if(domEvents.length<12000&&/^(click|input|change|getphonenumber)$/.test(m.event)&&/^[a-z0-9./:-]{1,220}$/.test(m.path)&&/^\/[a-zA-Z0-9/-]{1,80}$/.test(m.route))
+     domEvents.push({step:domEvents.length+1,event:m.event,path:m.path,route:m.route,afterHttp:traffic.length})}catch{}
+  }}
  const send=(method,params={})=>new Promise(ok=>{const id=++seq;queue.set(id,ok);cdp.send(JSON.stringify({id,method,params}))})
  const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});if(r.result?.exceptionDetails)throw Error('browser expression failed: '+r.result.exceptionDetails.text);return r.result.result.value}
  const visit=async rel=>{await send('Page.navigate',{url:origin+rel});await nap(550)}
  const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()==='+text(s)+'||b.getAttribute("aria-label")==='+text(s)+'||b.querySelector(".fd-menu-name")?.textContent.trim()==='+text(s)+'))'
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
- const click=async s=>{const r=present(s);await wait(r);await ev(r+'.click()');await nap(260)}
+ const click=async s=>{const r=present(s);await wait(r);const from=traffic.length;
+  await ev(r+'.click()');await nap(260);actions.push({step:actions.length+1,label:s,firstHttpIndex:from,throughHttpIndex:traffic.length,eventDelivered:true})}
  const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await nap(75)}
  async function snap(name,width=375,scrollSelector){
   await viewport(width);await wait('document.querySelector(".np-shell")');if(scrollSelector){const q='document.querySelector('+JSON.stringify(scrollSelector)+')';await wait(q);await ev(q+'.scrollIntoView({block:"center"})')}else await ev('scrollTo(0,0)');await nap(130)
@@ -65,7 +73,16 @@ async function run(){
   if(output){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
   console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
  }
- await send('Page.enable');await send('Runtime.enable');await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'))
+ await send('Page.enable');await send('Runtime.enable')
+ if(output){
+  await send('Runtime.addBinding',{name:'newpetEvidenceEvent'})
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`for(const event of ['click','input','change','getphonenumber'])document.addEventListener(event,e=>{
+    let n=e.target?.closest?.('button,input,textarea,picker,slider,checkbox,checkbox-group,radio,radio-group,switch,label,[role=button]')
+    if(!n)return;const parts=[];for(let i=0;n&&n!==document.body&&i<14;i++,n=n.parentElement){let pos=1;for(let p=n.previousElementSibling;p;p=p.previousElementSibling)if(p.tagName===n.tagName)pos++;parts.push(n.tagName.toLowerCase()+':'+pos)}
+    window.newpetEvidenceEvent(JSON.stringify({event,path:parts.reverse().join('/'),route:location.pathname}))
+   },true)`})
+ }
+ await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'))
  if(process.env.UI_DESIGN_SCENARIO==='booking-no-store'){
   await click('预约');await ev("sessionStorage.actor='local-customer'");await click('微信一键登录')
   await wait('document.body.innerText.includes("请先在页面顶部选择门店")')
@@ -75,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='appointment-two-roles'){await require('./verify_faithful_appointment_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='wallet-inbox-real'){await require('./verify_faithful_wallet_inbox_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='onboarding-real'){await require('./verify_faithful_onboarding_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='pet-safety'){await require('./verify_faithful_pet_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
@@ -136,4 +154,9 @@ async function run(){
  if(output)fs.writeFileSync(path.join(output,'layout-receipt.json'),JSON.stringify(receipt,null,2))
  console.log('PASS '+shots.length+' visual snapshots, real requests '+traffic.length+'; no credentials persisted in report | not a WeChat device proof.')
 }
-run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{cdp?.close();if(chrome&&!chrome.killed){const done=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([done,nap(1500)])}srv?.closeAllConnections();srv?.close();if(profile&&path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('newpet-ui-layout-'))try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})}catch{console.error('Disposable browser profile cleanup deferred')}})
+run().then(()=>{scenarioPassed=true}).catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
+ if(output){
+  const name=['UI_DESIGN_SCENARIO','UI_ENTRY_MODE','UI_APT_PHASE','UI_BOARDING_PHASE','UI_PET_PHASE','UI_INBOX_ROLE'].map(k=>process.env[k]||'').filter(Boolean).join('-').replace(/[^a-z0-9-]/gi,'').slice(0,100)||'default'
+  fs.writeFileSync(path.join(output,'control-trace-'+name+'.json'),JSON.stringify({evidence:'Isolated real Vue/HTTP in Chromium; event delivery alone is not proof of a persisted operation, a native test, or one-to-one AST coverage.',scenario:name,scenarioPassed,actions,domEvents,traffic},null,2))
+ }
+ cdp?.close();if(chrome&&!chrome.killed){const done=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([done,nap(1500)])}srv?.closeAllConnections();srv?.close();if(profile&&path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('newpet-ui-layout-'))try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})}catch{console.error('Disposable browser profile cleanup deferred')}})

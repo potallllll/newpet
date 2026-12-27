@@ -230,3 +230,26 @@
 .fd-notice-center .fd-section-line>.fd-section-name{flex:1;min-width:0}
 .fd-wallet-full .np-balance{background:transparent;border-radius:0;padding:0;margin:10px 0 0}
 .fd-wallet-full .np-link-row.fd-menurow::after{display:none}
+
+.fd-appt-list .fd-section-line{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.fd-appt-list .fd-message-link{width:auto;min-width:44px;min-height:44px;background:transparent;border:none;margin:0;color:#84421e}
+.fd-appt-list .fd-appt-row,.fd-schedule .fd-appt-row{width:100%;box-sizing:border-box;border:1px solid #e5dace;background:#fff;margin:8px 0 12px;text-align:left;padding:14px 16px;line-height:1.45}
+.fd-appt-row .fd-detail-title,.fd-staff-visit .fd-detail-title{display:block;font-size:21px;font-weight:700;margin:6px 0}
+.fd-appt-row .fd-outline-label{display:block;color:#34291f;font-size:14px;font-weight:650;text-align:center;border:1px solid #9d8874;border-radius:11px;min-height:44px;line-height:44px;margin-top:10px}
+.fd-staff-visit .fd-card .fd-muted,.fd-schedule>.fd-muted{display:block;margin:8px 0}
+.fd-visit-actions>.np-action{min-height:44px;margin:8px 0 0;width:100%}
+.fd-visit-actions .fd-section-name{display:block;margin:10px 0}
+.fd-reschedule-form .fd-field-label,.fd-reschedule-form .fd-form-foot{display:block;margin:12px 0 5px}
+.fd-reschedule-form .fd-form-foot{color:#645347;font-size:14px}
+.fd-reschedule-form{margin-bottom:calc(78px + env(safe-area-inset-bottom))}
+.fd-visit-bar{position:fixed;bottom:0;left:0;right:0;z-index:6;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:white;border-top:1px solid #ded4c8}
+.fd-schedule-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.fd-schedule-filters .np-picker,.fd-schedule-filters .np-action{min-width:0;width:100%;margin:0}
+.fd-staff-visit .fd-add-visit-note{width:auto;min-width:44px;min-height:44px;background:transparent;margin:0;padding:4px 6px;border:0;color:#84421e}
+.fd-staff-visit .fd-visit-actions .fd-field-label{display:block;margin:8px 0 4px}
+
+.fd-reschedule-form .fd-change-pets{position:relative;display:flex;align-items:center;gap:8px;min-height:44px}
+.fd-reschedule-form .fd-source-check{position:absolute;left:0;top:50%;transform:translateY(-50%);width:22px;height:22px;opacity:0}
+.fd-reschedule-form .fd-check-sign{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:1.5px solid #796752;border-radius:5px;box-sizing:border-box}
+.fd-reschedule-form .fd-pet-checked .fd-check-sign{color:white;background:#84421e}
+.fd-reschedule-form .fd-section-name{font-weight:700}

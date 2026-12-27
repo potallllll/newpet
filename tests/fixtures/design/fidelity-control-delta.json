@@ -1008,44 +1008,6 @@
       ]
     },
     {
-      "id": "85b5428da0803fc7afb58a6de3986bb4464646e6ea630c4e64fa79d44a85b8b1",
-      "file": "apps/miniapp/src/pages/index/index.vue",
-      "tag": "button",
-      "name": "button",
-      "behavior": [
-        [
-          "on:click",
-          "openMyAppointments"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "show:",
-            "!resumeGate"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "phase==='ready'"
-          ]
-        ],
-        [
-          [
-            "show:",
-            "activeTab==='book'"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "bookingPane==='detail'"
-          ]
-        ]
-      ]
-    },
-    {
       "id": "d9b38493982db64695c96f651467c829dc6ce3929d5da18e264f99c8cdef74f4",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "tag": "button",
@@ -2850,6 +2812,200 @@
           [
             "if:",
             "preview"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ebd7f7999be5ae18785f16bb38956f561631ddea5f087071ac78ef088eb4d456",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "leaveOwnVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bookingPane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c388ab1af80cc1cc9d6acb177df9fe6abba5204787c96a95d0368f4047afa3be",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "列表",
+      "behavior": [
+        [
+          "on:click",
+          "scheduleTab(false)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d99a389cc8ac05240a71bf360631f082f5368af84f2c45955e7fe2dab60a6983",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "今日时段",
+      "behavior": [
+        [
+          "on:click",
+          "scheduleTab(true)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e71843a70ab177ca8dd4d851be8450358cccce4a0e6dac0ed79c629eb1ae0db6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy || busy || serviceBusy"
+        ],
+        [
+          "on:click",
+          "leaveStaffVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a55d6b3af0da538db5413acd36d0e0c4cf065ad9b40c404ab2c74b809b4e1b36",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{staffNoteOpen?'收起说明':'添加说明（选填）'}}",
+      "behavior": [
+        [
+          "on:click",
+          "staffNoteOpen=!staffNoteOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b827a162351e233d081e3b0ede80df4a42ce7c33a82053426f1d72e9f323f6ce",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "留空也可提交",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "changeNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "showReschedule"
           ]
         ]
       ]
