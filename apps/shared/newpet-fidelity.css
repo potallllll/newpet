@@ -441,3 +441,13 @@
 .fd-refund-work{padding-bottom:85px}
 .fd-refund-work .fd-refund-stage-action.np-action{position:fixed;z-index:6;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;width:auto;margin:0;min-height:48px;box-shadow:0 0 0 10px #fff}
 .fd-refund-work .fd-refund-post.np-primary{background:#9e3c2a;color:#fff}
+
+/* CU02 uses its navigation title once. The existing orders link remains reachable below the list. */
+.fd-current-all{display:flex;flex-direction:column}
+.fd-current-all>.fd-section-label{order:2;justify-content:flex-end;margin:2px 0 10px}
+.fd-current-all .fd-service-card{margin-bottom:18px}
+.fd-customer .fd-public-result.np-card{background:transparent;border:0;padding:0;margin:0}
+.fd-public-result .fd-record-tile,.fd-public-result .fd-result-note{padding:16px;border:1px solid #efe8e0;border-radius:17px;background:#fff}
+.fd-public-result .fd-record-tile .fd-service-avatar{width:68px;height:68px}
+.fd-public-result .fd-result-note{margin:14px 0;line-height:1.6;overflow-wrap:anywhere}
+.fd-result-note .fd-section-name{display:block;font-size:16px;font-weight:650;margin-bottom:6px}

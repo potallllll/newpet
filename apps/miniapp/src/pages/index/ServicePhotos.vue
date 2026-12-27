@@ -3,7 +3,7 @@
     <text class="subtitle np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>{{ mode==='album'?'本次服务照片':'护理前后照片' }}</text>
     <text v-if="mode==='album'" class="note np-note">这里只显示本次服务，不是宠物的全部历史照片。</text>
     <text v-if="groups===null" class="note np-note">照片信息无法核对，请重新打开本次服务。</text>
-    <text v-else-if="!groups.length" class="note np-note">本次服务未记录照片。</text>
+    <text v-else-if="!groups.length" class="note np-note fd-photo-empty">本次服务未记录照片。</text>
     <template v-else>
       <view class="tabs fd-photo-tabs">
         <button v-for="g in groups" :key="g.part" class="secondary np-action np-secondary np-inline" size="mini" :class="{'fd-selected':active?.part===g.part}"
@@ -113,7 +113,7 @@ onBeforeUnmount(close)
 .layer,.divider{position:absolute;top:0;bottom:0}.layer{left:0;height:100%;width:100%}
 .divider{border-left:3px solid var(--np-color-brand-strong);pointer-events:none}.solo{display:block;width:100%;height:310rpx}
 
-.fd-photos{margin:14px 0}.fd-photo-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border-radius:13px;background:#f0e9e0}
+.fd-photos{margin:22px 0 14px}.fd-photo-empty{display:block;padding:16px;border-radius:16px;background:white;border:1px solid #efe8e0}.fd-photo-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border-radius:13px;background:#f0e9e0}
 .fd-photo-tabs button{flex:1;min-width:44px;min-height:44px;margin:0;border:0;border-radius:10px;background:transparent;padding:6px 10px}
 .fd-photo-tabs .fd-selected{background:#fff;color:#8a431b;font-weight:650}
 .fd-photo-group{font-size:14px;color:#655b53;gap:8px;padding:10px 0}

@@ -20,11 +20,11 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
  const rows=shallowRef<ServiceCard[]>([]),busy=ref(false),error=ref(''),ready=ref(false),more=ref(false),expanded=ref(false)
  const deferred=ref<string[]>([]);let stepName='列表'
  type Work=()=>Promise<ServiceCard|null>
- let epoch=0,stream:(()=>Promise<ServiceCard|null|undefined>)|undefined,account:Session|null=null
+ let epoch=0,stream:ReturnType<typeof discover>|undefined,account:Session|null=null
  function reset(){++epoch;stream=undefined;account=null;rows.value=[];busy.value=false;ready.value=false;more.value=false;error.value='';expanded.value=false;deferred.value=[]}
  function current(s:Session,n:number){const i=identity();return n===epoch&&!!i&&i.user===s.user&&i.store===s.store&&i.token===s.token}
  function discover(s:Session,n:number){
-  let queue:Work[]=[];let prepared=false
+  const waitingVisits:ServiceCard[]=[];let queue:Work[]=[];let prepared=false
   const prefix='/customer/stores/'+s.store
   const assertCurrent=()=>{if(!current(s,n))throw bad()}
   const pets=new Map(petRows().map(p=>[p.pet_id,p]));const name=(id:string)=>pets.get(id)?.pet_name||''
@@ -46,6 +46,7 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
    pageAll<S['CustomerBoarding']>('/boardings',p=>p.items.every(r=>readableStay(r)&&pets.has(r.pet_id))),
    pageAll<S['AppointmentSummary']>('/appointments',(p,c)=>readableAppointmentList(p,s.store,c))
   ])
+  assertCurrent()
   const seen=new Set<string>(),eligible=orders.filter(o=>['wash_groom','independent_care'].includes(o.order_type) && !['cancelled','interrupted'].includes(o.customer_visible_status))
   // The order projection orders discovery only. Each card/status/pet comes from a
   // fresh allowed customer service response correlated to both its order and pet.
@@ -86,16 +87,17 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
    const ids=a.items.map(i=>i.pet_id),names=ids.map(name)
    if(!ids.length||names.some(n=>!n))throw bad('预约宠物')
    const changed=!!a.active_proposal
-   queue.push(async()=>({key:'a:'+a.appointment_id,kind:'appointment',id:a.appointment_id,pet:ids[0],
+   waitingVisits.push({key:'a:'+a.appointment_id,kind:'appointment',id:a.appointment_id,pet:ids[0],
     title:names.join('、')+' · '+(a.appointment_type==='boarding'?'寄养':serviceNames[a.appointment_type]),
     status:changed?'待确认改期':a.appointment_status==='confirmed'?'已确认':'待确认',tone:'wait',
     summary:(a.confirmed_start_at?'确认到店　':'期望到店　')+clock(a.confirmed_start_at||a.requested_start_at),
-    appointmentNote:a.active_proposal?'新提议：'+clock(a.active_proposal.requested_start_at)+'。原时间仍有效。':a.appointment_status==='pending'?'请等待门店确认。':'到店后由店员办理。',action:changed?'查看改期提议':'查看预约',done:false}))
+    appointmentNote:a.active_proposal?'新提议：'+clock(a.active_proposal.requested_start_at)+'。原时间仍有效。':a.appointment_status==='pending'?'请等待门店确认。':'到店后由店员办理。',action:changed?'查看改期提议':'查看预约',done:false})
   }
   // Even a fully settled order can carry an unread result. Never infer it from payment.
   for(const o of eligible.filter(o=>!['pending','in_progress'].includes(o.customer_visible_status)))queue.push(cardsOf(o))
   }
-  return async()=>{if(!prepared){await prepare();prepared=true}assertCurrent();const next=queue.shift();return next?await next():undefined}
+  return {async next(){if(!prepared){await prepare();prepared=true}assertCurrent();const next=queue.shift();return next?await next():waitingVisits.shift()},
+   takeVisits(limit:number){assertCurrent();return waitingVisits.splice(0,Math.max(0,limit))}}
  }
  async function step(target:number){
   const n=epoch,s=account,g=stream;if(!s||!g||busy.value||!current(s,n))return
@@ -103,12 +105,22 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
   try{
    let work=0
    while(rows.value.length<target && work<24){
-    const x=await g();if(!current(s,n))return
+    const x=await g.next();if(!current(s,n))return
     if(x===undefined){more.value=false;stream=undefined;ready.value=true;break}
-    if(x)rows.value=[...rows.value,x]
+    if(x){
+     // Keep the established active-service/boarding order. Verified recently finished
+     // results belong before future visits; neither payment nor a clock is a service fact.
+     const index=x.kind==='appointment'?-1:rows.value.findIndex(r=>r.kind==='appointment');
+     rows.value=index<0?[...rows.value,x]:[...rows.value.slice(0,index),x,...rows.value.slice(index)]
+    }
     work++
    }
-   if(current(s,n))ready.value=true
+   if(current(s,n)){
+    // Long settled histories must not blank out an already verified booking list.
+    // Work is bounded per interaction; remaining linked services stay available through More.
+    if(work>=24&&rows.value.length<target)rows.value=[...rows.value,...g.takeVisits(target-rows.value.length)]
+    ready.value=true
+   }
   }catch(e){if(current(s,n)){
    const ex=e as {code?:string,name?:string,message?:string},known=ex.message?.startsWith('FEED-CHECK:')?ex.message.slice(11):''
    error.value=ex.code==='AUTH_REQUIRED'?'请重新核验顾客身份。':known?'未能核实'+known+'，请重新读取。':'暂时无法读取'+stepName+'（'+(ex.name==='TypeError'?'显示兼容性':ex.name==='ReferenceError'?'显示组件':'请求未完成')+'）。';

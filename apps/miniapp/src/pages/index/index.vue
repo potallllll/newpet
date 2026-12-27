@@ -203,9 +203,9 @@
       </view>
       </view>
       <view v-show="activeTab==='home' && !productPanel">
-      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" :aria-label="homePane==='boarding'&&snackFocused&&!snacks.pending.value?'返回寄养详情':homePane==='boarding'&&backToBoardingList?'返回我的寄养记录':homePane==='boarding-list'&&backToBoardingList?'返回我的':'返回首页'" :disabled="homePane==='boarding'&&snackFocused&&snacks.busy.value" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?'服务详情':snackFocused?'寄养加餐':homePane==='boarding'?'寄养详情':'寄养记录'}}</text></view>
-      <view v-if="homePane==='overview'||homePane==='all'" class="fd-current">
-        <view class="fd-section-label"><text>当前服务</text><button class="fd-subtle" @click="openMyOrders">我的订单</button></view>
+      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" :aria-label="homePane==='boarding'&&snackFocused&&!snacks.pending.value?'返回寄养详情':homePane==='boarding'&&backToBoardingList?'返回我的寄养记录':homePane==='boarding-list'&&backToBoardingList?'返回我的':'返回首页'" :disabled="homePane==='boarding'&&snackFocused&&snacks.busy.value" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?(ownResult?.service_customer_status==='completed'?'本次服务结果':'服务详情'):snackFocused?'寄养加餐':homePane==='boarding'?'寄养详情':'寄养记录'}}</text></view>
+      <view v-if="homePane==='overview'||homePane==='all'" class="fd-current" :class="{'fd-current-all':homePane==='all'}">
+        <view class="fd-section-label"><text v-if="homePane!=='all'">当前服务</text><button class="fd-subtle" @click="openMyOrders">我的订单</button></view>
         <view v-for="row in displayCurrent" :key="row.key" class="fd-card fd-service-card">
           <view v-if="row.kind==='appointment'" class="fd-between"><text class="fd-service-name">{{row.title}}</text><text class="fd-flag wait">{{row.status}}</text></view>
           <view v-if="row.kind==='appointment'"><text class="fd-menu-name">{{row.summary}}</text><text class="fd-muted">{{row.appointmentNote}}</text></view>
@@ -219,14 +219,14 @@
         <view v-else-if="feedReady && !feedRows.length && !feedMore" class="fd-card fd-state"><view class="np-glyph np-i-paw"/><text class="fd-service-name">本店暂无当前服务</text><text class="fd-muted">预约确认、洗护进度和在店照护会在这里更新。</text><button class="fd-card-button fd-primary" @click="selectTab('book')">去预约</button></view>
         <button v-if="!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)" class="fd-subtle fd-all" @click="showAllCurrent">{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}</button>
       </view>
-      <view id="own-service" v-if="ownResult" class="card np-card fd-card" :class="{'fd-off':homePane!=='service'}">
-        <view class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownResult.pet_id]" :key="avatarURLs[ownResult.pet_id]" :src="avatarURLs[ownResult.pet_id]" :data-source="avatarURLs[ownResult.pet_id]" mode="aspectFill" @error="dropPetFrame(ownResult.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownResult.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownResult.service_customer_status==='completed'?'yes':'go'">{{resultStatus[ownResult.service_customer_status]}}</text></view>
+      <view id="own-service" v-if="ownResult" class="card np-card fd-card fd-public-result" :class="{'fd-off':homePane!=='service'}">
+        <view class="fd-result-hero fd-record-tile"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownResult.pet_id]" :key="avatarURLs[ownResult.pet_id]" :src="avatarURLs[ownResult.pet_id]" :data-source="avatarURLs[ownResult.pet_id]" mode="aspectFill" @error="dropPetFrame(ownResult.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownResult.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownResult.service_customer_status==='completed'?'yes':'go'">{{resultStatus[ownResult.service_customer_status]}}</text></view>
           <text class="fd-detail-title">{{petLabel(ownResult.pet_id)}} · {{ownResult.service_type==='wash'?'洗护':ownResult.service_type==='groom'?'美容':'护理'}}</text><text class="fd-muted">{{shop?.store_name}} · 原单 {{ownResult.order_id}}</text></view>
         <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
         <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">
           <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
         </template>
-        <view v-if="ownResult.service_summary">{{ownResult.service_summary}}</view>
+        <view v-if="ownResult.service_summary" class="fd-result-note"><text class="fd-section-name">本次服务小结</text><text>{{ownResult.service_summary}}</text></view>
         <button v-if="viewAckFailed" class="secondary np-action np-secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary np-action np-secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
       </view>
