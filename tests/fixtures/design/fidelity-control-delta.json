@@ -2558,6 +2558,236 @@
           ]
         ]
       ]
+    },
+    {
+      "id": "8cfaecb7244120b3cc245f2f006da94cd7d69a5ad2b9806098b68ec02cd2ad4c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看档案",
+      "behavior": [
+        [
+          "on:click",
+          "openPetProfile(pet)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "77de46debd06261a290978c89e42501989f17386648fe13d297b485e234289da",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "编辑个人档案",
+      "behavior": [
+        [
+          "on:click",
+          "editPet(petProfile)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petProfile"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3343fac2b88607d3523c7396934f31bec932e358b85b28246c9232d978d3eee7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "input",
+      "name": "未填写",
+      "behavior": [
+        [
+          "maxlength",
+          "24"
+        ],
+        [
+          "model:",
+          "petSex"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "49d2ec79a62ec6aa1fd2b78095db05d8d62caae694cbf8990944ddcfd22238ec",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "picker",
+      "name": "{{petBirth || '选择日期'}}",
+      "behavior": [
+        [
+          "bind:value",
+          "petBirth"
+        ],
+        [
+          "mode",
+          "date"
+        ],
+        [
+          "on:change",
+          "petBirth=$event.detail.value"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b6b9b1672b0ea900b3675c133bf8b49a98be16fa8a3801423c8b4569e418cc7c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "清除出生日期",
+      "behavior": [
+        [
+          "on:click",
+          "petBirth=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petBirth"
+          ]
+        ]
+      ]
     }
   ]
 }

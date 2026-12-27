@@ -25,7 +25,7 @@
       <view class="fd-account-head fd-card" :class="{'fd-off':minePane!=='overview'}">
         <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
       </view>
-      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{mineLabels[minePane]}}</text></view>
+      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):mineLabels[minePane]}}</text></view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
       <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" :active="minePane==='coupons'"/></view>
       <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'"/></view>
@@ -35,24 +35,34 @@
         <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>进入门店工作台</button>
         <button v-else class="secondary np-link-row np-action np-secondary" @click="onboarding()"><view class="np-glyph np-i-userplus" aria-hidden="true"/>加入或开设门店</button>
       </view>
-      <view class="card np-card fd-card" :class="{'fd-off':minePane!=='pets'}">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-paw"/></view>我的宠物</view>
+      <view class="fd-pets-surface" :class="{'fd-off':minePane!=='pets'}">
+        <view :class="{'fd-off':adding||petProfile}"><view class="fd-section-label"><text>我的宠物</text><text class="fd-muted" v-if="petReadState==='ready'">{{pets.length}} 只</text></view><view class="fd-card fd-list">
         <view v-for="pet in pets" :key="pet.pet_id" class="row np-row">
           <view class="fd-pet-record"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view>
-          <button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button></view>
+          <button class="fd-text-link" aria-label="查看宠物档案" @click="openPetProfile(pet)">查看档案</button><button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button></view>
           <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline" size="mini" @click="toggleAlbum(pet.pet_id)">
             {{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}
           </button>
         </view>
+        </view></view>
+        <view v-if="petProfile" class="fd-card fd-personal-profile" :class="{'fd-off':adding}"><view class="fd-pet-record"><view class="fd-initial">{{petProfile.pet_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{petProfile.pet_name}}</text><text class="fd-muted">{{speciesName[petProfile.pet_type]}} · {{petProfile.pet_breed || '未填写品种'}}</text></view></view>
+          <view class="fd-facts"><view class="fd-between"><text>性别</text><text>{{petProfile.pet_sex || '未填写'}}</text></view><view class="fd-between"><text>出生日期</text><text>{{petProfile.pet_birth_date || '未填写'}}</text></view></view>
+          <button class="fd-card-button" @click="editPet(petProfile)">编辑个人档案</button>
+        </view>
         <ServicePhotos v-if="albumPet && photoScope && ownResult" :key="'album:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="album"/>
-        <button class="secondary np-action np-secondary" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
-        <view v-if="adding" id="newpet-personal-pet-editor">
+        <button class="secondary np-action np-secondary fd-pet-add" :class="{'fd-off':!!petProfile&&!adding}" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
+        <view v-if="adding" id="newpet-personal-pet-editor" class="fd-card fd-pet-editor">
           <text v-if="bookingPetOrigin" class="np-note">保存宠物后会返回预约，已填写的预约内容会保留。</text>
-          <view v-if="editing">编辑 {{editing.pet_name}}</view>
+          <view v-if="editing" class="fd-pet-record"><view class="fd-initial">{{editing.pet_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{editing.pet_name}}</text><text class="fd-muted">本人宠物 · 编辑个人档案</text></view></view>
+          <text class="fd-field-label">昵称</text>
           <input aria-label="宠物昵称" class="np-field" v-model="petName" placeholder="宠物昵称" maxlength="64"/>
-          <picker class="np-field np-picker" :range="['狗','猫','其他']" @change="petType=['dog','cat','other'][$event.detail.value]">{{ speciesName[petType] }}</picker>
-          <input aria-label="品种（选填）" class="np-field" v-model="breed" placeholder="品种（选填）" maxlength="64"/>
-          <button class="np-action np-primary" :disabled="busy" @click="savePet">保存宠物</button>
+          <text class="fd-field-label">类型</text><picker class="np-field np-picker" :range="['狗','猫','其他']" @change="petType=['dog','cat','other'][$event.detail.value]">{{ speciesName[petType] }}</picker>
+          <text class="fd-field-label">品种（选填）</text><input aria-label="品种（选填）" class="np-field" v-model="breed" placeholder="品种（选填）" maxlength="64"/>
+          <view class="fd-extra-pet" v-if="editing"><text class="fd-field-label">性别（选填）</text><input class="np-field" aria-label="宠物性别" v-model="petSex" maxlength="24" placeholder="未填写"/>
+            <text class="fd-field-label">出生日期（选填）</text><picker mode="date" class="np-field np-picker" aria-label="选择宠物出生日期" :value="petBirth" @change="petBirth=$event.detail.value">{{petBirth || '选择日期'}}</picker><button v-if="petBirth" class="fd-text-link" @click="petBirth=''">清除出生日期</button>
+          </view>
+          <text class="fd-muted fd-profile-foot">{{editing?'个人资料可修改，门店服务记录不会被改写。':'先保存基本信息，其他资料稍后可在宠物档案完善。'}}</text>
+          <view class="fd-profile-actions"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="savePet">保存宠物</button></view>
           <button class="secondary np-action np-secondary" @click="resetPetForm">关闭表单</button>
         </view>
       </view>
@@ -538,8 +548,8 @@ function closeHomePane(){++navigationEpoch;if(homePane.value==='boarding'&&backT
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
 function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
-function returnMine(){if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
-function openMineSection(id:MinePane){if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
+function returnMine(){if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
+function openMineSection(id:MinePane){if(id==='pets')recordPetId.value='';if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
 function goAddFromBooking(){if(!feedIdentity())return;resetPetForm();selectTab('me');minePane.value='pets';bookingPetOrigin.value={user:context.value!.platform_user_id,store:currentStore()};adding.value=true;scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me'&&adding.value)}
 async function openCurrent(row:ServiceCard){
  const s=feedIdentity();if(!s||!feedRows.value.some(i=>i.key===row.key))return
@@ -702,9 +712,13 @@ async function loadOwnAppointments(more=false){
     ownAppointments.value=rows;apptCursor.value=page.next_cursor
   }catch{if(current())apptListError.value='暂时无法核对本店预约，请重新查看。'}
 }
+const petSex=ref(''),petBirth=ref(''),recordPetId=ref(''),recordActor=ref('')
+const petProfile=computed(()=>phase.value==='ready' && recordActor.value===context.value?.platform_user_id?pets.value.find(p=>p.pet_id===recordPetId.value):undefined)
+function openPetProfile(pet:S['OwnerPet']){if(!context.value||phase.value!=='ready'||!pets.value.some(p=>p.pet_id===pet.pet_id))return;recordActor.value=context.value.platform_user_id;recordPetId.value=pet.pet_id}
+let petFormEpoch=0
 function editPet(row:S['OwnerPet']){
-  bookingPetOrigin.value=null
-  editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
+  ++petFormEpoch;bookingPetOrigin.value=null
+  editing.value=row;adding.value=true;petSex.value=row.pet_sex || '';petBirth.value=row.pet_birth_date || '';petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
 }
 function resetBookingDraft(){bookingNoteOpen.value=false;
   bookingTried.value=false;bookingPetOrigin.value=null
@@ -712,11 +726,13 @@ function resetBookingDraft(){bookingNoteOpen.value=false;
   showReschedule.value=false;replacePets.value=false;changePets.value=[];changeItems.value={}
   changeDay.value='';changeTime.value='';changeEndDay.value='';changeEndTime.value=''
 }
-function resetPetForm(){
-  bookingPetOrigin.value=null
-  editing.value=null;adding.value=false;petName.value='';breed.value='';petType.value='dog'
+function clearPetTarget(){
+  ++petFormEpoch
+  bookingPetOrigin.value=null;editing.value=null;petSex.value='';petBirth.value='';petName.value='';breed.value='';petType.value='dog'
 }
-watch(adding,open=>{if(!open)bookingPetOrigin.value=null},{flush:'sync'})
+function resetPetForm(){if(adding.value)adding.value=false;else clearPetTarget()}
+// Explicit close/abandon ends the previous edit. Temporary onHide/onShow never changes adding.
+watch(adding,open=>{if(!open)clearPetTarget();else ++petFormEpoch},{flush:'sync'})
 function scrollAfterRender(selector:string,stillHere:()=>boolean){
   void nextTick(()=>{
     if(stillHere() && typeof uni.pageScrollTo==='function'){
@@ -924,7 +940,7 @@ watch(phase,(p,previous)=>{
     // an explicit logout clears them too.
     guestSelection='';guestHandoff=null
   }
-  if(p!=='ready'){feed.reset();avatars.reset();homePane.value='overview';minePane.value='overview';bookingPane.value='form';++petReadSeq;petReadFor.value='';petReadStatus.value='idle';boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
+  if(p!=='ready'){feed.reset();avatars.reset();recordPetId.value='';recordActor.value='';homePane.value='overview';minePane.value='overview';bookingPane.value='form';++petReadSeq;petReadFor.value='';petReadStatus.value='idle';boarding.reset();inbox.reset();readBackSeq++;clearBills();resetPetForm();resetBookingDraft();apptSeq++;apptListError.value='';ownAppointments.value=[];apptCursor.value=null;clearResult();pets.value=[];appointment.value=null;linkedServices.value=[]}
 },{flush:'sync'})
 function savePet(){return safe(async()=>{
   const user=context.value?.platform_user_id,token=customerToken(),store=currentStore(),origin=bookingPetOrigin.value
@@ -932,12 +948,18 @@ function savePet(){return safe(async()=>{
   const same=()=>phase.value==='ready' && context.value?.platform_user_id===user && customerToken()===token
   const body={pet_name:petName.value.trim(),pet_type:petType.value,...(breed.value.trim()?{pet_breed:breed.value.trim()}:{})}
   if(!body.pet_name)throw new Error('请填写宠物昵称。')
-  const row=editing.value
-  const payload=row?{...body,row_version:row.row_version,pet_breed:breed.value.trim() || null}:body
+  const row=editing.value, formEpoch=petFormEpoch
+  const payload=row?{...body,row_version:row.row_version,pet_breed:breed.value.trim() || null,
+    ...(petSex.value.trim()!==(row.pet_sex || '')?{pet_sex:petSex.value.trim() || null}:{}),
+    ...(petBirth.value!==(row.pet_birth_date || '')?{pet_birth_date:petBirth.value || null}:{})}:body
   const path='/customer/pets'+(row?'/'+row.pet_id:'')
   const pet=await api.call<S['OwnerPet']>(path,row?'PATCH':'POST',payload,petKey([path,payload]))
   if(!same())return
-  if(!isId(pet?.pet_id))throw new Error('无法核实宠物保存结果，请刷新宠物档案后再操作。')
+  if(!isId(pet?.pet_id)||(row&&pet.pet_id!==row.pet_id))throw new Error('无法核实宠物保存结果，请刷新宠物档案后再操作。')
+  if(petFormEpoch!==formEpoch){
+    // A valid old receipt refreshes the owned list, not a newer form, its booking draft or selected pet.
+    petKey([path,payload],true);await loadPrivate();return
+  }
   const back=!!origin && bookingPetOrigin.value===origin && !row && activeTab.value==='me' && origin.user===user && origin.store===store && currentStore()===store
   petKey([path,payload],true);resetPetForm()
   if(currentStore()===store)selected.value=[...new Set([...selected.value,pet.pet_id])]
