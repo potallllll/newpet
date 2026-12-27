@@ -39,6 +39,6 @@ module.exports=async function({ev,wait,click,present,snap,traffic,send,nap}){
   await wait(present('加载更多优惠券'));await click('刷新本店本人优惠券',load);await wait(present('加载更多优惠券'))
   await click('历史券');await ev("sessionStorage.offline='on'");await click('加载更多优惠券');await wait(present('重试读取优惠券'));await ev("sessionStorage.removeItem('offline')");await click('重试读取优惠券')
   await wait(rows+'.length===1');await wait(has('券号 '+process.env.UI_REMOVED));A.ok(!await ev(present('加载更多优惠券')));await shots('CU46-history-page')
-  await click('可使用');await wait(rows+'.length===20');A.ok(!await ev(has('券号 '+process.env.UI_REMOVED+'\n')));await shots('CU46-current-page')
+  await click('可使用');await wait(rows+'.length===20');A.equal(await ev(rows+'.every(x=>x.querySelector(".fd-coupon-value")?.textContent==="¥2.50"&&x.querySelector(".fd-coupon-name")?.textContent==="本店护理核验券")'),true);A.ok(!await ev(has('券号 '+process.env.UI_REMOVED+'\n')));await shots('CU46-current-page')
  }
 }

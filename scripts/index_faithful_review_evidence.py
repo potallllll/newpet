@@ -117,7 +117,7 @@ def main():
      touches[ref][event['event']]+=1;touch_routes[ref].add(event['route']);touch_phases[ref].add(key+'/'+data['scenario'])
    actions=data['actions'];action_fields={'step','label','firstHttpIndex','throughHttpIndex','eventDelivered'};assert all(set(s) in (action_fields,action_fields|{'inputMode'}) and s.get('inputMode') in (None,'chromium-pointer','source-dom-click') for s in actions)
    receipts.append({'suite':key,'phase':data['scenario'],'actions':len(actions),'lowLevelEvents':len(data['domEvents']),'requests':len(network),'validation':effects,'rule':rule,'role':role,'source':hashed})
-   for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'inputMode':step.get('inputMode','legacy host event'),'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':'已送达控件；事务结果见该场景独立持久化断言；非微信真机'})
+   for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'inputMode':step.get('inputMode','legacy host event'),'eventDelivered':step['eventDelivered'],'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':('观察到控件点击事件' if step['eventDelivered'] else '操作已派发，但没有相符的点击回执')+'；事务结果见该场景独立持久化断言；非微信真机'})
    shutil.copyfile(t,evidence/t.name)
   for name in sorted(names):
    can=name.split('-')[0];frames=[]

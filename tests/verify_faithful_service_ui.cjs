@@ -19,7 +19,14 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  await ev("sessionStorage.actor='local-join'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'))
  if(['edit','reopen'].includes(phase)){
   await click('业务');await click('洗美');await click('历史');await wait(v('.fd-service-list-row')+'.some(e=>e.innerText.includes("K1 豆豆"))')
-  if(phase==='edit'){await mobile('ST33');await click('查询与筛选');await mobile('ST34');await click('收起筛选')}
+  if(phase==='edit'){
+   A.equal(await ev(v('.fd-work-head')+'.length'),0);A.equal(await ev(v('.staff-nav')+'.length'),0)
+   await mobile('ST33');await click('查询与筛选');await mobile('ST34');const navFrom=traffic.length
+   // Both original related queries are still reachable from the legal filter context and return to the exact wash list.
+   for(const label of ['寄养管理','已离店待结（无须先挂单）']){await click(label);await wait(v('.fd-board-panel .fd-navtitle')+'[0]');await click('返回寄养上一级');await wait(present('收起筛选'))}
+   A.ok(traffic.slice(navFrom).some(t=>t[0]==='GET'&&t[1].endsWith('/staff/boardings')&&t[2]===200));A.equal(traffic.slice(navFrom).filter(t=>t[0]!=='GET').length,0)
+   await click('收起筛选')}
+
   await choose(v('.fd-service-list-row')+'.find(e=>e.innerText.includes("K1 豆豆"))')
  }else{await choose(v('.fd-desktop .fd-menurow')+'.find(e=>e.innerText.includes("服务 '+id+' ·"))')}
  await wait(v('#staff-service')+'[0]?.dataset.serviceId==='+JSON.stringify(id));const from=traffic.length

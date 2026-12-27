@@ -21,7 +21,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  }else{
   await click('我的');await click('进入门店工作台');await click('业务');await click('订单与收银')
   const row=v('.fd-counter-order')+'.find(b=>b.innerText.includes("原单 '+id+' ·"))';await wait(row)
-  if(phase==='price'){await click('已结清');await wait(bodyHas('本店暂无此状态原单'));await click('待结算');await wait(row);await shots3('ST55')}await hit(row);await wait(v('#staff-settlement .fd-navtitle')+'[0]');const i=traffic.length
+  if(phase==='price'){A.equal(await ev(v('.staff-nav')+'.length'),0);A.equal(await ev(v('.fd-work-head')+'.length'),0);await click('已结清');await wait(bodyHas('本店暂无此状态原单'));await click('待结算');await wait(row);await shots3('ST55')}await hit(row);await wait(v('#staff-settlement .fd-navtitle')+'[0]');const i=traffic.length
   if(phase==='price'){
    await shots3('ST56');await click('查看本次服务');await wait(present('更正普通说明'));await click('返回服务上一级');await wait(present('调整应收'));A.equal(writes(i).length,0);await click('调整应收');const amt=v('input[aria-label="新的整单或本批应收"]')+'[0]',reason=v('textarea[placeholder="改应收／挂单原因（选填）"]')+'[0]'
    await fill(amt,'10.005');await click('核对调前和调后');await wait(bodyHas('最多两位小数'));A.equal(writes(i).length,0)

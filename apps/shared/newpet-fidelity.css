@@ -588,3 +588,19 @@
 .fd-price-entry .fd-cash-edit-title,.fd-price-entry .fd-original-ref{display:block;margin-bottom:8px}
 .fd-price-entry .fd-before-amount{margin:12px 0}
 .fd-price-entry .fd-optional-reason,.fd-board-panel .fd-optional-reason{display:block;width:100%;min-height:94px;margin-bottom:12px}
+
+.fd-coupon-sheet{position:relative;margin:0 0 20px;padding:0}
+.fd-coupon-sheet .fd-coupon-refresh{min-height:44px;width:auto;margin:0 0 4px auto;padding:4px 8px;display:flex;align-items:center;gap:5px;background:transparent;border:0;color:#70482c;font-size:13px}
+.fd-coupon-refresh .np-glyph{width:16px;height:16px}
+.fd-coupon-sheet .fd-coupon-tabs{max-width:none;margin:0 0 19px;min-height:48px;display:flex}
+.fd-coupon-tabs .fd-seg-btn{flex:1;margin:0;min-height:44px}
+.fd-coupon-sheet .coupon-line{margin:0 0 12px;padding:16px}
+.fd-coupon-sheet .fd-coupon-value{font-size:27px;font-weight:750;color:#8c431f;font-variant-numeric:tabular-nums}
+.fd-coupon-sheet .fd-coupon-name{display:block;font-size:18px;font-weight:700;margin:12px 0 5px}
+.fd-coupon-sheet .fd-muted,.fd-coupon-sheet .fd-coupon-origin{display:block;line-height:1.45;margin-top:5px;overflow-wrap:anywhere}
+.fd-coupon-sheet .fd-coupon-origin{font-size:13px;color:#6c5746}
+.fd-coupon-sheet .fd-coupon-empty{padding:16px 0}
+.fd-records-surface .fd-related-records{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
+.fd-related-records .fd-field-label{width:100%;font-size:13px}
+.fd-related-records .np-action{width:auto;min-height:44px;margin:0;padding:6px 10px;font-size:14px}
+.fd-coupon-sheet .fd-coupon-refresh{position:absolute;right:0;top:-54px;z-index:1;min-width:44px;margin:0;justify-content:center}

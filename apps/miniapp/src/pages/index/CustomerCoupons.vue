@@ -1,23 +1,22 @@
 <template>
-  <view class="card np-widget np-card fd-coupon-sheet">
-    <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>本店会员资产</view>
-    <button class="secondary np-action np-secondary np-link-row" @click="load()"><view class="np-glyph np-i-coupon" aria-hidden="true"/>我的优惠券</button>
+  <view class="fd-coupon-sheet">
+    <button class="fd-coupon-refresh" aria-label="刷新本店优惠券" @click="load()">刷新</button>
     <view v-if="opened">
-      <view class="tabs">
-        <button class="secondary np-action np-secondary np-inline" size="mini" :class="{active:tab==='current'}" @click="tab='current'">可使用</button>
-        <button class="secondary np-action np-secondary np-inline" size="mini" :class="{active:tab==='history'}" @click="tab='history'">历史券</button>
+      <view class="fd-seg fd-coupon-tabs">
+        <button class="secondary np-action np-secondary np-inline fd-seg-btn" size="mini" :class="{'fd-on':tab==='current'}" @click="tab='current'">可使用</button>
+        <button class="secondary np-action np-secondary np-inline fd-seg-btn" size="mini" :class="{'fd-on':tab==='history'}" @click="tab='history'">历史券</button>
       </view>
       <text class="np-loading" v-if="busy">正在读取本店优惠券…</text><text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
       <button v-if="error" class="secondary np-action np-secondary" :disabled="busy" @click="load(!!next)">重试读取优惠券</button>
-      <view v-for="c in visible" :key="c.coupon_instance_id" class="coupon-line">
-        <view class="heading np-heading">{{c.coupon_name}} · {{states[c.coupon_status]}}</view>
-        <view>{{sources[c.coupon_source_type]}} · 券号 {{c.coupon_instance_id}}</view>
-        <view v-if="c.terms">{{termsText(c.terms)}}</view>
-        <view v-if="c.terms">适用：{{scopeText(c.terms)}}</view>
-        <view v-if="c.invite_code_activity_description">{{c.invite_code_activity_description}}</view>
-        <view>{{displayTime(c.valid_from)}} 至 {{displayTime(c.valid_until)}}</view>
+      <view v-for="c in visible" :key="c.coupon_instance_id" class="coupon-line fd-card">
+        <view class="fd-between fd-coupon-head"><text class="fd-coupon-value">{{face(c.terms)}}</text><text class="fd-flag" :class="c.coupon_status==='available'?'yes':c.coupon_status==='locked'?'wait':'neutral'">{{states[c.coupon_status]}}</text></view>
+        <text class="fd-coupon-name">{{c.coupon_name}}</text><text v-if="c.terms" class="fd-muted">{{termsText(c.terms)}}</text>
+        <text v-if="c.terms" class="fd-muted">适用：{{scopeText(c.terms)}}</text>
+        <text class="fd-muted">{{displayTime(c.valid_from)}} 至 {{displayTime(c.valid_until)}}</text>
+        <text v-if="c.invite_code_activity_description" class="fd-muted">{{c.invite_code_activity_description}}</text>
+        <text class="fd-coupon-origin">{{sources[c.coupon_source_type]}} · 券号 {{c.coupon_instance_id}}</text>
       </view>
-      <text v-if="loaded&&!busy&&!error&&!visible.length">{{next?'已加载的券中没有此类，可继续加载。':(tab==='current'?'暂无可使用的本店优惠券。':'暂无本店历史券。')}}</text>
+      <text class="fd-muted fd-coupon-empty" v-if="loaded&&!busy&&!error&&!visible.length">{{next?'已加载的券中没有此类，可继续加载。':(tab==='current'?'暂无可使用的本店优惠券。':'暂无本店历史券。')}}</text>
       <button v-if="next" class="secondary np-action np-secondary" :disabled="busy" @click="load(true)">加载更多优惠券</button>
     </view>
   </view>
@@ -44,6 +43,11 @@ function scopeText(t:S['CouponTerms']){
   if(s.sku_ids?.length)parts.push('限商品 SKU '+s.sku_ids.join('、'))
   return parts.join('；')
 }
+function face(t:S['CouponTerms']|null|undefined){
+ if(!t)return '券面额待核对'
+ if(t.coupon_type==='percentage_discount')return t.discount_rate&&Number(t.discount_rate)>0?(Math.round(Number(t.discount_rate)*10000)/1000)+' 折':'折扣待核对'
+ return t.discount_amount!=null?'¥'+t.discount_amount:'面额待核对'
+}
 function termsText(t:S['CouponTerms']){
   const min=t.minimum_spend&&Number(t.minimum_spend)>0?'满 ¥'+t.minimum_spend:'不限金额'
   return min+'，'+(t.coupon_type==='percentage_discount'?(Math.round(Number(t.discount_rate)*10000)/1000)+' 折'+(t.max_discount_amount?'，最多省 ¥'+t.max_discount_amount:''):'减 ¥'+t.discount_amount)
@@ -62,4 +66,3 @@ async function load(more=false){
 onBeforeUnmount(()=>{active=false})
 watch(()=>props.active,active=>{if(active)void load()},{immediate:true})
 </script>
-<style scoped>.tabs{display:flex;gap:12rpx;margin-top:12rpx}.active{font-weight:700}.coupon-line{padding:14rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}</style>

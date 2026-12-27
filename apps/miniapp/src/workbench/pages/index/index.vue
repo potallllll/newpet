@@ -5,7 +5,7 @@
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row fd-card-button fd-primary" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view></view>
     <template v-if="phase==='ready' && context?.staff_context">
       <view v-if="canReturnReport" class="fd-return-report"><button class="fd-card-button" @click="backReportOrder"><view class="np-glyph np-i-back" aria-hidden="true"/>返回本人归属订单</button></view>
-      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || walletOpen || staffTab==='quick'&&!!quickMode || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || walletOpen || staffTab==='quick'&&!!quickMode || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&(businessPane==='schedule'||businessPane==='records') || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'||staffTab==='business'||staffTab==='quick'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
@@ -206,9 +206,11 @@
         <view v-if="businessTitle==='洗美'" class="fd-seg fd-wash-seg"><button v-for="g in washGroups" :key="g.key" class="fd-seg-btn" :class="{'fd-on':businessTab===g.key}" @click="business.select(g.key)">{{g.label}}</button></view>
         <button v-if="businessTitle==='洗美' || businessTitle==='订单与收银'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
         <view class="fd-card" :class="{'fd-off':(businessTitle==='洗美'||businessTitle==='订单与收银')&&!washFilters}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>业务</view>
+        <text class="fd-section-name">查询与筛选</text>
+
+        <view class="fd-related-records"><text class="fd-field-label">其他寄养查询</text>
         <button class="secondary np-action np-secondary" @click="showBoardings('in_store')">寄养管理</button>
-        <button class="secondary np-action np-secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
+        <button class="secondary np-action np-secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button></view>
         <picker class="np-field np-picker" :range="businessLabels" @change="business.select(businessViews[Number($event.detail.value)])">
           {{businessLabels[businessViews.indexOf(businessTab)]}}
         </picker>
@@ -568,7 +570,7 @@
       </view>
       <view v-if="staffTab==='me' && staffPane==='security'" class="fd-card fd-staff-security"><text class="fd-section-name">小程序身份</text><text class="fd-muted">使用同一微信身份。当前门店任职由服务器核验；返回顾客端可以查看本人账号设置。</text><text class="fd-muted">退出只结束当前会话，不会更改个人顾客资料或删除门店记录。</text></view>
       <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'&&staffPane!=='security'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':staffTab==='quick'&&!!quickMode || stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':staffTab==='quick'&&!!quickMode || stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&(businessPane==='schedule'||businessPane==='records') || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>

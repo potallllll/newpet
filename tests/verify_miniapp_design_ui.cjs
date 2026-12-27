@@ -67,7 +67,20 @@ async function run(){
  const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()==='+text(s)+'||b.getAttribute("aria-label")==='+text(s)+'||b.querySelector(".fd-menu-name")?.textContent.trim()==='+text(s)+'))'
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
  const pointerMode=process.env.UI_POINTER_INPUT==='1'
- const click=async (s,target)=>{const r=target||present(s);await wait(r);const from=traffic.length
+ const click=async (s,target,verifyTarget=false)=>{const r=target||present(s);await wait(r);const from=traffic.length,fromEvents=domEvents.length
+  // If a live reflow was observed, wait for the *same* real control to settle before issuing one pointer pair.
+  // Never repeat the action after dispatch, including on verification failure.
+  let expectedRef=''
+  if(verifyTarget&&pointerMode){
+   await ev(r+'.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})')
+   let last='',stable=0
+   for(let i=0;i<45&&stable<3;i++){const frame=await ev('(()=>{const e='+r+';if(!e||e.disabled)return null;const b=e.getBoundingClientRect();return [Math.round(b.x),Math.round(b.y),Math.round(b.width),Math.round(b.height),e.getAttribute("data-newpet-qa")||""]})()')
+    const key=JSON.stringify(frame);stable=frame&&key===last?stable+1:0;last=key;if(stable>=3){expectedRef=frame[4];break}await nap(75)}
+   A.equal(stable,3,'actual actionable control did not settle: '+s)
+   // Capture before the application's handler can synchronously navigate or unmount the target.
+   await ev('(()=>{const e='+r+';window.__newpetStrictClickSeen=false;e.addEventListener("click",x=>{if(x.isTrusted)window.__newpetStrictClickSeen=true},{once:true,capture:true})})()')
+  }
+  if(!expectedRef&&output)expectedRef=await ev('('+r+')?.getAttribute("data-newpet-qa")||""')
   if(pointerMode){
    await ev(r+'.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})');await nap(55)
    const point=await ev('(()=>{const e='+r+';if(!e||e.disabled)return null;const b=e.getBoundingClientRect(),l=Math.max(0,b.left),t=Math.max(0,b.top),w=Math.min(innerWidth,b.right)-l,h=Math.min(innerHeight,b.bottom)-t;if(w<1||h<1)return null;for(const fy of [.5,.25,.75,.1,.9])for(const fx of [.5,.25,.75]){const x=l+w*fx,y=t+h*fy,n=document.elementFromPoint(x,y);if(n&&e.contains(n))return {x,y}}return null})()')
@@ -75,7 +88,14 @@ async function run(){
    await send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1})
    await send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1})
   }else await ev(r+'.click()')
-  await nap(260);actions.push({step:actions.length+1,label:s,firstHttpIndex:from,throughHttpIndex:traffic.length,eventDelivered:true,inputMode:pointerMode?'chromium-pointer':'source-dom-click'})
+  await nap(260)
+  if(verifyTarget&&pointerMode){
+   A.equal(await ev('window.__newpetStrictClickSeen'),true,'dispatched pointer did not click the intended control: '+s)
+   if(output){A.ok(expectedRef&&controlRegistry.has(expectedRef),'missing signed expected source');A.ok(domEvents.slice(fromEvents).some(e=>e.event==='click'&&e.source===expectedRef&&e.hostEventTrusted),'no trusted click from exact control: '+s)}
+  }
+  // With evidence enabled, a dispatched pointer is not itself a receipt. No values or typed content are recorded.
+  const delivered=output?domEvents.slice(fromEvents).some(e=>e.event==='click'&&(!pointerMode||e.hostEventTrusted)&&(!expectedRef||e.source===expectedRef)):false
+  actions.push({step:actions.length+1,label:s,firstHttpIndex:from,throughHttpIndex:traffic.length,eventDelivered:delivered,inputMode:pointerMode?'chromium-pointer':'source-dom-click'})
  }
  const viewHeights={320:568,375:812,430:932};const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:viewHeights[width]||844,deviceScaleFactor:1,mobile:true});await nap(75)}
  async function snap(name,width=375,scrollSelector){
