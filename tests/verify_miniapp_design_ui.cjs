@@ -21,7 +21,9 @@ async function run(){
  async request({url,method,header,data}){const u=new URL(url);if(u.hostname!=='127.0.0.1')throw Error('network isolation');
  if(sessionStorage.offline==='on')throw Error('test offline');const pause=sessionStorage.lag;if(pause&&u.pathname.endsWith(pause)){sessionStorage.removeItem('lag');await new Promise(ok=>setTimeout(ok,1800))}const r=await fetch(u.pathname+u.search,{method,headers:{...header,'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(data)});if(window.holdReceipt&&u.pathname.endsWith(window.holdReceipt)){window.waitingReceipt=true;for(let n=0;window.holdReceipt&&n<160;n++)await new Promise(resolve=>setTimeout(resolve,100));window.waitingReceipt=false}if(sessionStorage.losePetList==='on'&&u.pathname.endsWith('/customer/pets')&&method==='GET'&&r.status===200){sessionStorage.removeItem('losePetList');throw Error('deliberately lost live pet list receipt')}if(sessionStorage.loseCancel==='on'&&u.pathname.endsWith('/rebind/cancel')&&r.status===204){sessionStorage.removeItem('loseCancel');throw Error('intentional loss after real 204')}return {statusCode:r.status,header:Object.fromEntries(r.headers),data:r.status===204?undefined:await r.json()}}};
  const app=createApp(path.includes('/entry/')?Entry:path.includes('/workbench/')?Staff:Customer);app.config.errorHandler=e=>window.failures.push(e.name);app.mount('#app');window.onUiLoad?.(query);window.onUiShow?.();`
- const bundle=await build({stdin:{contents:entry,resolveDir:root,sourcefile:'ui-entry.ts'},bundle:true,write:false,platform:'browser',format:'iife',loader:{'.ts':'ts'},define:{'import.meta.env.VITE_NEWPET_API_BASE':text(base.href),'import.meta.env':'{}','process.env.NODE_ENV':'"production"','__VUE_OPTIONS_API__':'true','__VUE_PROD_DEVTOOLS__':'false','__VUE_PROD_HYDRATION_MISMATCH_DETAILS__':'false'},plugins:[{name:'ui-bridge',setup(b){
+ const refundFixture=process.env.UI_DESIGN_SCENARIO==='refund-local-real'
+ const localFeatureEnv=refundFixture?{VITE_NEWPET_LOCAL_REFUND_READING:'true',VITE_NEWPET_LOCAL_REFUND_POSTING:'true'}:{}
+ const bundle=await build({stdin:{contents:entry,resolveDir:root,sourcefile:'ui-entry.ts'},bundle:true,write:false,platform:'browser',format:'iife',loader:{'.ts':'ts'},define:{'import.meta.env.VITE_NEWPET_API_BASE':text(base.href),'import.meta.env':JSON.stringify(localFeatureEnv),'process.env.NODE_ENV':'"production"','__VUE_OPTIONS_API__':'true','__VUE_PROD_DEVTOOLS__':'false','__VUE_PROD_HYDRATION_MISMATCH_DETAILS__':'false'},plugins:[{name:'ui-bridge',setup(b){
  b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycles',namespace:'local'}))
  b.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const onLoad=f=>window.onUiLoad=f,onShow=f=>window.onUiShow=f,onHide=()=>{},onUnload=()=>{},onShareAppMessage=()=>{};'}))
  b.onLoad({filter:/\.vue$/},arg=>{
@@ -92,6 +94,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(refundFixture||process.env.UI_DESIGN_SCENARIO==='refund-closed-real'){await require('./verify_faithful_refund_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='member-assets'){await require('./verify_faithful_member_assets_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='directory-real'){await require('./verify_faithful_directory_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='customer-stay'){await require('./verify_faithful_customer_stay_ui.cjs')({ev,wait,click,present,snap,traffic});return}

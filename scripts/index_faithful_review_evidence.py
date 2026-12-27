@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'refund_ui':('ST23 ST62 ST63 ST64','03c/03d、04 §4、M3.2-D，仅已许可本地开发门禁','有效普通员工、本店本人顾客','关闭一草稿不动款；原批实退8分现金6/微信记账2，充值退20收回2，原票据/目录/钱包重新读取','PASS isolated existing refund gate only'),
  'member_assets_ui':('ST20 ST21 ST22 ST24 ST25','03c §8、04 §3.0.14/.15、M3.2-A/B；本店子账','有效员工、已绑定顾客','现金充值一次、单笔流水；赠券二张只收回一张、余额不动，原收款历史与服务端门禁','PASS recorded exactly one offline'),
  'directory_ui':('ST14 ST15 ST16 ST17 ST18 ST19','04/10d、02、本店顾客/宠物 M2.1；门店与个人资料分离','有效普通员工、其他店员工、普通顾客','同名及晚回执、创建一客两宠、会员原客户带入，与个人及资金行数独立核验','PASS real staff/customer directory'),
  'customer_stay_ui':('CU24 CU25 CU27','03d、03e、04 §5 与 M3.2-E2','已绑定顾客、门店经办','双宠独立日价与可见照护、分批离店、加餐需求仅归属于当前宠物且不造喂食','PASS customer cold home, exact siblings'),

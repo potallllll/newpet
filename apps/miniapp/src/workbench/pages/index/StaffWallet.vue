@@ -65,7 +65,7 @@ import type {components} from '../../../../../../contracts/generated/openapi'
 type S=components['schemas']
 type Attempt={body:S['RechargeInput'],key:string,scope:string,customer:string}
 const props=defineProps<{api:ReturnType<typeof miniapp>,customer:{id:string,name:string}|null,store:string,writable:boolean,resume?:Attempt|null,refundReadable?:boolean,initialPane?:'overview'|'entry'|'records'}>()
-const emit=defineEmits<{(e:'close'):void;(e:'refund',customer:string,recharge:string):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
+const emit=defineEmits<{(e:'close'):void;(e:'summary',store:string,customer:string,row:S['StaffWallet']|null):void;(e:'refund',customer:string,recharge:string):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
 const wallet=ref<S['StaffWallet']|null>(null),result=ref<S['Recharge']|null>(null),detail=ref<S['Recharge']|null>(null)
 const rows=ref<S['Recharge'][]>([]),next=ref<string|null>(null),names=ref<Record<string,string>>({})
 const busy=ref(false),walletBusy=ref(false),listBusy=ref(false),loaded=ref(false)
@@ -111,7 +111,7 @@ function remember(attempt:Attempt,unresolved:boolean){
   emit('receipt',attempt,unresolved)
 }
 onBeforeUnmount(()=>{active=false})
-defineExpose({blocked:()=>busy.value||!!pending.value})
+defineExpose({blocked:()=>busy.value||!!pending.value,readAfterRefund:(customer:string)=>inScope()&&props.customer?.id===customer?refresh():Promise.resolve()})
 function setPeriod(v:number){
   const today=now().slice(0,10)
   const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10)
@@ -128,9 +128,9 @@ async function refresh(){
   walletBusy.value=true;walletError.value=''
   try{
     const data=await props.api.call<S['StaffWallet']>('/staff/customers/'+customer+'/wallet')
-    if(current()){if(data?.customer_id!==customer||![data.available_balance,data.principal_balance,data.bonus_balance].every(v=>typeof v==='string'&&/^\d+\.\d{2}$/.test(v)))throw Error('未能核实当前顾客的钱包，请刷新。');wallet.value=data}
+    if(current()){if(data?.customer_id!==customer||![data.available_balance,data.principal_balance,data.bonus_balance].every(v=>typeof v==='string'&&/^\d+\.\d{2}$/.test(v)))throw Error('未能核实当前顾客的钱包，请刷新。');wallet.value=data;emit('summary',props.store,customer,data)}
   }catch(e){
-    if(current()){wallet.value=null;walletError.value=(e as Error).message}
+    if(current()){wallet.value=null;walletError.value=(e as Error).message;emit('summary',props.store,customer,null)}
   }finally{if(current())walletBusy.value=false}
 }
 async function search(more=false){

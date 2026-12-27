@@ -1,5 +1,5 @@
 <template>
-  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused,'fd-attribution-focused':attributionFocused}">
+  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused,'fd-attribution-focused':attributionFocused,'fd-refund-focused':!!refundTarget&&refundReadable}">
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
@@ -9,7 +9,7 @@
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
       <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel || staffPane==='performance'&&personalReport?.ordersOpen}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
-      <view class="fd-service-underlay" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
+      <view class="fd-service-underlay fd-refund-page" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="fd-desktop fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
         <template v-if="desk">
@@ -118,7 +118,7 @@
         <button class="secondary np-action np-secondary np-link-row" @click="showStock"><view class="np-glyph np-i-box" aria-hidden="true"/>商品管理 · 分类、入库与库存纠错</button>
       </view>
       <StaffWallet class="fd-service-underlay" v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
-        :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :initial-pane="walletInitial" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @close="closeWallet"/>
+        :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :initial-pane="walletInitial" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @summary="syncDirectoryWallet" @close="closeWallet"/>
       <StaffStock class="fd-service-underlay" v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders class="fd-service-underlay" v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule fd-service-underlay" :class="{'fd-off':businessPane!=='schedule'||visitIsolated}">
@@ -599,7 +599,7 @@ async function openRefund(kind:'order'|'recharge',parent:string,id:string){
 function openRechargeRefund(customer:string,recharge:string){return openRefund('recharge',customer,recharge)}
 const walletInitial=ref<'overview'|'entry'|'records'>('overview')
 const walletOpen=ref(false),walletCustomer=ref<{id:string,name:string}|null>(null)
-const walletPane=ref<{blocked:()=>boolean}|null>(null)
+const walletPane=ref<{blocked:()=>boolean,readAfterRefund:(customer:string)=>Promise<void>}|null>(null)
 // Keep an unresolved receipt across same-page auth refresh/remount, only in memory and in its original scope.
 type WalletAttempt={body:S['RechargeInput'],key:string,scope:string,customer:string}
 const walletReceipts=ref<Record<string,WalletAttempt>>({})
@@ -614,6 +614,9 @@ function rememberWalletReceipt(attempt:WalletAttempt,unresolved:boolean){
   else if(walletReceipts.value[attempt.scope]?.key===attempt.key)delete walletReceipts.value[attempt.scope]
 }
 const walletWritable=computed(()=>uni.getAccountInfoSync().miniProgram.envVersion==='develop')
+function syncDirectoryWallet(store:string,cid:string,row:S['StaffWallet']|null){
+ if(walletOpen.value && staffTab.value==='customers' && api.context.value?.staff_context?.store_id===store && person.value?.customer_id===cid && walletCustomer.value?.id===cid && (!row||row.customer_id===cid)){directoryBalanceRead++;directoryWallet.value=row}
+}
 function closeWallet(){if(walletPane.value?.blocked()||walletResume.value)return false;walletOpen.value=false;walletCustomer.value=null;return true}
 function openWallet(id?:string,name?:string,initial:'overview'|'entry'|'records'='overview'){if(!closeWallet())return;walletInitial.value=initial;walletCustomer.value=id?{id,name:name||id}:null;walletOpen.value=true}
 const stock=stockWork(api),stockPanel=ref(false)
@@ -742,10 +745,11 @@ function backDirectory(){if(manageBusy.value)return
 watch(addingCustomer,on=>{if(on){newCustomer.value='';newPhone.value='';newWechat.value='';directoryContact.value=false;directoryFace.value='create'}},{flush:'sync'})
 watch(addingPet,on=>{if(on&&person.value){newPet.value='';newBreed.value='';newPetType.value=0;directoryFace.value='new-pet'}},{flush:'sync'})
 watch(couponCustomerId,id=>{if(staffTab.value==='customers'&&id&&person.value?.customer_id===id)directoryFace.value='coupons'},{flush:'sync'})
-watch(person,(row)=>{directoryContact.value=false;directoryPetId.value='';directoryWallet.value=null
+let directoryBalanceRead=0
+watch(person,(row)=>{const seq=++directoryBalanceRead;directoryContact.value=false;directoryPetId.value='';directoryWallet.value=null
  if(!row||staffTab.value!=='customers')return
  addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryFace.value=admissionLookup.value?'admission':'profile'
- const actor=deskActor();void api.call<S['StaffWallet']>('/staff/customers/'+row.customer_id+'/wallet').then(w=>{if(staffTab.value==='customers'&&actor===deskActor()&&person.value===row&&w.customer_id===row.customer_id&&/^\d+\.\d{2}$/.test(w.available_balance))directoryWallet.value=w}).catch(()=>{})
+ const actor=deskActor();void api.call<S['StaffWallet']>('/staff/customers/'+row.customer_id+'/wallet').then(w=>{if(seq===directoryBalanceRead&&staffTab.value==='customers'&&actor===deskActor()&&person.value===row&&w.customer_id===row.customer_id&&/^\d+\.\d{2}$/.test(w.available_balance))directoryWallet.value=w}).catch(()=>{})
 })
 const lookupMode=ref<'customer'|'pet'>('customer'),admissionLookup=ref(false)
 const petSearchRows=computed(()=>{
@@ -1225,6 +1229,13 @@ async function selectService(id:string){try{
  if(service.value?.service_record_id===id){serviceSurface.value=true;servicePane.value='detail';serviceFrom.value=detail.value?'visit':'source'}
 }catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
+// Refresh source data only after the refunded operation has a matched real receipt.
+// Never subtract amounts in the client or overwrite someone else's current screen.
+watch(refund.receipt,r=>{
+ const t=refund.target.value;if(!r||!t||!context.value?.staff_context||t.kind!==r.kind||t.parent!==r.parent||t.id!==r.source)return
+ if(r.kind==='order'&&bill.value?.order.order_id===r.parent&&settlement.value?.settlement_id===r.source){void cashier.refreshOriginal();return}
+ if(r.kind==='recharge'&&walletOpen.value&&walletCustomer.value?.id===r.parent){if(person.value?.customer_id===r.parent){directoryBalanceRead++;directoryWallet.value=null}void walletPane.value?.readAfterRefund?.(r.parent)}
+},{flush:'sync'})
 watch([perfIdentity,()=>attributionOrder.value?.order.order_id],()=>{attributionFace.value=null},{flush:'sync'})
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
 const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !serviceIsolated.value && (!bill.value || !!service.value) && !walletOpen.value && !productOrderPanel.value && !stockPanel.value &&

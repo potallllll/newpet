@@ -431,3 +431,13 @@
 .fd-member-coupons .fd-coupon-seg{display:flex}.fd-member-coupons .fd-coupon-seg button{flex:1}
 .fd-member-coupons .coupon-line{display:block}.fd-member-coupons .coupon-line checkbox{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
 .fd-member-coupons .fd-coupon-value{font-size:22px;color:#924819;font-weight:730}
+.fd-staff.fd-refund-focused .fd-service-underlay,.fd-staff.fd-refund-focused .fd-service-bill-underlay,.fd-staff.fd-refund-focused .fd-service-pages,.fd-staff.fd-refund-focused .fd-return-report{display:none!important}
+.fd-staff.fd-refund-focused #staff-refund.fd-refund-page{display:block!important}
+.fd-refund-work .fd-card{margin:12px 0;padding:16px}
+.fd-refund-work .fd-actual-channel{padding:10px 0;border-top:1px solid #eee8de}
+.fd-refund-work .fd-between{padding:6px 0;gap:8px}
+.fd-refund-work .fd-field-label{display:block;font-weight:650;margin:10px 0 5px}
+.fd-refund-work .fd-refund-confirm .np-primary{display:block;width:100%;background:#a13d29;color:#fff}
+.fd-refund-work{padding-bottom:85px}
+.fd-refund-work .fd-refund-stage-action.np-action{position:fixed;z-index:6;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;width:auto;margin:0;min-height:48px;box-shadow:0 0 0 10px #fff}
+.fd-refund-work .fd-refund-post.np-primary{background:#9e3c2a;color:#fff}

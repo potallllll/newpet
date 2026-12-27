@@ -817,7 +817,7 @@
     },
     {
       "original": "3961698d1c7ee7053f6f890a1b6860842e02c472c345c802ec3a2b177f3dd356",
-      "updated": "921faf17a557330476bdf5238ea9d1218b621499a5d42cb4c15f78f33ef3cd1f",
+      "updated": "03e397d509750ad45fff36c572d049571d1e4b502591665ef13cfc705796d8dc",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "originalGates": [
         [
@@ -879,7 +879,7 @@
           "openRechargeRefund"
         ]
       ],
-      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。；增加当前钱包的只读回执通知，刷新同顾客目录余额。"
     }
   ],
   "extra": [
@@ -6273,6 +6273,204 @@
           [
             "if:",
             "walletWritable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5149f3789d728509d264557f6f3e6ed9bd6bd42514fc8565934653ccbb6ccc13",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "leaveReview"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing||editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ae1eabaef4188f3aa0b33092d51777657d14d78397bd8153c16f0bcc3f73afe7",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "填入各原渠道可退金额",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked||a.total_refundable_amount==='0.00'"
+        ],
+        [
+          "on:click",
+          "fillRemaining"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!draft||editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "9c80b5abc63c1b02341d2975c6ec5c4229d271f62cb810981ee9c097125ccb02",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "{{showChannels?'收起原渠道上限':'查看原渠道上限'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||reading"
+        ],
+        [
+          "on:click",
+          "showChannels=!showChannels"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "45578f913c21d039148ac5ff741f97276a0382027602f35eb0d11837ac007e6e",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "修改草稿分配",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "editing=true"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ee0f3bd0ffa64fb3acd27a9aede679904bc439237d7245f98e319d6b6982ba3d",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "继续核对本次退款",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "reviewing=true"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
           ]
         ]
       ]
