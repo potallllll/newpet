@@ -51,14 +51,14 @@ assert.equal(new Set(added.map(c=>c.id)).size,2);assert.equal(added.length,2)
 for(const c of added){assert.equal(c.name,additions.get(c.id));assert.equal(c.tag,'button')}
 
 if(process.argv.includes('--audit-original')){
- const old=rows(true),oldBy=new Map()
+ const old=rows(true),oldBy=new Map(),originalOrdinal=new Map(old.map((r,i)=>[r,i+1]))
  for(const r of old){if(!oldBy.has(r.id))oldBy.set(r.id,[]);oldBy.get(r.id).push(r)}
  const misses=retained.filter(c=>!oldBy.has(c.id))
  if(misses.length)console.error('Unmatched candidate control(s):',misses.slice(0,4))
  assert.deepEqual(key(retained),key(old),'events, native semantics, or gating changed')
  const outdir=path.join(ROOT,'docs/execution/complete-ui');fs.mkdirSync(outdir,{recursive:true})
  const csv=s=>'"'+String(s??'').replaceAll('"','""')+'"'
- fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据','原绑定指纹','候选源控件','候选同指纹序号'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；显式逐项核准的结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验',m.id,(c.currentControlId||c.id)+'-'+c.occurrence,c.occurrence]})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据','原绑定指纹','候选源控件','候选同指纹序号','原同指纹序号'],...retained.map(c=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(originalOrdinal.get(m)).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；显式逐项核准的结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验',m.id,(c.currentControlId||c.id)+'-'+c.occurrence,c.occurrence,m.occurrence]}).sort((a,b)=>a[0].localeCompare(b[0]))].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.writeFileSync(path.join(outdir,'booking-controls-added.csv'),'\uFEFF'+[['新增ID','文件','行','名称','完整父级/自身条件链','原生属性与事件','精确结构SHA256'],...added.map((c,i)=>['BOOK-PET-'+String(i+1).padStart(2,'0'),c.file,c.line,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),c.id])].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.mkdirSync(path.dirname(baseline),{recursive:true});fs.writeFileSync(baseline,JSON.stringify({baseline:ORIG,...key(old),byFile:Object.fromEntries(files.map(f=>[f,key(old.filter(x=>x.file===f))]))},null,2)+'\n')
 } else{

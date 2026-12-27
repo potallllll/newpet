@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'commerce_paths_ui':('CU28 CU29 CU31 CU33 CU34 CU46','03d、03e、03c §8，本人本店商品原单/历史与持券投影','本人顾客、隔离其他顾客、原店经办','非虚构回执：实际加购和直接提单后分别丢一次成功回执，原请求重读不重算；22笔历史、20张可用+1张历史券，原库存/收款不变','PASS real commerce paths'),
  'admission_ui':('ST46','03j、04 寄养逐宠实际入住及预约拒收','本店员工、顾客','逐宠检查并接收，差异日价及秒值实际保存；仅明确拒收的宠物留痕，整笔预约取消，不代收款','PASS actual two-pet admission'),
  'interrupt_ui':('ST43 ST44','04 §4.3/4.4、03d，原服务中止与实际整单应收分开','本店普通员工、独立顾客','实际整单可只中止未收费；真实38元仅明确原单保存一次；未产生完成通知/收款，多宠余宠不终止','PASS real interruption without remark'),
  'walkin_ui':('ST32','04 §3.7、§4.3/4.4；会员现场开单→逐宠检查→原预约匹配','有效普通员工、同店本人顾客','两只宠物分别选项目/实际价和六项检查；慢匹配期间改备注旧单不发，重新明确确认仅一单两服务/零收款','PASS actual two-pet member walk-in'),
