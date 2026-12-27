@@ -113,6 +113,7 @@
           </template>
           <textarea aria-label="本次特殊要求（选填）" class="np-field np-area" v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
           <text v-if="bookingTried && bookingFieldIssue" class="np-feedback" role="status">{{bookingFieldIssue}}</text>
+          <text v-if="bookingServerErrorHere" id="newpet-booking-server-feedback" class="np-feedback" role="status">{{error}}</text>
           <button class="np-action np-primary" :disabled="busy" @click="submit">提交给门店确认</button>
         </template>
       </view>
@@ -248,7 +249,7 @@
       <button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button>
       </view>
     </template>
-    <text aria-live="polite" class="notice np-feedback" v-if="error">{{ error }}</text>
+    <text aria-live="polite" class="notice np-feedback" v-if="error && !bookingServerErrorHere">{{ error }}</text>
     <view v-if="shop && !productPanel" v-show="activeTab==='home'" class="card np-card">
       <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>本店推荐</view>
       <button v-for="p in shopRecommendations" :key="p.product_id" class="secondary np-action np-secondary np-merch-row" @click="showProducts(p.product_id)">
@@ -532,6 +533,15 @@ const speciesName:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
 const types:Record<string,string>={wash:'洗护',groom:'美容',boarding:'寄养'}
 const options=computed(()=>services.value.filter(s=>s.service_category===kind.value))
 const chosen=computed(()=>pets.value.filter(p=>selected.value.includes(p.pet_id)))
+const bookingFailure=ref('')
+const bookingServerErrorHere=computed(()=>!!bookingFailure.value && error.value===bookingFailure.value &&
+  activeTab.value==='book' && phase.value==='ready' && !!shop.value && !appointmentPending.value)
+function clearBookingFailure(){
+  if(bookingFailure.value && error.value===bookingFailure.value)error.value=''
+  bookingFailure.value=''
+}
+watch([day,time,endDay,endTime,kind,selected,choices,currentStore],clearBookingFailure,{deep:true,flush:'sync'})
+
 // Explain only the first field that prevents the original submission. Business
 // hours, temporary closures, time windows and service eligibility remain authoritative on the API.
 const bookingFieldIssue=computed(()=>{
@@ -852,7 +862,7 @@ function savePet(){return safe(async()=>{
 })}
 function submit(){return safe(async()=>{
   if(appointmentPending.value)return
-  bookingTried.value=true
+  clearBookingFailure();bookingTried.value=true
   if(bookingFieldIssue.value)return
   bookingTried.value=false
   const body:S['AppointmentInput']={appointment_type:kind.value,requested_start_at:day.value+'T'+time.value+':00+08:00',
@@ -860,7 +870,15 @@ function submit(){return safe(async()=>{
     ...(kind.value==='boarding'?{boarding_checkout_at:endDay.value+'T'+endTime.value+':00+08:00'}:{}),
     ...(note.value.trim()?{special_request:note.value.trim()}:{})}
   submittedId.value=''
-  await showAppointmentReceipt(await booking.start(body),false)
+  const subject=context.value?.platform_user_id,store=currentStore(),token=customerToken()
+  try{await showAppointmentReceipt(await booking.start(body),false)}
+  catch(e){
+    // A definite server rejection belongs next to this submit action. The
+    // existing safe() still owns the error; an uncertain write keeps its original recovery UI.
+    if(phase.value==='ready' && context.value?.platform_user_id===subject && currentStore()===store && customerToken()===token && !appointmentPending.value)
+      bookingFailure.value=(e as Error).message
+    throw e
+  }
 })}
 function retryAppointment(){return safe(async()=>{await showAppointmentReceipt(await booking.retry(),true)})}
 async function showAppointmentReceipt(result:Awaited<ReturnType<typeof booking.start>>,retry:boolean){

@@ -56,8 +56,8 @@ async function run(){
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
  const click=async s=>{const r=present(s);await wait(r);await ev(r+'.click()');await nap(260)}
  const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await nap(75)}
- async function snap(name,width=375){
-  await viewport(width);await wait('document.querySelector(".np-shell")');await ev('scrollTo(0,0)');await nap(130)
+ async function snap(name,width=375,scrollSelector){
+  await viewport(width);await wait('document.querySelector(".np-shell")');if(scrollSelector){const q='document.querySelector('+JSON.stringify(scrollSelector)+')';await wait(q);await ev(q+'.scrollIntoView({block:"center"})')}else await ev('scrollTo(0,0)');await nap(130)
   const r=await ev(`(()=>({vw:innerWidth,screen:document.documentElement.scrollWidth,roleErrors:window.failures,background:getComputedStyle(document.documentElement).backgroundColor,visibleControls:[...document.querySelectorAll("button,input,picker,textarea")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width>0).map(e=>[e.tagName,e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focused:document.activeElement?.tagName}))()`)
   A.deepEqual(r.roleErrors,[],name);A.equal(r.background,'rgb(247, 243, 237)',name);A.ok(r.screen<=width+1,name+' overflow: '+r.screen+'/'+width)
   const bad=r.visibleControls.filter(x=>x[1]<43.95||x[2]<43.95);A.deepEqual(bad,[],name+' 44px hit area')
@@ -65,7 +65,16 @@ async function run(){
   if(output){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
   console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
  }
- await send('Page.enable');await send('Runtime.enable');await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'));await wait('document.body.innerText.includes("NewPet K1")')
+ await send('Page.enable');await send('Runtime.enable');await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'))
+ if(process.env.UI_DESIGN_SCENARIO==='booking-no-store'){
+  await click('预约');await ev("sessionStorage.actor='local-customer'");await click('微信一键登录')
+  await wait('document.body.innerText.includes("请先在页面顶部选择门店")')
+  A.equal(await ev('Boolean('+present('提交给门店确认')+')'),false);A.equal(await ev('Boolean('+present('添加宠物后继续预约')+')'),false)
+  A.equal(traffic.filter(x=>x[0]==='POST'&&x[1].endsWith('/appointments')).length,0);await snap('booking-no-active-store',320)
+  if(output)fs.writeFileSync(path.join(output,'booking-no-store.json'),JSON.stringify({native_wechat:false,shots,traffic},null,2))
+  console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
+ }
+ await wait('document.body.innerText.includes("NewPet K1")')
  if(process.env.UI_DESIGN_SCENARIO==='booking-pets'){await require('./verify_booking_pet_flow.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='modules'){
   await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)

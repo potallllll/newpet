@@ -26,4 +26,13 @@ JOIN store_pet s ON s.store_pet_id=i.store_pet_id AND s.store_id=i.store_id AND 
 JOIN owner_pet p ON p.owner_pet_id=s.owner_pet_id AND p.platform_user_id=s.owner_platform_user_id""")
     assert readback=="910002|910002|预约引导样宠|910001|pending|"+service+"|02:30:00|initial|pending",readback
     print("PASS SQL: one owner-scoped pet, original ordinary customer's pet retained, one pending appointment with same store/customer/pet/service and UTC 02:30 = Beijing 10:30; closed-time request did not persist.",flush=True)
-if __name__=="__main__":main(scenario,None)
+def no_store(base,sql):
+    sql("UPDATE store SET store_status='deactivated',store_staff_session_generation=store_staff_session_generation+1 WHERE store_id=910001")
+    assert sql("SELECT COUNT(*) FROM store WHERE store_status='active'")=="0"
+    env={**os.environ,"UI_DESIGN_SCENARIO":"booking-no-store"}
+    subprocess.run(["node",str(Path(__file__).with_name("verify_miniapp_design_ui.cjs")),base],env=env,check=True,timeout=60)
+    assert sql("SELECT COUNT(*) FROM appointment")=="0"
+    print("PASS SQL no-active-store fixture: zero appointment rows.",flush=True)
+if __name__=="__main__":
+    main(scenario,None)
+    main(no_store,None)

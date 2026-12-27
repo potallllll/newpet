@@ -4,6 +4,8 @@
 
 详见 [全量旧稿差量核对与新增身份状态](HANDOFF-DELTA.md)。
 
+后续预约空态修复与两个新增操作见 [预约宠物引导补充](BOOKING-PET-FOLLOWUP.md)。
+
 ## 依据、范围与差异
 
 - 业务基线：PR #77 压缩合并的 `1cad5a4631c63a876a7d50f3c71df3ef851c03c8`。设计来源：原《NewPet-双端UI设计交付.zip》，SHA256 `c21025aa5e1733861354ab53a6f54bdd13f89fb2bf73072846baefb3b5aae8db`。不复制原型 JS、演示照片、样片、内存数据或模拟审批器。
