@@ -6,6 +6,8 @@ actual application, authorization checks, database transactions, and HTTP contra
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 import base64
+from decimal import Decimal
+from hashlib import sha256
 import secrets
 from verify_k2 import http_client, main
 from verify_single_appid import FACTS, VERS
@@ -173,10 +175,27 @@ def verify_expiry(base, sql, start):
     assert sql("SELECT COUNT(*) FROM audit_log WHERE action_key='auth.rebind'") == "0"
     fresh = limited("conflict")
     current = phone(fresh, "conflict")["challenge_token"]
-    start(overrides={**keys,"NEWPET_SESSION_EPOCH":base64.b64encode(secrets.token_bytes(16)).decode()})
+    keys["NEWPET_SESSION_EPOCH"] = base64.b64encode(secrets.token_bytes(16)).decode()
+    start(overrides=keys)
     ctx(fresh, **GONE)
     rebind(current, **INVALID)
-    print("PASS JVM restart restores restricted state; disabled issuer, idle expiry, and new epoch each prevent promotion or rebind", flush=True)
+    # Check renewal right up to the absolute boundary using only this fixture's
+    # connection-local database clock. Do not alter the real system clock or any live deployment.
+    last = limited("conflict")
+    digest = sha256(last.encode()).hexdigest()
+    predicate = " WHERE token_digest=UNHEX('"+digest+"')"
+    row = " FROM auth_wechat_session" + predicate
+    hard = Decimal(sql("SELECT UNIX_TIMESTAMP(hard_expires_at)"+row))
+    sql("UPDATE auth_wechat_session SET idle_expires_at=hard_expires_at-INTERVAL 1 MINUTE"+predicate)
+    start(overrides=keys, clock=hard-Decimal(100))
+    assert ctx(last) == RESTRICTED
+    assert Decimal(sql("SELECT UNIX_TIMESTAMP(idle_expires_at)"+row)) == hard
+    final = phone(last, "conflict")["challenge_token"]
+    assert Decimal(sql("SELECT UNIX_TIMESTAMP(rebind_expires_at)"+row)) == hard
+    start(overrides=keys, clock=hard)
+    ctx(last, **GONE)
+    rebind(final, **INVALID)
+    print("PASS restart restoration, disabled issuer, idle and epoch expiry; idle renewal and confirmation capped at the 12h boundary and both invalid exactly at cutoff", flush=True)
 
 
 if __name__ == "__main__":
