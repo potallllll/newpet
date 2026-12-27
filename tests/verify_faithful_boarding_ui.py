@@ -23,7 +23,7 @@ def scenario(base,sql):
          "boarding_belongings":["food","bowl"] if i==0 else [],"boarding_admission_check_status":"no_obvious_issue","boarding_admission_decision":"accepted"} for i,p in enumerate(counterparts)]},staff,"admit")
     ids={api("getStaffBoarding","GET","/staff/boardings/"+sid,**staff)["pet_id"]:sid for sid in order["boarding_ids"]}
     first,second=[ids[p] for p in counterparts]
-    write("recordBoardingCare","/staff/boardings/"+first+"/care-events",{"boarding_event_type":"other","boarding_event_visibility":"customer_visible",
+    event=write("recordBoardingCare","/staff/boardings/"+first+"/care-events",{"boarding_event_type":"other","boarding_event_visibility":"customer_visible",
         "boarding_event_content":"隔离测试跟进","occurred_at":(now-timedelta(minutes=2)).isoformat(),"boarding_abnormal_handling_status":"pending"},staff,"care")
     def own(id):return api("getOwnBoarding","GET","/customer/stores/910001/boardings/"+id,**cu)
     assert own(first)["pet_id"]==pets[0] and own(second)["pet_id"]==pets[1]
@@ -54,4 +54,21 @@ def scenario(base,sql):
     assert before["boarding_checkout_confirmed_at"]==after["boarding_checkout_confirmed_at"] and int(after["boarding_billable_nights"])==int(before["boarding_billable_nights"])+1
     assert Decimal(fee1["final_receivable_amount"])-Decimal(fee0["final_receivable_amount"])==Decimal(after["item_original_unit_price"])
     print("PASS second authenticated session corrected the same unpaid original batch, +1 night; first confirmation timestamp unchanged, no payment or sibling checkout.",flush=True)
+    # Reading a customer's genuine notification is not a staff treatment action.
+    eid=event["boarding_event_id"]
+    mid=sql("SELECT m.message_id FROM in_app_message m JOIN outbox_event e USING(outbox_event_id) WHERE m.recipient_user_id=910001 AND e.event_type='boarding.care' AND e.subject_id='"+eid+"' LIMIT 1")
+    assert mid.isdigit()
+    ack=api("readOwnMessage","POST","/messages/"+mid+"/read?store_id=910001",**cu,key="faithful-boarding-ui-ack")
+    assert ack["acknowledged"] and sql("SELECT read_at IS NOT NULL FROM in_app_message WHERE message_id="+mid)=="1"
+    def get_event():return next(r for r in api("getStaffBoarding","GET","/staff/boardings/"+first,**staff)["care_timeline"] if r["boarding_event_id"]==eid)
+    assert get_event()["boarding_abnormal_handling_status"]=="pending" and get_event()["row_version"]==event["row_version"]
+    web("resolve");changed=get_event()
+    assert changed["boarding_abnormal_handling_status"]=="handled" and changed["boarding_abnormal_handling_result"]=="已核对现场情况并完成处理"
+    assert int(changed["row_version"])==int(event["row_version"])+1
+    assert sql("SELECT CONCAT_WS('|',COUNT(*),MIN(row_version)) FROM boarding_care_event WHERE boarding_id="+first+" AND boarding_event_id="+eid)=="1|"+changed["row_version"]
+    timeline=own(first)["care_timeline"];mine=next(r for r in timeline if r["boarding_event_id"]==eid)
+    assert mine["boarding_event_content"]=="隔离测试跟进" and not ({"boarding_abnormal_handling_status","boarding_abnormal_handling_result"}&mine.keys())
+    assert "已核对现场情况并完成处理" not in str(timeline)
+    assert sql("SELECT COUNT(*) FROM outbox_event WHERE event_type='boarding.care' AND subject_id='"+eid+"'")=="1"
+    print("PASS separately read notification leaves original abnormal event pending; empty handling result cannot save. Explicit actual result advances the same event once without new notification and stays private in customer's GET.",flush=True)
 if __name__=="__main__": main(scenario,client_probe=None)

@@ -22,6 +22,18 @@ async function staff(){
   s.api.call=async(path,verb)=>{if(verb==='POST')writes.push(path);return {}}
   s.api.all=async()=>[]
   s.api.detailWithServices=async path=>{reads.push(path);return {data:row(path.split('/').pop()),ids:[]}}
+  await run('arrival acknowledgment is specific to selected appointment and version, not a flag carried forward',async()=>{
+    const a=id=>({...row(id),appointment_status:'confirmed',confirmed_start_at:new Date(Date.now()-1000).toISOString()})
+    const original=s.work.convert, converted=[]
+    s.work.convert=async v=>{converted.push(v.appointment_id)}
+    try{
+      s.detail.value=a('51');await s.convertVisit();assert.deepEqual(converted,[])
+      s.beginVisitReview('arrive');await s.convertVisit();assert.deepEqual(converted,[])
+      s.arrivalAttested.value=true;s.detail.value=a('52');await s.convertVisit();assert.deepEqual(converted,[])
+      s.beginVisitReview('arrive');s.arrivalAttested.value=true;s.leaveStaffVisit();await s.convertVisit();assert.deepEqual(converted,[])
+      s.beginVisitReview('arrive');s.arrivalAttested.value=true;await s.convertVisit();assert.deepEqual(converted,['52'])
+    }finally{s.work.convert=original;s.clearVisitReview()}
+  })
   for(const action of ['cancel','mark-no-show']){
     await run(action+' modal from A cannot act on B',async()=>{
       writes.length=0;s.detail.value=row('51')
@@ -107,7 +119,7 @@ async function inbox(role){
 }
 async function main(){
   await staff();await inbox('customer');await inbox('staff')
-  console.log('Appointment & inbox confirmation scopes: '+passed+'/21 (synthetic Vue)')
-  assert.equal(passed,21)
+  console.log('Appointment & inbox confirmation scopes: '+passed+'/22 (synthetic Vue)')
+  assert.equal(passed,22)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

@@ -18,7 +18,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   if(step==='staff-propose')await event(visible('.fd-schedule picker')+'[0]',1)
   if(step==='staff-accept'){await nap(160);if(!await ev(rows+'.length'))await event(visible('.fd-schedule picker')+'[0]',1)}
   await wait(rows+'.length===1');if(step==='confirm')await screenshot('ST26')
-  await selectEl(rows+'[0]');await wait(visible('#staff-appointment')+'[0]');A.ok((await ev('document.querySelector("#staff-appointment").innerText')).includes(id))
+  await selectEl(rows+'[0]');await wait(visible('#staff-appointment')+'[0]');A.equal(await ev('document.querySelector("#staff-appointment .fd-visit-id").textContent'),id)
  }else{
   await click('预约');await click('我的预约');const rows=visible('.fd-appt-list .fd-appt-row');await wait(rows+'.length===1')
   if(step==='customer-propose')await screenshot('CU15');await selectEl(rows+'[0]');await wait(visible('#own-appointment')+'[0]')

@@ -127,10 +127,18 @@
         <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
       <view id="staff-appointment" v-if="detail" class="fd-staff-visit">
-        <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{showReschedule?'改期建议':'预约详情'}}</text></view>
-        <view class="fd-card" :class="{'fd-off':showReschedule}"><view class="fd-between"><text class="fd-menu-name">{{detail.items.map(p=>p.pet_name).join('、')}} · {{detail.customer_name}}</text><text class="fd-flag" :class="detail.appointment_status==='confirmed'?'go':'wait'">{{statusLabel(detail.appointment_status)}}</text></view>
+        <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{visitReview==='arrive'?'核实到店':visitReview==='no-show'?'标记未到店':visitReview==='cancel'?'终止预约':showReschedule?'改期建议':'预约详情'}}</text></view>
+        <view v-if="visitReview" class="fd-card fd-arrive-facts">
+          <text class="fd-detail-title">{{visitReview==='cancel'?displayTime(detail.confirmed_start_at || detail.requested_start_at):detail.items.map(p=>p.pet_name).join('、')}}</text>
+          <view class="fd-between"><text>原预约</text><text>{{detail.appointment_id}}</text></view><view class="fd-between"><text>预约时间</text><text>{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text></view>
+          <view class="fd-between" v-for="pet in detail.items" :key="pet.pet_id"><text>{{pet.pet_name}}</text><text>{{pet.service_item_id?serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id:'寄养'}}</text></view>
+          <button v-if="visitReview==='arrive'" class="fd-attest" role="checkbox" :aria-checked="arrivalAttested" @click="arrivalAttested=!arrivalAttested"><text class="fd-box">{{arrivalAttested?'✓':''}}</text>已逐宠核对，确实到店</button>
+          <view v-else><text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="本次核实说明（选填）" v-model="changeNote" maxlength="255" placeholder="可记录本次核实情况"/></view>
+        </view>
+        <view v-if="visitReview" class="fd-notice">{{visitReview==='arrive'?'建单后先检查，再由店员手动开始服务。':visitReview==='cancel'?'此操作会结束整笔预约及尚待回应的改期提议。':'到点不代表失约。请核实本次确未到店，再手动登记；不会生成服务单。'}}</view>
+        <view class="fd-card" :class="{'fd-off':showReschedule||!!visitReview}"><view class="fd-between"><text class="fd-menu-name">{{detail.items.map(p=>p.pet_name).join('、')}} · {{detail.customer_name}}</text><text class="fd-flag" :class="detail.appointment_status==='confirmed'?'go':'wait'">{{statusLabel(detail.appointment_status)}}</text></view>
         <text class="fd-muted">{{detail.confirmed_start_at?'当前确认时间':'期望到店时间'}}</text><text class="fd-detail-title">{{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text>
-        <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{deskStore || '本店'}}</text></view><view class="fd-between"><text>预约号</text><text>{{detail.appointment_id}}</text></view></view>
+        <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{deskStore || '本店'}}</text></view><view class="fd-between"><text>预约号</text><text class="fd-visit-id">{{detail.appointment_id}}</text></view></view>
         <view v-if="detail.boarding_checkout_at">预计离店　{{ displayTime(detail.boarding_checkout_at) }}</view>
         <view v-for="pet in detail.items" :key="pet.pet_id" class="row np-row">
           {{ pet.pet_name }} · {{ pet.pet_breed || petTypes[pet.pet_type] }} · {{ pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养' }}
@@ -155,11 +163,14 @@
           <button v-else class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回建议</button>
         </view>
         </view><view v-if="appointmentEditable" class="fd-visit-actions">
-          <button class="fd-message-link fd-add-visit-note" :class="{'fd-off':showReschedule}" @click="staffNoteOpen=!staffNoteOpen">{{staffNoteOpen?'收起说明':'添加说明（选填）'}}</button><view :class="{'fd-off':!staffNoteOpen||showReschedule}"><text class="fd-field-label">说明（选填）</text><input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="门店处理说明" maxlength="255"/></view>
-          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="appointmentAction('reject')">拒绝预约</button>
-          <button v-else class="secondary np-action np-secondary np-alert-action" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
-          <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule}" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
-          <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule}" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
+          <button class="fd-message-link fd-add-visit-note" :class="{'fd-off':showReschedule||!!visitReview}" @click="staffNoteOpen=!staffNoteOpen">{{staffNoteOpen?'收起说明':'添加说明（选填）'}}</button><view :class="{'fd-off':!staffNoteOpen||showReschedule||!!visitReview}"><text class="fd-field-label">说明（选填）</text><input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="门店处理说明" maxlength="255"/></view>
+          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-else class="secondary np-action np-secondary np-alert-action fd-review-submit" :disabled="changeBusy" :class="{'fd-off':visitReview!=='cancel'}" @click="confirmAppointmentAction('cancel','取消这笔预约？')">确认取消预约</button>
+          <button v-if="canMarkNoShow" class="secondary np-action np-secondary np-alert-action fd-review-submit" :disabled="changeBusy" :class="{'fd-off':visitReview!=='no-show'}" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">确认标记未到店</button>
+          <button v-if="detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('cancel')">取消预约</button>
+          <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('no-show')">标记未到店</button>
+          <text v-if="detail.confirmed_start_at && !serviceIds.length && !showReschedule && !visitReview" class="fd-muted fd-no-show-hint">{{canMarkNoShow?'已到预约时间；请先人工核实，系统不会自动标记未到店。':'尚未到预约时间，不能标记未到店。'}}</text>
+          <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
           <template v-if="showReschedule"><view class="fd-card fd-reschedule-form"><text class="fd-section-name">当前时间 · {{displayTime(detail.confirmed_start_at || detail.requested_start_at)}}</text><text class="fd-field-label">建议到店日期与时间</text>
             <picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
             <picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
@@ -167,15 +178,16 @@
               <picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
               <picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
             </template>
-            <text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="改期原因（选填）" v-model="changeNote" placeholder="留空也可提交" maxlength="255"/>
+            <text class="fd-muted fd-form-foot">{{staffHoursHint}}</text><text class="fd-muted fd-form-foot">顾客申请修改须在原预约与建议时间较早者的 6 小时前；门店建议由顾客回应。</text><text class="fd-field-label">原因（选填）</text><textarea class="np-field np-area" aria-label="改期原因（选填）" v-model="changeNote" placeholder="留空也可提交" maxlength="255"/>
             <text class="fd-muted fd-form-foot">建议不会自动改变原已确认时间，由顾客核对并回应。</text>
             <view class="fd-visit-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button></view>
           </view></template>
         </view>
         <text aria-live="polite" v-if="changeError" class="notice np-feedback">{{changeError}}</text>
-        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" :class="{'fd-off':showReschedule}" @click="confirm">确认预约</button>
-        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule}" @click="beginVisitBoarding">从本预约办理实际入住</button>
-        <button class="np-action np-primary" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" :class="{'fd-off':showReschedule}" aria-label="到店转服务单" @click="convertVisit">核实到店并转服务单</button>
+        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" :class="{'fd-off':showReschedule||!!visitReview}" @click="confirm">确认预约</button>
+        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitBoarding">从本预约办理实际入住</button>
+        <button class="np-action np-primary fd-arrive-open" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" :class="{'fd-off':showReschedule||!!visitReview}" @click="beginVisitReview('arrive')">核实到店</button>
+        <button class="np-action np-primary fd-review-submit" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy || !arrivalAttested" :class="{'fd-off':visitReview!=='arrive'}" aria-label="到店转服务单" @click="convertVisit">从原预约开单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='records'}">
@@ -898,8 +910,9 @@ function checkLabel(part:string){return checks.value[part]?.tags?.join('、') ||
 function photoSlot(part:string,side:string){if(service.value && photoDrafts.value[service.value.service_record_id]?.[part+':'+side])return '已选，待提交';return service.value?.media.some(p=>p.comparison_group===part && p.media_stage===side)?'已记录':'暂无'}
 async function convertVisit(){
   const visit=detail.value
-  if(!visit)return
+  if(!visit || visitReview.value!=='arrive' || !arrivalAttested.value || !visitReviewCurrent?.())return
   await work.convert(visit)
+  if(service.value || serviceIds.value.length)clearVisitReview()
   const failure=serviceError.value
   if(failure && detail.value?.appointment_id===visit.appointment_id){
     await open(visit.appointment_id)
@@ -913,6 +926,7 @@ const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !service
  (staffTab.value==='workbench' || staffTab.value==='business'&&businessPane.value==='schedule' || staffTab.value==='me'&&staffPane.value==='inbox'))
 function leaveStaffVisit(){
  if(changeBusy.value||busy.value||serviceBusy.value||cashier.blocked.value)return
+ if(visitReview.value){clearVisitReview();changeNote.value='';return}
  if(showReschedule.value){showReschedule.value=false;changeError.value='';return}
  if(work.keepPhotoRecovery()){error.value='请先完成原服务照片核对。';return}
  ++detailRequest;detail.value=null;proposalPetNames.value={};showReschedule.value=false;work.reset()
@@ -922,11 +936,42 @@ const staffNoteOpen=ref(false)
 watch(()=>detail.value?.appointment_id,()=>{staffNoteOpen.value=false})
 const proposalPetNames=ref<Record<string,string>>({})
 const appointmentEditable=computed(()=>!!detail.value && ['pending','confirmed','awaiting_customer','awaiting_store'].includes(detail.value.appointment_status))
-const canMarkNoShow=computed(()=>!!detail.value?.confirmed_start_at && Date.parse(detail.value.confirmed_start_at)<=Date.now() && !serviceIds.value.length)
+const visitReview=ref<''|'arrive'|'no-show'|'cancel'>(''),arrivalAttested=ref(false),visitClock=ref(Date.now())
+let visitReviewCurrent:(()=>boolean)|undefined
+function clearVisitReview(){visitReview.value='';arrivalAttested.value=false;visitReviewCurrent=undefined}
+watch(detail,(row,_,onCleanup)=>{
+ clearVisitReview();visitClock.value=Date.now()
+ if(!row?.confirmed_start_at)return
+ const wait=Date.parse(row.confirmed_start_at)-visitClock.value
+ if(wait>0 && wait<2147483647){
+  const t=setTimeout(()=>{visitClock.value=Date.now()},wait+1)
+  ;(t as unknown as {unref?:()=>void}).unref?.()
+  onCleanup(()=>clearTimeout(t))
+ }
+},{flush:'sync'})
+const canMarkNoShow=computed(()=>!!detail.value?.confirmed_start_at && Date.parse(detail.value.confirmed_start_at)<=visitClock.value && !serviceIds.value.length)
+function beginVisitReview(mode:'arrive'|'no-show'|'cancel'){
+ const row=detail.value
+ if(!row || !appointmentEditable.value || !row.confirmed_start_at || busy.value || changeBusy.value || serviceBusy.value)return
+ if(mode==='arrive' && (row.appointment_type==='boarding'||serviceIds.value.length) || mode==='no-show'&&!canMarkNoShow.value)return
+ const current=appointmentScope(row),member=context.value?.staff_context,rev=row.appointment_version
+ if(!current()||!member)return
+ visitReviewCurrent=()=>current()&&row.appointment_version===rev&&member.staff_id===context.value?.staff_context?.staff_id&&member.row_version===context.value?.staff_context?.row_version
+ arrivalAttested.value=false;visitReview.value=mode;showReschedule.value=false
+}
+const visitHours=ref<S['BusinessHours']|null>(null)
+const staffHoursHint=computed(()=>{
+ const w=visitHours.value;if(!w)return '本店营业时段暂未读取，提交时核验。'
+ const day=new Date(changeDay.value+'T12:00:00Z').getUTCDay()||7
+ const spans=w.store_business_hours.filter(x=>x.weekday===day).map(x=>x.local_start+'–'+x.local_end)
+ return (spans.length?'该日登记时段 '+spans.join('、'):'门店未登记该日营业时段')+'；临时休业依当前设置核验。'
+})
 function beginReschedule(){
   if(!detail.value)return
   showReschedule.value=!showReschedule.value
-  if(showReschedule.value)change.setDates(detail.value)
+  if(showReschedule.value){const row=detail.value,current=appointmentScope(row);change.setDates(row);visitHours.value=null
+   void api.call<S['BusinessHours']>('/stores/'+row.store_id+'/business-hours').then(h=>{if(current())visitHours.value=h},()=>{})
+  }
 }
 function appointmentScope(row:S['StaffAppointmentDetail']){
   const seq=detailRequest,user=context.value?.platform_user_id
@@ -942,8 +987,9 @@ function appointmentAction(action:string){
 }
 async function confirmAppointmentAction(action:string,title:string){
   const row=detail.value,note=changeNote.value
-  if(!row || changeBusy.value || busy.value)return
-  const current=appointmentScope(row)
+  if(!row || changeBusy.value || busy.value || (visitReview.value && (!visitReviewCurrent?.() || visitReview.value!==(action==='mark-no-show'?'no-show':'cancel'))))return
+  const review=visitReviewCurrent
+  const own=appointmentScope(row),current=()=>own()&&(!review || (review===visitReviewCurrent && review()))
   if((await uni.showModal({title})).confirm && current() && note===changeNote.value)await appointmentAction(action)
 }
 const error=ref(''),busy=ref(false),loading=ref(true),view=ref('pending'),serviceNames=ref<Record<string,string>>({})
@@ -1035,7 +1081,7 @@ watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}
 onUnload(()=>{api.detach();clearPrivate()})
-onShow(async()=>{await refresh()
+onShow(async()=>{visitClock.value=Date.now();await refresh()
   if(phase.value==='login')await uni.reLaunch({url:'/pages/index/index?'+(routeMessage?messageQuery(routeMessage):'to=workbench')})
   else if(phase.value==='ready'&&!context.value?.staff_context)await home()
   else if(phase.value==='ready'&&routeMessage){const t=routeMessage;routeMessage=null

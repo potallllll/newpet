@@ -260,6 +260,80 @@
         ]
       ],
       "reason": "原 busy 条件保留，未选宠或没有有效应收预览时 additionally disabled；服务端仍必验。"
+    },
+    {
+      "original": "c024228aabd474e31936499f31785619cd06a70a93c4f3b89cc3fdc18ecbf876",
+      "updated": "5bc7f634ffda8c2e7f76eb9170bcc103af2bc0a00f4fc574b72afb146c9c2b65",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "on:click",
+          "convertVisit"
+        ]
+      ],
+      "reason": "同一原预约转单事件、同一权限和逐宠条件；确认核实前加强禁用，不因打开核对页自动开单。"
+    },
+    {
+      "original": "408634d62b55e83f1d11ab30c5e4b8b1f6c5b37fdd1904d49e7e7953fbb8205d",
+      "updated": "fe2ee4ddaacf8dda71e611678ed58f1561e3dbaea77cdd090ebac499890c4f23",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "resetPetForm"
+        ]
+      ],
+      "reason": "同一显式放弃表单操作通过编辑页导航返回提供；原事件、上层条件不变，仅提交中额外禁用。"
     }
   ],
   "extra": [
@@ -2564,44 +2638,6 @@
       ]
     },
     {
-      "id": "77de46debd06261a290978c89e42501989f17386648fe13d297b485e234289da",
-      "file": "apps/miniapp/src/pages/index/index.vue",
-      "tag": "button",
-      "name": "编辑个人档案",
-      "behavior": [
-        [
-          "on:click",
-          "editPet(petProfile)"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "show:",
-            "!resumeGate"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "phase==='ready'"
-          ]
-        ],
-        [
-          [
-            "show:",
-            "activeTab==='me'"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "petProfile"
-          ]
-        ]
-      ]
-    },
-    {
       "id": "3343fac2b88607d3523c7396934f31bec932e358b85b28246c9232d978d3eee7",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "tag": "input",
@@ -3006,6 +3042,366 @@
           [
             "if:",
             "showReschedule"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "264354fdeb8ef9b3eeeaad6cd6b5e5fd2d6989f6ade8828b9e8f725ec1b7b7c4",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{arrivalAttested?'✓':''}} 已逐宠核对，确实到店",
+      "behavior": [
+        [
+          "bind:aria-checked",
+          "arrivalAttested"
+        ],
+        [
+          "on:click",
+          "arrivalAttested=!arrivalAttested"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview==='arrive'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "704fbcd0c2b6c9477f28d3819e305bdc7daa9b20da70b21310758f208c53f91b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "可记录本次核实情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "changeNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "visitReview==='arrive'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7144004e11ac188fdc8678c6bbb04d7f8d36b2f62a86c79e28d9b39c6730da38",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "取消预约",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('cancel')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail.confirmed_start_at"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e3d00a5b64ce452f3e2e458186336d1591fb2f30b6746fbe1ed8b90398d6d18a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "标记未到店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('no-show')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "canMarkNoShow"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "97434f7de1be4f506d0e9928d81aafd5f9dbf4557f3db5421288101774087b7a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核实到店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('arrive')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ef2cb3620627cde007be92de118169db2e136a75c87a7f9e7b838e52e8603924",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(pet.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[pet.pet_id]"
+          ],
+          [
+            "if:",
+            "petProfile?.pet_id===pet.pet_id && avatarURLs[pet.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ce77caa2ecc016f7b915fa7aa2ce9b0fecbdcd84fa415794dab968f03b51c575",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "本店寄养记录 按当次入住查看；不改长期寄养资料",
+      "behavior": [
+        [
+          "on:click",
+          "openMineSection('boarding')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a0124ec2b6aef8394b1030de25813e26a3f58ce6986ad4db004da9567915f1ee",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务记录 从本人本店订单查看逐宠服务",
+      "behavior": [
+        [
+          "on:click",
+          "openMineSection('orders')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
           ]
         ]
       ]

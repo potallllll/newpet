@@ -11,6 +11,19 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  const snapAt=async(id,selector)=>{for(const width of [320,375,430])await snap(id,width,selector)}
  const screen=async id=>{for(const width of [320,375,430])await snap(id,width)}
  await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('业务');await click('寄养')
+ if(process.env.UI_BOARDING_PHASE==='resolve'){
+  await click('已离店待结');await wait($visible(row)+'.length===1&&'+$visible(row)+'[0].textContent.includes("云团")');await pick(row)
+  await wait('document.body.innerText.includes("异常待处理")');await click('更正此条')
+  const flag=$visible(root+' .fd-care-editor label')+'.find(e=>e.textContent.includes("已实际处理")).querySelector("switch")'
+  await elEvent(flag,true);const field=$visible(root+' textarea[aria-label="填写实际处理结果"]')+'[0]';await wait(field)
+  const from=traffic.length;await click('保存本宠这一次照护');await wait('document.body.innerText.includes("请填写实际处理结果")')
+  A.equal(traffic.slice(from).filter(x=>x[0]==='PUT').length,0)
+  await ev(field+".value='已核对现场情况并完成处理';"+field+".dispatchEvent(new Event('input',{bubbles:true}))")
+  await snapAt('ST53-handling',root+' textarea[aria-label="填写实际处理结果"]');await click('保存本宠这一次照护')
+  await wait('document.body.innerText.includes("已核对现场情况并完成处理") && '+$visible(root+' .fd-stay-hero')+'[0]')
+  A.equal(traffic.slice(from).filter(x=>x[0]==='PUT'&&x[1].includes('/care-events/')&&x[2]===200).length,1)
+  if(output)fs.writeFileSync(path.join(output,'boarding-actual-resolution.json'),JSON.stringify({native_wechat:false,shots,traffic},null,2));return
+ }
  if(process.env.UI_BOARDING_PHASE==='correction'){
   await click('已离店待结');await wait($visible(row)+'.length===1&&'+$visible(row)+'[0].textContent.includes("云团")')
   await pick(row);await click('更正本批实际时间');await wait($visible(root+' .fd-check-facts')+'[0]')

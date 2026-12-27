@@ -21,11 +21,11 @@
       :compact="activeTab==='home'" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"
       @cancel-rebind="api.cancelRebind" @logout="signOut" @account="openAccount"/>
     <template v-if="phase==='ready'">
-      <view v-show="activeTab==='me'">
+      <view v-show="activeTab==='me'" class="fd-my-screens">
       <view class="fd-account-head fd-card" :class="{'fd-off':minePane!=='overview'}">
         <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
       </view>
-      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
+      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" :class="{'fd-off':minePane==='pets'&&adding}" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
       <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" :active="minePane==='coupons'"/></view>
       <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet' && minePane!=='ledger'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'" :ledger-only="minePane==='ledger'" @open-ledger="minePane='ledger'" @open-coupons="couponReturn='wallet';minePane='coupons'"/></view>
@@ -36,21 +36,29 @@
         <button v-else class="secondary np-link-row np-action np-secondary" @click="onboarding()"><view class="np-glyph np-i-userplus" aria-hidden="true"/>加入或开设门店</button>
       </view>
       <view class="fd-pets-surface" :class="{'fd-off':minePane!=='pets'}">
-        <view :class="{'fd-off':adding||petProfile}"><view class="fd-section-label"><text>我的宠物</text><text class="fd-muted" v-if="petReadState==='ready'">{{pets.length}} 只</text></view><view class="fd-card fd-list">
-        <view v-for="pet in pets" :key="pet.pet_id" class="row np-row">
-          <view class="fd-pet-record"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view>
-          <button class="fd-text-link" aria-label="查看宠物档案" @click="openPetProfile(pet)">查看档案</button><button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button></view>
-          <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline" size="mini" @click="toggleAlbum(pet.pet_id)">
-            {{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}
-          </button>
-        </view>
-        </view></view>
-        <view v-if="petProfile" class="fd-card fd-personal-profile" :class="{'fd-off':adding}"><view class="fd-pet-record"><view class="fd-initial">{{petProfile.pet_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{petProfile.pet_name}}</text><text class="fd-muted">{{speciesName[petProfile.pet_type]}} · {{petProfile.pet_breed || '未填写品种'}}</text></view></view>
-          <view class="fd-facts"><view class="fd-between"><text>性别</text><text>{{petProfile.pet_sex || '未填写'}}</text></view><view class="fd-between"><text>出生日期</text><text>{{petProfile.pet_birth_date || '未填写'}}</text></view></view>
-          <button class="fd-card-button" @click="editPet(petProfile)">编辑个人档案</button>
+        <view class="fd-pet-list-shell" :class="{'fd-off':adding, 'fd-card fd-list':!petProfile}">
+          <view v-for="pet in pets" :key="pet.pet_id" class="fd-owned-pet">
+            <button class="fd-pet-record fd-entire-pet" :class="{'fd-off':!!petProfile}" :aria-label="'查看宠物档案：'+pet.pet_name" @click="openPetProfile(pet)"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{petListFacts(pet)}}</text></view><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/></button>
+            <view class="fd-pet-panels" :class="{'fd-off':petProfile?.pet_id!==pet.pet_id}">
+              <view class="fd-card fd-personal-profile"><view class="fd-pet-record"><view class="fd-initial fd-profile-thumb"><image v-if="petProfile?.pet_id===pet.pet_id && avatarURLs[pet.pet_id]" :key="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" :data-source="avatarURLs[pet.pet_id]" mode="aspectFill" @error="dropPetFrame(pet.pet_id,$event)"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-service-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view></view>
+                <view class="fd-facts"><view class="fd-between"><text>性别</text><text>{{pet.pet_sex || '未填写'}}</text></view><view class="fd-between"><text>年龄</text><text>{{petAge(pet.pet_birth_date) || '未提供有效生日'}}</text></view><view v-if="pet.pet_birth_date" class="fd-between"><text>出生日期</text><text>{{pet.pet_birth_date}}</text></view></view>
+              </view>
+              <view class="fd-card fd-list fd-profile-menu">
+                <button class="secondary np-action np-secondary np-inline fd-menurow" size="mini" @click="editPet(pet)"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">编辑个人档案</text><text class="fd-muted">本人可维护的基本资料</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+                <view class="fd-pet-info-row"><view class="np-glyph np-i-bath"/><view class="fd-grow"><text class="fd-menu-name">护理档案</text><text class="fd-muted">长期护理档案尚未开放</text></view></view>
+                <button class="fd-menurow" @click="openMineSection('boarding')"><view class="np-glyph np-i-bed"/><view class="fd-grow"><text class="fd-menu-name">本店寄养记录</text><text class="fd-muted">按当次入住查看；不改长期寄养资料</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+                <view class="fd-pet-info-row"><view class="np-glyph np-i-bowl"/><view class="fd-grow"><text class="fd-menu-name">当前食用食品</text><text class="fd-muted">食品品牌维护尚未开放</text></view></view>
+                <button class="fd-menurow" @click="openMineSection('orders')"><view class="np-glyph np-i-receipt"/><view class="fd-grow"><text class="fd-menu-name">服务记录</text><text class="fd-muted">从本人本店订单查看逐宠服务</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+                <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline fd-menurow" size="mini" @click="toggleAlbum(pet.pet_id)"><view class="np-glyph np-i-photo"/><view class="fd-grow"><text class="fd-menu-name">{{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}</text><text class="fd-muted">仅当前已核对的本店本人记录</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+                <view v-else class="fd-pet-info-row"><view class="np-glyph np-i-photo"/><view class="fd-grow"><text class="fd-menu-name">服务相册</text><text class="fd-muted">请先查看本人本店的具体服务结果</text></view></view>
+                <view class="fd-pet-info-row"><view class="np-glyph np-i-lock"/><view class="fd-grow"><text class="fd-menu-name">跨店服务信息共享</text><text class="fd-muted">未开放，不向其他门店共享资料</text></view></view>
+              </view>
+            </view>
+          </view>
+          <text class="np-empty" v-if="petReadState==='ready' && !pets.length">还没有宠物，添加后就能建立个人档案。</text>
         </view>
         <ServicePhotos v-if="albumPet && photoScope && ownResult" :key="'album:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="album"/>
-        <button class="secondary np-action np-secondary fd-pet-add" :class="{'fd-off':!!petProfile&&!adding}" @click="adding=!adding">{{ adding?'收起':'新增宠物' }}</button>
+        <view class="fd-fixed-pet-add" :class="{'fd-off':!!petProfile||adding}"><button class="secondary np-action np-secondary fd-pet-add fd-primary" aria-label="新增宠物" @click="adding=!adding">＋ 添加宠物</button></view>
         <view v-if="adding" id="newpet-personal-pet-editor" class="fd-card fd-pet-editor">
           <text v-if="bookingPetOrigin" class="np-note">保存宠物后会返回预约，已填写的预约内容会保留。</text>
           <view v-if="editing" class="fd-pet-record"><view class="fd-initial">{{editing.pet_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{editing.pet_name}}</text><text class="fd-muted">本人宠物 · 编辑个人档案</text></view></view>
@@ -63,7 +71,7 @@
           </view>
           <text class="fd-muted fd-profile-foot">{{editing?'个人资料可修改，门店服务记录不会被改写。':'先保存基本信息，其他资料稍后可在宠物档案完善。'}}</text>
           <view class="fd-profile-actions"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="savePet">保存宠物</button></view>
-          <button class="secondary np-action np-secondary" @click="resetPetForm">关闭表单</button>
+          <button class="fd-back fd-pet-form-back" aria-label="返回并放弃本次填写" :disabled="busy" @click="resetPetForm"><view class="np-glyph np-i-back"/></button>
         </view>
       </view>
       </view>
@@ -724,6 +732,16 @@ async function loadOwnAppointments(more=false){
 }
 const petSex=ref(''),petBirth=ref(''),recordPetId=ref(''),recordActor=ref('')
 const petProfile=computed(()=>phase.value==='ready' && recordActor.value===context.value?.platform_user_id?pets.value.find(p=>p.pet_id===recordPetId.value):undefined)
+// Calendar months in the store's business timezone. Missing, invalid or future birthdays produce no age.
+function petAge(birth:string|null,today=new Date()){
+ if(!birth||!/^\d{4}-\d{2}-\d{2}$/.test(birth))return ''
+ const b=new Date(birth+'T00:00:00Z');if(!Number.isFinite(b.getTime())||b.toISOString().slice(0,10)!==birth)return ''
+ const date=new Date(today.getTime()+8*3600000)
+ if(date.toISOString().slice(0,10)<birth)return ''
+ const months=(date.getUTCFullYear()-b.getUTCFullYear())*12+date.getUTCMonth()-b.getUTCMonth()-(date.getUTCDate()<b.getUTCDate()?1:0)
+ return months<1?'未满 1 个月':months<12?months+' 个月':Math.floor(months/12)+' 岁'
+}
+function petListFacts(p:S['OwnerPet']){return [speciesName[p.pet_type],p.pet_breed,p.pet_sex,petAge(p.pet_birth_date)].filter(Boolean).join(' · ')}
 function openPetProfile(pet:S['OwnerPet']){if(!context.value||phase.value!=='ready'||!pets.value.some(p=>p.pet_id===pet.pet_id))return;recordActor.value=context.value.platform_user_id;recordPetId.value=pet.pet_id}
 let petFormEpoch=0
 function editPet(row:S['OwnerPet']){

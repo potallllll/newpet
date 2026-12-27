@@ -92,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='verified-arrival'){await require('./verify_faithful_arrival_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='appointment-two-roles'){await require('./verify_faithful_appointment_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='wallet-inbox-real'){await require('./verify_faithful_wallet_inbox_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='onboarding-real'){await require('./verify_faithful_onboarding_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}

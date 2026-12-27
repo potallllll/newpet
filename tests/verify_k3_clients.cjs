@@ -24,11 +24,15 @@ async function run(){
       return oldStorage(name,value)
     }
     global.uni.request=async r=>{if(r.url.endsWith('/convert'))convertRequests++;return real(r)}
+    await staff.convertVisit();assert.equal(convertRequests,0,'no conversion without a scoped arrival review')
+    staff.beginVisitReview('arrive');await staff.convertVisit();assert.equal(convertRequests,0,'opening alone is not arrival')
+    staff.arrivalAttested.value=true
     try{await staff.convertVisit()}catch{}
     assert.equal(convertRequests,0)
     assert.equal(staff.serviceBusy.value,false,'a failed local receipt must not lock the convert button')
     assert.ok(staff.serviceError.value)
     prevented=false
+    staff.beginVisitReview('arrive');staff.arrivalAttested.value=true
     await staff.convertVisit();assert.equal(staff.serviceError.value,'')
     assert.equal(convertRequests,1)
   }finally{global.uni.setStorageSync=oldStorage;global.uni.request=real}

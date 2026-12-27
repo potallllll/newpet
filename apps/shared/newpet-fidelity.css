@@ -253,3 +253,27 @@
 .fd-reschedule-form .fd-check-sign{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:1.5px solid #796752;border-radius:5px;box-sizing:border-box}
 .fd-reschedule-form .fd-pet-checked .fd-check-sign{color:white;background:#84421e}
 .fd-reschedule-form .fd-section-name{font-weight:700}
+/* 预约核对与风险动作：核对外观不触发业务，只有明确确认才提交。 */
+.fd-staff-visit{padding-bottom:100px}
+.fd-staff-visit .fd-arrive-facts>.fd-between{padding:9px 0;gap:12px}
+.fd-staff-visit .fd-arrive-facts>.fd-between>text:last-child{font-weight:650;text-align:right}
+.fd-staff-visit .fd-attest{background:transparent;color:#392b21;display:flex;align-items:center;gap:10px;text-align:left;min-height:48px;width:100%;margin:12px 0 0;padding:0;border:0}
+.fd-attest .fd-box{width:22px;height:22px;box-sizing:border-box;border:1.5px solid #806955;border-radius:4px;text-align:center;line-height:20px}
+.fd-attest[aria-checked=true] .fd-box{background:#8a431b;color:white}
+.fd-staff-visit .fd-field-label,.fd-staff-visit .fd-no-show-hint{display:block;margin:12px 0 8px}
+.fd-staff-visit .fd-review-submit,.fd-staff-visit .fd-arrive-open{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:16px;right:16px;width:auto!important;z-index:6;box-shadow:0 0 0 12px #fff}
+.fd-pets-surface .fd-pet-list-shell{padding-bottom:0}
+.fd-pets-surface .fd-pet-list-shell.fd-list{padding:0 15px;margin-top:12px}
+.fd-pets-surface .fd-entire-pet{border:0;border-radius:0;width:100%;text-align:left;min-height:70px;margin:0;padding:10px 0;background:transparent;box-sizing:border-box}
+.fd-owned-pet+.fd-owned-pet .fd-entire-pet{border-top:1px solid #e3d8cb}
+ .fd-pets-surface .fd-fixed-pet-add,.fd-pets-surface .fd-profile-actions{position:fixed;bottom:0;left:0;right:0;margin:0!important;z-index:6}
+.fd-pets-surface .fd-pet-add{width:100%!important;margin:0!important;min-height:48px;background:#f1bf90!important;border:1px solid #91471e!important;border-radius:12px;color:#4e311c!important;box-shadow:none}
+.fd-pets-surface .fd-fixed-pet-add,.fd-pets-surface .fd-profile-actions{padding:9px 16px calc(9px + env(safe-area-inset-bottom));border-top:1px solid #ded4c8;background:white}
+.fd-pets-surface .fd-pet-editor{padding-bottom:80px}
+.fd-pets-surface .fd-pet-form-back{position:absolute;top:0;left:6px;margin:0;z-index:2}
+.fd-my-screens{position:relative}
+.fd-pets-surface .fd-profile-menu{margin-top:16px}
+.fd-pets-surface .fd-profile-thumb{width:66px;height:66px;border-radius:13px}
+.fd-pets-surface .fd-pet-info-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border-bottom:1px solid #e1d6c7;color:#695d53}
+.fd-pets-surface .fd-pet-info-row:last-child{border-bottom:0}
+.fd-pets-surface .fd-pet-info-row .fd-menu-name,.fd-pets-surface .fd-pet-info-row .fd-muted{display:block}

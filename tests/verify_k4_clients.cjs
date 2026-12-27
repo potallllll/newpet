@@ -17,6 +17,7 @@ async function run() {
   await staff.login()
   await staff.open(appt)
   await staff.confirm()
+  staff.beginVisitReview('arrive');staff.arrivalAttested.value=true
   await staff.convertVisit()
   for (const part of staff.parts) staff.work.choose(part.key,0)
   await staff.work.change(true)
