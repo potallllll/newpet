@@ -98,14 +98,16 @@ export function miniapp(audience: Audience) {
   let verifiedCredential=''
   let generation = 0, sessionRevision = 0
   const authBusy = ref(false), authPrompt=ref(0), cancelPending=ref(false)
-  let booting:Promise<void>|null=null
+  let booting:{done:Promise<void>,superseded:Promise<void>,supersede:()=>void}|null=null
+  let restoringCustomer:Promise<unknown>|null=null
+  function supersedeBoot(){const old=booting;booting=null;old?.supersede()}
   function clearChallenge(){challenge=null;cancelPending.value=false}
   const rebindKey = actionKey()
 
   function forgetSession(){
     // The server has already rejected or revoked this credential. Device storage failure
     // must not leave the user looking at an authenticated page.
-    contextEpoch++;generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';clearChallenge();context.value=null;phase.value='login'
+    contextEpoch++;generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';supersedeBoot();clearChallenge();context.value=null;phase.value='login'
     try{uni.removeStorageSync(storage)}catch{message.value='请重新登录。'}
   }
 
@@ -139,7 +141,9 @@ export function miniapp(audience: Audience) {
     try { res = await uni.request({ url: base + path, method: method === 'PATCH' ? 'POST' : method, data: body as object, header, timeout: 10000 }) }
     catch { throw new Error('网络连接失败，请重试。') }
     finally {if(write)activeWrites--}
-    if(epoch!==contextEpoch || rev!==sessionRevision)throw new Error('身份已更新，请回原单核对。')
+    if(epoch!==contextEpoch || rev!==sessionRevision ||
+      (path==='/auth/session' && method==='GET' && started!==generation))
+      throw new Error('身份已更新，请回原单核对。')
     const packet = res.data as {data:T, code?:string, detail?:string}
     if (res.statusCode < 200 || res.statusCode >= 300) {
       const header = res.statusCode===429
@@ -183,10 +187,16 @@ export function miniapp(audience: Audience) {
   }
   function boot(force=false):Promise<void>{
     if(authBusy.value && !force)return Promise.resolve()
-    if(booting)return booting
-    const pending=performBoot()
-    booting=pending
-    return pending.finally(()=>{if(booting===pending)booting=null})
+    // A new foreground/retry read supersedes the previous one, even when
+    // its transport is still waiting. Never let an old response (including
+    // an old 401) overwrite a newly verified session.
+    supersedeBoot()
+    let supersede!:()=>void
+    const superseded=new Promise<void>(resolve=>{supersede=resolve})
+    const done=performBoot().finally(()=>{if(booting===turn)booting=null})
+    const turn={done,superseded,supersede}
+    booting=turn
+    return done
   }
   async function performBoot() {
     const current=++generation
@@ -199,8 +209,18 @@ export function miniapp(audience: Audience) {
     catch {phase.value='retry';message.value='暂时无法读取登录信息，请重试。';return}
     if (staffCredential) {
       // Cold launch defaults to customer. Exchange the surviving workbench credential on the server.
-      try{await miniapp('staff').rotate('customer');if(current===generation) return performBoot()}
-      catch(e){if(current===generation){phase.value=uni.getStorageSync('newpet:staff:token')?'retry':'login';message.value=(e as Error).message}}
+      // Rotation is a credential-consuming mutation, unlike GET revalidation.
+      // Coalesce just this write so repeated foreground events cannot spend it twice.
+      const rotation=restoringCustomer??miniapp('staff').rotate('customer')
+      restoringCustomer=rotation
+      try{await rotation;if(current===generation) return performBoot()}
+      catch(e){
+        if(current===generation){
+          try{phase.value=uni.getStorageSync('newpet:staff:token')?'retry':'login'}
+          catch{phase.value='retry'}
+          message.value=(e as Error).message
+        }
+      }finally{if(restoringCustomer===rotation)restoringCustomer=null}
       return
     }
     if (!credential) {
@@ -273,7 +293,10 @@ export function miniapp(audience: Audience) {
     if(authBusy.value || prompt!==authPrompt.value)return
     // Returning from native authorization may start a foreground revalidation.
     // Wait for that already-running read, but never accept another session's event.
-    if(phase.value==='checking' && verifiedCredential && booting)await booting
+    while(!authBusy.value && prompt===authPrompt.value && phase.value==='checking' && verifiedCredential && booting){
+      const checking=booting
+      await Promise.race([checking.done,checking.superseded])
+    }
     if(authBusy.value || phase.value!=='phone' || prompt!==authPrompt.value || !verifiedCredential)return
     if(!code){
       message.value=/no permission/i.test(errMsg||'')?'当前小程序暂无微信手机号授权权限。微信登录仍有效，可继续浏览公开内容。':
@@ -375,7 +398,7 @@ export function miniapp(audience: Audience) {
       uni.setStorageSync('newpet:'+target+':token',r.access_token)
     }finally{switching=false}
   }
-  function detach(){generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';clearChallenge();context.value=null;phase.value='login'}
+  function detach(){generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';supersedeBoot();clearChallenge();context.value=null;phase.value='login'}
   return {audience,phase,context,message,authBusy,authPrompt,cancelPending,call,detailWithServices,all,boot,login,phone,rebind,cancelRebind,logout,rotate,detach}
 }
 

@@ -196,6 +196,19 @@ async function nativeLoginRecovery(){
       check(api.phase.value==='phone'&&api.message.value.includes('权限')&&phones===0,'native permission refusal leaves login unchanged')
       await api.phone(undefined,'getPhoneNumber:fail user deny',prompt)
       check(api.phase.value==='phone'&&phones===0,'native cancellation must not send a backend phone call')
+      // Native callback while foreground revalidation is pending must follow
+      // a newer verification, not wait forever on a superseded transport.
+      const live=global.uni.request
+      let oldResponse
+      global.uni.request=()=>new Promise(resolve=>{oldResponse=resolve})
+      const superseded=api.boot()
+      const callback=api.phone(undefined,'getPhoneNumber:fail no permission',prompt)
+      global.uni.request=live
+      await api.boot();await callback
+      check(api.phase.value==='phone'&&api.message.value.includes('权限')&&phones===0,
+        'native callback must follow newest verified restricted session')
+      oldResponse(ok(context));await superseded
+      check(api.phase.value==='phone'&&!api.context.value,'stale session reply cannot promote restricted login')
       fault='phone';await api.phone('synthetic-bad-phone');fault=''
       check(api.phase.value==='phone'&&!api.context.value,'remote phone verification refusal preserves restricted login')
       fault='read';await api.boot()
@@ -311,6 +324,15 @@ async function main() {
     failLate(Error('old request failed'));await slow
     expect(api.phase.value==='ready'&&api.message.value===''&&api.context.value?.platform_user_id===good.platform_user_id,
       'stale failure must not cover an accepted session')
+    let rejectOld
+    global.uni.request=()=>new Promise(resolve=>{rejectOld=resolve})
+    const stale401=api.boot()
+    global.uni.request=original
+    await api.boot()
+    rejectOld({statusCode:401,data:{code:'SESSION_REVOKED'},header:{}})
+    await stale401
+    expect(api.phase.value==='ready'&&storage.get('newpet:staff:token')===token&&api.context.value?.platform_user_id===good.platform_user_id,
+      'stale 401 from superseded same-token GET must not revoke newer verified UI')
     // Return a short cursor cycle. The test ceiling keeps the faulty version finite.
     let pages=0,aborted=false
     global.uni.request=async()=>{
@@ -418,4 +440,13 @@ async function invitationPreview(){
   }finally{global.uni.login=login;global.uni.request=send}
 }
 module.exports={mount,mountComponent,storage,calls,signInWorkbench,nativeLoginRecovery}
-if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})
+if(require.main===module){
+  let settled=false
+  // An unresolved promise by itself does not keep Node alive. Never let a
+  // truncated test appear green just because its last Promise has no handles.
+  const watchdog=setTimeout(()=>{console.error('FAIL K2 client suite timed out');process.exit(1)},300000)
+  watchdog.unref()
+  process.once('beforeExit',()=>{if(!settled){console.error('FAIL K2 client suite ended before completion');process.exitCode=1}})
+  main().catch(e=>{console.error(e.stack||e.message);process.exitCode=1})
+    .finally(()=>{settled=true;clearTimeout(watchdog)})
+}
