@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'directory_ui':('ST14 ST15 ST16 ST17 ST18 ST19','04/10d、02、本店顾客/宠物 M2.1；门店与个人资料分离','有效普通员工、其他店员工、普通顾客','同名及晚回执、创建一客两宠、会员原客户带入，与个人及资金行数独立核验','PASS real staff/customer directory'),
  'customer_stay_ui':('CU24 CU25 CU27','03d、03e、04 §5 与 M3.2-E2','已绑定顾客、门店经办','双宠独立日价与可见照护、分批离店、加餐需求仅归属于当前宠物且不造喂食','PASS customer cold home, exact siblings'),
  'coupon_ui':('ST99 ST100','03c §8、04 §3.0.15 与 M3.2-B','老板、普通员工、已领券顾客','模板实际保存、丢失/错额回执、本人已领实例快照与禁用后的权限','PASS template mismatch after real commit'),
  'report_ui':('ST85 ST86 ST87 ST98','04 §3.0.10、§3.0.4.2；M3.2-E1 原单归属','有效普通员工、另一员工、老板','明确转出本人一单，收款、分账、库存不变；两人及本店独立合计','PASS own original/paid/due/waived separately'),

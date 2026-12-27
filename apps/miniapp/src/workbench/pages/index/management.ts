@@ -21,7 +21,10 @@ export function management(api:ReturnType<typeof miniapp>){
   const arrivalDay=ref(''),arrivalTime=ref(''),selectedPets=ref<string[]>([])
   const matches=ref<S['AppointmentSummary'][] >([]),matchReady=ref(false)
   const desk=ref<S['Workbench']|null>(null)
-  let generation=0
+  let generation=0,localDirectoryIssue:''|'contact'|'pet'=''
+  const contactNeeded='请输入顾客称呼，并至少提供一种本店联系方式。',petNeeded='请填写宠物昵称与品种；尚不明确可填“不详”。'
+  watch([customerName,phone,wechat],()=>{if(localDirectoryIssue==='contact'&&error.value===contactNeeded&&customerName.value.trim()&&(phone.value.trim()||wechat.value.trim())){localDirectoryIssue='';error.value=''}},{flush:'sync'})
+  watch([petName,petBreed],()=>{if(localDirectoryIssue==='pet'&&error.value===petNeeded&&petName.value.trim()&&petBreed.value.trim()){localDirectoryIssue='';error.value=''}},{flush:'sync'})
   const scope=()=>[api.context.value?.platform_user_id,api.context.value?.staff_context?.store_id].join(':')
   // Reviewing an invitation for one store must never authorize a changed
   // invitation code. Invalidate synchronously, even on A -> B -> A edits.
@@ -33,7 +36,7 @@ export function management(api:ReturnType<typeof miniapp>){
   async function run(fn:()=>Promise<void>){
     if(busy.value)return
     const current=++generation
-    busy.value=true;error.value=''
+    busy.value=true;localDirectoryIssue='';error.value=''
     try{await fn()}catch(e){if(current===generation)error.value=(e as Error).message}
     finally{if(current===generation)busy.value=false}
   }
@@ -138,20 +141,26 @@ export function management(api:ReturnType<typeof miniapp>){
     await change('/owner/service-items/'+row.service_item_id+(row.service_item_enabled?'/disable':'/restore'),
       'POST',{service_item_version:row.service_item_version});edit(null);await loadItems()
   }
+  let lookupRevision=0,detailRevision=0
+  const searchedTerm=ref<string|null>(null)
+  watch(query,()=>{lookupRevision++;customers.value=[];searchedTerm.value=null},{flush:'sync'})
   async function findCustomers(){
-    const owner=scope()
+    const owner=staffIdentity(),turn=++lookupRevision
     const term=query.value.trim()
     const rows=await api.all<S['StoreCustomer']>('/staff/customers'+(term?'?query='+encodeURIComponent(term):''))
-    if(scope()===owner)customers.value=rows
+    if(turn===lookupRevision&&staffIdentity()===owner&&query.value.trim()===term){customers.value=rows;searchedTerm.value=term}
   }
   async function openCustomer(id:string){
-    const owner=scope(),current=await api.call<S['StoreCustomer']>('/staff/customers/'+id)
-    if(scope()!==owner)return
+    const owner=staffIdentity(),turn=++detailRevision,current=await api.call<S['StoreCustomer']>('/staff/customers/'+id)
+    if(staffIdentity()!==owner||turn!==detailRevision)return
+    if(!current||current.customer_id!==id||!Array.isArray(current.pets))throw Error('返回的不是刚才选择的本店顾客，请重新查询。')
     customer.value=current;selectedPets.value=[];matches.value=[];matchReady.value=false
     const now=displayTime(new Date().toISOString())
     arrivalDay.value=now.slice(0,10);arrivalTime.value=now.slice(11,16)
   }
+  function closeCustomer(){detailRevision++;customer.value=null;selectedPets.value=[];matches.value=[];matchReady.value=false;petName.value='';petBreed.value='';petType.value=0}
   async function saveCustomer(){
+    if(!customerName.value.trim()||!phone.value.trim()&&!wechat.value.trim()){localDirectoryIssue='contact';throw Error(contactNeeded)}
     const row=await change<S['StoreCustomer']>('/staff/customers','POST',{customer_name:customerName.value.trim(),
       ...(phone.value.trim()?{customer_contact_mobile:phone.value.trim()}:{}),
       ...(wechat.value.trim()?{customer_contact_wechat:wechat.value.trim()}:{})})
@@ -160,6 +169,7 @@ export function management(api:ReturnType<typeof miniapp>){
   async function savePet(){
     const current=customer.value
     if(!current)return
+    if(!petName.value.trim()||!petBreed.value.trim()){localDirectoryIssue='pet';throw Error(petNeeded)}
     await change('/staff/customers/'+current.customer_id+'/pets','POST',{
       pet_name:petName.value.trim(),pet_type:['dog','cat','other'][petType.value],pet_breed:petBreed.value.trim()
     })
@@ -183,7 +193,7 @@ function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||
     if(revision===deskRevision && staffIdentity()===owner && api.phase.value==='ready')desk.value=snapshot
   }
   function reset(){
-    deskRevision++;generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
+    lookupRevision++;detailRevision++;searchedTerm.value=null;deskRevision++;generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
     storeName.value='';storeAddress.value='';customerName.value='';phone.value='';wechat.value=''
     petName.value='';petBreed.value='';petType.value=0;arrivalDay.value='';arrivalTime.value=''
     weekday.value=1;from.value='09:00';to.value='20:00';closedDay.value='';closedEndDay.value='';closedFrom.value='09:00';closedTo.value='20:00'
@@ -193,6 +203,6 @@ function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||
   return {busy,error,run,reset,inviteToken,inviteName,storeName,storeAddress,invitation,preview,register,join,readInvite,
     createInvite,team,loadTeam,changeMember,newName,rename,hours,loadHours,weekday,from,to,closedDay,closedEndDay,closedFrom,closedTo,
     addWindow,addClosure,removeWindow,items,item,itemName,itemPrice,itemDescription,category,loadItems,edit,saveItem,toggleItem,
-    query,customers,customer,customerName,phone,wechat,petName,petBreed,petType,findCustomers,openCustomer,saveCustomer,savePet,
+    query,customers,customer,customerName,phone,wechat,petName,petBreed,petType,searchedTerm,closeCustomer,findCustomers,openCustomer,saveCustomer,savePet,
     arrivalDay,arrivalTime,selectedPets,matches,matchReady,lookupAppointment,desk,loadDesk}
 }

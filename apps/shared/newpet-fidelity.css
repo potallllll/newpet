@@ -405,3 +405,19 @@
 .fd-snack-choosing{padding-bottom:86px!important}
 .fd-snack-choosing .fd-snack-commit{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:6;width:auto;margin:0;box-shadow:0 0 0 10px #fff}
 .fd-snack-choosing .fd-snack-options{min-height:44px;width:100%;border:0;text-align:left;background:transparent;color:#805132}
+.fd-directory.card{padding:0;background:transparent;border:0}
+.fd-directory .fd-card{padding:15px;margin:10px 0}
+.fd-directory .fd-dir-result.np-action{display:block;width:100%;padding:12px;margin:0;text-align:left;background:#fff;border:0;border-bottom:1px solid #eee8de;color:#352d24}
+.fd-directory .fd-dir-result .fd-pet-record{width:100%;display:flex;gap:9px;align-items:center}
+.fd-directory .fd-field-label{display:block;font-weight:650;margin:11px 0 4px}
+.fd-directory .fd-inline-choices{display:flex;gap:8px;margin:8px 0}.fd-directory .fd-inline-choices button{flex:1;min-width:44px}
+.fd-directory .fd-dir-form{margin-bottom:80px}
+.fd-directory .fd-dir-form>.np-primary{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:6;width:auto}
+.fd-staff{position:relative}
+.fd-directory .fd-dir-create{position:absolute;top:8px;right:16px;width:auto;min-width:72px;min-height:44px;background:transparent;border:0;color:#945025}
+.fd-directory .fd-dir-detail{display:flex;flex-direction:column}
+.fd-directory .fd-dir-detail>view,.fd-directory .fd-dir-detail>button{order:5}
+.fd-directory .fd-dir-detail>.fd-directory-profile{order:1}.fd-directory .fd-dir-detail>.fd-dir-pets{order:2}
+.fd-directory .fd-dir-detail>.fd-dir-addpet{order:3}.fd-directory .fd-dir-detail>.fd-dir-assets{order:4}
+.fd-directory .fd-directory-profile .fd-money{color:#88431c;font-size:26px;font-weight:700}
+.fd-directory .fd-directory-profile .fd-text-link{min-height:44px;color:#815535;border:0;background:transparent}

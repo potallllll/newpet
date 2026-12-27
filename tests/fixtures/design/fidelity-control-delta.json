@@ -566,6 +566,186 @@
         ]
       ],
       "reason": "登录核实和门店来源切换期间禁用，防止可点的商品入口被旧/新门店恢复覆盖。游客公开商品正常可达；保留原店、原商品和原点击事件。"
+    },
+    {
+      "original": "df6553ff451ea3e5f4907ac01ee5c83c04039cbbbd3441ad28d0a6ff17a83b17",
+      "updated": "43bbf7f6fcd5be02df4a52d347f4d7b999b40ca8e7fde6aec492542291f1c206",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "quickMode"
+          ],
+          [
+            "if:",
+            "quickMode"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "quickMode"
+        ],
+        [
+          "bind:mode",
+          "quickMode"
+        ],
+        [
+          "on:appointment",
+          "leaveForAppointment"
+        ],
+        [
+          "on:created",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "保持原 mode、api、key、预约和原单事件。仅从当前授权本店详情显式带入原顾客 ID，新页面再 GET 核实；不创建订单。"
+    },
+    {
+      "original": "fc77abb69621e718ad28c938f2777c1dfb08b92783e6669aa8ffcbdda9d3b237",
+      "updated": "fe9c93093086c8fef803f539b3594e541c9bff2966d99d8ed05b3014bf66a352",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "model:",
+          "query"
+        ]
+      ],
+      "reason": "保留原搜索绑定，输入确认键使用与原查询按钮相同的本店读取。"
+    },
+    {
+      "original": "4347679568ae44f3ed5f0059c002b17e5b9aca64e5a0a95055587e81d6ba4d9b",
+      "updated": "6c4f9b8fd54daeae4b488b8b6961e012705f0ff439905c6f8fc24d4bb8aa81aa",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.findCustomers)"
+        ]
+      ],
+      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。"
+    },
+    {
+      "original": "c19506e84829fd91236ee5a130631a5eef80d022ef4702f8b0d46e1973d9f79d",
+      "updated": "84882cceff8f5ae30ea0be8aea73a533f4335e52acfb7265b78242c3278666c6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.customer_id"
+          ],
+          [
+            "for:",
+            "row in people"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "row.customer_id"
+        ],
+        [
+          "on:click",
+          "manage.run(()=>manage.openCustomer(row.customer_id))"
+        ]
+      ],
+      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。"
     }
   ],
   "extra": [
@@ -2365,62 +2545,6 @@
           [
             "else-of",
             "staffTab==='quick'"
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "1b583b1fa304174280d8a13c41d109f7f77c129be2c5cb61dd91bf2b3ac82214",
-      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
-      "tag": "button",
-      "name": "{{p.name}} {{p.owner}} · {{p.breed || '未填品种'}}",
-      "behavior": [
-        [
-          "bind:key",
-          "p.customer+':'+p.id"
-        ],
-        [
-          "on:click",
-          "manage.run(()=>manage.openCustomer(p.customer))"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "if:",
-            "phase==='ready' && context?.staff_context"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "staffTab==='quick' || staffTab==='customers'"
-          ]
-        ],
-        [
-          [
-            "else:",
-            ""
-          ],
-          [
-            "else-of",
-            "staffTab==='quick'"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "lookupMode==='pet'"
-          ]
-        ],
-        [
-          [
-            "bind:key",
-            "p.customer+':'+p.id"
-          ],
-          [
-            "for:",
-            "p in petSearchRows"
           ]
         ]
       ]
@@ -5426,6 +5550,372 @@
           [
             "for:",
             "other in staySiblings"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "afc2e53c80fcaf5470d0ea29a80907d0a6c410a22ec97c62720ba20ba668963a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "on:click",
+          "backDirectory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='customers'&&directoryFace!=='list'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b2b3b6e6f6254f8a9ad70879c783053904ed7cd22dcc205c025258f68f981b2e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "清空",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy||!query"
+        ],
+        [
+          "on:click",
+          "clearDirectorySearch"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8f37f0c8eddeb75a124f8ed6ec487513e81b28ccd369edc89c1286477d999968",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{p.name}} {{p.owner}} · {{p.breed || '未填品种'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "bind:key",
+          "p.customer+':'+p.id"
+        ],
+        [
+          "on:click",
+          "openDirectoryPet(p.customer,p.id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "lookupMode==='pet'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.customer+':'+p.id"
+          ],
+          [
+            "for:",
+            "p in petSearchRows"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8051fa52d627bb65a8d7b671c7df4ef1250fe0cc84eae1c2063ceb80fbae0b26",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{directoryContact?'收起':'查看'}}",
+      "behavior": [
+        [
+          "on:click",
+          "directoryContact=!directoryContact"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "016144753b550f0106e11126fcf7bef6ac92bda860e7f92ed24ff3a004fea791",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "会员开单",
+      "behavior": [
+        [
+          "on:click",
+          "memberFromDirectory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c4719487d2ae8c1d302d5783adf9267524b29d6bf5384961a6878c5a1abdca2a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "寄养入住",
+      "behavior": [
+        [
+          "on:click",
+          "directoryFace='admission'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "66c8fd8f688307ff7b1d499fa4f2fba4c49b0c7f33c170033925395470b4e174",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{p.pet_name.slice(0,1)}} {{p.pet_name}} {{directoryPetKind(p)}} · {{p.pet_breed||'未填写品种'}}",
+      "behavior": [
+        [
+          "bind:key",
+          "p.pet_id"
+        ],
+        [
+          "on:click",
+          "selectDirectoryPet(p.pet_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.pet_id"
+          ],
+          [
+            "for:",
+            "p in person.pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "73964c89acc8bd945026f241a8407ae092a85a46bedfe8ee7e938e6722001f17",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看关联顾客 · {{person.customer_name}}",
+      "behavior": [
+        [
+          "on:click",
+          "directoryFace='profile'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "directoryPet && directoryFace==='pet'"
           ]
         ]
       ]

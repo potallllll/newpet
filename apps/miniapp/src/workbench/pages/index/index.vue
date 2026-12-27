@@ -4,7 +4,7 @@
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
       <view v-if="canReturnReport" class="fd-return-report"><button class="fd-card-button" @click="backReportOrder"><view class="np-glyph np-i-back" aria-hidden="true"/>返回本人归属订单</button></view>
-      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
@@ -48,58 +48,65 @@
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
       <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
-      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
+      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay" :class="{'fd-directory':staffTab==='customers','fd-off':walletOpen}">
+        <view v-if="staffTab==='customers'&&directoryFace!=='list'" class="fd-navtitle"><button class="fd-back" aria-label="返回客户上一级" :disabled="manageBusy" @click="backDirectory"><view class="np-glyph np-i-back"/></button><text>{{directoryTitle}}</text></view>
+        <view class="heading np-heading" :class="{'fd-off':staffTab==='customers'}"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('temporary')"><view class="np-glyph np-i-quick" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">临时开单</text><text class="fd-muted">无需先办理会员</text></view></button>
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('member')"><view class="np-glyph np-i-user" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">会员开单</text><text class="fd-muted">带入本店顾客和宠物</text></view></button>
-          <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode"
+          <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode" :initial-customer-id="quickMemberTarget"
             @created="openQuickOrder" @appointment="leaveForAppointment"/>
           <button class="secondary np-action np-secondary np-link-row fd-menurow" aria-label="客户查询" @click="selectStaffTab('customers')"><view class="np-glyph np-i-search" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">客户查询</text><text class="fd-muted">查找本店顾客或宠物</text></view></button>
           <button class="fd-menurow" aria-label="寄养入住" @click="openAdmissionLookup"><view class="np-glyph np-i-bed" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">寄养入住</text><text class="fd-muted">核对到店与本次日价</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
         </template>
         <template v-else>
           <text v-if="admissionLookup" class="fd-muted">先选择本店顾客和宠物，核对原预约后再办理入住。</text>
-          <view id="staff-customer-search"><text class="fd-field-label">本店查询</text>
-          <input aria-label="姓名、电话、微信或宠物名" class="np-field" v-model="query" placeholder="姓名、电话、微信或宠物名"/>
-          <button class="secondary np-action np-secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
+          <view :class="{'fd-off':directoryFace!=='list'}"><view id="staff-customer-search" class="fd-card"><text class="fd-field-label">本店查询</text>
+          <input aria-label="姓名、电话、微信或宠物名" class="np-field" v-model="query" placeholder="姓名、电话、微信或宠物名" @confirm="manage.run(manage.findCustomers)"/>
+          <view class="fd-inline-choices"><button class="fd-card-button" aria-label="清空搜索" :disabled="manageBusy||!query" @click="clearDirectorySearch">清空</button><button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.findCustomers)">{{manageBusy?'正在查询…':'查询本店顾客'}}</button></view>
           </view><view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':lookupMode==='customer'}" @click="lookupMode='customer'">按顾客</button><button class="fd-seg-btn" :class="{'fd-on':lookupMode==='pet'}" @click="lookupMode='pet'">按宠物</button></view>
           <view :class="{'fd-off':lookupMode!=='customer'}">
-          <button v-for="row in people" :key="row.customer_id" class="secondary np-action np-secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
-            <view class="fd-pet-record"><view class="fd-initial small"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-menu-name">{{row.customer_name}}</text><text class="fd-muted">{{row.pets.map(p=>p.pet_name).join('、')||'暂无本店宠物档案'}}</text></view><view class="np-glyph np-i-right"/></view>
+          <button v-for="row in people" :key="row.customer_id" class="secondary np-action np-secondary fd-dir-result" :aria-label="'查看本店顾客：'+row.customer_name" :disabled="manageBusy" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
+            <view class="fd-pet-record"><view class="fd-initial small"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-menu-name">{{row.customer_name}}</text><text class="fd-muted">{{row.pets.map(p=>p.pet_name).join('、')||'暂无本店宠物档案'}}{{row.customer_contact_mobile?' · '+maskDirectoryContact(row.customer_contact_mobile):''}}</text></view><view class="np-glyph np-i-right"/></view>
           </button>
           </view>
-          <view v-if="lookupMode==='pet'" class="fd-list"><button v-for="p in petSearchRows" :key="p.customer+':'+p.id" class="fd-menurow" @click="manage.run(()=>manage.openCustomer(p.customer))"><view class="np-glyph np-i-paw" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{p.name}}</text><text class="fd-muted">{{p.owner}} · {{p.breed || '未填品种'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
-          <button class="secondary np-action np-secondary" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
-          <view v-if="addingCustomer">
-            <input aria-label="顾客称呼" class="np-field" v-model="newCustomer" placeholder="顾客称呼"/>
-            <input aria-label="手机号" class="np-field" v-model="newPhone" placeholder="手机号"/>
-            <input aria-label="微信号" class="np-field" v-model="newWechat" placeholder="微信号"/>
+          <view v-if="lookupMode==='pet'" class="fd-list"><button v-for="p in petSearchRows" :key="p.customer+':'+p.id" class="fd-menurow" :disabled="manageBusy" :aria-label="'查看本店宠物：'+p.name+' · '+p.owner" @click="openDirectoryPet(p.customer,p.id)"><view class="np-glyph np-i-paw" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{p.name}}</text><text class="fd-muted">{{p.owner}} · {{p.breed || '未填品种'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
+          <text v-if="manage.searchedTerm.value!==null&&!people.length&&!manageBusy&&!manageError" class="fd-muted">本店没有与本次查询匹配的顾客。</text></view>
+          <button class="secondary np-action np-secondary fd-dir-create" :class="{'fd-off':directoryFace!=='list'}" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
+          <view v-if="addingCustomer" class="fd-card fd-dir-form"><text class="fd-section-name">本店顾客资料</text><text class="fd-muted">先查找已有顾客。至少留一种联系方式；新建本店档案不等于绑定顾客微信。</text>
+            <text class="fd-field-label">称呼</text><input aria-label="顾客称呼" class="np-field" v-model="newCustomer" placeholder="顾客称呼"/>
+            <text class="fd-field-label">本店联系电话（与微信号至少一项）</text><input aria-label="手机号" class="np-field" v-model="newPhone" placeholder="手机号"/>
+            <text class="fd-field-label">本店联系微信号（与电话至少一项）</text><input aria-label="微信号" class="np-field" v-model="newWechat" placeholder="微信号"/>
             <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.saveCustomer)">保存顾客</button>
           </view>
-          <view v-if="person">
+          <view v-if="person" class="fd-dir-detail" :class="{'fd-off':directoryFace==='list'||directoryFace==='create'}">
+            <view class="fd-card fd-directory-profile" :class="{'fd-off':directoryFace!=='profile'}"><text class="fd-section-name">{{person.customer_name}}</text><text class="fd-muted">{{person.customer_binding_status==='bound'?'已绑定顾客':person.customer_binding_status==='unbound'?'本店档案 · 尚未绑定顾客微信':'绑定归属需要核对'}}</text>
+              <view class="fd-between"><text class="fd-muted">{{directoryContact?(person.customer_contact_mobile||'未提供电话')+' · '+(person.customer_contact_wechat||'未提供微信'):maskDirectoryContact(person.customer_contact_mobile)}}</text><button class="fd-text-link" :aria-label="directoryContact?'收起联系方式':'查看本店联系方式'" @click="directoryContact=!directoryContact">{{directoryContact?'收起':'查看'}}</button></view>
+              <view class="fd-between"><text>本店余额</text><text class="fd-money">{{directoryWallet?'¥'+directoryWallet.available_balance:'待核对'}}</text></view><view class="fd-inline-choices"><button class="fd-card-button" @click="memberFromDirectory">会员开单</button><button class="fd-card-button" @click="directoryFace='admission'">寄养入住</button></view></view>
+            <view class="fd-card fd-list fd-dir-pets" :class="{'fd-off':directoryFace!=='profile'}"><text class="fd-section-name">本店宠物</text><button v-for="p in person.pets" :key="p.pet_id" class="fd-menurow" :aria-label="'查看宠物资料：'+p.pet_name+' · '+p.pet_id" @click="selectDirectoryPet(p.pet_id)"><view class="fd-initial">{{p.pet_name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{p.pet_name}}</text><text class="fd-muted">{{directoryPetKind(p)}} · {{p.pet_breed||'未填写品种'}}</text></view><view class="np-glyph np-i-right"/></button><text v-if="!person.pets.length" class="fd-muted">暂无本店宠物。</text></view>
+            <view v-if="directoryPet && directoryFace==='pet'" class="fd-card"><view class="fd-pet-record"><view class="fd-initial">{{directoryPet.pet_name.slice(0,1)}}</view><view><text class="fd-section-name">{{directoryPet.pet_name}}</text><text class="fd-muted">{{directoryPet.pet_breed||'未填写品种'}} · {{directoryPetKind(directoryPet)}}</text></view></view><text class="fd-muted">这是本店档案。性别、年龄、体重和跨店资料未在本店宠物接口中提供。</text><button class="fd-card-button" @click="directoryFace='profile'">查看关联顾客 · {{person.customer_name}}</button></view>
+            <view class="fd-dir-assets" :class="{'fd-off':directoryFace!=='profile'}"><text class="fd-section-name">本店资产</text>
             <button class="secondary np-action np-secondary np-link-row" @click="openWallet(person.customer_id,person.customer_name)"><view class="np-glyph np-i-wallet" aria-hidden="true"/>顾客钱包与充值记录</button>
-            <button class="secondary np-action np-secondary" @click="couponCustomerId=couponCustomerId===person.customer_id?'':person.customer_id">会员资产 · 优惠券</button>
+            <button class="secondary np-action np-secondary" @click="couponCustomerId=couponCustomerId===person.customer_id?'':person.customer_id">会员资产 · 优惠券</button></view>
             <StaffCustomerCoupons v-if="couponCustomerId===person.customer_id" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id+':'+context.staff_context.role_key+':'+person.customer_id"
               :api="api" :store="context.staff_context.store_id" :customer="{id:person.customer_id,name:person.customer_name}"/>
-            <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{person.customer_name}}</view>
-            <view>{{person.customer_contact_mobile || ''}}　{{person.customer_contact_wechat || ''}}</view>
+            <view class="fd-card" :class="{'fd-off':directoryFace!=='admission'}"><text class="fd-section-name">{{person.customer_name}} · 本次到店</text><text class="fd-muted">先选择这些真实到店的本店宠物，再核对原预约。</text>
             <checkbox-group @change="selectedPets=$event.detail.value">
               <label v-for="p in person.pets" :key="p.pet_id" class="row np-row"><checkbox :value="p.pet_id"/>{{p.pet_name}} · {{p.pet_breed || '不详'}}</label>
-            </checkbox-group>
-            <button class="secondary np-action np-secondary" @click="addingPet=!addingPet">{{addingPet?'收起':'新增宠物'}}</button>
-            <view v-if="addingPet">
+            </checkbox-group></view>
+            <button class="secondary np-action np-secondary fd-card-button fd-dir-addpet" :class="{'fd-off':directoryFace!=='profile'}" @click="addingPet=!addingPet">{{addingPet?'收起':'新增宠物'}}</button>
+            <view v-if="addingPet" class="fd-card fd-dir-form"><text class="fd-section-name">{{person.customer_name}} · 本店档案</text><text class="fd-muted">新建本店宠物不会自动合并同名宠物，也不替主人新建个人宠物。</text><text v-if="person.pets.some(p=>p.pet_name===newPet.trim())" class="fd-notice">本店已有同名宠物，请先核对；确属另一只再保存。</text><text class="fd-field-label">宠物昵称</text>
               <input aria-label="宠物昵称" class="np-field" v-model="newPet" placeholder="宠物昵称"/>
               <picker class="np-field np-picker" :range="['狗','猫','其他']" @change="newPetType=Number($event.detail.value)">{{['狗','猫','其他'][newPetType]}}</picker>
-              <input aria-label="品种（不明确可填不详）" class="np-field" v-model="newBreed" placeholder="品种（不明确可填不详）"/>
+              <text class="fd-field-label">品种</text><input aria-label="品种（不明确可填不详）" class="np-field" v-model="newBreed" placeholder="品种（不明确可填不详）"/>
               <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.savePet)">保存宠物</button>
             </view>
-            <picker class="np-field np-picker" mode="date" :value="arrivalDay" @change="arrivalDay=$event.detail.value">到店日期　{{arrivalDay}}</picker>
+            <view class="fd-card" :class="{'fd-off':directoryFace!=='admission'}"><picker class="np-field np-picker" mode="date" :value="arrivalDay" @change="arrivalDay=$event.detail.value">到店日期　{{arrivalDay}}</picker>
             <picker class="np-field np-picker" mode="time" :value="arrivalTime" @change="arrivalTime=$event.detail.value">到店时间　{{arrivalTime}}</picker>
             <button class="secondary np-action np-secondary" @click="manage.run(manage.lookupAppointment)">查同次到店预约</button>
             <button class="secondary np-action np-secondary" v-for="match in matches" :key="match.appointment_id" @click="open(match.appointment_id)">打开原预约 · {{displayTime(match.confirmed_start_at || match.requested_start_at)}}</button>
             <view class="np-empty" v-if="matchReady && !matches.length">未找到对应的已确认预约</view>
-            <button class="secondary np-action np-secondary" :disabled="!selectedPets.length" @click="beginWalkin">为所选宠物办理现场寄养</button>
+            <button class="secondary np-action np-secondary" :disabled="!selectedPets.length" @click="beginWalkin">为所选宠物办理现场寄养</button></view>
           </view>
         </template>
       </view>
@@ -539,7 +546,7 @@
         </view>
       </view>
       <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
@@ -711,6 +718,33 @@ async function openDeskService(id:string){
   await focusOpened(true,'staff-service',current)
  }catch(e){if(current())serviceError.value=(e as Error).message}
 }
+type DirectoryFace='list'|'profile'|'pet'|'create'|'new-pet'|'admission'|'coupons'
+const directoryFace=ref<DirectoryFace>('list'),directoryPetId=ref(''),directoryContact=ref(false),directoryWallet=ref<S['StaffWallet']|null>(null),quickMemberTarget=ref('')
+const directoryTitle=computed(()=>({list:'客户',profile:'顾客详情',pet:'本店宠物',create:'新增顾客','new-pet':'本店新增宠物',admission:'核对到店宠物',coupons:'顾客的本店券'})[directoryFace.value])
+const directoryPet=computed(()=>person.value?.pets.find(p=>p.pet_id===directoryPetId.value))
+function directoryPetKind(p:S['Pet']){return {dog:'狗',cat:'猫',other:'其他'}[p.pet_type]}
+function maskDirectoryContact(v:string|null){return !v?'未提供电话':v.length>=7?v.slice(0,v.startsWith('+86')?6:3)+' •••• '+v.slice(-4):'已留电话'}
+async function clearDirectorySearch(){query.value='';await manage.run(manage.findCustomers)}
+function selectDirectoryPet(id:string){if(person.value?.pets.some(p=>p.pet_id===id)){directoryPetId.value=id;directoryFace.value='pet'}}
+async function openDirectoryPet(cid:string,pid:string){if(manageBusy.value)return;const actor=deskActor()
+ await manage.run(()=>manage.openCustomer(cid));if(actor===deskActor()&&staffTab.value==='customers'&&person.value?.customer_id===cid)selectDirectoryPet(pid)
+}
+function memberFromDirectory(){const row=person.value;if(!row||staffTab.value!=='customers'||!context.value?.staff_context)return;selectStaffTab('quick');if(staffTab.value==='quick')toggleQuick('member',row.customer_id)}
+function backDirectory(){if(manageBusy.value)return
+ if(directoryFace.value==='coupons'){couponCustomerId.value='';directoryFace.value='profile';return}
+ if(directoryFace.value==='new-pet'){addingPet.value=false;newPet.value='';newBreed.value='';directoryFace.value='profile';return}
+ if(directoryFace.value==='pet'||directoryFace.value==='admission'){directoryPetId.value='';directoryFace.value='profile';return}
+ if(directoryFace.value==='create'){addingCustomer.value=false;newCustomer.value='';newPhone.value='';newWechat.value=''}
+ manage.closeCustomer();directoryFace.value='list';directoryContact.value=false
+}
+watch(addingCustomer,on=>{if(on){newCustomer.value='';newPhone.value='';newWechat.value='';directoryContact.value=false;directoryFace.value='create'}},{flush:'sync'})
+watch(addingPet,on=>{if(on&&person.value){newPet.value='';newBreed.value='';newPetType.value=0;directoryFace.value='new-pet'}},{flush:'sync'})
+watch(couponCustomerId,id=>{if(staffTab.value==='customers'&&id&&person.value?.customer_id===id)directoryFace.value='coupons'},{flush:'sync'})
+watch(person,(row)=>{directoryContact.value=false;directoryPetId.value='';directoryWallet.value=null
+ if(!row||staffTab.value!=='customers')return
+ addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryFace.value=admissionLookup.value?'admission':'profile'
+ const actor=deskActor();void api.call<S['StaffWallet']>('/staff/customers/'+row.customer_id+'/wallet').then(w=>{if(staffTab.value==='customers'&&actor===deskActor()&&person.value===row&&w.customer_id===row.customer_id&&/^\d+\.\d{2}$/.test(w.available_balance))directoryWallet.value=w}).catch(()=>{})
+})
 const lookupMode=ref<'customer'|'pet'>('customer'),admissionLookup=ref(false)
 const petSearchRows=computed(()=>{
  const key=query.value.trim()
@@ -1017,15 +1051,16 @@ async function payProductOrder(id:string){
 function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
-    reportOrigin.value=null
     if(walletOpen.value&&!closeWallet())return
+    reportOrigin.value=null;quickMemberTarget.value='';manage.closeCustomer();directoryFace.value='list';addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryContact.value=false
     cashActive.value=false;priceReviewed.value=null;cashPane.value='detail'
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab;admissionLookup.value=false;lookupMode.value='customer';staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk();if(tab==='customers')void manage.run(manage.findCustomers)
   }
 }
-function toggleQuick(mode:'temporary'|'member'){
-  if(quickMode.value===mode){closeQuick();return}
+function toggleQuick(mode:'temporary'|'member',initialCustomer=''){
+  quickMemberTarget.value=mode==='member'?initialCustomer:''
+  if(quickMode.value===mode&&!initialCustomer){closeQuick();return}
   closeQuick()
   const member=api.context.value?.staff_context
   if(!member)return
@@ -1343,7 +1378,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){reportOrigin.value=null;cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){quickMemberTarget.value='';directoryFace.value='list';directoryPetId.value='';directoryContact.value=false;directoryWallet.value=null;addingPet.value=false;addingCustomer.value=false;reportOrigin.value=null;cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}

@@ -75,7 +75,7 @@ type S=components['schemas']
 type PetDraft={category:S['ServiceCategory'],item:string,price:string,checks:Record<string,S['Inspection']>,decision:string,breed?:string}
 type Draft={customer:string,pets:Record<string,PetDraft>,name:string,mobile:string,wechat:string,petName:string,petType:number,petBreed:string}
 type Pending={key:string,body:S['QuickOrder']}
-const props=defineProps<{api:ReturnType<typeof miniapp>,mode:'temporary'|'member'}>()
+const props=defineProps<{api:ReturnType<typeof miniapp>,mode:'temporary'|'member',initialCustomerId?:string}>()
 const emit=defineEmits<{(e:'created',value:S['StaffOrder']):void,(e:'appointment',id:string):void}>()
 const categories=['洗护','美容','其他'],kinds=['wash','groom','other'] as const
 const labels={wash:'洗护',groom:'美容',other:'其他'}
@@ -121,6 +121,7 @@ async function search(){
 async function loadCustomer(id:string){
   const row=await props.api.call<S['StoreCustomer']>('/staff/customers/'+id)
   if(!alive)return
+  if(row?.customer_id!==id||!Array.isArray(row.pets))throw Error('未取得所选本店顾客的完整资料。')
   if(draft.value.customer!==id){draft.value.pets={};matches.value=[]}
   selected.value=row;draft.value.customer=id
 }
@@ -228,7 +229,9 @@ onMounted(()=>void run(async()=>{
   const [items]=await Promise.all([props.api.all<S['ServiceItem']>('/staff/service-items'),search()])
   if(!alive)return
   catalog.value=items.filter(row=>row.service_item_enabled)
-  if(draft.value.customer)await loadCustomer(draft.value.customer)
+  const initial=props.mode==='member'?props.initialCustomerId:''
+  if(initial&&/^[1-9]\d{0,19}$/.test(initial))await loadCustomer(initial)
+  else if(draft.value.customer)await loadCustomer(draft.value.customer)
 }))
 </script>
 <style scoped>
