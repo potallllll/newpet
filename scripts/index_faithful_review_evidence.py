@@ -8,6 +8,9 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'switch_ui':('CU35','02、现行单 AppID 会话契约；授权员工/老板显式切换','门店老板、普通员工、普通顾客','真正的慢回执、一次切换与旧令牌拒绝、跨用户冷启动；业务行数不变','PASS real slow receipt'),
+ 'stock_ui':('ST66 ST67 ST69 ST70 ST71 ST72 ST73 ST74','04、M3.1-A/B；商品与库存的原单/流水约束','普通员工、顾客','原单预占、实收、实退与可再售、匿名柜台、独立 SQL 可用库存','PASS actual staff category + single SKU'),
+ 'shop':('CU30 CU31 CU32 CU33 CU34','03e、04、M3.1-B；本人本店购买需求','已登录顾客','只明确提交一次，商品与本人购物车及未收款原单独立回读','PASS SQL exactly one store/customer product request'),
  'boarding_ui':('ST45 ST47 ST48 ST49 ST50 ST51 ST52 ST53','04 §5；03b、03j','门店老板、独立顾客','分批离店和应收、更正、异常结果原行；顾客可见范围','PASS separately read notification'),
  'pet_ui':('CU36 CU37 CU38 CU39','03b、03a；原预约回填','顾客','旧宠版本、新宠新增与显式修改；生日在原字段持久化','PASS separate explicit edit'),
  'onboarding_ui':('ST11 ST12','02、04；现行单 AppID 邀请契约','无任职顾客、有效员工、新老板','任职、门店、角色及原顾客身份','PASS independently reauthenticated both'),

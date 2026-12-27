@@ -3,7 +3,7 @@
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
-      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
@@ -538,7 +538,7 @@
         </view>
       </view>
       <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':serviceIsolated || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
@@ -779,7 +779,7 @@ async function openTask(entry:S['WorkflowEntry']){
   if(entry.order_id){await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined);if(deskActor()===actor&&bill.value?.order.order_id===entry.order_id&&settlement.value){cashActive.value=true;cashFrom.value='desk';cashPane.value='detail'}return focusOpened(bill.value?.order.order_id===entry.order_id,bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',()=>deskActor()===actor)}
 }
 type CashPane='detail'|'price'|'price-review'|'hold'|'contact'|'pay'
-const cashPane=ref<CashPane>('detail'),cashActive=ref(false),cashFrom=ref<'service'|'business'|'desk'|'embedded'>('embedded')
+const cashPane=ref<CashPane>('detail'),cashActive=ref(false),cashFrom=ref<'service'|'business'|'desk'|'product'|'embedded'>('embedded')
 const cashAttributionOpen=ref(false)
 let serviceCashReturn:{actor:string,order:string,batch:string,from:typeof cashFrom.value}|null=null
 let cashOriginService:{actor:string,order:string,id:string,from:'visit'|'business'|'desk'|'source'}|null=null
@@ -869,6 +869,7 @@ function backCashScreen(){
  if(cashPane.value!=='detail'){cashPane.value='detail';priceReviewed.value=null;return}
  cashActive.value=false
  if(cashFrom.value==='service'){void backToCashOriginService();return}
+ if(cashFrom.value==='product'){const id=bill.value?.order.order_id;cashier.reset();if(id&&productOrderPanel.value)void productOrders.openOrder(id);return}
  if(cashFrom.value==='business'||cashFrom.value==='desk'){serviceSurface.value=false;++detailRequest;detail.value=null;cashier.reset();work.reset();if(cashFrom.value==='desk')void refreshDesk();else void business.load()}
 }
 watch(()=>{const s=settlement.value;return s?[s.order_id,s.settlement_id,s.order_amount_version,s.settlement_status,s.order_on_hold].join(':'):''},()=>{priceReviewed.value=null;cashAttributionOpen.value=false;cashPane.value='detail'},{flush:'sync'})
@@ -997,8 +998,10 @@ watch(()=>[productOrders.view.value,productOrders.order.value?.order.order_id] a
 },{flush:'sync'})
 async function payProductOrder(id:string){
   if(!productOrderPanel.value)return
-  await cashier.open(id)
-  return focusOpened(bill.value?.order.order_id===id && !!settlement.value,'staff-settlement',
+  const actor=deskActor();await cashier.open(id)
+  if(actor!==deskActor()||!productOrderPanel.value||productOrders.order.value?.order.order_id!==id||bill.value?.order.order_id!==id||!settlement.value)return
+  cashActive.value=true;cashFrom.value='product';cashPane.value='detail'
+  return focusOpened(true,'staff-settlement',
     ()=>productOrderPanel.value && productOrders.order.value?.order.order_id===id)
 }
 function closeStock(){stockPanel.value=false;stock.reset()}

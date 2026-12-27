@@ -186,6 +186,7 @@ async function run(){
     const elsewhere=await mount('staff');await elsewhere.page.showStock()
     assert.ok(!elsewhere.page.stock.lines.value.some(l=>l.sku===p.sku_id),'Unsubmitted line crossed devices')
   } finally {storage.clear();for(const [k,v] of device)storage.set(k,v)}
+  const reviewing=await stockPanel(flow);await reviewing.click('核对实际到货');assert.ok(flow.review.value)
   const confirm=await stockPanel(flow), countPosts=()=>calls.filter(([m,path])=>m==='POST'&&path.endsWith('/'+lot+'/post')).length
   const initialPosts=countPosts()
   const bridge=global.uni.request,keys=[]
@@ -205,7 +206,7 @@ async function run(){
     assert.equal(flow.error.value,'');assert.ok(keys[0]);assert.deepEqual(keys,[keys[0],keys[0]])
   }finally{global.uni.request=bridge}
   await fresh();assertStock(flow.products.value.find(x=>x.sku_id===p.sku_id),10)
-  assert.match((await stockPanel(flow)).html,/总库存\s*10/)
+  assert.match((await stockPanel(flow)).html,/总库存<\/text>\s*<text[^>]*>10<\/text>/)
   await flow.showHistory();await flow.openHistory(lot)
   assert.equal(flow.detail.value.stock_intake_status,'posted',flow.error.value)
   assert.ok(flow.detail.value.stock_intake_posted_at)

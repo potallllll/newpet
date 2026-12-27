@@ -9,7 +9,7 @@ export UI_CHROME_BIN
 py="${NEWPET_TEST_PYTHON:-python}"
 # Each Python suite creates and tears down its own infra, account sessions and records.
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
-suites=(boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui cash_ui)
+suites=(switch_ui boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui cash_ui stock_ui shop)
 commit=$(git rev-parse --verify HEAD)
 node tests/verify_order_pet_title.cjs
 node tests/verify_confirmation_scope.cjs

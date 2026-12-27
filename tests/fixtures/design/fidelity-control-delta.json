@@ -334,6 +334,44 @@
         ]
       ],
       "reason": "同一显式放弃表单操作通过编辑页导航返回提供；原事件、上层条件不变，仅提交中额外禁用。"
+    },
+    {
+      "original": "973e5febcacd338320e8d43e697171ab1dcb2ed1327a8e4c31a87992ca7287c0",
+      "updated": "7b65e137d62031c984ce5b992a8852226a6165608533d56a2973a37c305a619c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "context?.staff_context"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "enterWorkbench"
+        ]
+      ],
+      "reason": "CU35 保留当前顾客/有效任职及原切换事件，在核实资料或正在切换时禁用，不排队跨主体切换。"
     }
   ],
   "extra": [
@@ -4562,6 +4600,254 @@
           [
             "else-of",
             "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8c89a44d96c18499b59e13009a9b1520286639ddfdb6f160645b74557f82e782",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "backProduct"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "nested"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3f76abba0cc96ecfdbe4cd763cfcd5abb1091195010b827a54d697d7d20653c0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "{{lookupOpen?'收起顾客筛选':selectedCustomer?'已选 '+selectedCustomer.customer_name:(view==='counter'?'选择本店顾客（选填）':'按顾客筛选')}}",
+      "behavior": [
+        [
+          "on:click",
+          "lookupOpen=!lookupOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view!=='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "597fdb0b330c404a1c97467254ea1885ececbcbbddb3b8bea5f1511c085a85f1",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "{{queueFilters?'收起搜索':'搜索原单或商品'}}",
+      "behavior": [
+        [
+          "on:click",
+          "queueFilters=!queueFilters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='queue'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "cfe4e3adbd181b22389306559ef0285435db572cf55c965fc91be22f31f71181",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "−",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || qtyStep(i,-1)===null"
+        ],
+        [
+          "on:click",
+          "adjustQty(i,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='detail' && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "edit"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "i.id"
+          ],
+          [
+            "for:",
+            "i in edit.items"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "29a756e470b14f025d8cbb08bc2c76db2fd682160f11c75e4cbdc1d2f9c6e31a",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "＋",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || qtyStep(i,1)===null"
+        ],
+        [
+          "on:click",
+          "adjustQty(i,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='detail' && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "edit"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "i.id"
+          ],
+          [
+            "for:",
+            "i in edit.items"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c532d0d9fd75cb473df9b9e8ea4199105be9a62305f9284d0bf2792e12ebda0c",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "backStock"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "inner"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "baad11f683b7ba1736bf03d9794e93aac07833be65520a2c72d85e1e7d7542ec",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "{{filters?'收起筛选':'搜索与筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filters=!filters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='products'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3789283fdbba566a9a7a32aa4ffb1f73fde8d197f149b5b26fa54a9045105be4",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "查看商品资料",
+      "behavior": [
+        [
+          "on:click",
+          "selectedSku=p.sku_id"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='products'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in visible"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "63e8dc30d779ed2ebfb606136b95dbd281392d9974934998938e9398a9926ec9",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "核对实际到货",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || !lines.length"
+        ],
+        [
+          "on:click",
+          "w.prepareReview()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='intake'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft"
           ]
         ]
       ]

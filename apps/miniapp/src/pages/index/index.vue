@@ -32,7 +32,7 @@
       <view v-if="minePane==='overview'" class="fd-list fd-card"><button class="fd-menurow" :aria-label="entry.title" v-for="entry in myEntries" :key="entry.id" @click="openMineSection(entry.id)"><view :class="'np-glyph np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text v-if="entry.id==='pets' && petReadState==='ready'" class="fd-muted">{{pets.length}} 只</text></view><text v-if="entry.id==='inbox' && inbox.unreadCount.value" class="fd-flag wait">{{inbox.unreadCount.value}} 条未读</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
       <view class="card np-identity-card np-card fd-card fd-identity-switch" :class="{'fd-off':minePane!=='overview'}">
 
-        <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>进入门店工作台</button>
+        <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" :disabled="busy || authBusy || switchingWorkbench" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>{{switchingWorkbench?'正在切换至门店工作台…':busy || authBusy?'正在核对当前身份与资料…':'进入门店工作台'}}</button>
         <button v-else class="secondary np-link-row np-action np-secondary" @click="onboarding()"><view class="np-glyph np-i-userplus" aria-hidden="true"/>加入或开设门店</button>
       </view>
       <view class="fd-pets-surface" :class="{'fd-off':minePane!=='pets'}">
@@ -555,9 +555,14 @@ async function resumeWorkbench(){
   }else if(waitingForInbox && activeTab.value==='me'){waitingForInbox=false;await inbox.list()}
 }
 function onboarding(token=''){uni.reLaunch({url:'/workbench/pages/entry/index'+(token?'?invite_token='+encodeURIComponent(token):'')})}
+const switchingWorkbench=ref(false)
 async function enterWorkbench(){
+  // Never queue a role change for an identity that may change while loading.
+  if(busy.value || authBusy.value || switchingWorkbench.value || phase.value!=='ready' || !context.value?.staff_context)return
   const t=messageTarget?.workbench?messageTarget:null
-  await safe(async()=>{await api.rotate('staff');messageTarget=null;await uni.reLaunch({url:'/workbench/pages/index/index'+(t?'?'+messageQuery(t):'')})})
+  switchingWorkbench.value=true
+  try{await safe(async()=>{await api.rotate('staff');messageTarget=null;await uni.reLaunch({url:'/workbench/pages/index/index'+(t?'?'+messageQuery(t):'')})})}
+  finally{switchingWorkbench.value=false}
 }
 onLoad((options:any)=>{
   const t=launchTarget(options)
