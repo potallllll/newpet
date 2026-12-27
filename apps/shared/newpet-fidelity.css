@@ -395,3 +395,13 @@
 .fd-coupon-templates .fd-field-label{display:block;font-weight:650;margin:12px 0 4px}
 .fd-coupon-templates .fd-template-form label{display:inline-flex;align-items:center;min-height:44px;padding-right:12px}
 .fd-coupon-templates .fd-template-form checkbox{min-width:44px;min-height:44px;display:inline-flex;align-items:center}
+.fd-own-stay-pages .fd-stay-history-row.np-action{display:block;width:100%;text-align:left;padding:14px;color:#3b3028}
+.fd-own-stay-pages .fd-stay-event,.fd-own-stay-pages .fd-snacks{margin:12px 0;padding:15px}
+.fd-own-stay-pages .fd-timeline-sort{display:flex;flex-direction:column}
+.fd-own-stay-pages .fd-snack-pet{display:flex;align-items:center;gap:12px;padding:16px}
+.fd-own-stay-pages .fd-snack-item{padding:14px 0;border-top:1px solid #eee8de}
+.fd-own-stay-pages .fd-snack-count{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.fd-own-stay-pages .fd-snack-count button{width:44px;height:44px;margin:0;background:#f3ece2;border-radius:10px}
+.fd-snack-choosing{padding-bottom:86px!important}
+.fd-snack-choosing .fd-snack-commit{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:6;width:auto;margin:0;box-shadow:0 0 0 10px #fff}
+.fd-snack-choosing .fd-snack-options{min-height:44px;width:100%;border:0;text-align:left;background:transparent;color:#805132}

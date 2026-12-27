@@ -203,7 +203,7 @@
       </view>
       </view>
       <view v-show="activeTab==='home' && !productPanel">
-      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" aria-label="返回首页" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?'服务详情':'寄养记录'}}</text></view>
+      <view class="fd-navtitle" v-if="homePane!=='overview'"><button class="fd-back" :aria-label="homePane==='boarding'&&snackFocused&&!snacks.pending.value?'返回寄养详情':homePane==='boarding'&&backToBoardingList?'返回我的寄养记录':homePane==='boarding-list'&&backToBoardingList?'返回我的':'返回首页'" :disabled="homePane==='boarding'&&snackFocused&&snacks.busy.value" @click="closeHomePane"><view class="np-glyph np-i-back"/></button><text>{{homePane==='all'?'当前服务':homePane==='service'?'服务详情':snackFocused?'寄养加餐':homePane==='boarding'?'寄养详情':'寄养记录'}}</text></view>
       <view v-if="homePane==='overview'||homePane==='all'" class="fd-current">
         <view class="fd-section-label"><text>当前服务</text><button class="fd-subtle" @click="openMyOrders">我的订单</button></view>
         <view v-for="row in displayCurrent" :key="row.key" class="fd-card fd-service-card">
@@ -230,12 +230,12 @@
         <button v-if="viewAckFailed" class="secondary np-action np-secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary np-action np-secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
       </view>
-      <view v-if="shop" class="card np-card fd-card" :class="{'fd-off':homePane!=='boarding' && homePane!=='boarding-list'}">
+      <view v-if="shop" class="fd-own-stay-pages" :class="{'fd-off':homePane!=='boarding' && homePane!=='boarding-list'}">
         <view :class="{'fd-off':homePane!=='boarding-list'}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>我的寄养 · {{shop.store_name}}</view>
         <button class="secondary np-action np-secondary" @click="boarding.list()">查看本店寄养记录</button>
-        <button v-for="r in boardingRows" :key="r.boarding_id" class="secondary np-action np-secondary" @click="boarding.open(r.boarding_id)">
-          {{petLabel(r.pet_id)}} · {{stayStatus[r.boarding_status]}} · 入住 {{displayTime(r.check_in_at)}}
+        <button v-for="r in boardingRows" :key="r.boarding_id" class="secondary np-action np-secondary fd-card fd-stay-history-row" :aria-label="'查看寄养：'+petLabel(r.pet_id)" @click="boarding.open(r.boarding_id)">
+          <view class="fd-between"><text class="fd-menu-name">{{petLabel(r.pet_id)}}</text><text class="fd-flag">{{stayStatus[r.boarding_status]}}</text></view><text class="fd-muted">实际入住 {{displayTime(r.check_in_at)}}</text>
         </button>
         <button v-for="id in snackRecovery" :key="'snack-'+id" class="secondary np-action np-secondary" @click="boarding.open(id)">
           查看待核实的加餐购买需求 · 寄养记录 #{{id}}
@@ -244,20 +244,24 @@
         <button v-if="boardingNext" class="secondary np-action np-secondary" @click="boarding.list(true)">更多寄养</button>
         </view>
         <template v-if="ownStay"><view :class="{'fd-off':homePane!=='boarding'}">
-          <view id="own-stay" class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownStay.pet_id]" :key="avatarURLs[ownStay.pet_id]" :src="avatarURLs[ownStay.pet_id]" :data-source="avatarURLs[ownStay.pet_id]" mode="aspectFill" @error="dropPetFrame(ownStay.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownStay.pet_id).slice(0,1)}}</view></view><text class="fd-flag go">{{stayStatus[ownStay.boarding_status]}}</text></view>
-            <text class="fd-detail-title">{{petLabel(ownStay.pet_id)}} · 寄养</text>
+          <view id="own-stay" class="fd-card fd-result-hero" :class="{'fd-off':snackFocused}"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownStay.pet_id]" :key="avatarURLs[ownStay.pet_id]" :src="avatarURLs[ownStay.pet_id]" :data-source="avatarURLs[ownStay.pet_id]" mode="aspectFill" @error="dropPetFrame(ownStay.pet_id,$event)"/><view v-else class="fd-monogram">{{petLabel(ownStay.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownStay.boarding_status==='boarding'?'go':'hint'">{{stayStatus[ownStay.boarding_status]}}</text></view>
+            <text class="fd-detail-title">{{petLabel(ownStay.pet_id)}} · 寄养动态</text>
             <view class="fd-facts"><view class="fd-between"><text>实际入住</text><text>{{localClock(ownStay.check_in_at)}}</text></view>
             <view class="fd-between"><text>预计离店</text><text>{{localClock(ownStay.expected_checkout_at)}}</text></view>
+            <view class="fd-between"><text>今日公开动态</text><text>{{todayCareCount}} 条</text></view>
+            <view class="fd-between"><text>本次日价</text><text>{{stayRate?'¥'+stayRate:'待核对'}}</text></view>
             <view class="fd-between" v-if="ownStay.actual_checkout_at"><text>实际离店</text><text>{{localClock(ownStay.actual_checkout_at)}} · {{ownStay.boarding_billable_nights}} 晚</text></view></view></view>
+          <view class="fd-card fd-snack-pet" v-if="snackFocused"><view class="fd-initial"><text>{{petLabel(ownStay.pet_id).slice(0,1)}}</text></view><view><text class="fd-section-name">{{petLabel(ownStay.pet_id)}}</text><text class="fd-muted">{{stayPetFacts || shop.store_name}} · 本次寄养</text></view></view>
           <BoardingSnacks :work="snacks" @order="snackOrder" @refresh="boarding.open(ownStay.boarding_id)"/>
-          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bowl"/></view>照护时间轴</view>
-          <view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="row np-row fd-timeline">
-            {{localClock(event.occurred_at)}} · {{careNames[event.boarding_event_type]}}
+          <view :class="{'fd-off':snackFocused}"><text class="fd-section-name">照护时间轴</text><text class="fd-muted">仅显示本次寄养已公开的实际记录。</text>
+          <view class="fd-timeline-sort"><view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="fd-card fd-stay-event" :style="{order:careOrder.get(event.boarding_event_id)??0}">
+            <view class="fd-between"><text class="fd-muted">{{localClock(event.occurred_at).slice(0,16)}}</text><text class="fd-flag" v-if="careOrder.get(event.boarding_event_id)===0">最近记录</text></view><text class="fd-menu-name">{{careNames[event.boarding_event_type]}}</text>
             <view v-if="event.boarding_event_content">{{event.boarding_event_content}}</view>
             <button v-for="(img,i) in event.boarding_event_media_refs" :key="img" class="secondary np-action np-secondary np-inline" size="mini" @click="boarding.preview(img)">查看照护图片 {{i+1}}</button>
           </view>
-          <text class="np-empty" v-if="!ownStay.care_timeline.length">暂无可见照护动态</text>
-          <button class="secondary np-action np-secondary" @click="openBill(shop.store_id,ownStay.order_id)">查看寄养原单及各批收款</button>
+          </view><text class="np-empty" v-if="!ownStay.care_timeline.length">暂无可见照护动态</text>
+          <view v-if="staySiblings.length" class="fd-card fd-list"><text class="fd-section-name">同单其他宠物</text><button v-for="other in staySiblings" :key="other.boarding_id" class="fd-menurow" :aria-label="'查看同单宠物：'+petLabel(other.pet_id)" @click="openSibling(other.boarding_id)"><view class="fd-initial">{{petLabel(other.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{petLabel(other.pet_id)}}</text><text class="fd-muted">{{stayStatus[other.boarding_status]}}</text></view><view class="np-glyph np-i-right"/></button></view>
+          <button class="secondary np-action np-secondary" @click="openBill(shop.store_id,ownStay.order_id)">查看寄养原单及各批收款</button></view>
         </view></template>
         <text aria-live="polite" v-if="boardingError" class="notice np-feedback">{{boardingError}}</text>
       </view>
@@ -497,7 +501,25 @@ const {rows:boardingRows,row:ownStay,next:boardingNext,error:boardingError,loade
 const snacks=boardingSnacks(api,currentStore,()=>ownStay.value)
 const {recoveryIds:snackRecovery}=snacks
 function snackOrder(id:string){if(currentStore())return openBill(currentStore(),id)}
-const stayStatus={boarding:'在住',pending_settlement:'已离店 · 待结算',completed:'已结算',cancelled:'已取消'}
+const stayStatus={boarding:'寄养中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消'}
+const stayRate=ref(''),careDay=ref(localClock().slice(0,10))
+const snackFocused=computed(()=>!!(ownStay.value&&(snacks.mode.value||snacks.pending.value)))
+const stayPetFacts=computed(()=>{const p=pets.value.find(p=>p.pet_id===ownStay.value?.pet_id);return p?petListFacts(p):''})
+const todayCareCount=computed(()=>ownStay.value?.care_timeline.filter(e=>localClock(e.occurred_at).slice(0,10)===careDay.value).length||0)
+const careOrder=computed(()=>new Map([...(ownStay.value?.care_timeline||[])].sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||b.boarding_event_id.length-a.boarding_event_id.length||b.boarding_event_id.localeCompare(a.boarding_event_id)).map((e,i)=>[e.boarding_event_id,i])))
+const staySiblings=computed(()=>{const r=ownStay.value;return r?boardingRows.value.filter(v=>v.order_id===r.order_id&&v.boarding_id!==r.boarding_id&&v.pet_id!==r.pet_id):[]})
+async function openSibling(id:string){if(staySiblings.value.some(s=>s.boarding_id===id)&&!snackFocused.value)await boarding.open(id)}
+let stayPriceRead=0
+watch([ownStay,currentStore,api.context],async ([stay,store,subject])=>{
+ const generation=++stayPriceRead;stayRate.value='';careDay.value=localClock().slice(0,10)
+ if(!stay||!store||!subject)return
+ if(!boardingLoaded.value&&!boardingLoading.value)void boarding.list()
+ try{const bill=await api.call<S['CustomerOrder']>('/customer/stores/'+store+'/orders/'+stay.order_id)
+  if(generation!==stayPriceRead||ownStay.value!==stay||subject!==api.context.value||store!==currentStore()||!readableOrder(bill,store,stay.order_id)||bill.order.order_type!=='boarding')return
+  const lines=bill.items.filter(i=>i.pet_id===stay.pet_id&&i.sku_id===null&&i.service_item_id===null)
+  if(lines.length===1)stayRate.value=lines[0].item_original_unit_price
+ }catch{/* No unique, current, authorized daily price: leave the amount unknown. */}
+},{flush:'sync'})
 const petLabel=(id:string)=>pets.value.find(p=>p.pet_id===id)?.pet_name || '宠物 '+id
 const inbox=messageInbox(api,currentStore,async (t,current)=>{
   if(t.store_id!==currentStore())return false
@@ -604,7 +626,7 @@ watch(ownStay,row=>{if(row&&homePane.value==='boarding-list')homePane.value='boa
 async function loadCurrent(){if(feedIdentity())await feed.refresh();else feed.reset()}
 async function showAllCurrent(){homePane.value='all';if(feedMore.value)await feed.next()}
 const backToBoardingList=ref(false)
-function closeHomePane(){++navigationEpoch;if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
+function closeHomePane(){if(homePane.value==='boarding'&&snackFocused.value){if(snacks.busy.value)return;if(!snacks.pending.value){snacks.leaveChoice();return}}++navigationEpoch;if(homePane.value==='boarding-list'&&backToBoardingList.value){selectTab('me');minePane.value='overview';backToBoardingList.value=false;return}if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
 function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
 function leaveOwnVisit(){if(changeBusy.value)return;if(showReschedule.value){showReschedule.value=false;changeError.value='';return}openMyAppointments()}
@@ -1086,7 +1108,7 @@ function suspendResult(){
   if(suspended)resumeGate.value='checking'
 }
 async function resumeVisible(){
-  pageVisible=true
+  careDay.value=localClock().slice(0,10);pageVisible=true
   const stamp=++resumeSeq, same=()=>stamp===resumeSeq && pageVisible
   const last=suspended
   if(last && last.token && last.token===customerToken() && last.user===context.value?.platform_user_id && last.store===currentStore()){

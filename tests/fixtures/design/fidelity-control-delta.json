@@ -1240,44 +1240,6 @@
       ]
     },
     {
-      "id": "d9b38493982db64695c96f651467c829dc6ce3929d5da18e264f99c8cdef74f4",
-      "file": "apps/miniapp/src/pages/index/index.vue",
-      "tag": "button",
-      "name": "button",
-      "behavior": [
-        [
-          "on:click",
-          "closeHomePane"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "show:",
-            "!resumeGate"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "phase==='ready'"
-          ]
-        ],
-        [
-          [
-            "show:",
-            "activeTab==='home' && !productPanel"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "homePane!=='overview'"
-          ]
-        ]
-      ]
-    },
-    {
       "id": "1f68771afbd859b599f658aaed3280c714c218706407e7332b12424d901638c6",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "tag": "button",
@@ -5160,6 +5122,236 @@
           [
             "for:",
             "row in rows"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3440e9622538873ab9253aaa91fa93c140414df76b7fb66072bbcb5385380063",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "−",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!selected.some(r=>r.sku_id===p.sku_id)"
+        ],
+        [
+          "on:click",
+          "w.changeQuantity(p.sku_id,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in catalogue"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "721327c6f8026a47ed5567c15f0a09847ee98b220164cf61cd2f453338cb7757",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "＋",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.changeQuantity(p.sku_id,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in catalogue"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2c057f83577e98194e8021870688b36d97365d1c27aed833d93abd3e348507b1",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "{{advanced?'收起数量与更多选项':'其他选择方式与精确数量'}}",
+      "behavior": [
+        [
+          "on:click",
+          "advanced=!advanced"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b2db854b15f0fed35f0c9641a30b41ff490d390fea1f236bf7cc924b63106695",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "homePane==='boarding'&&snackFocused&&snacks.busy.value"
+        ],
+        [
+          "on:click",
+          "closeHomePane"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3cf73d1f7ee19d4994bbeaade20a1a7d023e5efff5948f7f0f9c290a13304df0",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{petLabel(other.pet_id).slice(0,1)}} {{petLabel(other.pet_id)}} {{stayStatus[other.boarding_status]}}",
+      "behavior": [
+        [
+          "bind:key",
+          "other.boarding_id"
+        ],
+        [
+          "on:click",
+          "openSibling(other.boarding_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownStay"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staySiblings.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "other.boarding_id"
+          ],
+          [
+            "for:",
+            "other in staySiblings"
           ]
         ]
       ]
