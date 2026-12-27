@@ -25,10 +25,10 @@
       <view class="fd-account-head fd-card" :class="{'fd-off':minePane!=='overview'}">
         <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
       </view>
-      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):mineLabels[minePane]}}</text></view>
+      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
       <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" :active="minePane==='coupons'"/></view>
-      <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'"/></view>
+      <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet' && minePane!=='ledger'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'" :ledger-only="minePane==='ledger'" @open-ledger="minePane='ledger'" @open-coupons="couponReturn='wallet';minePane='coupons'"/></view>
       <view v-if="minePane==='overview'" class="fd-list fd-card"><button class="fd-menurow" :aria-label="entry.title" v-for="entry in myEntries" :key="entry.id" @click="openMineSection(entry.id)"><view :class="'np-glyph np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text v-if="entry.id==='pets' && petReadState==='ready'" class="fd-muted">{{pets.length}} 只</text></view><text v-if="entry.id==='inbox' && inbox.unreadCount.value" class="fd-flag wait">{{inbox.unreadCount.value}} 条未读</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
       <view class="card np-identity-card np-card fd-card fd-identity-switch" :class="{'fd-off':minePane!=='overview'}">
 
@@ -346,7 +346,7 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',orders:'我的订单',bill:'订单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
+const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',bill:'订单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
 const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
 const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
@@ -548,8 +548,9 @@ function closeHomePane(){++navigationEpoch;if(homePane.value==='boarding'&&backT
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
 function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
-function returnMine(){if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
-function openMineSection(id:MinePane){if(id==='pets')recordPetId.value='';if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
+const couponReturn=ref<'overview'|'wallet'>('overview')
+function returnMine(){if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
+function openMineSection(id:MinePane){couponReturn.value='overview';if(id==='pets')recordPetId.value='';if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
 function goAddFromBooking(){if(!feedIdentity())return;resetPetForm();selectTab('me');minePane.value='pets';bookingPetOrigin.value={user:context.value!.platform_user_id,store:currentStore()};adding.value=true;scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me'&&adding.value)}
 async function openCurrent(row:ServiceCard){
  const s=feedIdentity();if(!s||!feedRows.value.some(i=>i.key===row.key))return

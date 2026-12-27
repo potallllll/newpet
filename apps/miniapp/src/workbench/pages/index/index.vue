@@ -7,6 +7,7 @@
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle" :class="{'fd-off':boardPanel}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
       <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="fd-desktop" :class="{'fd-off':boardPanel}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
@@ -388,7 +389,6 @@
         </view>
         <text aria-live="polite" v-if="payError" class="notice np-feedback">{{payError}}</text>
       <view :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?'站内消息':'我的业绩'}}</text></view>
       <view v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
@@ -700,6 +700,7 @@ const inbox=messageInbox(api,()=>api.context.value?.staff_context?.store_id || '
     bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',current)}
   await selectService(target.service_record_id);return focusOpened(service.value?.service_record_id===target.service_record_id,'staff-service',current)
 })
+watch(staffPane,pane=>{if(pane==='inbox' && staffTab.value==='me' && phase.value==='ready' && context.value?.staff_context)void inbox.list()})
 function beginVisitBoarding(){
   if(!detail.value)return
   boardPanel.value=true;boarding.prepareVisit(detail.value)

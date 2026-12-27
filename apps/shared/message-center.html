@@ -1,18 +1,23 @@
-<view class="card np-widget np-card">
-    <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bell"/></view>站内消息<text v-if="unreadCount!==null"> · 未读 {{unreadCount>=100?'99+':unreadCount}}</text></view>
-    <button class="secondary np-action np-secondary np-link-row" @click="w.list()"><view class="np-glyph np-i-bell" aria-hidden="true"/>查看或刷新消息</button>
-    <template v-if="visible">
-      <picker class="np-field np-picker" :range="['全部读状态','只看未读']" @change="unread=Number($event.detail.value)===1;w.list()">{{unread?'只看未读':'全部读状态'}}</picker>
-      <picker class="np-field np-picker" :range="priorityNames" @change="priority=priorities[Number($event.detail.value)];w.list()">{{priorityNames[priorities.indexOf(priority)]}}</picker>
-      <button v-if="rows.length" size="mini" class="secondary np-action np-secondary np-inline" :disabled="busy" @click="confirmAll">全部标记已读</button>
-      <button v-for="msg in rows" :key="msg.message_id" class="secondary np-action np-secondary" @click="w.open(msg)">
-        {{msg.read_status?'已读':'未读'}} · {{msg.message_priority==='important'?'重要':'普通'}} · {{msg.message_title}}
-        <view>{{msg.message_summary}}</view><text>{{displayTime(msg.created_at)}}</text>
-      </button>
-      <view v-if="opened" class="row np-row"><text>{{opened.message_title}}</text><view>{{opened.message_summary}}</view></view>
-      <text class="np-empty" v-if="loaded && !busy && !rows.length">暂无符合条件的消息</text>
+<view class="np-widget fd-notice-center">
+    <view class="fd-section-line"><text class="fd-section-name">{{opened?'消息内容':(unreadCount===null?'通知列表':(unreadCount>=100?'有 99+ 条未读':'有 '+unreadCount+' 条未读'))}}</text>
+      <button class="secondary np-action np-secondary fd-message-link" :aria-label="opened?'返回消息列表':'查看或刷新消息'" @click="w.list()">{{opened?'返回列表':'刷新'}}</button>
+    </view>
+    <template v-if="visible"><view :class="{'fd-off':!!opened}">
+      <view class="fd-message-filters"><picker class="np-field np-picker" :range="['全部读状态','只看未读']" @change="unread=Number($event.detail.value)===1;w.list()">{{unread?'只看未读':'全部读状态'}}</picker>
+      <picker class="np-field np-picker" :range="priorityNames" @change="priority=priorities[Number($event.detail.value)];w.list()">{{priorityNames[priorities.indexOf(priority)]}}</picker></view>
+      <button v-if="rows.length" size="mini" class="secondary np-action np-secondary np-inline fd-message-link" :disabled="busy" @click="confirmAll">全部标记已读</button>
+      <view class="fd-card fd-list" :class="{'fd-off':!rows.length}"><button v-for="msg in rows" :key="msg.message_id" class="secondary np-action np-secondary fd-menurow fd-message-row" @click="w.open(msg)">
+        <view class="np-glyph np-i-bell" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{msg.message_title}}</text><text class="fd-muted">{{msg.message_priority==='important'?'重要通知':'普通通知'}} · {{displayTime(msg.created_at)}}{{msg.read_status?' · 已读':''}}</text></view><text v-if="!msg.read_status" class="fd-flag fd-alert">未读</text><view class="np-glyph np-i-right fd-chevron"/>
+      </button></view>
+      <text class="np-empty" v-if="loaded && !busy && !rows.length">暂无符合条件的消息</text><text class="fd-muted" v-if="busy">正在读取消息…</text>
       <button v-if="next" class="secondary np-action np-secondary" :disabled="busy" @click="w.list(true)">更多消息</button>
-      <text>已读只表示看过消息，不代表异常已处理或顾客已同意。</text>
+    </view>
+      <view v-if="opened" class="fd-card fd-message-detail">
+        <view class="fd-between"><text class="fd-flag">{{opened.message_priority==='important'?'重要通知':'普通通知'}}</text><text class="fd-muted">{{displayTime(opened.created_at)}}</text></view>
+        <text class="fd-detail-title">{{opened.message_title}}</text><text class="fd-message-body">{{opened.message_summary}}</text>
+        <text class="fd-muted fd-read-fact">{{opened.read_status?'已读':'已打开，已读状态尚未确认'}}</text>
+      </view>
+      <text class="fd-muted fd-message-foot">已读只表示看过消息，不代表异常已处理或顾客已同意。</text>
     </template>
     <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
-  </view>
+</view>

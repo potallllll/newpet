@@ -3,7 +3,7 @@
   "mapped": [
     {
       "original": "dbce5c2dd5f3a8986ff3bbad590816de74b1b82e0b6f00dd044464df5715ba8a",
-      "updated": "ad840c59a937a5e0f38b4247f371c2d53c793a5acd217f5d9fff1c8b747e97db",
+      "updated": "e9b85f2ee5221cd942652cb5f7cb4f5594ca5b668f4c669f8303c49a722dc0cb",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "originalGates": [
         [
@@ -53,7 +53,7 @@
           "walletOrder"
         ]
       ],
-      "reason": "原四项绑定不变，新增首屏摘要与查看明细。"
+      "reason": "原四项绑定不变，新增首屏摘要与查看明细。 本轮新增以真实钱包明细及优惠券为目标的子页事件，原账单/本店绑定不变。"
     },
     {
       "original": "39eef4c1ec01e5e0ef759e4e1e791a947651b24b2b8514c0d5302606b8cb3bad",
@@ -2785,6 +2785,71 @@
           [
             "if:",
             "petBirth"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c4617ac22a2015127ebbfca784ab9fdba18ca6f495d58cee53ee00d56d0be8bb",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "我的优惠券 {{summary.available_coupon_count}} 张可用",
+      "behavior": [
+        [
+          "on:click",
+          "emit('open-coupons')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "54dcafaa5dc4c777a5ba5ed9be863d035ef75c6fca18511829c80020b68a6c3e",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "{{revealPhone?preview.verified_mobile:masked(preview.verified_mobile)}}",
+      "behavior": [
+        [
+          "on:click",
+          "revealPhone=!revealPhone"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "preview"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f534c505b889d127d87567addc4aee91e42b469aaa3377b432e16ef3de006837",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "换一个邀请码",
+      "behavior": [
+        [
+          "on:click",
+          "inviteToken=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "preview"
           ]
         ]
       ]

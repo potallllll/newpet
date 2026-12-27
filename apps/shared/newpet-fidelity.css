@@ -200,3 +200,33 @@
 .fd-pets-surface .fd-profile-foot{display:block;margin:15px 0 4px}
 .fd-customer .fd-profile-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;background:white;border-top:1px solid #ded4c8;padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
 .fd-personal-profile .fd-facts{margin:12px 0}
+
+.fd-entry .fd-section-line{display:flex;align-items:center;min-height:44px;margin:8px 0 0}
+.fd-entry .fd-section-name{font-size:16px;font-weight:650}
+.fd-entry .fd-card>.fd-muted,.fd-entry .fd-card>.fd-field-label{display:block;margin:8px 0}
+.fd-entry .fd-card .fd-private-phone{color:#67452b;background:transparent;border:none;font-size:14px;min-width:44px;min-height:44px;padding:0 2px;margin:0}
+.fd-entry .fd-seg{margin:14px 0 6px}
+.fd-entry .fd-card .fd-card-button{margin-top:12px}
+.fd-entry .fd-notice{display:block}
+
+.fd-customer .fd-wallet-full{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+.fd-customer .fd-wallet-full .fd-wallet-balance{position:relative}
+.fd-customer .fd-wallet-balance>.fd-text-link{position:absolute;right:10px;top:5px}
+.fd-wallet-full .fd-text-link{font-size:13px;padding:0 5px;border:none;background:transparent;color:#84421e;min-height:44px;min-width:44px}
+.fd-wallet-full .fd-wallet-record>.fd-muted,.fd-wallet-full .fd-wallet-foot{display:block;margin:8px 0}
+.fd-wallet-full .fd-wallet-foot{margin:16px 0}
+.fd-wallet-full .fd-delta{font-weight:700;font-variant-numeric:tabular-nums;color:#84421e}
+
+.fd-notice-center .fd-section-line{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.fd-notice-center .fd-section-name{font-weight:650;font-size:16px}
+.fd-notice-center .fd-message-link{color:#84421e;border:0;background:transparent;padding:2px 6px;margin:0;min-height:44px;min-width:44px;font-size:14px}
+.fd-notice-center .fd-message-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fd-notice-center .fd-message-filters .np-picker{min-width:0;margin:0}
+.fd-notice-center .fd-alert{background:#f7e4dd;color:#91351f}
+.fd-notice-center .fd-message-detail .fd-detail-title,.fd-notice-center .fd-message-body,.fd-notice-center .fd-read-fact,.fd-notice-center .fd-message-foot{display:block;margin-top:12px}
+.fd-notice-center .fd-read-fact{padding-top:12px;border-top:1px solid #ded4c8}
+
+.fd-notice-center .fd-section-line>.fd-message-link,.fd-entry .fd-private-phone{width:auto;flex:0 0 auto}
+.fd-notice-center .fd-section-line>.fd-section-name{flex:1;min-width:0}
+.fd-wallet-full .np-balance{background:transparent;border-radius:0;padding:0;margin:10px 0 0}
+.fd-wallet-full .np-link-row.fd-menurow::after{display:none}
