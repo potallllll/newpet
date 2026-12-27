@@ -10,7 +10,7 @@ const parts=['apps/shared/newpet-theme.css','apps/shared/k2.css','apps/shared/ne
 const output=process.env.UI_SCREENSHOT_DIR?path.resolve(process.env.UI_SCREENSHOT_DIR):null
 if(output)fs.mkdirSync(output,{recursive:true})
 // No control values, usernames, invite codes, headers or query strings in the trace.
-const actions=[],domEvents=[],controlRegistry=new Map(),touchedSources=new Map()
+const actions=[],domEvents=[],controlRegistry=new Map(),touchedSources=new Map(),presentedSources=new Map(),layouts=[]
 let scenarioPassed=false
 let srv,chrome,cdp,profile
 async function run(){
@@ -84,7 +84,16 @@ async function run(){
   A.deepEqual(r.roleErrors,[],name);A.equal(r.background,'rgb(247, 243, 237)',name);A.ok(r.screen<=width+1,name+' overflow: '+r.screen+'/'+width)
   const bad=r.visibleControls.filter(x=>x[1]<43.95||x[2]<43.95);A.deepEqual(bad,[],name+' 44px hit area')
   shots.push({name,width,height:viewHeights[width]||844,controls:r.visibleControls.length,overflow:r.screen-width,background:r.background})
-  if(output){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
+  if(output){
+   // Only source IDs and aggregate layout flags: never save form text, values, user IDs, cookies or query strings.
+   const layout=await ev(`(()=>{const r=new Map();for(const e of document.querySelectorAll('[data-newpet-qa]')){
+     const b=e.getBoundingClientRect();if(!e.getClientRects().length||b.width<=0||b.height<=0||getComputedStyle(e).visibility==='hidden')continue
+     const ref=e.getAttribute('data-newpet-qa'),v=r.get(ref)||{ref,enabled:false,visibleHit:false};const attr=e.getAttribute('disabled'),on=!e.disabled&&(attr===null||attr==='false')&&e.getAttribute('aria-disabled')!=='true';v.enabled||=on
+     const l=Math.max(b.left,0),t=Math.max(b.top,0),w=Math.min(b.right,innerWidth)-l,h=Math.min(b.bottom,innerHeight)-t
+     if(on&&w>1&&h>1&&!v.visibleHit){for(const f of [.5,.2,.8]){const item=document.elementFromPoint(l+w*.5,t+h*f);if(item&&e.contains(item)){v.visibleHit=true;break}}}
+     r.set(ref,v)
+   }return [...r.values()]})()`);for(const rec of layout){const src=controlRegistry.get(rec.ref);A.ok(src,'layout source permitted');presentedSources.set(src.ref,src)}
+   layouts.push({name,width,items:layout});const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
   console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
  }
  await send('Page.enable');await send('Runtime.enable')
@@ -92,7 +101,7 @@ async function run(){
   await send('Runtime.addBinding',{name:'newpetEvidenceEvent'})
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`for(const event of ['click','input','change','getphonenumber','confirm','submit','error'])document.addEventListener(event,e=>{
     let n=e.target?.closest?.('button,input,textarea,picker,slider,checkbox,checkbox-group,radio,radio-group,switch,label,[role=button],[data-newpet-qa]')
-    if(!n)return;const source=n.getAttribute('data-newpet-qa'),rect=n.getBoundingClientRect(),targetVisible=!!n.getClientRects().length&&rect.width>0&&rect.height>0&&getComputedStyle(n).visibility!=='hidden',enabled=!n.disabled;const parts=[];for(let i=0;n&&n!==document.body&&i<14;i++,n=n.parentElement){let pos=1;for(let p=n.previousElementSibling;p;p=p.previousElementSibling)if(p.tagName===n.tagName)pos++;parts.push(n.tagName.toLowerCase()+':'+pos)}
+    if(!n)return;const source=n.getAttribute('data-newpet-qa'),rect=n.getBoundingClientRect(),targetVisible=!!n.getClientRects().length&&rect.width>0&&rect.height>0&&getComputedStyle(n).visibility!=='hidden',enabled=!n.disabled&&(!n.hasAttribute('disabled')||n.getAttribute('disabled')==='false')&&n.getAttribute('aria-disabled')!=='true';const parts=[];for(let i=0;n&&n!==document.body&&i<14;i++,n=n.parentElement){let pos=1;for(let p=n.previousElementSibling;p;p=p.previousElementSibling)if(p.tagName===n.tagName)pos++;parts.push(n.tagName.toLowerCase()+':'+pos)}
     window.newpetEvidenceEvent(JSON.stringify({event,path:parts.reverse().join('/'),route:location.pathname,source,targetVisible,enabled,trusted:e.isTrusted}))
    },true)`})
  }
@@ -106,6 +115,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='stock-paths'){await require('./verify_faithful_stock_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='commerce-paths'){await require('./verify_faithful_commerce_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='admit-real'){await require('./verify_faithful_admission_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='interruption-actual'){await require('./verify_faithful_interrupt_ui.cjs')({ev,wait,click,present,snap,traffic});return}
@@ -193,6 +203,6 @@ run().then(()=>{scenarioPassed=true}).catch(e=>{console.error(e);process.exitCod
  if(output){
   if(scenarioPassed&&actions.length&&!touchedSources.size){scenarioPassed=false;process.exitCode=1;console.error('No verified source-bound control events in successful interactive run')}
   const name=['UI_DESIGN_SCENARIO','UI_ENTRY_MODE','UI_APT_PHASE','UI_BOARDING_PHASE','UI_PET_PHASE','UI_INBOX_ROLE'].map(k=>process.env[k]||'').filter(Boolean).join('-').replace(/[^a-z0-9-]/gi,'').slice(0,100)||'default'
-  fs.writeFileSync(path.join(output,'control-trace-'+name+'.json'),JSON.stringify({evidence:'Isolated real Vue/HTTP in Chromium; event delivery alone is not proof of a persisted operation, a native test, or one-to-one AST coverage.',scenario:name,scenarioPassed,actions,domEvents,traffic,sourceBindings:[...touchedSources.values()]},null,2))
+  fs.writeFileSync(path.join(output,'control-trace-'+name+'.json'),JSON.stringify({evidence:'Isolated real Vue/HTTP in Chromium; event delivery alone is not proof of a persisted operation, a native test, or one-to-one AST coverage.',scenario:name,scenarioPassed,actions,domEvents,traffic,layouts,sourceBindings:[...new Map([...touchedSources,...presentedSources]).values()]},null,2))
  }
  cdp?.close();if(chrome&&!chrome.killed){const done=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([done,nap(1500)])}srv?.closeAllConnections();srv?.close();if(profile&&path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('newpet-ui-layout-'))try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})}catch{console.error('Disposable browser profile cleanup deferred')}})

@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'stock_paths_ui':('ST66 ST70 ST71 ST72 ST73','04 商品、M3.1-A/B；原单预占、原库存单据与本店兜底分类','普通有效门店员工、已绑定本人顾客','有库存原商品不删，误建无引用零库存仅删特定一笔；改分类/上下架不改原记录，6库存的预占3→2→0，原订单显式取消，不收款；新SKU随入库2件成本3.60','PASS real stock admin'),
  'commerce_paths_ui':('CU28 CU29 CU31 CU33 CU34 CU46','03d、03e、03c §8，本人本店商品原单/历史与持券投影','本人顾客、隔离其他顾客、原店经办','非虚构回执：实际加购和直接提单后分别丢一次成功回执，原请求重读不重算；22笔历史、20张可用+1张历史券，原库存/收款不变','PASS real commerce paths'),
  'admission_ui':('ST46','03j、04 寄养逐宠实际入住及预约拒收','本店员工、顾客','逐宠检查并接收，差异日价及秒值实际保存；仅明确拒收的宠物留痕，整笔预约取消，不代收款','PASS actual two-pet admission'),
  'interrupt_ui':('ST43 ST44','04 §4.3/4.4、03d，原服务中止与实际整单应收分开','本店普通员工、独立顾客','实际整单可只中止未收费；真实38元仅明确原单保存一次；未产生完成通知/收款，多宠余宠不终止','PASS real interruption without remark'),
@@ -68,7 +69,7 @@ def main():
  # The published bundle is unchanged; reverify each touched source bytes against this exact commit.
  controls=source_csv('controls');assert len(controls)==583
  target_rows={r['候选源控件']:r for r in controls if r.get('候选源控件')};assert not target_rows or len(target_rows)==583
- verified_files={};touches=defaultdict(Counter);touch_routes=defaultdict(set);touch_phases=defaultdict(set);source_events=0;trusted=Counter();trust_seen=False
+ verified_files={};touches=defaultdict(Counter);touch_routes=defaultdict(set);touch_phases=defaultdict(set);source_events=0;trusted=Counter();trust_seen=False;layouts_seen=False;placed=defaultdict(set);visible_hit=defaultdict(set);enabled_placements=defaultdict(set)
  proof=defaultdict(list);steps=[];receipts=[];suites=[]
  for key,(allow,rule,role,effects,passed) in SUITES.items():
   d=args.run/key
@@ -91,6 +92,16 @@ def main():
      row=target_rows.get(ref)
      if row:assert row['现有文件']==file and int(row['改后行'])==binding['line'] and row['控件']==binding['tag']
      known[ref]=binding
+    if 'layouts' in data:
+     layouts_seen=True
+     for frame in data['layouts']:
+      assert frame['name'] in names and frame['width'] in W and len(frame['items'])==len({r['ref'] for r in frame['items']})
+      label=key+'/'+frame['name']+'@'+str(frame['width'])
+      for r in frame['items']:
+       ref=r['ref'];assert ref in known and isinstance(r['enabled'],bool) and isinstance(r['visibleHit'],bool)
+       placed[ref].add(label)
+       if r['enabled']:enabled_placements[ref].add(label)
+       if r['visibleHit']:assert r['enabled'];visible_hit[ref].add(label)
     for event in data['domEvents']:
      ref=event.get('source')
      if not ref:continue
@@ -132,6 +143,12 @@ def main():
     writer.writerow([r['编号'],r['现有文件'],r['原行'],r['改后行'],r['原始功能'],r['控件'],ref,count,json.dumps(touches[ref],ensure_ascii=False),'; '.join(sorted(touch_phases[ref])),'; '.join(sorted(touch_routes[ref])),trusted[ref] if trust_seen else '旧批次未测此维度','该源控件实际接收事件；不是所有数据/权限分支或原生通过' if count else '这批没有该源控件的直接宿主事件；组件间事件也不冒充按钮点击'])
   totals['originalControlOccurrences']=len(controls);totals['originalOccurrencesWithBrowserEvents']=sum(bool(touches[ref]) for ref in target_rows);totals['verifiedSourceDOMEvents']=source_events
   if trust_seen:totals['originalOccurrencesWithBrowserTrustedEvents']=sum(trusted[ref]>0 for ref in target_rows);totals['browserTrustedSourceEvents']=sum(trusted.values())
+ if layouts_seen:
+  with (out/'原583控件画面可见性（非点击）.csv').open('w',encoding='utf-8-sig',newline='') as f:
+   w=csv.writer(f);w.writerow(['原编号','原功能','已有布局场景数','布局中启用场景数','截图视窗中有可选命中点的场景数','有命中点的画面（状态与宽）','直接事件数','证据边界'])
+   for ref,r in target_rows.items():
+    w.writerow([r['编号'],r['原始功能'],len(placed[ref]),len(enabled_placements[ref]),len(visible_hit[ref]),'; '.join(sorted(visible_hit[ref])),sum(touches[ref].values()),'看到并非点过；视窗未命中也不是功能永不可达。'])
+  totals['originalLaidOutInFrames']=sum(bool(placed[ref]) for ref in target_rows);totals['originalHitTestableInFrames']=sum(bool(visible_hit[ref]) for ref in target_rows)
  for name,data in [('原稿映射与候选差量',{'sourceSHA':hashed,'vue28OriginalPlusOneNewEntry':vue,'operations149':ops,'singleAppID21':identity,'anchors86':anchors}),('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
   (out/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
  (out/'核对说明.md').write_text(f"""# 原稿与实跑按编号索引
