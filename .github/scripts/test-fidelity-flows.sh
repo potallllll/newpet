@@ -11,6 +11,7 @@ py="${NEWPET_TEST_PYTHON:-python}"
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
 suites=(switch_ui boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui cash_ui stock_ui shop report_ui coupon_ui customer_stay_ui directory_ui member_assets_ui refund_ui)
 commit=$(git rev-parse --verify HEAD)
+node tests/verify_fidelity_provenance.cjs
 node tests/verify_coupon_terms_receipt.cjs
 node tests/verify_order_pet_title.cjs
 node tests/verify_confirmation_scope.cjs

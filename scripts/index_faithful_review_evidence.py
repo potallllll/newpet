@@ -55,6 +55,11 @@ def main():
  complete=args.log.read_text();assert 'Traceback (most recent call last)' not in complete and 'AssertionError' not in complete
  out=args.output;out.mkdir(parents=True,exist_ok=True)
  if any(out.iterdir()):raise ValueError('Choose a fresh output directory to avoid mixing previous evidence.')
+ # Newer test browsers annotate only live app-native elements at compile time.
+ # The published bundle is unchanged; reverify each touched source bytes against this exact commit.
+ controls=source_csv('controls');assert len(controls)==583
+ target_rows={r['候选源控件']:r for r in controls if r.get('候选源控件')};assert not target_rows or len(target_rows)==583
+ verified_files={};touches=defaultdict(Counter);touch_routes=defaultdict(set);touch_phases=defaultdict(set);source_events=0
  proof=defaultdict(list);steps=[];receipts=[];suites=[]
  for key,(allow,rule,role,effects,passed) in SUITES.items():
   d=args.run/key
@@ -67,6 +72,21 @@ def main():
    data=json.loads(t.read_text());assert data['scenarioPassed'] is True
    # Deliberately use only the gateway's already sanitized method/path/status. No query string, headers, body, credentials or phone input.
    network=data['traffic'];assert all(len(r)==3 and r[0] in {'GET','POST','PUT','PATCH','DELETE'} and re.fullmatch(r'/api/v1/[A-Za-z0-9_./-]+',r[1]) and isinstance(r[2],int) for r in network)
+   if data.get('sourceBindings') is not None:
+    known={};assert target_rows
+    for binding in data['sourceBindings']:
+     ref=binding['ref'];file=binding['file'];assert re.fullmatch(r'[0-9a-f]{64}-[1-9][0-9]*',ref) and ref not in known
+     assert (file.startswith('apps/miniapp/src/') and file.endswith('.vue') or file in {'apps/shared/login.html','apps/shared/message-center.html'}) and '..' not in file.split('/')
+     if file not in verified_files:verified_files[file]=hashlib.sha256(subprocess.check_output(['git','show',hashed+':'+file],cwd=root)).hexdigest()
+     assert binding['fileSHA']==verified_files[file], 'source blob mismatch: '+file
+     row=target_rows.get(ref)
+     if row:assert row['现有文件']==file and int(row['改后行'])==binding['line'] and row['控件']==binding['tag']
+     known[ref]=binding
+    for event in data['domEvents']:
+     ref=event.get('source')
+     if not ref:continue
+     assert ref in known and event['event'] in {'click','input','change','getphonenumber','confirm','submit','error'} and event['event'] in known[ref]['eligibleEvents'];source_events+=1
+     touches[ref][event['event']]+=1;touch_routes[ref].add(event['route']);touch_phases[ref].add(key+'/'+data['scenario'])
    actions=data['actions'];assert all({'step','label','firstHttpIndex','throughHttpIndex','eventDelivered'}==set(s) for s in actions)
    receipts.append({'suite':key,'phase':data['scenario'],'actions':len(actions),'lowLevelEvents':len(data['domEvents']),'requests':len(network),'validation':effects,'rule':rule,'role':role,'source':hashed})
    for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':'已送达控件；事务结果见该场景独立持久化断言；非微信真机'})
@@ -91,6 +111,14 @@ def main():
   rows.append({'id':code,'name':r['原稿页面／状态'],'role':r['端'],'classification':r['原分类'],'rule':r['正式依据'],'ops':r['对应操作'],'vueAtOriginalCatalogue':cross[code]['原 catalog.vue 文件'],'vueAtUnified':cross[code]['基线单端对应文件'],'methodPath':cross[code]['现方法/契约路径'],'scopeAtMapping':cross[code]['差异/门禁'],'originalFrames':refs,'legacyNative':native,'cloudFrames':states,
    'verdict':'本 SHA 有三宽浏览器回执，非原生验收' if states else '此 SHA 本轮无对应浏览器回执；不计通过','originalScope':r['未完成或范围说明']})
  totals={'samples':len(rows),'originalMobileThreeWidths':sum(len(r['originalFrames'])==3 for r in rows),'testedSampleIDs':sum(bool(r['cloudFrames']) for r in rows),'states':sum(map(len,proof.values())),'executedPNG':sum(len(f['frames']) for f in sum(proof.values(),[])),'legacyNativeIDs':sum(bool(r['legacyNative']) for r in rows),'recordedActionSteps':len(steps),'suites':suites,'sourceSHA':hashed}
+ if target_rows:
+  cols=['原控件编号','文件','原行','候选行','原作用','控件类型','候选源键','该原控件收到宿主事件次数','事件类型与次数','对应实际阶段','实际路由','证据边界']
+  with (out/'原583控件实际触达台账.csv').open('w',encoding='utf-8-sig',newline='') as ledger:
+   writer=csv.writer(ledger);writer.writerow(cols)
+   for r in controls:
+    ref=r['候选源控件'];count=sum(touches[ref].values())
+    writer.writerow([r['编号'],r['现有文件'],r['原行'],r['改后行'],r['原始功能'],r['控件'],ref,count,json.dumps(touches[ref],ensure_ascii=False),'; '.join(sorted(touch_phases[ref])),'; '.join(sorted(touch_routes[ref])),'该源控件实际接收事件；不是所有数据/权限分支或原生通过' if count else '这批没有该源控件的直接宿主事件；组件间事件也不冒充按钮点击'])
+  totals['originalControlOccurrences']=len(controls);totals['originalOccurrencesWithBrowserEvents']=sum(bool(touches[ref]) for ref in target_rows);totals['verifiedSourceDOMEvents']=source_events
  for name,data in [('原稿映射与候选差量',{'sourceSHA':hashed,'vue28OriginalPlusOneNewEntry':vue,'operations149':ops,'singleAppID21':identity,'anchors86':anchors}),('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
   (out/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
  (out/'核对说明.md').write_text(f"""# 原稿与实跑按编号索引
@@ -99,6 +127,8 @@ def main():
 - 旧 Windows 工具记录 {totals['legacyNativeIDs']} 个编号在索引独立标示为旧证据；不是当前候选真机验收。平台 Web M7、媒体、提案与退役锚点不因为原稿存在而开通。
 - JSON 单列原始映射、逐步交互和场景末独立 API/SQL断言。网络窗口是每次显式按钮点击时观测到的请求，不用于推断后台事务，不含输入值。原生控件适配时的细粒度事件分类在 runs 各标记 trace 中，不等于原583个AST控件逐项实测。
 """)
+ if target_rows:
+  with (out/'核对说明.md').open('a') as note:note.write(f"\n原583项源控件中，有 {totals['originalOccurrencesWithBrowserEvents']} 项接收了至少一个经候选源码与精确提交校验的真实宿主 DOM 事件。逐项请看原583控件实际触达台账.csv；没触达均明确记录。不把前端事件当作业务持久化、每个身份或真机通过。\n")
  # Static HTML, no JS, requests or third-party assets; use plain links rather than auto-loading all images on a phone.
  e=html.escape
  fmt=lambda frame,label:f'<a href="{e(frame["path"],quote=True)}">{e(label)}</a>'
