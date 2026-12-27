@@ -62,6 +62,10 @@ if(process.argv.includes('--audit-original')){
 const theme=fs.readFileSync(path.join(ROOT,'apps/shared/newpet-theme.css'),'utf8'),expected=JSON.parse(read('apps/shared/design/newpet.tokens.json'))
 assert.equal(Object.keys(expected).length,75)
 for(const [k,v] of Object.entries(expected))assert.ok(theme.includes('--np-'+k.replaceAll('.','-')+': '+v+';'),k)
+const contrast=JSON.parse(read('apps/shared/design/contrast.json'))
+const lum=hex=>{const c=hex.slice(1).match(/../g).map(s=>parseInt(s,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+assert.equal(contrast.length,21)
+for(const pair of contrast){const a=lum(pair.foreground),b=lum(pair.background),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);assert.ok(ratio>=pair.minimum&&Math.abs(ratio-pair.contrast)<.002,'contrast '+pair.ink+'/'+pair.fill)}
 const icons=fs.readdirSync(path.join(ROOT,'apps/shared/design/icons')).filter(n=>n.endsWith('.svg'))
 assert.equal(icons.length,57)
 for(const f of icons){

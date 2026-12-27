@@ -1,6 +1,7 @@
 """Real Vue/Spring/MySQL/Redis layout journeys in a disposable local environment.
 WeChat identity, native events and browser primitives are test bridges, not device proof.
 """
+import os
 from verify_k2 import main, http_client
 from unified_login import identity
 
@@ -24,4 +25,8 @@ def prepare(base, sql):
     assert api("listPublicProducts","GET","/stores/910001/products")["items"]
     print("PASS visual seed: shop/catalogue/inventory via real API, separate DB; never user/production data.",flush=True)
 
-if __name__=="__main__":main(prepare,"verify_miniapp_design_ui.cjs")
+if __name__=="__main__":
+    # Fresh API, MySQL and Redis for each group; never bypass rate limiting.
+    for group in ("core","identity","modules"):
+        os.environ["UI_DESIGN_SCENARIO"]=group
+        main(prepare,"verify_miniapp_design_ui.cjs")

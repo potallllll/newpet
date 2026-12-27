@@ -16,7 +16,7 @@ async function run(){
  const path=location.pathname,query=Object.fromEntries(new URLSearchParams(location.search));window.failures=[];
  window.uni={getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>JSON.parse(localStorage.getItem(k)||'null'),setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSync:k=>localStorage.removeItem(k),login:async()=>({code:sessionStorage.actor||'local-new'}),showToast:()=>{},reLaunch:async({url})=>location.assign(url),
  async request({url,method,header,data}){const u=new URL(url);if(u.hostname!=='127.0.0.1')throw Error('network isolation');
- if(sessionStorage.offline==='on')throw Error('test offline');const r=await fetch(u.pathname+u.search,{method,headers:{...header,'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(data)});return {statusCode:r.status,header:Object.fromEntries(r.headers),data:r.status===204?undefined:await r.json()}}};
+ if(sessionStorage.offline==='on')throw Error('test offline');const pause=sessionStorage.lag;if(pause&&u.pathname.endsWith(pause)){sessionStorage.removeItem('lag');await new Promise(ok=>setTimeout(ok,1800))}const r=await fetch(u.pathname+u.search,{method,headers:{...header,'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(data)});if(sessionStorage.loseCancel==='on'&&u.pathname.endsWith('/rebind/cancel')&&r.status===204){sessionStorage.removeItem('loseCancel');throw Error('intentional loss after real 204')}return {statusCode:r.status,header:Object.fromEntries(r.headers),data:r.status===204?undefined:await r.json()}}};
  const app=createApp(path.includes('/entry/')?Entry:path.includes('/workbench/')?Staff:Customer);app.config.errorHandler=e=>window.failures.push(e.name);app.mount('#app');window.onUiLoad?.(query);window.onUiShow?.();`
  const bundle=await build({stdin:{contents:entry,resolveDir:root,sourcefile:'ui-entry.ts'},bundle:true,write:false,platform:'browser',format:'iife',loader:{'.ts':'ts'},define:{'import.meta.env.VITE_NEWPET_API_BASE':text(base.href),'import.meta.env':'{}','process.env.NODE_ENV':'"production"','__VUE_OPTIONS_API__':'true','__VUE_PROD_DEVTOOLS__':'false','__VUE_PROD_HYDRATION_MISMATCH_DETAILS__':'false'},plugins:[{name:'ui-bridge',setup(b){
  b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycles',namespace:'local'}))
@@ -66,6 +66,35 @@ async function run(){
   console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
  }
  await send('Page.enable');await send('Runtime.enable');await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'));await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='modules'){
+  await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)
+  await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('查看门店待办'));await click('寄养：在住、离店与待结批次');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
+  await click('业务');await click('商品管理 · 分类、入库与库存纠错');await wait(present('商品分类'));await snap('modules-stock',320);await click('商品分类');await wait(present('新增分类'));await snap('modules-categories',375);await click('返回业务')
+  await click('商品需求 · 待处理与待付款');await wait(present('柜台开单'));await snap('modules-product-orders',320);await click('柜台开单');await snap('modules-counter',375);await click('返回业务')
+  await click('订单与收银 · 充值记录');await wait(present('返回'));await snap('modules-wallet-register',320);await click('返回')
+  await click('快捷入口');await click('临时开单');await snap('modules-quick-service',320);await click('我的')
+  await click('我的业绩');await wait(present('查询'));await snap('modules-personal-results',375);await click('经营统计');await snap('modules-business-results',320);await click('优惠券管理');await wait('document.body.innerText.includes("调整模板只影响以后发出的券")');await snap('modules-owner-coupons',375)
+  if(output)fs.writeFileSync(path.join(output,'modules-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))
+  console.log('PASS '+shots.length+' additional module layouts / '+traffic.length+' real HTTP receipts; actual stock, commerce, care and role-owned controls.');return
+ }
+ if(process.env.UI_DESIGN_SCENARIO==='identity'){
+  const phone=async(code,errMsg)=>{await ev("document.querySelector('button[open-type=getPhoneNumber]').dispatchEvent(new CustomEvent('getphonenumber',{detail:"+JSON.stringify({code,errMsg})+"}))");await nap(200)}
+  await ev("sessionStorage.actor='local-conflict';sessionStorage.lag='/auth/wechat/exchange'")
+  await click('微信一键登录');await wait('document.body.innerText.includes("正在核对微信授权")');await snap('id-login-pending',375)
+  await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await wait(present('绑定手机号'));await phone(undefined,'getPhoneNumber:fail user deny');await wait('document.body.innerText.includes("未完成手机号授权")');await snap('id-native-denied',320)
+  await phone('local-conflict-phone','getPhoneNumber:ok');await wait(present('确认换绑'));await snap('id-conflict',375)
+  await ev("sessionStorage.loseCancel='on'");await click('取消换绑／选择其他手机号');await wait(present('重试取消换绑'));A.equal(await ev('Boolean('+present('确认换绑')+')'),false);await snap('id-cancel-uncertain',320)
+  await click('重试取消换绑');await wait(present('绑定手机号'));await wait('document.body.innerText.includes("原账号绑定保持不变")');await snap('id-cancel-confirmed',375)
+  A.ok(traffic.filter(x=>x[1].endsWith('/rebind/cancel')&&x[2]===204).length===2)
+  await ev("sessionStorage.lag='/auth/session'");await visit('/pages/index/index');await wait('document.body.innerText.includes("正在核对登录状态") || document.body.innerText.includes("正在核验当前身份")');await snap('id-restoring',320)
+  await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await phone('local-conflict-phone','getPhoneNumber:ok');await wait(present('确认换绑'));await click('确认换绑');await wait(present('加入或开设门店'));await snap('id-rebound',375)
+  await click('加入或开设门店');await wait('location.pathname.includes("/workbench/pages/entry/")');await wait(present('查看邀请'));await snap('id-onboarding',320)
+  await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await visit('/pages/index/index?to=workbench');await wait('document.body.innerText.includes("没有有效门店任职")');await snap('id-no-membership',320)
+  const status=await ev("(async()=>{const t=JSON.parse(localStorage.getItem('newpet:customer:token'));return (await fetch('/api/v1/auth/session',{method:'DELETE',headers:{'X-Miniapp-Client':'customer',Authorization:'Bearer '+t}})).status})()");A.equal(status,204)
+  await visit('/pages/index/index');await wait(present('微信一键登录'));A.equal(await ev("localStorage.getItem('newpet:customer:token')"),null);await snap('id-explicitly-revoked',375)
+  if(output)fs.writeFileSync(path.join(output,'identity-receipt.json'),JSON.stringify({native_wechat:false,actual_local_backend:true,shots,traffic},null,2))
+  console.log('PASS '+shots.length+' additional identity states / '+traffic.length+' real HTTP receipts; original confirmation, cancelled/uncertain, permissions and revocation preserved.');return
+ }
  for(const w of [320,375,430])await snap('guest',w)
  await click('查看本店商品');await wait('document.body.innerText.includes("体验用软毛梳")');await snap('public-catalog',320);await click('返回门店')
  await click('微信一键登录');await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await wait(present('绑定手机号'));await snap('phone-unbound',375)
