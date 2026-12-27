@@ -3453,38 +3453,6 @@
       ]
     },
     {
-      "id": "690652f43248231531283ba184c363de2d784fe7326401c11a84c81b445832c6",
-      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
-      "tag": "button",
-      "name": "{{washFilters?'收起筛选':'查询与筛选'}}",
-      "behavior": [
-        [
-          "on:click",
-          "washFilters=!washFilters"
-        ]
-      ],
-      "gates": [
-        [
-          [
-            "if:",
-            "phase==='ready' && context?.staff_context"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "staffTab==='business' && !stockPanel && !productOrderPanel"
-          ]
-        ],
-        [
-          [
-            "if:",
-            "businessTitle==='洗美'"
-          ]
-        ]
-      ]
-    },
-    {
       "id": "646e7a93e82410b2e666378aba56311957eb1971500bc87d5870019606fca609",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "tag": "button",
@@ -4080,6 +4048,520 @@
           [
             "if:",
             "!selectedItem&&!ownerItemCreating"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5732170376745d080d506efe07535f95442a5a8f49c92471e8c58615894e8de7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{seg.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "seg.key"
+        ],
+        [
+          "on:click",
+          "orderKind=seg.key"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "seg.key"
+          ],
+          [
+            "for:",
+            "seg in ownOrderSegments"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "9e2c7189850b1d4be872d2c3caffc630d27060683c32f4f7d7471444eddcb32c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店消费历史",
+      "behavior": [
+        [
+          "on:click",
+          "minePane='history'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "64521c1dd7764a7a75d79f9177b242e998b3061dce771b22e461297efd003035",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{t.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "t.key"
+        ],
+        [
+          "on:click",
+          "chooseCashList(t.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='订单与收银'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "t.key"
+          ],
+          [
+            "for:",
+            "t in cashLists"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "39442f2a2e97b61144a10f628e563c744f02f7e301e9691e4705ab59160ec9bf",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{washFilters?'收起筛选':'查询与筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "washFilters=!washFilters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美' || businessTitle==='订单与收银'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "88a5fd58c61a3ca6dd495102cbf2dbf5bc45e735f4aa983996482e7c6f2b50f6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy"
+        ],
+        [
+          "on:click",
+          "backCashScreen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashFocused"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "36d6520256b205da45bcc23599fbf7484359e7ba61111ab74d7e99659b83fbcd",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{bill.service_record_ids.length===1?'查看本次服务':'查看服务 #'+id}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy || serviceBusy"
+        ],
+        [
+          "bind:key",
+          "id"
+        ],
+        [
+          "on:click",
+          "showCashService(id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "id"
+          ],
+          [
+            "for:",
+            "id in bill.service_record_ids"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2695b88e7da464f3909af846be130b325614167a35f5bed177f6d538e8b651b7",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{cashAttributionOpen?'收起业绩归属':'核对业绩归属'}}",
+      "behavior": [
+        [
+          "on:click",
+          "cashAttributionOpen=!cashAttributionOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "attributionOrder"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c0aa2766e1a2735b85955f00ecb2e95ca44f56c47352d77e7a66b0b458e86db5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "调整应收",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked || !!settlement.coupon_instance_id"
+        ],
+        [
+          "on:click",
+          "openCashScreen('price')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "10793343ebb0733b575b19fe30e5c8aca80a29caa042bac69e71f0be5976a5f1",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对调前和调后",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked || !!settlement.coupon_instance_id"
+        ],
+        [
+          "on:click",
+          "reviewCashAmount"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashPane==='price'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "54757efebe2ddcb57e815629683dd47d6a0ba4792504fad572facea2d9a08ab5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "办理挂单",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('hold')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d078de09bf21f8ae0bdd4361cbcc69511d9807b72b79425c8302b2ce33ded13c",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对挂单跟进",
+      "behavior": [
+        [
+          "on:click",
+          "openCashScreen('contact')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill.order.order_type!=='product' && settlement.order_on_hold"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ff485694900ead6aed4f30be4bd4575b96823af6b3834075e26c944eb9260f7b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "登记实收",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('pay')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "117807bf196cdaa4db8a1920e488c8e51c12d2f7830aeaadbf436e4ce40df31a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对免单",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('pay')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'"
+          ],
+          [
+            "else-of",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'"
           ]
         ]
       ]

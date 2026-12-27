@@ -263,26 +263,30 @@
       </view>
       </view>
       <view v-show="activeTab==='me'">
-      <view :class="{'fd-off':minePane!=='orders'}"><CustomerHistory v-if="shop && context" :work="history"/></view>
-      <view v-if="shop" class="card np-card fd-card" :class="{'fd-off':minePane!=='orders'}">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-receipt"/></view>我的订单</view>
-        <button class="secondary np-action np-secondary np-link-row" @click="loadBills()"><view class="np-glyph np-i-shop" aria-hidden="true"/>查看本店订单</button>
+      <view :class="{'fd-off':minePane!=='history'}"><CustomerHistory v-if="shop && context" :work="history"/></view>
+      <view v-if="shop" class="fd-own-orders" :class="{'fd-off':minePane!=='orders'}">
+        <view class="fd-seg fd-orders-seg"><button class="fd-seg-btn" v-for="seg in ownOrderSegments" :key="seg.key" :class="{'fd-on':orderKind===seg.key}" @click="orderKind=seg.key">{{seg.label}}</button></view>
+        <view class="fd-card fd-list fd-orders-list" :class="{'fd-off':!shownBills.length}">
+        <button v-for="row in billRows" :key="row.order_id" class="secondary np-action np-secondary fd-menurow fd-own-order-row" :class="{'fd-off':!includeBill(row)}" @click="openBill(row.store_id,row.order_id)">
+          <view class="np-glyph" :class="row.order_type==='product'?'np-i-bag':row.order_type==='boarding'?'np-i-bed':'np-i-bath'"/><view class="fd-grow"><text class="fd-menu-name">{{billNames[row.order_id] || orderTypeName(row.order_type)}}</text>
+          <text class="fd-muted">{{displayTime(row.created_at)}} · {{orderLabels[row.customer_visible_status]}}</text><text class="fd-muted">{{row.payment_status==='unpaid'?(row.final_receivable_amount===null?'应收待核对':'应收 ¥'+row.final_receivable_amount):(payLabels[row.payment_status]+' · 实收 ¥'+row.paid_amount)}}</text></view><view class="np-glyph np-i-right fd-chevron"/>
+        </button></view>
         <text aria-live="polite" v-if="billListError" class="notice np-feedback">{{billListError}}</text>
         <view class="np-empty" v-if="billsLoaded && !billRows.length">暂无订单</view>
-        <button v-for="row in billRows" :key="row.order_id" class="secondary np-action np-secondary" @click="openBill(row.store_id,row.order_id)">
-          <view class="fd-order-row"><view class="fd-between"><text class="fd-menu-name">{{row.order_type==='boarding'?'寄养订单':row.order_type==='product'?'商品订单':row.order_type==='independent_care'?'护理订单':'洗护 / 美容订单'}}</text><text class="fd-flag">{{orderLabels[row.customer_visible_status]}}</text></view><view class="fd-between"><text class="fd-muted">{{displayTime(row.created_at)}}</text><text class="fd-value">{{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}</text></view></view>
-        </button>
+        <view class="fd-notice fd-neutral" v-if="billsLoaded && billRows.length && !shownBills.length && !billListError">{{billCursor?'当前已加载记录没有此类型，可继续读取。':'本店暂无此类订单。'}}</view>
         <button v-if="billCursor" class="secondary np-action np-secondary" @click="loadBills(true)">更多订单</button>
+        <button class="secondary np-action np-secondary np-link-row fd-orders-refresh" @click="loadBills()"><view class="np-glyph np-i-shop" aria-hidden="true"/>查看本店订单</button>
+        <button class="fd-text-link" @click="minePane='history'">查看本店消费历史</button>
       </view>
       <view id="own-bill" v-if="ownBill" class="card np-card fd-order-detail" :class="{'fd-off':minePane!=='bill'}">
-        <view class="fd-between"><text class="fd-muted">原单 · {{ownBill.order.order_id}}</text><text class="fd-flag wait">{{orderLabels[ownBill.order.customer_visible_status]}}</text></view>
+        <text class="fd-detail-title">{{orderTitle(ownBill)}}</text><view class="fd-between"><text class="fd-muted">本店原单 · {{ownBill.order.order_id}}</text><text class="fd-flag wait">{{orderLabels[ownBill.order.customer_visible_status]}}</text></view>
         <view class="fd-due-total"><text>最终应收</text><text class="fd-money">{{ownBill.order.final_receivable_amount!==null?'¥'+ownBill.order.final_receivable_amount:'待确认'}}</text></view>
         <view class="fd-facts"><view class="fd-between"><text>原应收</text><text>{{ownBill.order.original_receivable_amount!==null?'¥'+ownBill.order.original_receivable_amount:'待确认'}}</text></view><view class="fd-between"><text>{{payLabels[ownBill.order.payment_status]}}</text><text>实收 ¥{{ownBill.order.paid_amount}}</text></view></view>
         <view v-for="item in ownBill.items" :key="item.order_item_id" class="fd-between fd-itemfact"><text>{{item.item_name}}</text><text>× {{item.confirmed_quantity ?? item.requested_quantity}}</text></view>
         <view v-for="b in ownBill.settlements" :key="b.settlement_id" class="row np-row">
           <view>{{ownBill.order.order_type==='boarding'?'离店批次 '+b.settlement_id:'整单结算'}} · {{payLabels[b.payment_status]}}</view>
           <view v-if="b.original_receivable_amount!==null && b.original_receivable_amount!==b.final_receivable_amount">原应收 ¥{{b.original_receivable_amount}}</view>
-          <view>最终应收 ¥{{b.final_receivable_amount ?? '待确认'}} · 实收 ¥{{b.paid_amount}}</view>
+          <view>最终应收 {{b.final_receivable_amount===null?'待确认':'¥'+b.final_receivable_amount}} · 实收 ¥{{b.paid_amount}}</view>
           <view v-if="b.refund_amount!=='0.00'">本批已退 ¥{{b.refund_amount}}</view>
           <view v-if="b.settled_at">结算时间 {{displayTime(b.settled_at)}}</view>
         </view>
@@ -346,6 +350,7 @@ import ServicePhotos from './ServicePhotos.vue'
 import {isId,isWashResult} from './service-photos'
 import type {PhotoScope,PhotoSlot} from './service-photos'
 import {readableOrder,readableOrderRow} from './customer-records'
+import {orderPetTitle} from '../../../../shared/order-pet-title'
 import {customerRecordList} from './customer-record-list'
 import {customerHistory} from './consumption-history'
 import CustomerWallet from './CustomerWallet.vue'
@@ -355,7 +360,7 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',bill:'订单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
+const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',ledger:'余额明细',orders:'我的订单',history:'本店消费历史',bill:'原单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
 const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
 const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
@@ -408,7 +413,41 @@ const billServices=ref<string[]>([])
 const currentStore=()=>shop.value?.store_id || ''
 const bills=customerRecordList<S['OrderListRow']>(api,currentStore,store=>'/customer/stores/'+store+'/orders',
   readableOrderRow,r=>r.order_id,'订单')
-const {list:loadBills,rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
+const {rows:billRows,next:billCursor,loaded:billsLoaded,error:billListError}=bills
+const ownOrderSegments=[{key:'all',label:'全部'},{key:'service',label:'服务'},{key:'product',label:'商品'}] as const
+const orderKind=ref<'all'|'service'|'product'>('all'),billNames=ref<Record<string,string>>({})
+const includeBill=(r:S['OrderListRow'])=>orderKind.value==='all'||(r.order_type==='product')===(orderKind.value==='product')
+const shownBills=computed(()=>billRows.value.filter(includeBill))
+const orderTypeName=(k:S['OrderListRow']['order_type'])=>({wash_groom:'洗护 / 美容',independent_care:'护理',boarding:'寄养',product:'商品'})[k]
+function orderTitle(fact:S['CustomerOrder']){
+ const label=orderTypeName(fact.order.order_type)
+ if(fact.order.order_type==='product'){const i=fact.items[0];return i?i.item_name+(fact.items.length>1?' 等 '+fact.items.length+' 项':' × '+(i.confirmed_quantity??i.requested_quantity)):label}
+ const petNames=orderPetTitle(fact.items.map(i=>i.pet_id),pets.value)
+ const names=[...new Set(fact.items.filter(i=>!!i.service_item_id).map(i=>i.item_name))]
+ const serviceTitle=fact.order.order_type==='boarding'||!names.length?label:names[0]+(names.length>1?' 等 '+names.length+' 项':'')
+ return petNames?petNames+' · '+serviceTitle:serviceTitle
+}
+let billHeaderEpoch=0
+async function loadBills(more=false){
+ const viewer=context.value,actor=viewer?.platform_user_id,store=currentStore(),token=customerToken()
+ const seq=++billHeaderEpoch;if(!more)billNames.value={}
+ await bills.list(more)
+ // The list projection deliberately has no pet name. Resolve displayed names from
+ // an authorized original-order GET, never by parsing an order ID or matching another store.
+ const live=()=>seq===billHeaderEpoch && phase.value==='ready' && minePane.value==='orders' && activeTab.value==='me' && context.value===viewer && !!token && customerToken()===token && currentStore()===store
+ if(!actor||!store||!live()||billListError.value)return
+ const pending=billRows.value.filter(r=>!billNames.value[r.order_id]).slice(-20)
+ async function worker(){
+  for(;pending.length&&live();){
+   const r=pending.shift();if(!r)return
+   try{const d=await api.call<S['CustomerOrder']>('/customer/stores/'+store+'/orders/'+r.order_id)
+    if(live()&&readableOrder(d,store,r.order_id)&&d.order.order_type===r.order_type)billNames.value={...billNames.value,[r.order_id]:orderTitle(d)}
+   }catch{/* Optional names may be unavailable. Keep the authorized summary, not fake zero facts. */}
+  }
+ }
+ void Promise.all([worker(),worker()])
+}
+watch([context,currentStore],([c,store],[old,previous])=>{billHeaderEpoch++;billNames.value={};if(c?.platform_user_id!==old?.platform_user_id||store!==previous)orderKind.value='all'},{flush:'sync'})
 const booking=appointmentSubmission(api,currentStore),appointmentPending=booking.pending
 async function openInbox(){selectTab('me');minePane.value='inbox';clearPublicReturn();waitingForInbox=phase.value!=='ready';if(!waitingForInbox)await inbox.list()}
 function walletOrder(id:string){const store=currentStore();if(store)void openBill(store,id)}
@@ -566,7 +605,7 @@ function openBookingDetail(){if(!appointment.value||!currentStore()||appointment
 function leaveOwnVisit(){if(changeBusy.value)return;if(showReschedule.value){showReschedule.value=false;changeError.value='';return}openMyAppointments()}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
 const couponReturn=ref<'overview'|'wallet'>('overview')
-function returnMine(){if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
+function returnMine(){if(minePane.value==='history'){minePane.value='orders';return}if(minePane.value==='bill'&&fromHistory){minePane.value='history';return}if(minePane.value==='inbox'&&inbox.opened.value){void inbox.list();return}if(minePane.value==='ledger'){minePane.value='wallet';return}if(minePane.value==='coupons'&&couponReturn.value==='wallet'){couponReturn.value='overview';minePane.value='wallet';return}if(minePane.value==='pets'&&adding.value){if(!busy.value)resetPetForm();return}if(minePane.value==='pets'&&petProfile.value){recordPetId.value='';return}if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
 function openMineSection(id:MinePane){couponReturn.value='overview';if(id==='pets')recordPetId.value='';if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
 function goAddFromBooking(){if(!feedIdentity())return;resetPetForm();selectTab('me');minePane.value='pets';bookingPetOrigin.value={user:context.value!.platform_user_id,store:currentStore()};adding.value=true;scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me'&&adding.value)}
 async function openCurrent(row:ServiceCard){

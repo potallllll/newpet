@@ -14,6 +14,7 @@ SUITES={
  'wallet_inbox_ui':('CU12 CU13 CU44 CU45 CU46 ST08','03c、03f、03i、04','顾客、门店老板','钱包原单／分账与 read_at 主体；列表不记已读','PASS both genuine isolated mailbox'),
  'appointment_ui':('CU15 CU16 CU17 CU18 ST26 ST27 ST28','03a、04 §3.7','顾客、门店老板','双向改期六阶段、单次明确取消、无消费单','PASS one real booking through'),
  'arrival_ui':('ST02 ST29 ST30 ST31','03a §6/11、04 §3.7','顾客、门店老板','到点不自动失约，明确到店开单不自动开工、收款','PASS real near-term booking'),
+ 'cash_ui':('CU28 CU29 ST55 ST56 ST57 ST58 ST59 ST60 ST61','03d、04 §4/财务；原单与离店批次范围','顾客、有效普通员工','原价80、复核67.25、挂单/沟通/解挂零收款，再明确登记现金；两端真实读取与SQL','PASS independent customer and regular employee'),
  'owner_ui':('ST05 ST88 ST89 ST91 ST92 ST93 ST94 ST95 ST96 ST97 ST101','02、03a、04、10d；单 AppID 身份；权益码默认关闭','老板、普通员工、独立顾客','真实任职停用、复职、移出与令牌；12小时入职邀请；权益码门禁、营业日历和历史价格','PASS separate benefit-code gate'),
  'service_ui':('CU01 CU20 ST33 ST34 ST35 ST36 ST37 ST38 ST39 ST40 ST41 ST42','03d、04 §4','有效普通店员、独立顾客、老板','逐宠检查、开工、护理、完成、更正、重新处理；同单兄弟与未收款','PASS true staff check-to-start'),
 }

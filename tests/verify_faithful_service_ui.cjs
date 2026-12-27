@@ -44,7 +44,9 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await click('完成服务');await wait(present('更正普通说明'));await wait('document.body.innerText.includes("K1 豆豆") && document.body.innerText.includes("梳理完毕，请关注眼周")');await mobile('ST35');await click('本次结算')
   await wait(v('#staff-settlement')+'[0]');A.ok((await ev('document.querySelector("#staff-settlement").innerText')).includes('完成本单业务并确认应收后'))
   A.ok(!await ev(present('确认免单')));A.equal(traffic.slice(from).filter(x=>x[1].endsWith('/payments')&&x[0]==='POST').length,0)
-  await click('返回服务上一级');await wait(present('更正普通说明'))
+  const sibling=process.env.UI_SIBLING_ID;await click('查看服务 #'+sibling);await wait(v('#staff-service')+'[0]?.dataset.serviceId==='+JSON.stringify(sibling))
+  await wait(present('服务前检查'));await click('返回服务上一级');await wait(present('查看服务 #'+sibling))
+  await click('返回原单上一级');await wait(present('更正普通说明'));A.equal(await ev(v('#staff-service')+'[0].dataset.serviceId'),id)
  }else if(phase==='edit'){
   await click('更正普通说明');await fill(v('#staff-service textarea[aria-label="更正普通说明（可清空）"]')+'[0]','已复核普通说明');await mobile('ST41');await click('保存普通说明或补图');await wait(present('更正普通说明'))
  }else{

@@ -1,5 +1,5 @@
 <template>
-  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel}">
+  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused}">
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
@@ -191,9 +191,11 @@
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-records-surface fd-service-underlay" :class="{'fd-off':businessPane!=='records'}">
+        <view v-if="businessTitle==='订单与收银'" class="fd-seg fd-wash-seg"><button v-for="t in cashLists" :key="t.key" class="fd-seg-btn" :class="{'fd-on':businessTab==='holds'?t.key==='holds':t.key===cashListMode}" @click="chooseCashList(t.key)">{{t.label}}</button></view>
+        <text v-if="businessTitle==='订单与收银'" class="fd-muted">线下交易在这里登记；挂单与已收款不是同一件事。</text>
         <view v-if="businessTitle==='洗美'" class="fd-seg fd-wash-seg"><button v-for="g in washGroups" :key="g.key" class="fd-seg-btn" :class="{'fd-on':businessTab===g.key}" @click="business.select(g.key)">{{g.label}}</button></view>
-        <button v-if="businessTitle==='洗美'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
-        <view class="fd-card" :class="{'fd-off':businessTitle==='洗美'&&!washFilters}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
+        <button v-if="businessTitle==='洗美' || businessTitle==='订单与收银'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
+        <view class="fd-card" :class="{'fd-off':(businessTitle==='洗美'||businessTitle==='订单与收银')&&!washFilters}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>业务</view>
         <button class="secondary np-action np-secondary" @click="showBoardings('in_store')">寄养管理</button>
         <button class="secondary np-action np-secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
@@ -231,10 +233,9 @@
           </button>
         </template>
         <template v-else-if="businessTab==='orders'">
-          <button v-for="row in businessOrders" :key="row.order.order_id" class="secondary np-action np-secondary" @click="openBusinessOrder(row)">
-            {{displayTime(row.order.created_at)}} · {{business.person(row)}} · {{row.items.map(item=>item.item_name).join('、')}}<text v-if="productScenario(row)"> · {{productScenario(row)}}</text>
-            · 应收 ¥{{row.order.final_receivable_amount ?? '待确认'}} · 实收 ¥{{row.order.paid_amount}}
-          </button>
+          <view class="fd-card fd-list" :class="{'fd-off':!businessOrders.length}"><button v-for="row in businessOrders" :key="row.order.order_id" class="secondary np-action np-secondary fd-menurow fd-counter-order" :class="{'fd-off':businessTitle==='订单与收银'&&!matchesCashTab(row)}" @click="openBusinessOrder(row)">
+            <view class="np-glyph" :class="row.order.order_type==='product'?'np-i-bag':row.order.order_type==='boarding'?'np-i-bed':'np-i-bath'"/><view class="fd-grow"><text class="fd-menu-name">{{row.items.map(item=>item.item_name).join('、') || '原单'}}</text><text class="fd-muted">{{business.person(row)}} · 原单 {{row.order.order_id}} · {{displayTime(row.order.created_at)}}</text><text v-if="productScenario(row)" class="fd-muted">{{productScenario(row)}}</text><text class="fd-muted">应收 {{row.order.final_receivable_amount===null?'待确认':'¥'+row.order.final_receivable_amount}} · 实收 ¥{{row.order.paid_amount}}</text></view><text class="fd-flag">{{paymentLabel[row.order.payment_status]}}</text>
+          </button></view><text v-if="businessTitle==='订单与收银' && businessLoaded && !businessBusy && !businessError && businessOrders.length && !businessOrders.some(matchesCashTab)" class="fd-notice fd-neutral">{{businessNext?'当前已加载的原单没有此状态，继续读取可核对更多。':'本店暂无此状态原单。'}}</text>
         </template>
         <template v-else>
           <view class="fd-card fd-list" :class="{'fd-off':!businessServices.length}"><button v-for="row in businessServices" :key="row.service_record_id" class="secondary np-action np-secondary fd-menurow fd-service-list-row" @click="openBusinessService(row)">
@@ -336,30 +337,43 @@
           <button v-for="id in bill.boarding_ids" :key="id" class="secondary np-action np-secondary" @click="openBoardRow(id)">打开寄养记录 {{id}}</button>
         </view>
         <view id="staff-settlement" v-if="bill && settlement" class="card np-card fd-service-bill-underlay">
-          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
-          <view v-if="settlement.settlement_scope==='boarding_batch'">只处理本批 {{settlement.boarding_ids.length}} 只宠物，不结其他批次。</view>
-          <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
-          <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
-          <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
+          <view v-if="cashFocused" class="fd-navtitle"><button class="fd-back" aria-label="返回原单上一级" :disabled="payBusy" @click="backCashScreen"><view class="np-glyph np-i-back"/></button><text>{{cashTitle}}</text></view>
+          <view class="fd-card fd-cash-hero" :class="{'fd-off':cashPane==='price-review'||cashPane==='hold'}"><view class="fd-between"><text class="fd-menu-name">{{cashHeroName}}</text><text class="fd-flag" :class="settlement.settlement_status==='paid'?'yes':'wait'">{{paymentLabel[settlement.payment_status]}}</text></view><text class="fd-muted">原单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</text>
+            <view class="fd-between fd-cash-total"><text>最终应收</text><text class="fd-money">{{cashMoney(settlement.final_receivable_amount)}}</text></view><view class="fd-between"><text>原始应收</text><text>{{cashMoney(settlement.original_receivable_amount)}}</text></view><view class="fd-between"><text>实收</text><text>¥{{settlement.paid_amount}}</text></view>
+            <view v-if="settlement.settlement_scope==='boarding_batch'" class="fd-muted">仅处理本批 {{settlement.boarding_ids.length}} 只宠物，其他离店批次不变。</view>
+            <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
+            <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
+          </view>
+          <view :class="{'fd-off':cashPane!=='detail'}">
+          <button class="fd-card-button" v-for="id in bill.service_record_ids" :key="id" :disabled="payBusy || serviceBusy" @click="showCashService(id)">{{bill.service_record_ids.length===1?'查看本次服务':'查看服务 #'+id}}</button>
+          <button v-if="attributionOrder" class="fd-text-link" @click="cashAttributionOpen=!cashAttributionOpen">{{cashAttributionOpen?'收起业绩归属':'核对业绩归属'}}</button>
           <LocalSupplement v-if="supplementVisible" :work="supplement"/>
           <button v-if="refundReadable" class="secondary np-action np-secondary" @click="openRefund('order',bill.order.order_id,settlement.settlement_id)">核对本批原路退款</button>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
-          <template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
-            <input aria-label="新的整单或本批应收" class="np-field" type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
+          </view><template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
+            <button class="fd-card-button" :class="{'fd-off':cashPane!=='detail'}" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="openCashScreen('price')">调整应收</button>
+            <view class="fd-card fd-price-entry" :class="{'fd-off':cashPane!=='price'&&cashPane!=='hold'}"><text class="fd-field-label">{{cashPane==='price'?'调整后最终应收（元）':'挂单原因（选填）'}}</text>
+
+            <input :class="{'fd-off':cashPane!=='price'}" aria-label="新的整单或本批应收" class="np-field" type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
             <input class="np-field" v-model="settlementReason" :placeholder="bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'" maxlength="255"/>
-            <button class="secondary np-action np-secondary" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
-            <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
-              class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold')">挂单</button>
+            <text v-if="cashPane==='price'" class="fd-muted">原始金额保留；调为 0 后仍需另行明确免单并填写原因。</text><text v-else class="fd-muted">原因仅本店可见；挂单不是收款。</text></view>
+            <button v-if="cashPane==='price'" class="fd-card-button fd-primary fd-cash-last" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="reviewCashAmount">核对调前和调后</button>
+            <view v-if="cashPane==='price-review' && priceReviewed" class="fd-card fd-price-check"><text class="fd-muted">原单 {{bill.order.order_id}} · 结算 {{settlement.settlement_id}}</text><view class="fd-between"><text>调整前应收</text><text>{{cashMoney(settlement.final_receivable_amount)}}</text></view><view class="fd-between"><text>调整后应收</text><text class="fd-money">¥{{priceReviewed.amount}}</text></view><view class="fd-between"><text>调整说明</text><text>{{priceReviewed.reason||'未填写'}}</text></view></view>
+            <button class="secondary np-action np-secondary fd-cash-commit fd-cash-last" :class="{'fd-off':cashPane!=='price-review'||!priceReviewCurrent()}" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">确认调整应收</button>
+            <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null" :class="{'fd-off':cashPane!=='detail'}" class="fd-card-button" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="openCashScreen('hold')">办理挂单</button>
+            <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null" :class="{'fd-off':cashPane!=='hold'}"
+              class="secondary np-action np-secondary fd-cash-last" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold')">确认挂单</button>
             <template v-if="bill.order.order_type!=='product' && settlement.order_on_hold">
+              <button class="fd-card-button" :class="{'fd-off':cashPane!=='detail'}" @click="openCashScreen('contact')">核对挂单跟进</button><view class="fd-card fd-hold-contact" :class="{'fd-off':cashPane!=='contact'}"><text class="fd-section-name">本次人工联系</text><text class="fd-muted">原单挂单时间：{{settlement.order_held_at?displayTime(settlement.order_held_at):'待核对'}}。此处仅登记本次线下沟通，原单不返回以往沟通备注。</text>
               <picker class="np-field np-picker" mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
               <picker class="np-field np-picker" mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
               <input aria-label="沟通备注（仅本店）" class="np-field" v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
               <button class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold-contact')">登记人工联系</button>
-              <button class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('release-hold')">解除挂单</button>
+              <button class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('release-hold')">解除挂单</button></view>
             </template>
           </template>
-          <view v-if="cExtended && bill.customer_id && dueForPayment && settlement.settlement_status==='pending'" class="row np-row">
+          <view v-if="cExtended && bill.customer_id && dueForPayment && settlement.settlement_status==='pending'" class="row np-row" :class="{'fd-off':cashPane!=='pay'}">
             <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-coupon"/></view>本批优惠券</view>
             <view v-if="quoted && cQuote">已锁券 {{settlement.coupon_instance_id}} · 锁定至 {{quoteExpiry(cQuote)}}</view>
             <view aria-live="polite" v-if="couponBlocked" class="notice np-feedback">锁券凭证不在当前会话或已过期。请刷新原单，不能按未用券结算。</view>
@@ -376,6 +390,7 @@
             </template>
           </view>
           <template v-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'">
+            <button class="fd-card-button fd-primary fd-cash-last" :class="{'fd-off':cashPane!=='detail'}" :disabled="cashierBlocked || couponBlocked" @click="openCashScreen('pay')">登记实收</button><view class="fd-card fd-cash-entry" :class="{'fd-off':cashPane!=='pay'}"><text class="fd-notice fd-neutral">仅登记已经实际收到的线下款项，不发起微信支付，不自动扣取外部账户。</text>
             <template v-if="cExtended">
               <picker class="np-field np-picker" :range="cModeOptions.map(m=>collectionLabels[collectionModes.indexOf(m)])" :value="cModeOptions.indexOf(cMode)" :disabled="cashierBlocked"
                 @change="cashier.setMode(cModeOptions[Number($event.detail.value)])">结算方式　{{collectionLabels[collectionModes.indexOf(cMode)]}}</picker>
@@ -407,13 +422,14 @@
               <picker class="np-field np-picker" mode="date" :value="payDay" :disabled="cashierBlocked" @change="payDay=$event.detail.value">实际线下收款日期　{{payDay}}</picker>
               <picker class="np-field np-picker" mode="time" :value="payTime" :disabled="cashierBlocked" @change="payTime=$event.detail.value">实际线下收款时间　{{payTime}}</picker>
             </template>
-            <button class="np-action np-primary" :disabled="cashierBlocked || couponBlocked" @click="cashier.record()">{{cExtended?'确认结算':'登记已收款'}} ¥{{settlement.final_receivable_amount}}</button>
+            <button class="np-action np-primary fd-cash-last" :disabled="cashierBlocked || couponBlocked" @click="cashier.record()">{{cExtended?'确认结算':'登记已收款'}} ¥{{settlement.final_receivable_amount}}</button></view>
           </template>
           <template v-else-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'">
+            <button class="fd-card-button" :class="{'fd-off':cashPane!=='detail'}" :disabled="cashierBlocked || couponBlocked" @click="openCashScreen('pay')">核对免单</button><view class="fd-card" :class="{'fd-off':cashPane!=='pay'}">
             <view>当前应收为 0 元，尚未结算。</view>
             <textarea aria-label="免单原因（必填）" class="np-field np-area" v-model="waiverReason" :disabled="cashierBlocked || couponBlocked" placeholder="免单原因（必填）" maxlength="255"/>
             <view v-if="bill.order.order_type==='product'">确认免单即成交，并一次出库。不登记虚假付款。</view>
-            <button class="np-action np-primary" :disabled="cashierBlocked || !waiverReason.trim() || couponBlocked" @click="cashier.waive()">确认免单</button>
+            <button class="np-action np-primary fd-cash-last" :disabled="cashierBlocked || !waiverReason.trim() || couponBlocked" @click="cashier.waive()">确认免单</button></view>
           </template>
           <view v-else-if="settlement.settled_at">{{settlement.settlement_status==='waived'?'已免单':'已结算'}}　{{displayTime(settlement.settled_at)}}</view>
           <view v-else-if="settlement.settlement_status==='pending'">{{bill.order.order_type==='product'?'门店确认预占并核对应收后才可收款或免单':'完成本单业务并确认应收后才可收款或免单'}}</view>
@@ -429,7 +445,7 @@
           <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
         <text aria-live="polite" v-if="payError" class="notice np-feedback fd-service-bill-underlay">{{payError}}</text>
-      <view class="fd-service-bill-underlay" :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
+      <view class="fd-service-bill-underlay" :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value) || cashFocused && (cashPane!=='detail'||!cashAttributionOpen)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
       <view class="fd-service-underlay" v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
@@ -535,6 +551,7 @@
 <script setup lang="ts">
 import {ref,watch,computed,nextTick} from 'vue'
 import {deskPresentation} from './desk-present'
+import {orderPetTitle} from '../../../../../shared/order-pet-title'
 import {launchTarget,messageQuery,type LaunchTarget} from '../../../../../shared/launch-target'
 import {onShow,onLoad,onUnload,onShareAppMessage} from '@dcloudio/uni-app'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../../shared/k2'
@@ -707,13 +724,24 @@ const businessMenu=[
  [{key:'orders',icon:'receipt',title:'订单与收银',note:'待结算、挂单和历史记录'},{key:'wash',icon:'bath',title:'洗美',note:'接宠、服务与历史记录'}]
 ] as const
 type BusinessMenuKey=typeof businessMenu[number][number]['key']
+const cashLists=[{key:'all',label:'全部'},{key:'due',label:'待结算'},{key:'holds',label:'挂单'},{key:'closed',label:'已结清'}] as const
+const cashListMode=ref<'all'|'due'|'closed'>('all')
+function matchesCashTab(r:S['StaffOrder']){
+ if(cashListMode.value==='all')return true
+ if(cashListMode.value==='closed')return r.order.customer_visible_status==='completed'&&r.order.payment_status!=='unpaid'&&r.settlements.length>0&&r.settlements.every(b=>b.settlement_status==='paid'||b.settlement_status==='waived')
+ return r.settlements.some(b=>b.settlement_status==='pending'&&!b.order_on_hold&&(b.settlement_scope==='boarding_batch'?b.boarding_ids.length>0:['pending_settlement','interrupted'].includes(r.order.customer_visible_status)))
+}
+function chooseCashList(kind:typeof cashLists[number]['key']){
+ if(kind==='holds'){void business.select('holds');return}
+ cashListMode.value=kind;if(businessTab.value!=='orders')void business.select('orders')
+}
 const washFilters=ref(false),washGroups=[{key:'ready',label:'待接宠'},{key:'in_progress',label:'服务中'},{key:'pending_settlement',label:'待结算'},{key:'history',label:'历史'}] as const
 const businessPane=ref<'overview'|'trade'|'schedule'|'records'|'stays'>('overview'),businessTitle=ref('')
 function backBusiness(){if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
 async function openBusinessPane(key:BusinessMenuKey){
  if(phase.value!=='ready'||staffTab.value!=='business'||!context.value?.staff_context)return
  const item=businessMenu.flat().find(v=>v.key===key);if(!item)return
- businessTitle.value=item.title;washFilters.value=false
+ businessTitle.value=item.title;washFilters.value=false;cashListMode.value='all'
  if(key==='trade'||key==='schedule'){businessPane.value=key;if(key==='schedule')await load();return}
  if(key==='stays'){businessPane.value='stays';await showBoardings('in_store');return}
  businessPane.value='records';await business.select(key==='orders'?'orders':'ready')
@@ -748,9 +776,19 @@ async function openTask(entry:S['WorkflowEntry']){
   const actor=deskActor()
   if(entry.kind==='appointment')return openDeskAppointment(entry.resource_id)
   if(entry.kind==='boarding'){const ok=await openBoardRow(entry.resource_id);return focusOpened(ok,'staff-boarding',()=>deskActor()===actor)}
-  if(entry.order_id){await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined);return focusOpened(bill.value?.order.order_id===entry.order_id,bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',()=>deskActor()===actor)}
+  if(entry.order_id){await cashier.open(entry.order_id,entry.kind==='settlement'?entry.resource_id:undefined);if(deskActor()===actor&&bill.value?.order.order_id===entry.order_id&&settlement.value){cashActive.value=true;cashFrom.value='desk';cashPane.value='detail'}return focusOpened(bill.value?.order.order_id===entry.order_id,bill.value?.order.order_type==='boarding'?'staff-batches':'staff-settlement',()=>deskActor()===actor)}
 }
-const cashier=settlementWork(api)
+type CashPane='detail'|'price'|'price-review'|'hold'|'contact'|'pay'
+const cashPane=ref<CashPane>('detail'),cashActive=ref(false),cashFrom=ref<'service'|'business'|'desk'|'embedded'>('embedded')
+const cashAttributionOpen=ref(false)
+let serviceCashReturn:{actor:string,order:string,batch:string,from:typeof cashFrom.value}|null=null
+let cashOriginService:{actor:string,order:string,id:string,from:'visit'|'business'|'desk'|'source'}|null=null
+const priceReviewed=ref<{actor:string,id:string,batch:string,version:string,amount:string,reason:string}|null>(null)
+const ordinaryCash=settlementWork(api)
+const cashier={...ordinaryCash,async change(action:Parameters<typeof ordinaryCash.change>[0]){
+ if(action==='receivable'&&!priceReviewCurrent()){ordinaryCash.error.value='应收或原单已变化，请重新核对调前和调后。';return}
+ return ordinaryCash.change(action)
+}}
 const {order:bill,current:settlement,day:payDay,time:payTime,amount:receivedAmount,method,busy:payBusy,error:payError}=cashier
 const {finalAmount:newReceivable,reason:settlementReason,waiverReason,contactDay,contactTime,contactNote}=cashier
 const supplement=localSupplement(api,{order:()=>bill.value,batch:()=>settlement.value,busy:()=>cashier.blocked.value,
@@ -769,6 +807,71 @@ const cModeOptions=computed(()=>bill.value?.customer_id?[...collectionModes]:col
 const dueForPayment=computed(()=>settlement.value?.settlement_scope==='boarding_batch'
   ? settlement.value.settlement_status==='pending' && settlement.value.boarding_ids.length>0
   : ['pending_settlement','interrupted'].includes(bill.value?.order.customer_visible_status || ''))
+const cashFocused=computed(()=>cashActive.value && !!bill.value && !!settlement.value && phase.value==='ready' && !!context.value?.staff_context && !refundTarget.value)
+const cashTitle=computed(()=>({detail:'原单详情',price:'调整应收','price-review':'核对调价',hold:'挂单',contact:'挂单跟进',pay:settlement.value?.final_receivable_amount==='0.00'?'核对免单':'登记实收'})[cashPane.value])
+const cashMoney=(v:string|null)=>v===null?'待确认':'¥'+v
+const cashHeroName=computed(()=>{const b=bill.value;if(!b)return ''
+ const names=safeServiceContact.value?.order===b.order.order_id?orderPetTitle(b.items.map(i=>i.pet_id),safeServiceContact.value.pets):''
+ return names+(names?' · ':'')+(b.items.map(i=>i.item_name).join('、')||'本店订单')
+})
+async function showCashService(id:string){
+ const b=bill.value,s=settlement.value,actor=deskActor();if(!b||!s||s.order_id!==b.order.order_id||b.order.store_id!==context.value?.staff_context?.store_id||!b.service_record_ids.includes(id)||cashierBlocked.value||serviceBusy.value)return
+ const original={actor,order:b.order.order_id,batch:s.settlement_id,from:cashFrom.value}
+ await openBusinessOrder(b,id)
+ if(actor!==deskActor()||service.value?.service_record_id!==id||service.value.order_id!==original.order)return
+ serviceCashReturn=original;serviceFrom.value='cash';serviceSurface.value=true;servicePane.value='detail';cashActive.value=false
+}
+async function resumeCashOriginal(){
+ const t=serviceCashReturn;serviceCashReturn=null
+ if(!t||t.actor!==deskActor())return
+ await cashier.open(t.order,t.batch)
+ if(t.actor===deskActor()&&bill.value?.order.order_id===t.order&&settlement.value?.settlement_id===t.batch){
+  servicePane.value='billing';cashFrom.value=t.from;cashActive.value=true;cashPane.value='detail'
+ }
+}
+watch([newReceivable,settlementReason],()=>{
+ if(cashPane.value==='price-review'){priceReviewed.value=null;cashPane.value='price'}
+},{flush:'sync'})
+watch([newReceivable,receivedAmount,method,contactDay,contactTime,contactNote],()=>{
+ // Only clear a resolved local form hint, never a transport, permission or unknown-outcome error.
+ const e=payError.value
+ if(cashPane.value==='price'&&e==='请填写新的应收金额，最多两位小数。'&&moneyValue(newReceivable.value)
+  ||cashPane.value==='contact'&&e==='请填写联系时间或沟通备注。'&&(contactNote.value.trim()||contactDay.value&&contactTime.value)
+  ||cashPane.value==='pay'&&e==='请选择实际收款渠道。'&&method.value>=0
+  ||cashPane.value==='pay'&&e==='实收合计与应收不一致，请核对原单。'&&moneyValue(receivedAmount.value)===settlement.value?.final_receivable_amount)payError.value=''
+})
+function openCashScreen(next:CashPane){
+ const s=settlement.value,b=bill.value
+ if(!s||!b||b.order.order_id!==s.order_id||b.order.store_id!==context.value?.staff_context?.store_id||payBusy.value||phase.value!=='ready')return
+ if(next!=='detail'&&s.settlement_status!=='pending')return
+ if(!cashActive.value)cashFrom.value=serviceIsolated.value?'service':'embedded'
+ cashActive.value=true;cashPane.value=next;priceReviewed.value=null
+}
+function reviewCashAmount(){
+ const s=settlement.value,b=bill.value,amount=moneyValue(newReceivable.value)
+ if(!s||!b||b.order.order_id!==s.order_id||b.order.store_id!==context.value?.staff_context?.store_id||cashPane.value!=='price'||phase.value!=='ready'||cashierBlocked.value||couponBlocked.value||s.coupon_instance_id||s.settlement_status!=='pending')return
+ if(!amount){payError.value='请填写新的应收金额，最多两位小数。';return}
+ priceReviewed.value={actor:deskActor(),id:s.order_id,batch:s.settlement_id,version:s.order_amount_version,amount,reason:settlementReason.value.trim()};cashPane.value='price-review';payError.value=''
+}
+function priceReviewCurrent(){
+ const q=priceReviewed.value,s=settlement.value,b=bill.value
+ return !!q&&cashPane.value==='price-review'&&cashActive.value&&phase.value==='ready'&&!!s&&!!b&&q.actor===deskActor()&&b.order.store_id===context.value?.staff_context?.store_id&&b.order.order_id===q.id&&s.order_id===q.id&&s.settlement_id===q.batch&&s.order_amount_version===q.version&&s.settlement_status==='pending'&&!s.coupon_instance_id&&moneyValue(newReceivable.value)===q.amount&&settlementReason.value.trim()===q.reason
+}
+async function backToCashOriginService(){
+ const t=cashOriginService,b=bill.value;cashOriginService=null
+ if(!t||!b||t.actor!==deskActor()||t.order!==b.order.order_id||!b.service_record_ids.includes(t.id)){servicePane.value='detail';serviceFrom.value='source';return}
+ if(service.value?.service_record_id!==t.id)await openBusinessOrder(b,t.id)
+ if(t.actor===deskActor()&&service.value?.service_record_id===t.id){servicePane.value='detail';serviceFrom.value=t.from;serviceSurface.value=true}
+}
+function backCashScreen(){
+ if(payBusy.value||cashierBlocked.value)return
+ if(cashPane.value==='price-review'){priceReviewed.value=null;cashPane.value='price';return}
+ if(cashPane.value!=='detail'){cashPane.value='detail';priceReviewed.value=null;return}
+ cashActive.value=false
+ if(cashFrom.value==='service'){void backToCashOriginService();return}
+ if(cashFrom.value==='business'||cashFrom.value==='desk'){serviceSurface.value=false;++detailRequest;detail.value=null;cashier.reset();work.reset();if(cashFrom.value==='desk')void refreshDesk();else void business.load()}
+}
+watch(()=>{const s=settlement.value;return s?[s.order_id,s.settlement_id,s.order_amount_version,s.settlement_status,s.order_on_hold].join(':'):''},()=>{priceReviewed.value=null;cashAttributionOpen.value=false;cashPane.value='detail'},{flush:'sync'})
 const boardPanel=ref(false)
 const boarding=boardingWork(api,cashier.open,(_order,source)=>{
   boardPanel.value=true
@@ -836,8 +939,8 @@ const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
 const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
 type ServicePane='detail'|'check'|'check-read'|'finish'|'photos'|'edit-result'|'reopen'|'care'|'billing'
-const servicePane=ref<ServicePane>('detail'),serviceSurface=ref(false),serviceFrom=ref<'desk'|'business'|'visit'|'source'>('source')
-const serviceIsolated=computed(()=>!!service.value && serviceSurface.value && !boardPanel.value && !walletOpen.value && !stockPanel.value && !productOrderPanel.value)
+const servicePane=ref<ServicePane>('detail'),serviceSurface=ref(false),serviceFrom=ref<'desk'|'business'|'visit'|'cash'|'source'>('source')
+const serviceIsolated=computed(()=>!!service.value && serviceSurface.value && !refundTarget.value && !boardPanel.value && !walletOpen.value && !stockPanel.value && !productOrderPanel.value)
 const servicePageTitle=computed(()=>({detail:'服务详情',check:'服务前检查','check-read':'服务前检查记录',finish:'完成前复检',photos:'护理照片','edit-result':'更正普通说明',reopen:'重新处理',care:'追加护理',billing:'原单与收款'})[servicePane.value])
 type PetSummary={pet_id:string,pet_name:string,pet_type:string,pet_breed:string|null}
 const careDisplayOwner=ref<{actor:string,order:string,customer:string,pets:PetSummary[]}|null>(null)
@@ -866,11 +969,12 @@ function leaveServicePage(){
  if(serviceBusy.value || payBusy.value || cashier.blocked.value)return
  if(servicePane.value!=='detail'){if(servicePane.value==='care')clearCare();servicePane.value='detail';return}
  if(work.keepPhotoRecovery()){serviceError.value='请先核实当前服务照片的保存结果。';return}
+ if(serviceFrom.value==='cash'){void resumeCashOriginal();return}
  serviceSurface.value=false
  if(serviceFrom.value==='desk'||serviceFrom.value==='business'){careDisplayOwner.value=null;++detailRequest;detail.value=null;cashier.reset();work.reset();if(serviceFrom.value==='desk')void refreshDesk();else if(businessLoaded.value)void business.load()}
 }
-async function openServiceSettlement(){const r=service.value;if(!r||payBusy.value)return;await cashier.open(r.order_id)
- if(service.value?.service_record_id===r.service_record_id && bill.value?.order.order_id===r.order_id)servicePane.value='billing'
+async function openServiceSettlement(){const r=service.value,actor=deskActor(),from=serviceFrom.value;if(!r||payBusy.value)return;await cashier.open(r.order_id)
+ if(actor===deskActor() && service.value?.service_record_id===r.service_record_id && bill.value?.order.order_id===r.order_id){cashOriginService={actor,order:r.order_id,id:r.service_record_id,from:from==='cash'?'source':from};servicePane.value='billing';cashFrom.value='service';cashActive.value=true;cashPane.value='detail'}
 }
 const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
 const careItems=ref<S['ServiceItem'][] >([])
@@ -901,6 +1005,7 @@ function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
     if(walletOpen.value&&!closeWallet())return
+    cashActive.value=false;priceReviewed.value=null;cashPane.value='detail'
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab;admissionLookup.value=false;lookupMode.value='customer';staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk();if(tab==='customers')void manage.run(manage.findCustomers)
   }
@@ -939,7 +1044,7 @@ async function openBusinessOrder(order:S['StaffOrder'],id?:string){
     if(row?.service_internal_status==='not_started')await openLinkedAppointment(order,row)
     if(row && work.record.value?.order_id!==order.order.order_id)return
     await cashier.open(order.order.order_id)
-    if(row && work.record.value?.service_record_id===row.service_record_id){await loadServiceHeader(order,row.service_record_id);if(actor!==deskActor()||work.record.value?.service_record_id!==row.service_record_id)return;serviceSurface.value=true;servicePane.value=id?'detail':'billing';serviceFrom.value='business'}
+    if(row && work.record.value?.service_record_id===row.service_record_id){await loadServiceHeader(order,row.service_record_id);if(actor!==deskActor()||work.record.value?.service_record_id!==row.service_record_id)return;serviceSurface.value=true;servicePane.value=id?'detail':'billing';serviceFrom.value='business';cashActive.value=!id&&!!settlement.value;if(cashActive.value){cashFrom.value='business';cashPane.value='detail'}}
   }
   catch(e){serviceError.value=(e as Error).message}
 }
@@ -1208,7 +1313,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}

@@ -90,7 +90,7 @@ async function run() {
 
   const serviceId = staff.service.value.service_record_id
   const orderId = staff.service.value.order_id
-  staff.newReceivable.value='45.00'
+  staff.openCashScreen('price');staff.newReceivable.value='45.00';staff.reviewCashAmount()
   await staff.cashier.change('receivable')
   assert.equal(staff.settlement.value.manual_adjustment_amount,'-5.00')
   assert.ok(calls.some(([method,path,role])=>method==='POST' && path.endsWith('/receivable') && role==='staff'))

@@ -331,3 +331,21 @@
 .fd-owner-list .fd-owner-catalog-rows.fd-single-action{order:2;border:0;background:transparent;padding:0}
 .fd-owner-list .fd-owner-catalog-rows .fd-menurow{width:100%;text-align:left}
 .fd-owner-list .fd-owner-catalog-rows .fd-owner-item{display:block;margin:0;padding:0}
+.fd-own-orders .fd-orders-seg button{flex:1}
+.fd-own-orders .fd-orders-list{padding:0 15px}
+.fd-own-orders .fd-own-order-row{min-height:73px;width:100%;text-align:left}
+.fd-own-orders .fd-orders-refresh{margin-top:12px}
+.fd-own-orders>.fd-text-link{background:transparent;color:#815038;border:0;min-height:44px}
+.fd-order-detail>.fd-detail-title{display:block;margin:0 0 10px}
+.fd-staff.fd-cash-focused .fd-service-underlay,.fd-staff.fd-cash-focused .fd-service-pages{display:none!important}
+.fd-staff.fd-cash-focused #staff-settlement{display:block!important;padding:0;background:transparent;border:0}
+.fd-staff #staff-settlement>.fd-card{margin:12px 0}
+.fd-cash-hero .fd-between,.fd-price-check .fd-between{padding:7px 0;gap:12px}
+.fd-cash-hero .fd-money,.fd-price-check .fd-money{font-size:24px;font-weight:700;color:#84431e}
+.fd-cash-entry .fd-notice,.fd-price-entry .fd-muted{display:block;margin:9px 0}
+.fd-cash-entry>.np-field,.fd-price-entry>.np-field,.fd-hold-contact>.np-field{margin:7px 0}
+.fd-counter-order{min-height:72px;text-align:left;width:100%}
+.fd-staff.fd-cash-focused #staff-settlement{padding-bottom:76px}
+.fd-staff.fd-cash-focused #staff-settlement .fd-cash-last{position:fixed;z-index:6;left:16px;right:16px;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;min-height:48px;border-radius:12px;background:#f2be8d;border:1px solid #92532a;color:#583620;box-shadow:0 0 0 12px #fff}
+.fd-staff #staff-settlement .fd-card-button{margin:8px 0}
+.fd-staff #staff-settlement .fd-text-link{min-height:44px;margin:6px 0;background:transparent;border:0;color:#785039}

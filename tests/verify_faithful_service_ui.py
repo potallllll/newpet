@@ -20,7 +20,7 @@ def scenario(base,sql):
     def dual(id):return api('getStaffService','GET','/staff/service-records/'+id,**st),api('getOwnService','GET','/customer/stores/910001/service-records/'+id,**cu)
     sid=next(i for i in sv if dual(i)[1]['pet_id']=='910001');sib=next(i for i in sv if i!=sid)
     def browser(phase):
-        subprocess.run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],cwd=ROOT,check=True,timeout=180,env={**os.environ,'UI_DESIGN_SCENARIO':'faithful-service','UI_APT_PHASE':phase,'UI_SVC_ID':sid})
+        subprocess.run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],cwd=ROOT,check=True,timeout=180,env={**os.environ,'UI_DESIGN_SCENARIO':'faithful-service','UI_APT_PHASE':phase,'UI_SVC_ID':sid,'UI_SIBLING_ID':sib})
     def check_sibling():
         other,customer=dual(sib);assert other['service_internal_status']=='not_started' and customer['service_customer_status']=='pending'
         assert sql('SELECT COUNT(*) FROM payment_record p JOIN order_settlement t USING(settlement_id) WHERE t.order_id='+oid)=='0'

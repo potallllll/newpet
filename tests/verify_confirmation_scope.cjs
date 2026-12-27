@@ -22,6 +22,23 @@ async function staff(){
   s.api.call=async(path,verb)=>{if(verb==='POST')writes.push(path);return {}}
   s.api.all=async()=>[]
   s.api.detailWithServices=async path=>{reads.push(path);return {data:row(path.split('/').pop()),ids:[]}}
+  await run('reviewed price is bound to exact store, order, batch, version, input and reason',async()=>{
+    const changed=[],orig=s.ordinaryCash.change; s.ordinaryCash.change=async a=>{changed.push(a)}
+    const bill=(id,batch,version)=>{
+      s.bill.value={order:{order_id:id,store_id:'41',order_type:'wash_groom',customer_visible_status:'pending_settlement'},items:[],settlements:[],service_record_ids:[],boarding_ids:[]}
+      s.settlement.value={order_id:id,settlement_id:batch,order_amount_version:version,settlement_status:'pending',order_on_hold:false,coupon_instance_id:null,paid_amount:'0.00',original_receivable_amount:'80.00',final_receivable_amount:'80.00'}
+    }
+    const prepare=()=>{s.openCashScreen('price');s.newReceivable.value='63.25';s.settlementReason.value='当面核对';s.reviewCashAmount()}
+    try{
+      bill('80','90','1');await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();s.newReceivable.value='65.25';s.newReceivable.value='63.25';await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();s.settlementReason.value='另一说明';await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();bill('81','91','1');await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();bill('81','91','2');await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();s.backCashScreen();await s.cashier.change('receivable');assert.deepEqual(changed,[])
+      prepare();await s.cashier.change('receivable');assert.deepEqual(changed,['receivable'])
+    }finally{s.ordinaryCash.change=orig;s.cashActive.value=false;s.cashier.reset()}
+  })
   await run('arrival acknowledgment is specific to selected appointment and version, not a flag carried forward',async()=>{
     const a=id=>({...row(id),appointment_status:'confirmed',confirmed_start_at:new Date(Date.now()-1000).toISOString()})
     const original=s.work.convert, converted=[]
@@ -119,7 +136,7 @@ async function inbox(role){
 }
 async function main(){
   await staff();await inbox('customer');await inbox('staff')
-  console.log('Appointment & inbox confirmation scopes: '+passed+'/22 (synthetic Vue)')
-  assert.equal(passed,22)
+  console.log('Appointment & inbox confirmation scopes: '+passed+'/23 (synthetic Vue)')
+  assert.equal(passed,23)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
