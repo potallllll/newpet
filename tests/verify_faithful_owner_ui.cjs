@@ -37,7 +37,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   A.equal(writes(start).filter(x=>x[0]==='PUT'&&x[1].endsWith('/business-settings')&&x[2]===200).length,1)
  }else{
   await click('服务项目');await wait(present('新增服务项目'))
-  if(mode==='item-create'){await mobile('ST93');await click('新增服务项目');await fill(v('input[aria-label="项目名称"]')+'[0]','护毛验收');await fill(v('input[aria-label="参考价"]')+'[0]','83.50');await click('保存项目');await wait(v('.fd-owner-item')+'.some(e=>e.innerText.includes("护毛验收"))')}
+  if(mode==='item-create'){const careRow=v('.fd-owner-item')+'.find(e=>e.innerText.includes("店内护理验收"))';await wait(careRow+'?.innerText.includes("仅门店开单")');A.ok(!(await ev(careRow+'.innerText')).includes('可预约'));await mobile('ST93');await click('新增服务项目');await fill(v('input[aria-label="项目名称"]')+'[0]','护毛验收');await fill(v('input[aria-label="参考价"]')+'[0]','83.50');await click('保存项目');await wait(v('.fd-owner-item')+'.some(e=>e.innerText.includes("护毛验收"))')}
   else{
    const r=v('.fd-owner-item')+'.find(e=>e.innerText.includes("护毛验收"))';await wait(r)
    await hit(r+'.querySelector("button")')

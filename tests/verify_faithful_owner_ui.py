@@ -40,6 +40,8 @@ def scenario(base,sql):
  assert sql("SELECT JSON_LENGTH(store_temporary_closures) FROM store WHERE store_id=910001")=='1'
  assert api('getOwnAppointment','GET','/customer/stores/910001/appointments/'+pre['appointment_id'],**cust)['appointment_status']=='confirmed'
  book('closure-reject','910001',day,want=422,error='STORE_NOT_OPEN')
+ counter=api('createServiceItem','POST','/owner/service-items',**owner,key='r22-care-category',body={'business_item_category':'other','service_item_name':'店内护理验收','reference_price':'22.50'},want=201)
+ assert not any(r['service_item_id']==counter['service_item_id'] for r in publics())
  web('item-create');prod=next(r for r in publics() if r['service_item_name']=='护毛验收');iid=prod['service_item_id'];assert prod['reference_price']=='83.50'
  later=day+timedelta(days=1);old=book('approved-item',iid,later,want=201);version=confirm(old,'r22-order-confirm')
  web('item-edit');assert next(r for r in publics() if r['service_item_id']==iid)['reference_price']=='90.00'

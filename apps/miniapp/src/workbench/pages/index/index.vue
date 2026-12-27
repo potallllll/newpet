@@ -507,11 +507,11 @@
         </view>
         <view v-if="panel==='items'" class="fd-owner-catalog"><view class="fd-card fd-list fd-owner-catalog-rows" :class="{'fd-off':ownerItemCreating,'fd-single-action':!!selectedItem}">
           <view v-for="row in catalog" :key="row.service_item_id" class="row np-row fd-owner-item" :class="{'fd-off':!!selectedItem&&selectedItem.service_item_id!==row.service_item_id}">
-            <button class="secondary np-action np-secondary np-inline fd-menurow" size="mini" :class="{'fd-off':!!selectedItem}" :aria-label="'查看服务项目：'+row.service_item_name" @click="manage.edit(row)"><view class="fd-grow"><text class="fd-menu-name">{{row.service_item_name}}</text><text class="fd-muted">¥{{row.reference_price}} · {{row.service_item_enabled?'可预约':'已停用'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+            <button class="secondary np-action np-secondary np-inline fd-menurow" size="mini" :class="{'fd-off':!!selectedItem}" :aria-label="'查看服务项目：'+row.service_item_name" @click="manage.edit(row)"><view class="np-glyph" :class="row.business_item_category==='other'?'np-i-paw':row.business_item_category==='groom'?'np-i-cut':'np-i-bath'"/><view class="fd-grow"><text class="fd-menu-name">{{row.service_item_name}}</text><text class="fd-muted">{{ownerItemCategory(row)}} · ¥{{row.reference_price}} · {{ownerItemScope(row)}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
             <button class="secondary np-action np-secondary np-inline" size="mini" :class="{'fd-off':selectedItem?.service_item_id!==row.service_item_id}" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
           </view>
           </view><button v-if="!selectedItem&&!ownerItemCreating" class="fd-card-button fd-primary" @click="beginOwnerNewItem">新增服务项目</button>
-          <view class="fd-card fd-owner-item-form" :class="{'fd-off':!selectedItem&&!ownerItemCreating}"><text class="fd-section-name">{{selectedItem?selectedItem.service_item_name:'新增服务项目'}}</text><text v-if="selectedItem" class="fd-muted">{{selectedItem.service_item_enabled?'当前可预约':'当前已停用'}} · 原参考价格 ¥{{selectedItem.reference_price}}</text>
+          <view class="fd-card fd-owner-item-form" :class="{'fd-off':!selectedItem&&!ownerItemCreating}"><text class="fd-section-name">{{selectedItem?selectedItem.service_item_name:'新增服务项目'}}</text><text v-if="selectedItem" class="fd-muted">{{ownerItemCategory(selectedItem)}} · {{ownerItemScope(selectedItem)}} · 原参考价格 ¥{{selectedItem.reference_price}}</text>
           <text class="fd-notice">停用后新预约不能选择，恢复仍须核对当前版本；历史原单价格不随之改写。</text>
           <picker class="np-field np-picker" :range="categoryLabels" @change="category=Number($event.detail.value)">{{categoryLabels[category]}}</picker>
           <input aria-label="项目名称" class="np-field" v-model="itemName" placeholder="项目名称"/>
@@ -650,6 +650,8 @@ const calendarHours=computed(()=>openRangesFor(ownerDay.value))
 const calendarClosures=computed(()=>{const t=Date.parse(ownerDay.value+'T00:00:00+08:00');return hours.value?.store_temporary_closures.filter(c=>Date.parse(c.starts_at)<t+86400000&&Date.parse(c.ends_at)>t)||[]})
 function ownerOpenStaff(row:S['StaffDirectoryEntry']){if(!isCurrentOwner()||panel.value!=='team'||!team.value.includes(row))return;ownerStaffId.value=row.staff_id;ownerShowContact.value=false;ownerTeamMode.value='detail'}
 function maskStaffMobile(number:string){return number.length<5?'已认证':number.slice(0,3)+' •••• '+number.slice(-4)}
+function ownerItemCategory(row:S['ServiceItem']){return categoryLabels[['wash','groom','other'].indexOf(row.business_item_category)] || '服务'}
+function ownerItemScope(row:S['ServiceItem']){return !row.service_item_enabled?'已停用':row.business_item_category==='other'?'仅门店开单':'可预约'}
 function beginOwnerNewItem(){if(!isCurrentOwner()||manageBusy.value||panel.value!=='items')return;manage.edit(null);ownerItemCreating.value=true}
 function backOwnerSection(){
  if(!isCurrentOwner()||manageBusy.value)return
