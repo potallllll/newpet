@@ -106,6 +106,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='workbench-hub'){await require('./verify_faithful_workbench_hub_ui.cjs')({ev,wait,click,present,snap,traffic,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='store-change'){await require('./verify_faithful_store_switch_ui.cjs')({ev,wait,click,present,snap,traffic,visit,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='booking-identity'){await require('./verify_faithful_booking_entry_ui.cjs')({ev,wait,click,present,snap,traffic,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='per-pet-history'){await require('./verify_faithful_pet_history_ui.cjs')({ev,wait,click,present,snap,traffic});return}

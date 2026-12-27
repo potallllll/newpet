@@ -136,7 +136,16 @@ async function inbox(role){
 }
 async function main(){
   await staff();await inbox('customer');await inbox('staff')
-  console.log('Appointment & inbox confirmation scopes: '+passed+'/23 (synthetic Vue)')
-  assert.equal(passed,23)
+  await run('reduced-motion focus is instant and still requires the exact original scope',async()=>{
+    const {page}=await mount('customer'),durations=[];global.uni.pageScrollTo=p=>durations.push(p.duration)
+    page.reducedMotion.value=true
+    assert.equal(await page.focusOpened(false,'own-appointment',()=>true),false)
+    assert.equal(await page.focusOpened(true,'own-appointment',()=>false),false)
+    assert.equal(await page.focusOpened(true,'own-appointment',()=>true),true)
+    page.reducedMotion.value=false;assert.equal(await page.focusOpened(true,'own-appointment',()=>true),true)
+    assert.deepEqual(durations,[0,220])
+  })
+  console.log('Appointment & inbox confirmation scopes: '+passed+'/24 (synthetic Vue)')
+  assert.equal(passed,24)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

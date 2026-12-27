@@ -1,14 +1,15 @@
 <template>
   <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing','fd-owner-subpage':staffTab==='me'&&staffPane==='owner'&&!!panel,'fd-cash-focused':cashFocused,'fd-attribution-focused':attributionFocused,'fd-refund-focused':!!refundTarget&&refundReadable}">
-    <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
-      <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
+    <view v-if="phase!=='ready'" class="fd-work-identity-wall"><view class="fd-navtitle"><text>本店身份</text></view><view class="fd-card">
+      <view class="np-glyph np-i-lock" aria-hidden="true"/><text class="fd-section-name">{{phase==='checking'?'正在核验工作台身份':phase==='retry'?'暂时无法核验身份':'当前没有可用的工作台身份'}}</text><text class="fd-muted">{{message || '只有通过本店有效任职核验，才能查看经营数据。'}}</text>
+      <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row fd-card-button fd-primary" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view></view>
     <template v-if="phase==='ready' && context?.staff_context">
       <view v-if="canReturnReport" class="fd-return-report"><button class="fd-card-button" @click="backReportOrder"><view class="np-glyph np-i-back" aria-hidden="true"/>返回本人归属订单</button></view>
       <view class="fd-work-head fd-service-underlay" :class="{'fd-off':stockPanel || productOrderPanel || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
-        <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
+        <view><text v-if="staffTab==='workbench'||staffTab==='business'||staffTab==='quick'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel || staffPane==='performance'&&personalReport?.ordersOpen}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffPane==='owner'&&!!panel || staffPane==='performance'&&personalReport?.ordersOpen}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='security'?'账号与安全':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
       <view class="fd-service-underlay fd-refund-page" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
       <view v-if="staffTab==='workbench'" class="fd-desktop fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
@@ -50,7 +51,6 @@
       <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay" :class="{'fd-directory':staffTab==='customers','fd-off':walletOpen}">
         <view v-if="staffTab==='customers'&&directoryFace!=='list'" class="fd-navtitle"><button class="fd-back" aria-label="返回客户上一级" :disabled="manageBusy" @click="backDirectory"><view class="np-glyph np-i-back"/></button><text>{{directoryTitle}}</text></view>
-        <view class="heading np-heading" :class="{'fd-off':staffTab==='customers'}"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('temporary')"><view class="np-glyph np-i-quick" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">临时开单</text><text class="fd-muted">无需先办理会员</text></view></button>
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('member')"><view class="np-glyph np-i-user" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">会员开单</text><text class="fd-muted">带入本店顾客和宠物</text></view></button>
@@ -457,13 +457,18 @@
       <view class="fd-service-underlay" v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
+        <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='security'"><view class="np-glyph np-i-shield"/><view class="fd-grow"><text class="fd-menu-name">账号与安全</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
         <view v-if="context.staff_context.role_key==='merchant_owner'" class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='owner'"><view class="np-glyph np-i-brief"/><view class="fd-grow"><text class="fd-menu-name">老板管理</text><text class="fd-muted">仅限本店老板</text></view><text>›</text></button></view>
       </view>
       <view class="fd-service-underlay" :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
-      <view v-if="staffTab==='me'" class="card np-card fd-card fd-service-underlay" :class="{'fd-off':staffPane!=='profile'}">
-        <button class="secondary np-action np-secondary np-link-row" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>我的称呼</view>
-        <input class="np-field" v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
+      <view v-if="staffTab==='me'" class="card np-card fd-card fd-staff-profile fd-service-underlay" :class="{'fd-off':staffPane!=='profile'}">
+        <button class="secondary np-action np-secondary np-link-row fd-profile-return" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
+        <view class="fd-facts fd-staff-profile-facts">
+          <view class="fd-between"><text>本人称呼</text><text>{{context.staff_context.staff_display_name}}</text></view><view class="fd-between"><text>角色</text><text>{{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text></view>
+          <view class="fd-between"><text>门店</text><text>{{deskStore || '门店名称待核对'}}</text></view><view class="fd-between"><text>状态</text><text>在职</text></view>
+        </view>
+        <view class="heading np-heading">修改本人称呼</view>
+        <input class="np-field" v-model="newName" aria-label="修改本人称呼" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
         <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
       </view>
       <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" role="group" aria-labelledby="workbench-my-pane-title" class="card np-card fd-card fd-owner-list fd-service-underlay" :class="{'fd-off':staffPane!=='owner'}">
@@ -545,7 +550,8 @@
           <button v-if="selectedItem" class="secondary np-action np-secondary" @click="manage.edit(null)">取消编辑</button></view>
         </view>
       </view>
-      <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
+      <view v-if="staffTab==='me' && staffPane==='security'" class="fd-card fd-staff-security"><text class="fd-section-name">小程序身份</text><text class="fd-muted">使用同一微信身份。当前门店任职由服务器核验；返回顾客端可以查看本人账号设置。</text><text class="fd-muted">退出只结束当前会话，不会更改个人顾客资料或删除门店记录。</text></view>
+      <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'&&staffPane!=='security'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
       <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':stockPanel || productOrderPanel || serviceIsolated || boardPanel || visitIsolated || walletOpen || staffTab==='customers'&&directoryFace!=='list' || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
@@ -643,7 +649,7 @@ const addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
 const staffTabs=[{id:'workbench',label:'工作台',icon:'grid'},{id:'business',label:'业务',icon:'brief'},
   {id:'quick',label:'快捷入口',icon:'quick'},{id:'customers',label:'客户',icon:'group'},{id:'me',label:'我的',icon:'user'}] as const
 const staffTab=ref<typeof staffTabs[number]['id']>('workbench')
-const staffPane=ref<'overview'|'profile'|'owner'|'performance'|'inbox'>('overview'),deskStore=ref(''),deskAddress=ref('')
+const staffPane=ref<'overview'|'profile'|'owner'|'performance'|'inbox'|'security'>('overview'),deskStore=ref(''),deskAddress=ref('')
 let deskTitleRevision=0
 const deskAppointment=(id:string)=>appointments.value.find(r=>r.appointment_id===id)
 function deskDate(iso:string){const d=new Date(iso+'T00:00:00Z');return Number.isNaN(d.getTime())?iso:(d.getUTCMonth()+1)+' 月 '+d.getUTCDate()+' 日 · 星期'+['日','一','二','三','四','五','六'][d.getUTCDay()]}

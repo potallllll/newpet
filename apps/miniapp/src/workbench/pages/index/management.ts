@@ -12,6 +12,8 @@ export function management(api:ReturnType<typeof miniapp>){
   const inviteToken=ref(''), inviteName=ref(''), storeName=ref(''), storeAddress=ref('')
   const invitation=ref<S['StaffInvite']|null>(null), preview=ref<S['InvitePreview']|null>(null)
   const team=ref<S['StaffDirectoryEntry'][] >([]), newName=ref('')
+  const nameValidation='请填写1至64个字符的本人称呼。'
+  watch(newName,value=>{const name=value.trim();if(error.value===nameValidation&&name&&Array.from(name).length<=64)error.value=''},{flush:'sync'})
   const hours=ref<S['BusinessSettings']|null>(null), weekday=ref(1), from=ref('09:00'), to=ref('20:00')
   const closedDay=ref(''),closedEndDay=ref(''), closedFrom=ref('09:00'),closedTo=ref('20:00')
   const items=ref<S['ServiceItem'][] >([]), item=ref<S['ServiceItem']|null>(null)
@@ -82,11 +84,12 @@ export function management(api:ReturnType<typeof miniapp>){
   async function rename(){
     const member=api.context.value?.staff_context
     if(!member?.row_version)return
-    const changed=await change<S['Member']>('/staff/me/display-name','PATCH',{row_version:member.row_version,staff_display_name:newName.value.trim()})
-    if(api.context.value?.staff_context?.staff_id===changed.staff_id){
-      Object.assign(api.context.value.staff_context,changed)
-      newName.value=''
-    }
+    const name=newName.value.trim()
+    if(!name||Array.from(name).length>64)throw Error(nameValidation)
+    const changed=await change<S['Member']>('/staff/me/display-name','PATCH',{row_version:member.row_version,staff_display_name:name})
+    if(api.context.value?.staff_context!==member)return
+    if(changed?.staff_id!==member.staff_id||changed.role_key!==member.role_key||changed.staff_status!=='active'||changed.staff_display_name!==name||typeof changed.row_version!=='string'||!/^[1-9][0-9]*$/.test(changed.row_version))throw Error('称呼回执尚未核实，请重新查看本人资料，不要重复提交。')
+    member.staff_display_name=changed.staff_display_name;member.row_version=changed.row_version;newName.value=''
   }
   async function loadHours(){
     const owner=scope(),current=await api.call<S['BusinessSettings']>('/owner/business-settings')

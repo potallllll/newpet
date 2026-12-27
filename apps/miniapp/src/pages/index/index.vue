@@ -387,7 +387,7 @@ import {boardingSnacks} from './boarding-snacks'
 import CustomerProducts from './CustomerProducts.vue'
 import {customerProducts} from './products'
 import {careNames,localClock} from '../../../../shared/boarding-clock'
-import {focusOpened,messageInbox} from '../../../../shared/messages'
+import {focusOpened as focusVerifiedTarget,messageInbox} from '../../../../shared/messages'
 import MessageCenter from '../../components/MessageCenter.vue'
 import CustomerHistory from './CustomerHistory.vue'
 import ServicePhotos from './ServicePhotos.vue'
@@ -428,6 +428,7 @@ function selectTab(tab:CustomerTab){
 const api=miniapp('customer')
 const {context,phase,message,authBusy,authPrompt}=api
 const reducedMotion=ref(false),motionNotice=ref('')
+const focusOpened=(ok:boolean,section:string,still:()=>boolean)=>focusVerifiedTarget(ok,section,still,reducedMotion.value)
 function motionKey(){const id=context.value?.platform_user_id;return phase.value==='ready'&&isId(id)?'newpet:customer:reduce-motion:'+id:''}
 watch(motionKey,key=>{motionNotice.value='';try{reducedMotion.value=!!key&&uni.getStorageSync(key)==='reduce'}catch{reducedMotion.value=false}},{flush:'sync'})
 function setReducedMotion(event:unknown){

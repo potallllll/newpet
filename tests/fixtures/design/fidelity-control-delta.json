@@ -7115,6 +7115,70 @@
         ]
       ],
       "reason": "公开洗护项目未提供时仍保留寄养和原表单入口。"
+    },
+    {
+      "id": "2254ce4351dd90e96b7dc0e360b8b28abe92bfd46bb88f8446d507781fc5e781",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "账号与安全",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='security'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ],
+      "reason": "已授权工作台账号与安全入口；保留原退出，说明不授予额外能力。"
+    },
+    {
+      "id": "e67e70ae7b42b908f8319b4624c7c00276cb678cffc011cd31b13175d11b0350",
+      "file": "apps/shared/message-center.html",
+      "tag": "button",
+      "name": "{{opened.jump_target.kind==='appointment'?'查看预约':opened.jump_target.kind==='boarding'?'查看寄养原记录':opened.jump_target.kind==='service'?'查看服务原记录",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.reopenOriginal()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "visible"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "opened"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "opened.read_status && opened.jump_target"
+          ]
+        ]
+      ],
+      "reason": "仅已读的同一合法消息、同主体、同店目标可重新导航；不再写已读或完成业务。"
     }
   ]
 }

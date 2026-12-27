@@ -15,6 +15,7 @@
       <view v-if="opened" class="fd-card fd-message-detail">
         <view class="fd-between"><text class="fd-flag">{{opened.message_priority==='important'?'重要通知':'普通通知'}}</text><text class="fd-muted">{{displayTime(opened.created_at)}}</text></view>
         <text class="fd-detail-title">{{opened.message_title}}</text><text class="fd-message-body">{{opened.message_summary}}</text>
+        <button v-if="opened.read_status && opened.jump_target" class="fd-card-button" :disabled="busy" @click="w.reopenOriginal()">{{opened.jump_target.kind==='appointment'?'查看预约':opened.jump_target.kind==='boarding'?'查看寄养原记录':opened.jump_target.kind==='service'?'查看服务原记录':'查看原单'}}</button>
         <text class="fd-muted fd-read-fact">{{opened.read_status?'已读':'已打开，已读状态尚未确认'}}</text>
       </view>
       <text class="fd-muted fd-message-foot">已读只表示看过消息，不代表异常已处理或顾客已同意。</text>
