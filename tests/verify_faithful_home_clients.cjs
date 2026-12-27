@@ -17,7 +17,7 @@ async function credential(name){const r=await raw('/auth/wechat/exchange','POST'
  const api=miniapp('customer');await api.boot();A.equal(api.phase.value,'ready')
  const scope={store:'910001',user:api.context.value.platform_user_id,token};let selected=scope
  const pets=await api.all('/customer/pets'),feed=currentServices(api,()=>selected,()=>pets)
- await feed.refresh();A.equal(feed.error.value,'');A.equal(feed.rows.value.length,4);const first=feed.rows.value[0];A.equal(first.kind,'service');A.equal(first.status,'服务中');A.ok(first.title.includes('K1 豆豆'));A.equal(feed.rows.value.slice(0,3).length,3)
+ await feed.refresh();A.equal(feed.error.value,'');A.equal(feed.rows.value.length,4);const first=feed.rows.value[0];A.equal(first.kind,'service');A.equal(first.status,'洗护中');A.ok(first.title.includes('K1 豆豆'));A.equal(feed.rows.value.slice(0,3).length,3)
  await feed.next();A.equal(feed.more.value,false);A.equal(feed.rows.value.filter(r=>r.kind==='appointment').length,3);A.equal(seen.filter(x=>x[0]==='POST').length,0)
  const route='/customer/stores/910001/service-records/'+first.id
  const ow=await credential('owner'),employee=(await raw('/auth/session/switch','POST',{target_context:'staff'},ow)).access_token

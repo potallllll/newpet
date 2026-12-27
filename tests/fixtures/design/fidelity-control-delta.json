@@ -268,14 +268,14 @@
       ]
     },
     {
-      "id": "58e8117414770f413227bd515e8c229bca229091f43fc51706c27f2e652d0537",
+      "id": "5dcd5248b0886ed167c6c5d4c6bd5d3808864015cd3a9a60071bafd2b707207a",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "tag": "button",
       "name": "button",
       "behavior": [
         [
           "on:click",
-          "minePane='overview'"
+          "returnMine"
         ]
       ],
       "gates": [
@@ -396,6 +396,56 @@
       ]
     },
     {
+      "id": "d2ad2704fbdab6fa739f8dd4d3bfcf576046dde2089285cdaf08c03e9e346a17",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看预约详情",
+      "behavior": [
+        [
+          "on:click",
+          "openBookingDetail"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "submittedId && !busy"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment?.appointment_id===submittedId"
+          ]
+        ]
+      ]
+    },
+    {
       "id": "f898133583de3e39db49c74d2f1dbe0a8a39b39cee24abea27b2fe8cc15f284c",
       "file": "apps/miniapp/src/pages/index/index.vue",
       "tag": "button",
@@ -505,6 +555,92 @@
           [
             "for:",
             "(label,idx) in ['洗护','美容','寄养']"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e3f6cd0da1c25e1ed6c476aac55b5d2966ac9e761770a74dd2e7c9064d0d8984",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{bookingNoteOpen?'收起特殊要求':note?'查看已填特殊要求':'添加特殊要求（选填）'}}",
+      "behavior": [
+        [
+          "on:click",
+          "bookingNoteOpen=!bookingNoteOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "85b5428da0803fc7afb58a6de3986bb4464646e6ea630c4e64fa79d44a85b8b1",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "openMyAppointments"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bookingPane==='detail'"
           ]
         ]
       ]
@@ -964,6 +1100,100 @@
       ]
     },
     {
+      "id": "410c0afb16280934b34459b9af92f83f4faa105d32ba3352144e0176a0a284ff",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "待结算 经原结算记录核对 · 未挂单 {{deskDue.length}} 笔",
+      "behavior": [
+        [
+          "on:click",
+          "expandedDue=!expandedDue"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskDue.length"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f7e666af023707696e5be12d24ad402efb0cb16fca9bbdc60b973d83af35c981",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{deskUI.fact(entry)?.scope==='boarding_batch'?'离店批次':'整单结算'}} 订单 {{entry.order_id}} · {{displayTime(entry.occurred_at)}} {{deskUI.fact(entr",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.order_id+':'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskDue.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.order_id+':'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in deskDue"
+          ],
+          [
+            "if:",
+            "expandedDue"
+          ]
+        ]
+      ]
+    },
+    {
       "id": "f4a320cc9ec59d2277516b7dbb978fc40211c40287fb0059cfd77410f00d521d",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "tag": "button",
@@ -1016,10 +1246,130 @@
       ]
     },
     {
+      "id": "3e259f89e31022119c14832f2d13f8f305d920deda0aa07b58e22cf45cbe94fc",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "在住寄养 {{deskPetNames.length?deskPetNames.join('、'):'查看在住记录'}} {{deskStays}} 只",
+      "behavior": [
+        [
+          "on:click",
+          "expandedBoard=!expandedBoard"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.active_service.length || desk.active_boarding.length"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskStays"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c0634c5d1b474c212ab9f02e1d2e97bc44ba3a5f55c515789493f872efb84a96",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{entry.title}} {{entry.note}}",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.key"
+        ],
+        [
+          "on:click",
+          "openBusinessPane(entry.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "gi"
+          ],
+          [
+            "for:",
+            "(group,gi) in businessMenu"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.key"
+          ],
+          [
+            "for:",
+            "entry in group"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7068ac8fe541936abd0030bfdbb5289d7a1d37c13160ab0498be39b858d35292",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "backBusiness"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen"
+          ]
+        ]
+      ]
+    },
+    {
       "id": "29c99c52d96af66f28c61292290b9129739a53e91d17444c358959ace994191f",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "tag": "button",
-      "name": "‹",
+      "name": "button",
       "behavior": [
         [
           "on:click",
@@ -1173,6 +1523,58 @@
           [
             "if:",
             "context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "75ba23e37f973531a6bfd2db9973f5a6aad2d9791a6e86fc56e1f7327c4ad551",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "门店资料",
+      "behavior": [
+        [
+          "on:click",
+          "openOwnerStore"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "113006014abf0887157305047733cc42a7244140db49fe19e27a9916412391e8",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "创建邀请码",
+      "behavior": [
+        [
+          "on:click",
+          "openOwnerInvitation"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
           ]
         ]
       ]

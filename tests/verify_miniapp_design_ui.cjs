@@ -6,7 +6,7 @@ const A=require('node:assert/strict'),{parse,compileScript,compileStyle}=require
 const root=path.resolve(__dirname,'..'), base=new URL(process.argv[2]), nap=ms=>new Promise(r=>setTimeout(r,ms)), traffic=[],shots=[]
 A.equal(base.protocol,'http:');A.equal(base.hostname,'127.0.0.1');A.equal(base.pathname,'/api/v1')
 const read=p=>fs.readFileSync(path.resolve(root,p),'utf8'), text=s=>JSON.stringify(s)
-const parts=['apps/shared/newpet-theme.css','apps/shared/k2.css','apps/shared/newpet-ui.css'].map(read)
+const parts=['apps/shared/newpet-theme.css','apps/shared/k2.css','apps/shared/newpet-ui.css','apps/shared/newpet-fidelity.css'].map(read)
 const output=process.env.UI_SCREENSHOT_DIR?path.resolve(process.env.UI_SCREENSHOT_DIR):null
 if(output)fs.mkdirSync(output,{recursive:true})
 let srv,chrome,cdp,profile
@@ -75,6 +75,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='faithful'){await require('./verify_faithful_visual.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='booking-pets'){await require('./verify_booking_pet_flow.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='modules'){
   await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)

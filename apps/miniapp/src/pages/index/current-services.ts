@@ -9,7 +9,7 @@ type S=components['schemas']
 type Api=ReturnType<typeof miniapp>
 type Page<T>={items:T[],next_cursor:string|null}
 export type ServiceCard={key:string,kind:'appointment'|'service'|'boarding',id:string,pet:string,title:string,status:string,
-  tone:'go'|'wait'|'yes',summary:string,action:string,done:boolean,activity?:string,count?:number,media?:boolean}
+  tone:'go'|'wait'|'yes',summary:string,action:string,done:boolean,activity?:string,appointmentNote?:string,count?:number,media?:boolean}
 type Session={store:string,user:string,token:string}
 const bad=()=>new Error('当前服务读取不完整，请重试。')
 const clock=(s:string)=>localClock(s).slice(5,16).replace('-','/')
@@ -63,7 +63,7 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
     seen.add(token)
     if(done){if(typeof v.service_result_viewed!=='boolean'||!isId(v.service_result_version))throw bad();if(v.service_result_viewed)return null}
     const label=serviceNames[v.service_type]
-    return {key:token,kind:'service',id,pet:v.pet_id,title:name(v.pet_id)+' · '+label,status:done?'已完成':v.service_customer_status==='pending'?'待接宠':'服务中',tone:done?'yes':'go',summary:done?'本次服务记录已更新。':'进度由门店更新。',action:done?'查看本次服务结果':'查看详情',done}
+    return {key:token,kind:'service',id,pet:v.pet_id,title:name(v.pet_id)+' · '+label,status:done?label+'完毕':v.service_customer_status==='pending'?'等待中':label+'中',tone:done?'yes':'go',summary:done?'本次服务记录已更新。':'进度由门店更新。',action:done?'查看本次服务结果':'查看详情',done}
    });queue=services.concat(queue);return null
   }}
   for(const o of eligible.filter(o=>['pending','in_progress'].includes(o.customer_visible_status)))queue.push(cardsOf(o))
@@ -88,7 +88,8 @@ export function currentServices(api:Api,identity:()=>Session|null,petRows:()=>S[
    queue.push(async()=>({key:'a:'+a.appointment_id,kind:'appointment',id:a.appointment_id,pet:ids[0],
     title:names.join('、')+' · '+(a.appointment_type==='boarding'?'寄养':serviceNames[a.appointment_type]),
     status:changed?'待确认改期':a.appointment_status==='confirmed'?'已确认':'待确认',tone:'wait',
-    summary:'期望到店　'+clock(a.confirmed_start_at||a.requested_start_at),action:changed?'查看改期提议':'查看预约',done:false}))
+    summary:(a.confirmed_start_at?'确认到店　':'期望到店　')+clock(a.confirmed_start_at||a.requested_start_at),
+    appointmentNote:a.active_proposal?'新提议：'+clock(a.active_proposal.requested_start_at)+'。原时间仍有效。':a.appointment_status==='pending'?'请等待门店确认。':'到店后由店员办理。',action:changed?'查看改期提议':'查看预约',done:false}))
   }
   // Even a fully settled order can carry an unread result. Never infer it from payment.
   for(const o of eligible.filter(o=>!['pending','in_progress'].includes(o.customer_visible_status)))queue.push(cardsOf(o))

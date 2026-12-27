@@ -25,7 +25,7 @@
       <view class="fd-account-head fd-card" :class="{'fd-off':minePane!=='overview'}">
         <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view>
       </view>
-      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回我的" class="fd-back" @click="minePane='overview'"><view class="np-glyph np-i-back"/></button><text>{{mineLabels[minePane]}}</text></view>
+      <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{mineLabels[minePane]}}</text></view>
       <view :class="{'fd-off':minePane!=='inbox'}"><MessageCenter :inbox="inbox"/></view>
       <view :class="{'fd-off':minePane!=='coupons'}"><CustomerCoupons v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id"/></view>
       <view :class="{'fd-off':minePane!=='overview' && minePane!=='wallet'}"><CustomerWallet v-if="shop && context" :key="context.platform_user_id+':'+shop.store_id" :api="api" :store="shop.store_id" @order="walletOrder" :summary-only="minePane==='overview'" @open-wallet="minePane='wallet'"/></view>
@@ -38,8 +38,8 @@
       <view class="card np-card fd-card" :class="{'fd-off':minePane!=='pets'}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-paw"/></view>我的宠物</view>
         <view v-for="pet in pets" :key="pet.pet_id" class="row np-row">
-          {{ pet.pet_name }} · {{ pet.pet_breed || speciesName[pet.pet_type] }}
-          <button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button>
+          <view class="fd-pet-record"><view class="fd-initial"><image v-if="avatarURLs[pet.pet_id]" :src="avatarURLs[pet.pet_id]" mode="aspectFill"/><text v-else>{{pet.pet_name.slice(0,1)}}</text></view><view class="fd-grow"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{speciesName[pet.pet_type]}} · {{pet.pet_breed || '未填写品种'}}</text></view>
+          <button class="secondary np-action np-secondary np-inline" size="mini" @click="editPet(pet)">编辑</button></view>
           <button v-if="photoScope?.pet===pet.pet_id" class="secondary np-action np-secondary np-inline" size="mini" @click="toggleAlbum(pet.pet_id)">
             {{albumPet===pet.pet_id?'收起本次服务照片':'本次服务照片'}}
           </button>
@@ -65,7 +65,7 @@
         <view aria-live="polite" v-if="submittedId && !busy" class="notice np-feedback">
           <template v-if="appointment?.appointment_id===submittedId">
             <view v-if="submittedPending">预约申请已提交，等待门店确认；实际到店时间以门店确认结果为准</view>
-            <view v-else>原申请当前状态：{{statusLabel(appointment.appointment_status)}}</view>
+            <view v-else>原申请当前状态：{{statusLabel(appointment.appointment_status)}}</view><button class="fd-card-button" @click="openBookingDetail">查看预约详情</button>
           </template>
           <view v-else-if="detailRetry">预约申请已提交，暂时无法读取这笔预约的状态。请核对原申请，不要重复提交。</view>
         </view>
@@ -109,14 +109,14 @@
           </view>
           <view class="fd-section-label"><text>{{kind==='boarding'?'期望入住时间':'期望到店时间'}}</text></view>
           <view class="fd-card fd-time-card"><view class="fd-gridform"><view><text class="fd-field-label">日期</text><picker class="np-field np-picker" mode="date" :value="day" @change="day=$event.detail.value">{{ day || '请选择日期' }}</picker></view>
-          <view><text class="fd-field-label">时间</text><picker class="np-field np-picker" mode="time" :value="time" @change="time=$event.detail.value">{{ time || '请选择时间' }}</picker></view></view><text class="fd-muted">以门店营业时段为准 · 北京时间</text>
+          <view><text class="fd-field-label">时间</text><picker class="np-field np-picker" mode="time" :value="time" @change="time=$event.detail.value">{{ time || '请选择时间' }}</picker></view></view><text class="fd-muted fd-hours-note">{{bookingHours}}</text>
           </view>
           <template v-if="kind==='boarding'">
             <picker class="np-field np-picker" mode="date" :value="endDay" @change="endDay=$event.detail.value">离店日期　{{ endDay || '请选择' }}</picker>
             <picker class="np-field np-picker" mode="time" :value="endTime" @change="endTime=$event.detail.value">离店时间　{{ endTime || '请选择' }}</picker>
           </template>
-          <view class="fd-section-label fd-secondary-heading"><text>特殊要求</text><text class="fd-muted">选填</text></view>
-          <textarea aria-label="本次特殊要求（选填）" class="np-field np-area" v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
+          <button class="fd-subtle fd-note-trigger" @click="bookingNoteOpen=!bookingNoteOpen">{{bookingNoteOpen?'收起特殊要求':note?'查看已填特殊要求':'添加特殊要求（选填）'}}</button>
+          <textarea aria-label="本次特殊要求（选填）" class="np-field np-area" :class="{'fd-off':!bookingNoteOpen}" v-model="note" maxlength="500" placeholder="本次特殊要求（选填）"/>
           <text v-if="bookingTried && bookingFieldIssue" class="np-feedback" role="status">{{bookingFieldIssue}}</text>
           <text v-if="bookingServerErrorHere" id="newpet-booking-server-feedback" class="np-feedback" role="status">{{error}}</text>
           <text class="fd-muted fd-book-foot">提交后由门店人工确认，不收订金。</text><button class="np-action np-primary" :disabled="busy" @click="submit">提交给门店确认</button>
@@ -127,14 +127,15 @@
         <text aria-live="polite" v-if="apptListError" class="notice np-feedback">{{apptListError}}</text>
         <button class="secondary np-action np-secondary" @click="loadOwnAppointments()">查看本店预约</button>
         <button v-for="row in ownAppointments" :key="row.appointment_id" class="secondary np-action np-secondary" @click="readBack(row.appointment_id)">
-          {{displayTime(row.confirmed_start_at || row.requested_start_at)}} · {{statusLabel(row.appointment_status)}}
+          <view class="fd-order-row"><view class="fd-between"><text class="fd-menu-name">{{row.items.map(i=>petLabel(i.pet_id)).join('、')}} · {{types[row.appointment_type]}}</text><text class="fd-flag wait">{{statusLabel(row.appointment_status)}}</text></view><text class="fd-muted">{{displayTime(row.confirmed_start_at || row.requested_start_at)}}</text></view>
         </button>
         <button class="secondary np-action np-secondary" v-if="apptCursor" @click="loadOwnAppointments(true)">更多预约</button>
       </view>
-      <view id="own-appointment" v-if="appointment" class="card np-card">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>预约详情</view>
-        <view>{{ statusLabel(appointment.appointment_status) }} · {{ types[appointment.appointment_type] }}</view>
-        <view>到店时间　{{ displayTime(appointment.confirmed_start_at || appointment.requested_start_at) }}</view>
+      <view v-if="bookingPane==='detail'" class="fd-navtitle"><button class="fd-back" aria-label="返回我的预约" @click="openMyAppointments"><view class="np-glyph np-i-back"/></button><text>预约详情</text></view>
+      <view id="own-appointment" v-if="appointment" class="card np-card fd-booking-detail" :class="{'fd-off':bookingPane!=='detail'}">
+        <view class="fd-between"><text class="fd-menu-name">{{appointment.items.map(i=>petLabel(i.pet_id)).join('、')}}</text><text class="fd-flag wait">{{statusLabel(appointment.appointment_status)}}</text></view>
+        <text class="fd-muted">{{appointment.confirmed_start_at?'当前确认到店时间':'期望到店时间'}}</text><text class="fd-detail-title">{{displayTime(appointment.confirmed_start_at || appointment.requested_start_at)}}</text>
+        <view class="fd-facts"><view class="fd-between"><text>门店</text><text>{{shop?.store_name}}</text></view><view class="fd-between"><text>项目</text><text>{{types[appointment.appointment_type]}}</text></view><view class="fd-between"><text>预约号</text><text>{{appointment.appointment_id}}</text></view></view>
         <view v-if="appointment.appointment_cancel_reason==='no_show'">未到店</view>
         <view v-if="appointment.store_response_reason">门店说明　{{appointment.store_response_reason}}</view>
         <view v-if="appointment.active_proposal">
@@ -186,9 +187,11 @@
       <view v-if="homePane==='overview'||homePane==='all'" class="fd-current">
         <view class="fd-section-label"><text>当前服务</text><button class="fd-subtle" @click="openMyOrders">我的订单</button></view>
         <view v-for="row in displayCurrent" :key="row.key" class="fd-card fd-service-card">
-          <view class="fd-service-title"><view class="fd-service-avatar"><image v-if="avatarURLs[row.pet]" :src="avatarURLs[row.pet]" mode="aspectFill"/><view v-else class="fd-monogram"><text>{{petLabel(row.pet).slice(0,1)}}</text></view></view>
+          <view v-if="row.kind==='appointment'" class="fd-between"><text class="fd-service-name">{{row.title}}</text><text class="fd-flag wait">{{row.status}}</text></view>
+          <view v-if="row.kind==='appointment'"><text class="fd-menu-name">{{row.summary}}</text><text class="fd-muted">{{row.appointmentNote}}</text></view>
+          <view v-else class="fd-service-title"><view class="fd-service-avatar"><image v-if="avatarURLs[row.pet]" :src="avatarURLs[row.pet]" mode="aspectFill"/><view v-else class="fd-monogram"><text>{{petLabel(row.pet).slice(0,1)}}</text></view></view>
             <view class="fd-grow"><text class="fd-service-name">{{row.title}}</text><view class="fd-flags"><text :class="'fd-flag '+row.tone">{{row.status}}</text></view><text class="fd-muted">{{row.summary}}</text></view></view>
-          <view class="fd-card-actions"><button v-if="row.done && !deferredCards.includes(row.key)" class="fd-subtle" @click="feed.defer(row.key)">稍后查看</button><button class="fd-card-button" :class="{'fd-primary':row.done}" @click="openCurrent(row)">{{row.action}}</button></view>
+          <view class="fd-card-actions"><button v-if="row.done && !deferredCards.includes(row.key)" class="fd-subtle" @click="feed.defer(row.key)">稍后查看</button><button class="fd-card-button" :class="{'fd-primary':row.done||row.kind==='appointment'}" @click="openCurrent(row)">{{row.action}}</button></view>
           <view v-if="row.activity" class="fd-activity"><view class="np-glyph np-i-clock"/><text>{{row.activity}}</text></view><view v-if="row.count!==undefined" class="fd-between"><text class="fd-muted">今日动态 {{row.count}} 条</text><text v-if="row.media" class="fd-flag hint">有照片</text></view>
         </view>
         <view v-if="feedError" class="fd-card fd-state"><text class="fd-service-name">当前服务暂时无法读取</text><text class="fd-muted">已有订单不会因此改变。</text><button class="fd-card-button" @click="loadCurrent">重新读取</button></view>
@@ -197,8 +200,8 @@
         <button v-if="!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)" class="fd-subtle fd-all" @click="showAllCurrent">{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}</button>
       </view>
       <view id="own-service" v-if="ownResult" class="card np-card fd-card" :class="{'fd-off':homePane!=='service'}">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-paw"/></view>{{ pets.find(p=>p.pet_id===ownResult?.pet_id)?.pet_name || '宠物' }}的服务</view>
-        <view>{{resultStatus[ownResult.service_customer_status]}}</view>
+        <view class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownResult.pet_id]" :src="avatarURLs[ownResult.pet_id]" mode="aspectFill"/><view v-else class="fd-monogram">{{petLabel(ownResult.pet_id).slice(0,1)}}</view></view><text class="fd-flag" :class="ownResult.service_customer_status==='completed'?'yes':'go'">{{resultStatus[ownResult.service_customer_status]}}</text></view>
+          <text class="fd-detail-title">{{petLabel(ownResult.pet_id)}} · {{ownResult.service_type==='wash'?'洗护':ownResult.service_type==='groom'?'美容':'护理'}}</text><text class="fd-muted">{{shop?.store_name}} · 原单 {{ownResult.order_id}}</text></view>
         <ServicePhotos v-if="photoScope && !albumPet" :key="'result:'+photoEpoch" :row="ownResult" :scope="photoScope" :current="currentPhoto" mode="result"/>
         <template v-else-if="ownResult.service_customer_status==='in_progress' || (ownResult.service_customer_status==='completed' && ownResult.service_type==='other')">
           <view v-for="photo in ownResult.media" :key="photo.comparison_group+photo.media_stage">{{partNames[photo.comparison_group]}} · {{photo.media_stage==='before'?'洗前':'洗后'}}照片已记录</view>
@@ -207,7 +210,8 @@
         <button v-if="viewAckFailed" class="secondary np-action np-secondary" @click="acknowledgeResult()">重试确认已查看</button>
         <button v-if="resultStore" class="secondary np-action np-secondary" @click="openBill(resultStore,ownResult.order_id)">查看服务原单</button>
       </view>
-      <view v-if="shop" class="card np-card fd-card" :class="{'fd-off':homePane!=='boarding'}">
+      <view v-if="shop" class="card np-card fd-card" :class="{'fd-off':homePane!=='boarding' && homePane!=='boarding-list'}">
+        <view :class="{'fd-off':homePane!=='boarding-list'}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>我的寄养 · {{shop.store_name}}</view>
         <button class="secondary np-action np-secondary" @click="boarding.list()">查看本店寄养记录</button>
         <button v-for="r in boardingRows" :key="r.boarding_id" class="secondary np-action np-secondary" @click="boarding.open(r.boarding_id)">
@@ -218,21 +222,23 @@
         </button>
         <text class="np-empty" v-if="boardingLoaded && !boardingLoading && !boardingRows.length">本店暂无寄养记录</text>
         <button v-if="boardingNext" class="secondary np-action np-secondary" @click="boarding.list(true)">更多寄养</button>
-        <template v-if="ownStay">
-          <view id="own-stay" class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{petLabel(ownStay.pet_id)}} · {{stayStatus[ownStay.boarding_status]}}</view>
-          <view>实际入住　{{localClock(ownStay.check_in_at)}}</view>
-          <view>预计离店　{{localClock(ownStay.expected_checkout_at)}}</view>
-          <view v-if="ownStay.actual_checkout_at">实际离店　{{localClock(ownStay.actual_checkout_at)}} · {{ownStay.boarding_billable_nights}} 晚</view>
+        </view>
+        <template v-if="ownStay"><view :class="{'fd-off':homePane!=='boarding'}">
+          <view id="own-stay" class="fd-result-hero"><view class="fd-between"><view class="fd-service-avatar"><image v-if="avatarURLs[ownStay.pet_id]" :src="avatarURLs[ownStay.pet_id]" mode="aspectFill"/><view v-else class="fd-monogram">{{petLabel(ownStay.pet_id).slice(0,1)}}</view></view><text class="fd-flag go">{{stayStatus[ownStay.boarding_status]}}</text></view>
+            <text class="fd-detail-title">{{petLabel(ownStay.pet_id)}} · 寄养</text>
+            <view class="fd-facts"><view class="fd-between"><text>实际入住</text><text>{{localClock(ownStay.check_in_at)}}</text></view>
+            <view class="fd-between"><text>预计离店</text><text>{{localClock(ownStay.expected_checkout_at)}}</text></view>
+            <view class="fd-between" v-if="ownStay.actual_checkout_at"><text>实际离店</text><text>{{localClock(ownStay.actual_checkout_at)}} · {{ownStay.boarding_billable_nights}} 晚</text></view></view></view>
           <BoardingSnacks :work="snacks" @order="snackOrder" @refresh="boarding.open(ownStay.boarding_id)"/>
           <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bowl"/></view>照护时间轴</view>
-          <view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="row np-row">
+          <view v-for="event in ownStay.care_timeline" :key="event.boarding_event_id" class="row np-row fd-timeline">
             {{localClock(event.occurred_at)}} · {{careNames[event.boarding_event_type]}}
             <view v-if="event.boarding_event_content">{{event.boarding_event_content}}</view>
             <button v-for="(img,i) in event.boarding_event_media_refs" :key="img" class="secondary np-action np-secondary np-inline" size="mini" @click="boarding.preview(img)">查看照护图片 {{i+1}}</button>
           </view>
           <text class="np-empty" v-if="!ownStay.care_timeline.length">暂无可见照护动态</text>
           <button class="secondary np-action np-secondary" @click="openBill(shop.store_id,ownStay.order_id)">查看寄养原单及各批收款</button>
-        </template>
+        </view></template>
         <text aria-live="polite" v-if="boardingError" class="notice np-feedback">{{boardingError}}</text>
       </view>
       </view>
@@ -244,15 +250,15 @@
         <text aria-live="polite" v-if="billListError" class="notice np-feedback">{{billListError}}</text>
         <view class="np-empty" v-if="billsLoaded && !billRows.length">暂无订单</view>
         <button v-for="row in billRows" :key="row.order_id" class="secondary np-action np-secondary" @click="openBill(row.store_id,row.order_id)">
-          {{displayTime(row.created_at)}} · {{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}
+          <view class="fd-order-row"><view class="fd-between"><text class="fd-menu-name">{{row.order_type==='boarding'?'寄养订单':row.order_type==='product'?'商品订单':row.order_type==='independent_care'?'护理订单':'洗护 / 美容订单'}}</text><text class="fd-flag">{{orderLabels[row.customer_visible_status]}}</text></view><view class="fd-between"><text class="fd-muted">{{displayTime(row.created_at)}}</text><text class="fd-value">{{payLabels[row.payment_status]}} · 实收 ¥{{row.paid_amount}}</text></view></view>
         </button>
         <button v-if="billCursor" class="secondary np-action np-secondary" @click="loadBills(true)">更多订单</button>
       </view>
-      <view id="own-bill" v-if="ownBill" class="card np-card">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-receipt"/></view>订单 {{ownBill.order.order_id}}</view>
-        <view>{{orderLabels[ownBill.order.customer_visible_status]}}</view>
-        <view v-for="item in ownBill.items" :key="item.order_item_id">{{item.item_name}} × {{item.confirmed_quantity ?? item.requested_quantity}}</view>
-        <view>{{payLabels[ownBill.order.payment_status]}}　应收 ¥{{ownBill.order.final_receivable_amount ?? '待确认'}}　实收 ¥{{ownBill.order.paid_amount}}</view>
+      <view id="own-bill" v-if="ownBill" class="card np-card fd-order-detail" :class="{'fd-off':minePane!=='bill'}">
+        <view class="fd-between"><text class="fd-muted">原单 · {{ownBill.order.order_id}}</text><text class="fd-flag wait">{{orderLabels[ownBill.order.customer_visible_status]}}</text></view>
+        <view class="fd-due-total"><text>最终应收</text><text class="fd-money">{{ownBill.order.final_receivable_amount!==null?'¥'+ownBill.order.final_receivable_amount:'待确认'}}</text></view>
+        <view class="fd-facts"><view class="fd-between"><text>原应收</text><text>{{ownBill.order.original_receivable_amount!==null?'¥'+ownBill.order.original_receivable_amount:'待确认'}}</text></view><view class="fd-between"><text>{{payLabels[ownBill.order.payment_status]}}</text><text>实收 ¥{{ownBill.order.paid_amount}}</text></view></view>
+        <view v-for="item in ownBill.items" :key="item.order_item_id" class="fd-between fd-itemfact"><text>{{item.item_name}}</text><text>× {{item.confirmed_quantity ?? item.requested_quantity}}</text></view>
         <view v-for="b in ownBill.settlements" :key="b.settlement_id" class="row np-row">
           <view>{{ownBill.order.order_type==='boarding'?'离店批次 '+b.settlement_id:'整单结算'}} · {{payLabels[b.payment_status]}}</view>
           <view v-if="b.original_receivable_amount!==null && b.original_receivable_amount!==b.final_receivable_amount">原应收 ¥{{b.original_receivable_amount}}</view>
@@ -327,16 +333,19 @@ type S=components['schemas']
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')
-const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',orders:'我的订单',inbox:'消息',coupons:'我的优惠券'} as const
+const mineLabels={overview:'我的',pets:'我的宠物',wallet:'我的钱包',orders:'我的订单',bill:'订单详情',boarding:'我的寄养记录',inbox:'消息',coupons:'我的优惠券'} as const
 type MinePane=keyof typeof mineLabels
-const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'>('overview'),bookingPane=ref<'form'|'appointments'>('form')
-const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'inbox',title:'消息',icon:'bell'}] as const
+const minePane=ref<MinePane>('overview'),homePane=ref<'overview'|'all'|'service'|'boarding'|'boarding-list'>('overview'),bookingPane=ref<'form'|'appointments'|'detail'>('form')
+const myEntries=[{id:'pets',title:'我的宠物',icon:'paw'},{id:'wallet',title:'我的钱包',icon:'wallet'},{id:'coupons',title:'我的优惠券',icon:'coupon'},{id:'orders',title:'我的订单',icon:'receipt'},{id:'boarding',title:'我的寄养记录',icon:'bed'},{id:'inbox',title:'消息',icon:'bell'}] as const
+const bookingNoteOpen=ref(false)
 const bookingPetOrigin=ref<{user:string,store:string}|null>(null)
 let waitingForInbox=false
 type PublicTarget={store:string,product?:string}
 let publicReturn:PublicTarget|null=null, publicRevision=0
 function clearPublicReturn(){publicReturn=null;publicRevision++}
+let navigationEpoch=0
 function selectTab(tab:CustomerTab){
+  ++navigationEpoch
   if(tab!=='me')bookingPetOrigin.value=null
   if(tab==='me'&&activeTab.value==='home'&&phase.value!=='ready')rememberPublicReturn()
   if(tab!=='me'){waitingForInbox=false;clearPublicReturn()}
@@ -426,14 +435,14 @@ const inbox=messageInbox(api,currentStore,async (t,current)=>{
   if(t.store_id!==currentStore())return false
   if(t.kind==='boarding'){
     const opened=await boarding.open(t.boarding_id,current)
-    if(opened&&current()){productPanel.value=false;selectTab('home')}
+    if(opened&&current()){productPanel.value=false;selectTab('home');backToBoardingList.value=false;homePane.value='boarding'}
     return focusOpened(opened,'own-stay',()=>current()&&ownStay.value?.boarding_id===t.boarding_id)
   }
   if(t.kind==='order')return focusOpened(await openBill(t.store_id,t.order_id,current),'own-bill',
     ()=>current()&&ownBill.value?.order.order_id===t.order_id)
   if(t.kind==='service'){await readService(t.store_id,t.service_record_id);return focusOpened(ownResult.value?.service_record_id===t.service_record_id && resultStore.value===t.store_id,'own-service',current)}
   const opened=!!await readBack(t.appointment_id)
-  if(opened&&current())selectTab('book')
+  if(opened&&current()){selectTab('book');bookingPane.value='detail'}
   return focusOpened(opened,'own-appointment',current)
 })
 const orderLabels={pending:'待处理',in_progress:'进行中',pending_settlement:'待结算',completed:'已完成',cancelled:'已取消',interrupted:'服务异常，已终止'}
@@ -458,7 +467,7 @@ async function openBill(store:string,id:string,current:()=>boolean=()=>true,hist
     const {data,ids}=await api.detailWithServices<S['CustomerOrder']>(prefix+'/orders/'+id,prefix)
     if(!active())return false
     if(!readableOrder(data,store,id))throw Error('Unexpected order')
-    ownBill.value=data;billServices.value=ids;selectTab('me');minePane.value='orders';return true
+    ownBill.value=data;billServices.value=ids;selectTab('me');minePane.value='bill';return true
   }catch{if(active()&&!historyLink)error.value='暂时无法核对这笔原订单，请重试。'}
   return false
 }
@@ -523,17 +532,21 @@ async function resolveAvatars(){
   }
 }
 watch([currentStore,serviceViewerKey],()=>{feed.reset();avatarSeq++;avatarURLs.value={};homePane.value='overview';minePane.value='overview'},{flush:'sync'})
+watch(ownStay,row=>{if(row&&homePane.value==='boarding-list')homePane.value='boarding'},{flush:'sync'})
 async function loadCurrent(){if(feedIdentity())await feed.refresh();else feed.reset()}
 async function showAllCurrent(){homePane.value='all';if(feedMore.value)await feed.next()}
-function closeHomePane(){homePane.value='overview';clearResult();void loadCurrent()}
+const backToBoardingList=ref(false)
+function closeHomePane(){++navigationEpoch;if(homePane.value==='boarding'&&backToBoardingList.value){homePane.value='boarding-list';return}homePane.value='overview';clearResult();void loadCurrent()}
 function openMyOrders(){selectTab('me');minePane.value='orders';void loadBills()}
+function openBookingDetail(){if(!appointment.value||!currentStore()||appointment.value.store_id!==currentStore())return;bookingPane.value='detail'}
 function openMyAppointments(){selectTab('book');bookingPane.value='appointments';void loadOwnAppointments()}
-function openMineSection(id:MinePane){minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
+function returnMine(){if(minePane.value==='bill'){minePane.value='orders';void loadBills()}else minePane.value='overview'}
+function openMineSection(id:MinePane){if(id==='boarding'){selectTab('home');backToBoardingList.value=true;homePane.value='boarding-list';void boarding.list();return}minePane.value=id;if(id==='orders')void loadBills();if(id==='inbox')void inbox.list()}
 function goAddFromBooking(){if(!feedIdentity())return;resetPetForm();selectTab('me');minePane.value='pets';bookingPetOrigin.value={user:context.value!.platform_user_id,store:currentStore()};adding.value=true;scrollAfterRender('#newpet-personal-pet-editor',()=>activeTab.value==='me'&&adding.value)}
 async function openCurrent(row:ServiceCard){
  const s=feedIdentity();if(!s||!feedRows.value.some(i=>i.key===row.key))return
  if(row.kind==='service'){await readService(s.store,row.id);return}
- if(row.kind==='boarding'){homePane.value='boarding';await boarding.open(row.id);return}
+ if(row.kind==='boarding'){backToBoardingList.value=false;homePane.value='boarding';await boarding.open(row.id);return}
  selectTab('book');bookingPane.value='appointments';await readBack(row.id)
 }
 const photoScope=computed<PhotoScope|null>(()=>{
@@ -571,8 +584,8 @@ async function acknowledgeResult(){
 }
 async function readService(store:string,id:string,forAlbumPet?:string){
   clearResult()
-  const seq=serviceRead,user=serviceViewerKey(),token=customerToken()
-  const current=()=>pageVisible&&seq===serviceRead&&phase.value==='ready'&&user===serviceViewerKey()&&
+  const seq=serviceRead,user=serviceViewerKey(),token=customerToken(),nav=navigationEpoch
+  const current=()=>pageVisible&&nav===navigationEpoch&&seq===serviceRead&&phase.value==='ready'&&user===serviceViewerKey()&&
     !!token&&customerToken()===token&&currentStore()===store
   if(!isId(store)||!isId(id)||!user||!current())return
   error.value=''
@@ -597,6 +610,13 @@ async function openTargetService(){
   const t=target;target=null;await readService(t.store,t.id)
 }
 const day=ref(''),time=ref(''),endDay=ref(''),endTime=ref(''),note=ref('')
+const bookingHours=computed(()=>{
+ const h=openHours.value;if(!h)return '营业时间暂未读取 · 北京时间'
+ const date=day.value||localClock().slice(0,10),n=new Date(date+'T00:00:00Z').getUTCDay()
+ const spans=h.store_business_hours.filter(w=>w.weekday===(n||7)).map(w=>w.local_start.slice(0,5)+' 至 '+w.local_end.slice(0,5))
+ const changed=h.store_temporary_closures.some(c=>localClock(c.starts_at).slice(0,10)<=date&&localClock(c.ends_at).slice(0,10)>=date)
+ return (day.value?'':'今日')+(spans.length?'营业时间 '+spans.join('、'):'未设置营业时段')+(changed?' · 当日含临时关闭，以门店核验为准':'')+' · 北京时间'
+})
 const petName=ref(''),petType=ref('dog'),breed=ref(''),kind=ref<S['AppointmentType']>('wash'),adding=ref(false),busy=ref(false),error=ref('')
 const selected=ref<string[]>([]),choices=ref<Record<string,string>>({})
 const speciesName:Record<string,string>={dog:'狗',cat:'猫',other:'其他'}
@@ -688,7 +708,7 @@ function editPet(row:S['OwnerPet']){
   bookingPetOrigin.value=null
   editing.value=row;adding.value=true;petName.value=row.pet_name;petType.value=row.pet_type;breed.value=row.pet_breed || ''
 }
-function resetBookingDraft(){
+function resetBookingDraft(){bookingNoteOpen.value=false;
   bookingTried.value=false;bookingPetOrigin.value=null
   selected.value=[];choices.value={};note.value='';kind.value='wash';day.value='';time.value='';endDay.value='';endTime.value=''
   showReschedule.value=false;replacePets.value=false;changePets.value=[];changeItems.value={}
@@ -792,7 +812,7 @@ async function readBack(apptId?:string){
   try{
     const {data:detail,ids}=await api.detailWithServices<S['CustomerAppointmentDetail']>('/customer/stores/'+store+'/appointments/'+id,'/customer/stores/'+store)
     if(current() && detail?.store_id===store && detail.appointment_id===id && readableAppointment(detail)){
-      appointment.value=detail;linkedServices.value=ids
+      appointment.value=detail;linkedServices.value=ids;if(apptId && activeTab.value==='book' && bookingPane.value==='appointments')bookingPane.value='detail'
       try{uni.setStorageSync(receipt(),{store,id})}catch{/* Optional last-opened reference must not invalidate a verified detail. */}
       return true
     }
