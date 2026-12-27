@@ -11,6 +11,7 @@ type View='catalog'|'product'|'cart'|'orders'|'order'
 type DraftLine={sku_id:string,quantity:string}
 
 export function customerProducts(api:Miniapp,currentStore:()=>string){
+  const publicNavigation=ref(0),requestedProduct=ref('')
   const view=ref<View>('catalog'),loading=ref(false),saving=ref(false),error=ref(''),notice=ref('')
   const catalog=ref<Product[]>([]),product=ref<Product|null>(null),lookup=ref<Record<string,Product>>({})
   const query=ref(''),category=ref(''),categoryTitle=ref(''),recommended=ref(false),loaded=ref(false)
@@ -67,10 +68,10 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   function clearStatus(){error.value='';notice.value='';loading.value=false;saving.value=false;loaded.value=false}
   function close(){
     ++epoch;clearStatus();catalog.value=[];product.value=null;lookup.value={};cart.value=null;lines.value=[]
-    cartNote.value='';orders.value=[];order.value=null;quantity.value='1';directNote.value='';view.value='catalog'
+    cartNote.value='';orders.value=[];order.value=null;quantity.value='1';directNote.value='';requestedProduct.value='';view.value='catalog'
   }
   function openView(next:View){
-    ++epoch;clearStatus();view.value=next;product.value=null;order.value=null
+    ++epoch;clearStatus();view.value=next;product.value=null;order.value=null;requestedProduct.value=''
     quantity.value='1';directNote.value=''
     if(next!=='cart'){lines.value=[];cartNote.value=''}
   }
@@ -96,8 +97,9 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
     assertLive(s)
     lookup.value={...lookup.value,...Object.fromEntries(rows.map(p=>[p.sku_id,p]))}
   }
-  async function showProducts(){
+  async function showProducts(restoring=false){
     if(saving.value)return
+    if(!restoring)publicNavigation.value++
     openView('catalog');catalog.value=[]
     await run('read',false,async s=>{
       const args=[query.value.trim()?'q='+encodeURIComponent(query.value.trim()):'',
@@ -106,9 +108,10 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       checkCatalogue(rows);remember(s,rows);catalog.value=rows
     })
   }
-  async function openProduct(id:string){
+  async function openProduct(id:string,restoring=false){
     if(saving.value||!isId(id))return
-    openView('product')
+    if(!restoring)publicNavigation.value++
+    openView('product');requestedProduct.value=id
     await run('read',false,async s=>{
       const row=await api.call<Product>(publicRoute(s)+'/'+id,'GET',undefined,undefined,'')
       const listed=catalog.value.find(item=>item.product_id===id)
@@ -297,7 +300,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       order.value=row
     })
   }
-  return {view,loading,saving,busy,error,notice,catalog,product,query,category,categoryTitle,recommended,loaded,
+  return {publicNavigation,requestedProduct,view,loading,saving,busy,error,notice,catalog,product,query,category,categoryTitle,recommended,loaded,
     cart,cartSize,lines,cartNote,quantity,directNote,orders,order,signedIn,pending,pendingAdd,bySku,close,showProducts,openProduct,
     sameCategory,clearCategory,showCart,addToCart,retryAdd,drop,saveCart,submitCart,submitDirect,retrySubmission,showOrders,openOrder}
 }

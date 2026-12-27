@@ -229,14 +229,14 @@
         "x-access": {
           "policy": "public",
           "authority": "公开字段白名单",
-          "scope": "仅当前可信 AppID；绑定已认证且有效才发会话",
+          "scope": "当前可信 AppID；已绑定有效认证手机签完整会话，否则签受限微信会话",
           "audience": [
             "customer"
           ],
           "permission_key": null
         },
         "x-source": "02 §6；03g §3.1",
-        "x-storage": "wechat_binding, platform_user；微信服务",
+        "x-storage": "wechat_binding, platform_user, auth_wechat_session；微信服务",
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
@@ -266,7 +266,7 @@
         ],
         "security": [
           {
-            "WeChatChallenge": []
+            "WechatAccess": []
           }
         ],
         "parameters": [],
@@ -433,16 +433,16 @@
           }
         },
         "x-access": {
-          "policy": "challenge",
-          "authority": "微信预认证凭证",
-          "scope": "当前 app、当前挑战、一次性手机号证明；安全返回换绑状态",
+          "policy": "wechat",
+          "authority": "受限微信凭证",
+          "scope": "当前有效未绑微信会话、真实且一次性手机号证明；安全返回换绑状态或原子提升",
           "audience": [
             "customer"
           ],
           "permission_key": null
         },
         "x-source": "02 §6；03g §3.1",
-        "x-storage": "platform_user, wechat_binding, audit_log；短期挑战",
+        "x-storage": "platform_user, wechat_binding, audit_log, auth_wechat_session",
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
@@ -644,15 +644,15 @@
         },
         "x-access": {
           "policy": "challenge",
-          "authority": "微信预认证凭证",
-          "scope": "已认证手机号的单次换绑挑战；无原身份访问权",
+          "authority": "微信换绑挑战",
+          "scope": "当前有效受限会话对应已认证手机号的单次换绑挑战；无原身份访问权",
           "audience": [
             "customer"
           ],
           "permission_key": null
         },
         "x-source": "02 §6；03g §3.1",
-        "x-storage": "platform_user.auth_version, wechat_binding, audit_log；会话撤销",
+        "x-storage": "platform_user.auth_version, wechat_binding, audit_log, auth_wechat_session；会话撤销",
         "x-release-gate": "A_AUTH",
         "x-idempotency": "required",
         "x-version": [],
@@ -673,16 +673,204 @@
         "x-iteration": "A1_CORE"
       }
     },
+    "/auth/wechat/rebind/cancel": {
+      "post": {
+        "operationId": "cancelWeChatRebind",
+        "summary": "取消当前微信换绑挑战",
+        "tags": [
+          "认证与任职"
+        ],
+        "security": [
+          {
+            "WechatAccess": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "取消请求已处理（匹配与否统一结果）",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式或幂等键错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "401": {
+            "description": "认证无效、待验证或会话已失效",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "403": {
+            "description": "无当前操作权限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或不可见",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "409": {
+            "description": "状态、版本或幂等冲突",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "422": {
+            "description": "请求不符合业务规则",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "429": {
+            "description": "请求过频",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "503": {
+            "description": "依赖暂不可用或事务结果待核对",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/PrivateInternalError"
+          }
+        },
+        "x-access": {
+          "policy": "wechat",
+          "authority": "当前有效未绑定微信凭证",
+          "scope": "仅清除当前受限会话内与请求挑战摘要匹配的未过期换绑挑战；不透露匹配结果、不动原绑定及其他挑战",
+          "audience": [
+            "customer"
+          ],
+          "permission_key": null
+        },
+        "x-source": "02 §6；03g §3.1",
+        "x-storage": "auth_wechat_session",
+        "x-release-gate": "A_AUTH",
+        "x-idempotency": "not_applicable",
+        "x-version": [],
+        "x-business-errors": [
+          "SESSION_REVOKED",
+          "APP_AUDIENCE_MISMATCH"
+        ],
+        "x-iteration": "A1_CORE",
+        "description": "凭当前有效未绑定微信会话取消指定换绑挑战。匹配、已过期、重复或错配均返回无响应体的 204，不泄露挑战存在或状态；不影响新的换绑挑战、当前受限会话或平台用户原绑定。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebindCancel"
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/session": {
       "get": {
         "operationId": "getSessionContext",
-        "summary": "读取本人当前角色和门店",
+        "summary": "读取本人当前登录状态",
         "tags": [
           "认证与任职"
         ],
         "security": [
           {
             "MiniappAccess": []
+          },
+          {
+            "WechatAccess": []
           }
         ],
         "parameters": [],
@@ -708,7 +896,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/UserContext"
+                      "$ref": "#/components/schemas/SessionContext"
                     },
                     "request_id": {
                       "type": "string",
@@ -849,9 +1037,9 @@
           }
         },
         "x-access": {
-          "policy": "user",
-          "authority": "微信已认证自然人",
-          "scope": "当前已认证 User；当前有效经营关系重验",
+          "policy": "session",
+          "authority": "仅当前本人会话",
+          "scope": "当前本人会话；未绑票仅返回微信登录及未绑状态；已绑票重验当前有效经营关系",
           "audience": [
             "customer",
             "staff"
@@ -859,7 +1047,7 @@
           "permission_key": null
         },
         "x-source": "02 §6；03g §3.1",
-        "x-storage": "platform_user, active_staff_membership, staff, store",
+        "x-storage": "auth_wechat_session, auth_miniapp_session, platform_user, active_staff_membership, staff, store",
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
@@ -875,6 +1063,9 @@
         "security": [
           {
             "MiniappAccess": []
+          },
+          {
+            "WechatAccess": []
           }
         ],
         "parameters": [],
@@ -1019,9 +1210,9 @@
           }
         },
         "x-access": {
-          "policy": "user",
-          "authority": "微信已认证自然人",
-          "scope": "仅当前 app 的本人会话",
+          "policy": "session",
+          "authority": "仅当前本人会话",
+          "scope": "仅当前 app 的本人会话；受限票连同换绑挑战一并撤销",
           "audience": [
             "customer",
             "staff"
@@ -1029,7 +1220,7 @@
           "permission_key": null
         },
         "x-source": "02 §6；03g §3.1",
-        "x-storage": "会话存储",
+        "x-storage": "auth_wechat_session, auth_miniapp_session",
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
@@ -1227,7 +1418,9 @@
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1437,7 +1630,8 @@
         "x-version": [],
         "x-business-errors": [
           "INVITE_INELIGIBLE",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -1646,7 +1840,9 @@
         "x-release-gate": "A_AUTH",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1853,7 +2049,9 @@
         "x-release-gate": "A_AUTH",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -2053,7 +2251,9 @@
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -2255,7 +2455,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2467,7 +2669,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2679,7 +2883,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2893,7 +3099,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3629,7 +3837,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       },
       "put": {
@@ -3826,7 +4036,9 @@
         "x-version": [
           "store_business_settings_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "description": "重新核对受影响原预约和待处理视图；已有原承诺按03a §11。",
         "requestBody": {
           "required": true,
@@ -4040,7 +4252,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -4237,7 +4451,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4449,7 +4665,9 @@
         "x-version": [
           "service_item_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4661,7 +4879,9 @@
         "x-version": [
           "service_item_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4873,7 +5093,9 @@
         "x-version": [
           "service_item_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5083,7 +5305,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       },
       "post": {
@@ -5278,7 +5502,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5495,7 +5721,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5708,7 +5936,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "description": "仅本店按允许字段匹配，限制结果及频率；有权店员可看本店联系电话。",
         "x-iteration": "A1_CORE"
       },
@@ -5904,7 +6134,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6111,7 +6343,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -6311,7 +6545,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6524,7 +6760,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       },
       "post": {
@@ -6724,7 +6962,8 @@
         "x-version": [],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "CUSTOMER_LINK_REQUIRED"
+          "CUSTOMER_LINK_REQUIRED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -6941,7 +7180,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -7150,7 +7391,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -7353,7 +7596,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -7557,7 +7802,8 @@
         ],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "TIME_WINDOW_CLOSED"
+          "TIME_WINDOW_CLOSED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -7770,7 +8016,9 @@
         "x-version": [
           "appointment_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7985,7 +8233,9 @@
         "x-version": [
           "appointment_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8202,7 +8452,8 @@
         ],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "TIME_WINDOW_CLOSED"
+          "TIME_WINDOW_CLOSED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -8424,7 +8675,8 @@
         ],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "TIME_WINDOW_CLOSED"
+          "TIME_WINDOW_CLOSED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -8637,7 +8889,9 @@
         "x-version": [
           "appointment_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8851,7 +9105,8 @@
         ],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "TIME_WINDOW_CLOSED"
+          "TIME_WINDOW_CLOSED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -9070,7 +9325,8 @@
         ],
         "x-business-errors": [
           "STORE_NOT_OPEN",
-          "TIME_WINDOW_CLOSED"
+          "TIME_WINDOW_CLOSED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -9274,7 +9530,9 @@
         "x-release-gate": "A_BOOKING",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -9488,7 +9746,8 @@
         ],
         "x-business-errors": [
           "CHECK_REQUIRED",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -9720,7 +9979,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "description": "历史默认最近 15 个业务自然日。按手机号可先用本店顾客查询获得 customer_id，本接口按 customer_id 过滤。",
         "x-iteration": "A1_CORE"
       }
@@ -9918,7 +10179,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -10117,7 +10380,8 @@
         "x-version": [],
         "x-business-errors": [
           "CHECK_REQUIRED",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -10331,7 +10595,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -10547,7 +10812,8 @@
         ],
         "x-business-errors": [
           "CHECK_REQUIRED",
-          "VERSION_CONFLICT"
+          "VERSION_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -10760,7 +11026,9 @@
         "x-version": [
           "service_record_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -10977,7 +11245,9 @@
         "x-version": [
           "service_record_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "description": "未提交的照片位保持；同一组同一侧最多一张；补改不发消息、不改账、不重新生成报告。",
         "requestBody": {
           "required": true,
@@ -11192,7 +11462,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -11407,7 +11678,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -11622,7 +11894,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -11833,7 +12106,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -12038,7 +12313,9 @@
         "x-version": [
           "service_result_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -12251,7 +12528,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -12448,7 +12727,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -12647,7 +12928,8 @@
         "x-version": [],
         "x-business-errors": [
           "CHECK_REQUIRED",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -12866,7 +13148,9 @@
           "row_version",
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -13076,7 +13360,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -13291,7 +13577,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -13506,7 +13794,8 @@
         ],
         "x-business-errors": [
           "CHECKOUT_TIME_INVALID",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -13730,7 +14019,8 @@
         ],
         "x-business-errors": [
           "CHECKOUT_TIME_INVALID",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -13944,7 +14234,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -14144,7 +14436,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -14347,7 +14641,8 @@
         "x-idempotency": "not_applicable",
         "x-version": [],
         "x-business-errors": [
-          "CUSTOMER_LINK_REQUIRED"
+          "CUSTOMER_LINK_REQUIRED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "x-iteration": "A_DEPENDENT",
         "description": "仅当前顾客会话及有效门店，复用本店本人关系的只读判定。停用／不可见／不存在门店统一 404。无需首绑且无关系时返回空页；需要核对首绑时返回 409 CUSTOMER_LINK_REQUIRED，不在 GET 绑定。order_type 缺省合并两类；传具体类型只返回该类真实订单。使用独立不透明游标，绑定端、本人、门店关系、筛选与版本；错误游标 400。历史永远不产生订单、收款、库存、业绩或券动作。"
@@ -14555,7 +14850,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -14761,7 +15058,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -15067,7 +15366,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -15294,7 +15595,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -15500,7 +15803,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -15700,7 +16005,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -15910,7 +16217,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -16125,7 +16434,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -16340,7 +16651,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -16555,7 +16868,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -16786,7 +17101,8 @@
           "PAYMENT_TOTAL_MISMATCH",
           "INSUFFICIENT_BALANCE",
           "COUPON_UNAVAILABLE",
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -17004,7 +17320,8 @@
         ],
         "x-business-errors": [
           "COUPON_UNAVAILABLE",
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -17221,7 +17538,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "PAYMENT_TOTAL_MISMATCH"
+          "PAYMENT_TOTAL_MISMATCH",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -17429,7 +17747,9 @@
         "x-release-gate": "A_EVIDENCE",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -17638,7 +17958,8 @@
         "x-idempotency": "not_applicable",
         "x-version": [],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "x-iteration": "A1_CORE",
         "description": "只读一致快照；默认关闸，不续期会话、不加业务写锁。已知未付或已退尽是 200；超出 C1 的补收或多笔付款事实及矛盾账目一律 409，不零填。"
@@ -17846,7 +18167,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "REFUND_LIMIT_EXCEEDED"
+          "REFUND_LIMIT_EXCEEDED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -18055,7 +18377,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -18265,7 +18589,8 @@
           "refund_request_version"
         ],
         "x-business-errors": [
-          "REFUND_LIMIT_EXCEEDED"
+          "REFUND_LIMIT_EXCEEDED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -18486,7 +18811,8 @@
           "refund_request_version"
         ],
         "x-business-errors": [
-          "REFUND_LIMIT_EXCEEDED"
+          "REFUND_LIMIT_EXCEEDED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -18711,7 +19037,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -18921,7 +19249,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -19124,7 +19454,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -19321,7 +19653,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -19524,7 +19858,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -19721,7 +20057,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -19933,7 +20271,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -20136,7 +20476,8 @@
           "row_version"
         ],
         "x-business-errors": [
-          "REQUIRED_GIFT_NOTE"
+          "REQUIRED_GIFT_NOTE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -20352,7 +20693,8 @@
         "x-idempotency": "not_applicable",
         "x-version": [],
         "x-business-errors": [
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "x-iteration": "A1_CORE",
         "description": "只读一致快照；默认关闸，不续期会话、不清锁。按原充值不可变退款 ID 升序键集分页，默认 20、范围 1–50；游标绑定门店、员工授权、顾客、原充值和末条退款 ID，不绑定钱包版本。顶部金额、资格与版本每页重新取同一快照并涵盖全原单；曾用和未清物理锁是已知结果，不是来源缺证。"
@@ -20604,7 +20946,8 @@
         ],
         "x-business-errors": [
           "OWNER_REQUIRED_FOR_RECHARGE_REFUND",
-          "REFUND_LIMIT_EXCEEDED"
+          "REFUND_LIMIT_EXCEEDED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -20838,7 +21181,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -21035,7 +21380,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -21259,7 +21606,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -21472,7 +21821,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -21672,7 +22023,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -21882,7 +22235,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -22098,7 +22453,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -22305,7 +22662,8 @@
         ],
         "x-business-errors": [
           "COUPON_UNAVAILABLE",
-          "VERSION_CONFLICT"
+          "VERSION_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -22522,7 +22880,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "COUPON_UNAVAILABLE"
+          "COUPON_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -22730,7 +23089,9 @@
         "x-release-gate": "A_INVITES",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -22940,7 +23301,9 @@
         "x-release-gate": "A_INVITES",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -23427,7 +23790,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       },
       "put": {
@@ -23627,7 +23992,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -23841,7 +24208,8 @@
         ],
         "x-business-errors": [
           "INVENTORY_UNAVAILABLE",
-          "CUSTOMER_LINK_REQUIRED"
+          "CUSTOMER_LINK_REQUIRED",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -24059,7 +24427,8 @@
         ],
         "x-business-errors": [
           "INVENTORY_UNAVAILABLE",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -24268,7 +24637,8 @@
         "x-idempotency": "required",
         "x-version": [],
         "x-business-errors": [
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -24482,7 +24852,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -24696,7 +25067,8 @@
           "order_amount_version"
         ],
         "x-business-errors": [
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -24909,7 +25281,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -25123,7 +25497,8 @@
         ],
         "x-business-errors": [
           "INVENTORY_UNAVAILABLE",
-          "STATE_CONFLICT"
+          "STATE_CONFLICT",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -25336,7 +25711,9 @@
         "x-version": [
           "order_amount_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -25552,7 +25929,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       },
       "post": {
@@ -25747,7 +26126,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -25959,7 +26340,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -26150,7 +26533,9 @@
         "x-version": [
           "row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -26350,7 +26735,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       },
       "post": {
@@ -26545,7 +26932,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -26755,7 +27144,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -26941,7 +27332,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER",
         "x-concurrency": "transactional_category_and_fallback_lock"
       }
@@ -27145,7 +27538,8 @@
           "row_version"
         ],
         "x-business-errors": [
-          "INVENTORY_UNAVAILABLE"
+          "INVENTORY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -27356,7 +27750,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       },
       "post": {
@@ -27551,7 +27947,9 @@
         "x-release-gate": "A_INTAKE",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -27758,7 +28156,9 @@
         "x-release-gate": "A_INTAKE",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A2_ENABLER"
       }
     },
@@ -27960,7 +28360,9 @@
         "x-version": [
           "stock_intake_row_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -28180,7 +28582,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -28384,7 +28788,9 @@
         "x-release-gate": "A",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -28592,7 +28998,9 @@
         "x-release-gate": "A_MEDIA",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -28806,7 +29214,9 @@
         "x-release-gate": "A_MEDIA",
         "x-idempotency": "required",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A_DEPENDENT"
       }
     },
@@ -29011,7 +29421,9 @@
         "x-release-gate": "A_MEDIA",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A_DEPENDENT"
       }
     },
@@ -29211,7 +29623,9 @@
         "x-release-gate": "A_AI_REPORT",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A_DEPENDENT"
       },
       "post": {
@@ -29413,7 +29827,8 @@
         "x-idempotency": "required",
         "x-version": [],
         "x-business-errors": [
-          "CAPABILITY_UNAVAILABLE"
+          "CAPABILITY_UNAVAILABLE",
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -29633,7 +30048,9 @@
           "order_amount_version",
           "refund_request_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -29858,7 +30275,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -30060,7 +30479,9 @@
         "x-version": [
           "appointment_version"
         ],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -30263,7 +30684,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "description": "待预约确认按有效待办包含将来时段；服务中和临期按业务日投影。历史留在业务列表。其他模块随各阶段开放。",
         "x-iteration": "A1_CORE"
       }
@@ -30467,7 +30890,9 @@
         "x-release-gate": "A",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE"
       }
     },
@@ -30661,7 +31086,9 @@
         "x-release-gate": "A_AUTH",
         "x-idempotency": "not_applicable",
         "x-version": [],
-        "x-business-errors": [],
+        "x-business-errors": [
+          "PHONE_BINDING_REQUIRED"
+        ],
         "x-iteration": "A1_CORE",
         "requestBody": {
           "required": true,
@@ -30682,13 +31109,19 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "Opaque",
-        "description": "服务端发放的小程序访问凭证，按当前微信受众和有效权限验证。"
+        "description": "Platform User access token; verified mobile, enabled account and current authorization required."
       },
       "WeChatChallenge": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "Single-use opaque proof",
         "description": "只用于当前认证步骤的短期挑战，不能用于业务接口。"
+      },
+      "WechatAccess": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Opaque restricted WeChat session",
+        "description": "Unbound, verified WeChat login only; cannot authorize Platform User or private business operations."
       }
     },
     "parameters": {
@@ -31499,7 +31932,8 @@
               "RECEIVABLE_AMOUNT_CONFLICT",
               "RECHARGE_REFUND_OWNER_MANUAL_REQUIRED",
               "RECHARGE_REFUND_MODE_INELIGIBLE",
-              "INTERNAL_ERROR"
+              "INTERNAL_ERROR",
+              "PHONE_BINDING_REQUIRED"
             ]
           },
           "request_id": {
@@ -31626,29 +32060,6 @@
           "confirmed"
         ]
       },
-      "MobileChallenge": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "state": {
-            "const": "mobile_required",
-            "type": "string"
-          },
-          "challenge_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "expires_at": {
-            "$ref": "#/components/schemas/Timestamp"
-          }
-        },
-        "required": [
-          "state",
-          "challenge_token",
-          "expires_at"
-        ]
-      },
       "RebindChallenge": {
         "type": "object",
         "additionalProperties": false,
@@ -31707,7 +32118,7 @@
       "ExchangeResult": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/MobileChallenge"
+            "$ref": "#/components/schemas/WechatSession"
           },
           {
             "$ref": "#/components/schemas/Session"
@@ -40488,6 +40899,78 @@
             ]
           }
         }
+      },
+      "WechatSessionContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "const": "wechat_authenticated",
+            "type": "string"
+          },
+          "phone_bound": {
+            "const": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "phone_bound"
+        ]
+      },
+      "WechatSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "const": "wechat_authenticated",
+            "type": "string"
+          },
+          "access_token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "Bearer"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "context": {
+            "$ref": "#/components/schemas/WechatSessionContext"
+          }
+        },
+        "required": [
+          "state",
+          "access_token",
+          "token_type",
+          "expires_at",
+          "context"
+        ]
+      },
+      "SessionContext": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UserContext"
+          },
+          {
+            "$ref": "#/components/schemas/WechatSessionContext"
+          }
+        ]
+      },
+      "RebindCancel": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "challenge_token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "challenge_token"
+        ]
       }
     },
     "responses": {

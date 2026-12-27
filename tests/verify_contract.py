@@ -15,10 +15,12 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "contracts"
 MUTATIONS = {"post", "put", "patch", "delete"}
-NO_KEY_POSTS = {"switchSessionContext", "exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
+NO_KEY_POSTS = {"cancelWeChatRebind", "switchSessionContext", "exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
 PUBLIC = {"exchangeWeChat", "listPublicStores", "getPublicStore", "getPublicBusinessHours",
           "listPublicAppointmentServices", "listPublicProducts", "getPublicProduct"}
-CHALLENGE = {"verifyWeChatPhone", "confirmWeChatRebind"}
+CHALLENGE = {"confirmWeChatRebind"}
+WECHAT = {"verifyWeChatPhone", "cancelWeChatRebind"}
+SESSION = {"getSessionContext", "logoutSession"}
 V001_SHA256 = "c340be6abd87501f07f57a169bb5895162f7f4bf46505196f7188eed9392f632"
 APPOINTMENT_PROJECTIONS = {"awaiting_customer", "awaiting_store"}
 REQUIRED_REASONS = {
@@ -339,9 +341,14 @@ def check_structure(spec):
                 assert c["policy"] == "public" and op["security"] == [], name
             elif name in CHALLENGE:
                 assert c["policy"] == "challenge" and op["security"] == [{"WeChatChallenge": []}], name
+            elif name in WECHAT:
+                assert c["policy"] == "wechat" and op["security"] == [{"WechatAccess": []}], name
+            elif name in SESSION:
+                assert c["policy"] == "session" and op["security"] == [{"MiniappAccess": []}, {"WechatAccess": []}], name
             else:
                 assert c["policy"] in {"user", "customer", "staff", "owner"}
                 assert op["security"] == [{"MiniappAccess": []}], name
+                assert "PHONE_BINDING_REQUIRED" in op["x-business-errors"], name
             if path.startswith("/staff/"):
                 assert c["policy"] == "staff" and c["audience"] == ["staff"], name
             if path.startswith("/owner/") and name != "registerOwnerStore":
@@ -364,6 +371,10 @@ def check_structure(spec):
         assert set(row["operations"].split(" | ")) == traced_parameters[key], key
         assert row["note"], key
         check_registered_ids(row, registry, key)
+    cancel = operations["cancelWeChatRebind"]
+    assert cancel["x-access"]["audience"] == ["customer"]
+    assert "content" not in cancel["responses"]["204"] and "200" not in cancel["responses"]
+    assert cancel["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("/RebindCancel")
     assert matrix.keys() == operations.keys()
     assert {name: op["x-access"]["permission_key"] for name, op in operations.items()
             if op["x-access"]["policy"] == "owner"} == {
@@ -904,6 +915,22 @@ def check_standards(spec):
         problem = spec["paths"][path]["get"]["responses"]["409"]["content"]["application/problem+json"]
         case(name + " missing evidence problem", "Problem", problem["examples"]["STATE_CONFLICT"]["value"], True)
 
+    restricted = {"state": "wechat_authenticated", "phone_bound": False}
+    restricted_session = {"state": "wechat_authenticated", "token_type": "Bearer", "access_token": "a" * 43,
+                          "expires_at": date, "context": restricted}
+    full = {"platform_user_id": "1", "entry_mode": "customer", "staff_context": None}
+    case("Explicit rebind cancellation", "RebindCancel", {"challenge_token": "a" * 43}, True)
+    case("Cancel must identify specific challenge", "RebindCancel", {}, False)
+    case("Cancel rejects unknown input", "RebindCancel", {"challenge_token": "a" * 43, "platform_user_id": "1"}, False)
+    case("Cancel rejects malformed challenge", "RebindCancel", {"challenge_token": "too-short"}, False)
+    case("Unbound WeChat exchange", "ExchangeResult", restricted_session, True)
+    case("Unbound session restore", "SessionContext", restricted, True)
+    case("Existing verified session restore", "SessionContext", full, True)
+    case("Unbound session excludes private account identifier", "SessionContext", {**restricted, "platform_user_id": "1"}, False)
+    case("Unbound session cannot claim phone verified", "SessionContext", {**restricted, "phone_bound": True}, False)
+    case("Unbound session not a Platform User session", "Session", restricted_session, False)
+    case("Unbound session not a phone binding result", "PhoneResult", restricted_session, False)
+    case("Unbound session rejects substituted context", "ExchangeResult", {**restricted_session,"context":full}, False)
     for label, name, payload, expected in cases:
         wrapper={"$schema":spec["jsonSchemaDialect"],"$ref":"#/components/schemas/"+name,
                  "components":{"schemas":spec["components"]["schemas"]}}

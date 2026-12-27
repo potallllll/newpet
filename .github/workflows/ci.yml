@@ -160,3 +160,6 @@ jobs:
 
       - name: Prove unified issuer upgrade, backup restoration and scoped session rotation
         run: python -B -u tests/verify_single_appid.py
+
+      - name: Verify phone-unbound WeChat sessions and V004-to-V005 upgrade
+        run: python -B -u tests/verify_openid_first.py

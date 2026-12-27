@@ -19,9 +19,9 @@ def upgraded(base,sql,start):
 
 
 def fresh(base,sql):
-    assert sql(HISTORY)=="001,002,003,004"
+    assert sql(HISTORY)=="001,002,003,004,005"
     assert sql(f"SELECT COUNT(*) FROM {TABLE}")=="0"
-    print("PASS isolated MySQL fresh V001+V002+V003+V004, empty new evidence table.")
+    print("PASS isolated MySQL fresh V001+V002+V003+V004+V005, empty new evidence table.")
 
 
 if __name__ == "__main__":

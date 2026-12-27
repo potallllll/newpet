@@ -554,7 +554,7 @@ def exercise(base,sql):
     print("PASS removing pets with service photos or weight records preserves the original order and service",flush=True)
 
     conflict=exchange("customer","conflict")
-    proof=api("verifyWeChatPhone","POST","/auth/wechat/phone",token=conflict["challenge_token"],
+    proof=api("verifyWeChatPhone","POST","/auth/wechat/phone",token=conflict["access_token"],
               body={"wx_phone_code":"local-conflict-phone"})
     kwargs={"audience":"customer","token":proof["challenge_token"]}
     assert proof["state"]=="rebind_required"

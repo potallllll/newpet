@@ -12,13 +12,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.time.*;
 import java.util.*;
 
 @Service
 public class Authentication {
     private final Data db;
     private final Sessions sessions;
+    private final RestrictedSessions restricted;
     private final Secrets secrets;
     private final Traffic traffic;
     private final WeChat wx;
@@ -27,12 +27,14 @@ public class Authentication {
     Authentication(
             Data db,
             Sessions sessions,
+            RestrictedSessions restricted,
             Secrets secrets,
             Traffic traffic,
             WeChat wx,
             TransactionTemplate tx) {
         this.db = db;
         this.sessions = sessions;
+        this.restricted = restricted;
         this.secrets = secrets;
         this.traffic = traffic;
         this.wx = wx;
@@ -59,13 +61,7 @@ public class Authentication {
                         linkGroup(ns, proof, user, app, false);
                         return sessions.issue(app, audience, user);
                     }
-                    return challenge(
-                            app,
-                            "phone",
-                            null,
-                            null,
-                            null,
-                            challengeProof(proof));
+                    return restricted.issue(app, proof);
                 });
     }
 
@@ -152,107 +148,34 @@ VALUES (?,?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE openid=openid
                 group.getFirst().get("wechat_group_id"));
     }
 
-    private String aad(String token, String app, String kind, Instant end) {
-        return Secrets.b64(Secrets.digest(token))
-                + "|"
-                + app
-                + "|"
-                + kind
-                + "|"
-                + Secrets.b64(secrets.epoch)
-                + "|"
-                + end;
-    }
-
-    private Map<String, Object> challenge(
-            String app,
-            String kind,
-            Object parent,
-            Object target,
-            Object version,
-            Map<String, Object> ctx) {
-        Instant start = db.now(), end = start.plusSeconds(kind.equals("phone") ? 300 : 180);
-        String token = secrets.token();
-        byte[] sealed =
-                secrets.crypt(
-                        true,
-                        db.encode(ctx).getBytes(StandardCharsets.UTF_8),
-                        aad(token, app, kind, end));
-        db.write(
-                """
-INSERT INTO auth_wechat_challenge(challenge_token_digest,appid,session_epoch,challenge_kind,
-  parent_challenge_id,target_platform_user_id,expected_auth_version,seal_key_ref,sealed_context,issued_at,expires_at)
-VALUES(?,?,?,?,?,?,?,'v1',?,?,?)
-""",
-                Secrets.digest(token),
-                app,
-                secrets.epoch,
-                kind,
-                parent,
-                target,
-                version,
-                sealed,
-                utc(start),
-                utc(end));
-        return map(
-                "state",
-                kind.equals("phone") ? "mobile_required" : "rebind_required",
-                "challenge_token",
-                token,
-                "expires_at",
-                end.toString());
-    }
-
-    private Map<String, Object> pending(String token, boolean lock) {
-        var rows =
-                db.rows(
-                        """
-SELECT ch.wechat_challenge_id id,ch.appid,'customer' audience,ch.expires_at,ch.sealed_context
-FROM auth_wechat_challenge ch JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid
-WHERE ch.challenge_token_digest=? AND ch.session_epoch=? AND ch.challenge_kind='phone'
-AND ch.consumed_at IS NULL AND ch.expires_at>UTC_TIMESTAMP(3)
-"""
-                                + (lock ? " FOR UPDATE" : ""),
-                        Secrets.digest(token),
-                        secrets.epoch);
-        if (rows.isEmpty()) throw Fault.invalidProof();
-        return rows.getFirst();
-    }
-
     public Map<String, Object> phone(
             String authorization, String code, String ip, String hint, String requestId) {
         String token = Sessions.bearer(authorization);
         traffic.limit("phone-ip", ip, 15, 60, true);
         traffic.limit("challenge", token, 5, 300, true);
-        var observed = pending(token, false);
-        String app = observed.get("appid").toString(), aud = observed.get("audience").toString();
-        if ((hint != null && !hint.equals(aud)) || !wx.app(aud).equals(app))
-            throw Fault.invalidProof();
+        var observed = restricted.find(token, false, false);
+        if (observed == null) throw new Fault(401, "SESSION_REVOKED");
+        RestrictedSessions.customerHint(hint);
+        String app = observed.get("appid").toString(), aud = "customer";
+        if (!wx.app(aud).equals(app)) throw Fault.invalidProof();
+        // Reserve a unique latest attempt and clear any prior confirmation BEFORE provider I/O.
+        // A delayed/duplicated response cannot promote a logged-out or superseded credential.
+        byte[] attempt = secrets.random(32);
+        tx.executeWithoutResult(status -> {
+            appNamespace(app, aud);
+            var row = restricted.find(token,false,true);
+            if(row==null)throw new Fault(401,"SESSION_REVOKED");
+            restricted.startPhone(row,attempt);
+        });
         String mobile = wx.phone(aud, app, code);
         traffic.limit("verified-mobile", mobile, 5, 900, true);
         return tx.execute(
                 status -> {
                     byte[] ns = appNamespace(app, aud);
-                    var row = pending(token, true);
-                    var plain =
-                            secrets.crypt(
-                                    false,
-                                    (byte[]) row.get("sealed_context"),
-                                    aad(
-                                            token,
-                                            app,
-                                            "phone",
-                                            Instant.parse(row.get("expires_at").toString())));
-                    JsonNode ctx = db.decode(new String(plain, StandardCharsets.UTF_8));
-                    var proof = proofInChallenge(ctx);
-                    int used =
-                            db.write(
-                                    """
-UPDATE auth_wechat_challenge SET sealed_context=NULL,seal_key_ref=NULL,consumed_at=UTC_TIMESTAMP(3)
-WHERE wechat_challenge_id=? AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3)
-""",
-                                    row.get("id"));
-                    if (used != 1) throw Fault.invalidProof();
+                    var row = restricted.find(token,false,true);
+                    if(row==null)throw new Fault(401,"SESSION_REVOKED");
+                    restricted.checkAttempt(row,attempt);
+                    var proof = restricted.proof(row);
                     var linked =
                             db.rows(
                                     """
@@ -314,15 +237,8 @@ AND group_state='active' FOR UPDATE
                     if (!exact && hasLegacy && (otherHere || !verifiedGroup))
                         throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
                     if (!exact && !bindings.isEmpty() && (otherHere || !verifiedGroup)) {
-                        var rebindProof = challengeProof(proof);
-                        rebindProof.put("proof_digest", secrets.tag("phone-proof", code));
-                        return challenge(
-                                app,
-                                "rebind",
-                                row.get("id"),
-                                user,
-                                account.get("auth_version"),
-                                rebindProof);
+                        restricted.renew(row);
+                        return restricted.rebindChallenge(row,user,account.get("auth_version"),code);
                     }
                     if (!exact) {
                         db.write(
@@ -347,6 +263,7 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
                             "UPDATE platform_user SET mobile_verified_at=UTC_TIMESTAMP(3) WHERE"
                                 + " platform_user_id=?",
                             user);
+                    restricted.revokeIdentity(row);
                     return sessions.issue(app, aud, user);
                 });
     }
@@ -365,36 +282,16 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
                 || !key.matches("[A-Za-z0-9][A-Za-z0-9._:-]{7,127}")) throw Fault.bad();
         String token = Sessions.bearer(authorization);
         traffic.limit("rebind-ip", ip, 15, 60, true);
-        var observed =
-                db.rows(
-                        """
-SELECT ch.appid,'customer' app_audience FROM auth_wechat_challenge ch
-  JOIN auth_wechat_app app ON app.appid=ch.appid AND app.enabled JOIN auth_miniapp_issuer issuer ON issuer.appid=app.appid
-WHERE ch.challenge_token_digest=? AND ch.challenge_kind='rebind' AND ch.consumed_at IS NULL
-  AND ch.session_epoch=? AND ch.expires_at>UTC_TIMESTAMP(3)
-""",
-                        Secrets.digest(token),
-                        secrets.epoch);
-        if (observed.isEmpty()) throw Fault.invalidProof();
-        String app = observed.getFirst().get("appid").toString(),
-                aud = observed.getFirst().get("app_audience").toString();
-        if ((hint != null && !hint.equals(aud)) || !app.equals(wx.app(aud)))
-            throw Fault.invalidProof();
+        var observed = restricted.find(token,true,false);
+        if (observed==null) throw Fault.invalidProof();
+        RestrictedSessions.customerHint(hint);
+        String app = observed.get("appid").toString(), aud = "customer";
+        if (!app.equals(wx.app(aud))) throw Fault.invalidProof();
         return tx.execute(
                 status -> {
-                    byte[] issuer = appNamespace(app, aud);
-                    var pending =
-                            db.rows(
-                                    """
-SELECT wechat_challenge_id,target_platform_user_id,expected_auth_version,expires_at,sealed_context
-FROM auth_wechat_challenge WHERE challenge_token_digest=? AND appid=? AND session_epoch=?
-  AND challenge_kind='rebind' AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3) FOR UPDATE
-""",
-                                    Secrets.digest(token),
-                                    app,
-                                    secrets.epoch);
-                    if (pending.isEmpty()) throw Fault.invalidProof();
-                    var row = pending.getFirst();
+                    byte[] issuer = appNamespace(app,aud);
+                    var row = restricted.find(token,true,true);
+                    if(row==null)throw Fault.invalidProof();
                     String user = row.get("target_platform_user_id").toString();
                     var account =
                             db.one(
@@ -405,17 +302,7 @@ FROM auth_wechat_challenge WHERE challenge_token_digest=? AND appid=? AND sessio
                             || !Objects.equals(
                                     account.get("auth_version"), row.get("expected_auth_version")))
                         throw Fault.invalidProof();
-                    Instant expires = Instant.parse(row.get("expires_at").toString());
-                    String plain =
-                            new String(
-                                    secrets.crypt(
-                                            false,
-                                            (byte[]) row.get("sealed_context"),
-                                            aad(token, app, "rebind", expires)),
-                                    StandardCharsets.UTF_8);
-                    JsonNode ctx = db.decode(plain);
-                    if (!ctx.path("proof_digest").isTextual()) throw Fault.invalidProof();
-                    var proof = proofInChallenge(ctx);
+                    var proof = restricted.proof(row);
                     var bindings =
                             db.rows(
                                     """
@@ -466,13 +353,7 @@ WHERE platform_user_id=? AND group_state='active'
                                 + " auth_version=auth_version+1,mobile_verified_at=UTC_TIMESTAMP(3)"
                                 + " WHERE platform_user_id=?",
                             user);
-                    if (db.write(
-                                    """
-UPDATE auth_wechat_challenge SET consumed_at=UTC_TIMESTAMP(3),seal_key_ref=NULL,sealed_context=NULL
-WHERE wechat_challenge_id=? AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3)
-""",
-                                    row.get("wechat_challenge_id"))
-                            != 1) throw Fault.invalidProof();
+                    restricted.revokeIdentity(row);
                     db.write(
                             """
 INSERT INTO audit_log(actor_type,actor_id,action_key,object_type,object_id,old_state,new_state,related_request_id,audit_created_at)
@@ -488,10 +369,19 @@ VALUES('customer',?,'auth.rebind','platform_user',?,
                 });
     }
 
+    public void cancelRebind(String authorization,String hint,JsonNode input) {
+        fields(input,"challenge_token");
+        String challenge=text(input,"challenge_token",43);
+        if(!challenge.matches("[A-Za-z0-9_-]{43}"))throw Fault.bad();
+        String token=Sessions.bearer(authorization);
+        tx.executeWithoutResult(status -> restricted.cancelRebind(token,hint,challenge));
+    }
+
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60_000)
     public void clearExpiredChallenges() {
         tx.executeWithoutResult(
                 ignored -> {
+                    restricted.cleanup();
                     db.write(
                             "DELETE FROM auth_wechat_challenge WHERE challenge_kind='rebind' AND"
                                 + " expires_at<=UTC_TIMESTAMP(3) ORDER BY expires_at LIMIT 500");

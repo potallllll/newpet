@@ -1,5 +1,5 @@
 api_property,registered_field_ids,status,mapping_class,schemas,note
-access_token,,,transport_or_projection,Session,小程序受众的不透明会话凭证，技术字段。
+access_token,,,transport_or_projection,Session | WechatSession,小程序受众的不透明会话凭证，技术字段。
 acknowledged,,,transport_or_projection,Ack,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 active_boarding,,,transport_or_projection,Workbench,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 active_proposal,,,transport_or_projection,AppointmentSummary | CustomerAppointmentDetail | StaffAppointmentDetail | StaffAppointmentSummary,仅从同店同客同预约、当前有效的 pending change 修订读取。门店提出等顾客，顾客提出等门店。初始修订、到期或已关闭修订不参与；原已确认时间和服务项目不被提议覆盖。
@@ -59,7 +59,7 @@ cart_id,F-PROD-021,S,registry,Cart | ProductRequestInput,按对象上下文选�
 cart_item_id,F-PROD-022,S,registry,CartLine,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 cart_note,F-PROD-024,C,registry,Cart | CartInput | ProductRequestInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 cart_quantity,F-PROD-023,C,registry,CartLine | CartLineInput,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-challenge_token,,,transport_or_projection,MobileChallenge | RebindChallenge,短期阶段 08 运输凭证，只用于认证步骤。
+challenge_token,,,transport_or_projection,RebindCancel | RebindChallenge,短期换绑挑战凭证；确认时一次性通过 Bearer 传递，取消时仅通过受限会话并提交指定挑战；请求秘密，禁止记录。
 channels,,,transport_or_projection,StaffSettlementRefundSummary,当前原结算实际发生过收款的渠道（已退尽渠道仍保留），每种最多一次，按 PaymentMethod 枚举顺序；可信无款返回空数组。
 check_in_at,F-BOARD-003,C,registry,BoardingPetInput | CheckoutTime | CustomerBoarding | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 check_kind,,,transport_or_projection,CarePrecheck | WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -71,7 +71,7 @@ confirmed_quantity,F-ORD-007,S,registry,ConfirmProductRequestLine | OrderItem,�
 confirmed_start_at,,,candidate_binding,AppointmentSummary | CustomerAppointmentDetail | StaffAppointmentDetail | StaffAppointmentSummary,V001 appointment.confirmed_start_at，已确认有效时段，改期提议不能覆盖。
 consumption_paid,,,transport_or_projection,Performance,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 consumption_refunded,,,transport_or_projection,Performance,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-context,,,transport_or_projection,Session,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+context,,,transport_or_projection,Session | WechatSession,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 coupon_enabled,F-CPN-012,C,registry,CouponTemplate | CouponTemplateEdit,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 coupon_grant_quantity,F-CPN-021,S,registry,CouponGrantLine,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 coupon_instance_id,F-CPN-002,S,registry,Coupon | CouponLockInput | CustomerInviteClaimHistoryItem | Settlement,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -110,7 +110,7 @@ entry_kind,,,transport_or_projection,QuickOrder,DTO 容器／视图或技术名�
 entry_mode,,,transport_or_projection,UserContext,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 exception_and_due,,,transport_or_projection,Workbench,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 expected_checkout_at,F-BOARD-004,S,registry,BoardingPetInput | CustomerBoarding | StoreBoarding,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-expires_at,F-ENT-009,C,registry,MediaDownload | MediaUpload | MobileChallenge | RebindChallenge | Session,按对象语义区分，令牌有效期由阶段 11 配置。
+expires_at,F-ENT-009,C,registry,MediaDownload | MediaUpload | RebindChallenge | Session | WechatSession,按对象语义区分，令牌有效期由阶段 11 配置。
 external_collection_id,,,candidate_binding,ExternalReceiptResult | Tender,V001 external_collection_evidence.external_collection_id；对应外部真实同笔分摊证据。
 eyes,,,transport_or_projection,WashPrecheck,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 final_receivable_amount,F-ORD-014,C,registry,AmountEdit | ConfirmProductRequest | CustomerSettlement | OrderListRow | PaymentConfirm | ProductRequestEdit | QuickProductOrder | ServiceCancelInput | ServiceTransition | Settlement | StatsOrder,PaymentConfirm 本字段仅断言锁定应收；不一致返回 409 RECEIVABLE_AMOUNT_CONFLICT。待结算调价沿原接口及版本；其他 DTO 按所属业务投影。
@@ -294,7 +294,7 @@ staff_invitation_expires_at,F-STAFF-006,C,registry,InvitePreview | StaffInvite,�
 staff_invitation_id,F-STAFF-005,S,registry,StaffInvite,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 staff_status,F-STAFF-004,C,registry,Member | StaffDirectoryEntry,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 starts_at,F-ENT-008 | F-LAD-008,C | C,registry,ClosureWindow,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
-state,,,transport_or_projection,MobileChallenge | RebindChallenge | Session,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+state,,,transport_or_projection,RebindChallenge | Session | WechatSession | WechatSessionContext,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 status,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 stock_intake_id,F-INTAKE-001,S,registry,StockIntakeDraft,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 stock_intake_item_id,F-INTAKE-002,S,registry,StockIntakeSuggestion,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
@@ -315,7 +315,7 @@ store_temporary_closures,F-STORE-013,C,registry,BusinessHours | BusinessSettings
 tags,,,transport_or_projection,Inspection,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 terms,,,transport_or_projection,Coupon | CouponTemplate | CouponTemplateEdit | CouponTemplateInput | CustomerInviteClaimHistoryItem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 title,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
-token_type,,,transport_or_projection,Session,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
+token_type,,,transport_or_projection,Session | WechatSession,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 total_refundable_amount,,,transport_or_projection,StaffSettlementRefundSummary,同原结算所有真实收款渠道的原实付减已确认退款之和；不含应收、草稿、其他寄养批次或充值退款。
 type,,,transport_or_projection,Problem,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 upload_url,,,transport_or_projection,MediaUpload,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
@@ -333,3 +333,4 @@ weekday,,,transport_or_projection,WeeklyWindow,DTO 容器／视图或技术名�
 wx_login_code,,,transport_or_projection,WeChatExchange,服务端获取微信会话的短期 Handoff 凭证。请求秘密，禁止记录。
 wx_phone_code,,,transport_or_projection,WeChatPhone,微信手机号一次性核验凭证。请求秘密，禁止记录。
 target_context,,,transport_or_projection,ContextSwitch,用户请求的操作上下文；切换资格来自服务端实时任职。
+phone_bound,,,transport_or_projection,WechatSessionContext,服务端受限微信会话投影，固定 false；不得作为 Platform User、Customer 或任职证明。

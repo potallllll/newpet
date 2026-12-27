@@ -27,6 +27,7 @@ RESOURCES = (
     "db/migration/V002__newpet_batch_a_runtime_foundations.sql",
     "db/migration/V003__settlement_receivable_fact.sql",
     "db/migration/V004__unified_wechat_issuer.sql",
+    "db/migration/V005__restricted_wechat_identity_session.sql",
 )
 FIXED = {
     "SPRING_PROFILES_ACTIVE": "integration",

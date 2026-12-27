@@ -77,7 +77,12 @@ async function loadPageFile(role,name='index.vue',device=role==='staff'?'staff':
 // member-checked rotation. It never creates a staff token or changes a response.
 async function signInWorkbench(view,device='staff'){
   audience='staff'
+  // Account switches now require explicitly ending the previous session.
+  // Exercise its real logout, then the normal customer boot/login entry.
+  if(global.k2Devices[device].getStorageSync('newpet:staff:token'))await view.api.logout()
   const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
+  await rootPage.api.boot()
+  if(['ready','phone','rebind'].includes(rootPage.api.phase.value))await rootPage.api.logout()
   await rootPage.api.login()
   if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
   await rootPage.enterWorkbench()
@@ -120,53 +125,112 @@ async function mountComponent(role,name,props){
 async function nativeLoginRecovery(){
   const original=global.uni,initial=new Map(storage),failures=[]
   try{
+    const events=[]
+    const gate=await mountComponent('customer','../../components/K2Login.vue',{
+      phase:'phone',message:'',busy:false,prompt:17,cancelPending:false,
+      onPhone:(...args)=>events.push(args)})
+    gate.setup.nativePhone({detail:{errMsg:'getPhoneNumber:fail no permission'}})
+    gate.setup.nativePhone({detail:{code:'synthetic-native-event',errMsg:'getPhoneNumber:ok'}})
+    gate.unmount()
+    assert.deepEqual(events,[[undefined,'getPhoneNumber:fail no permission',17],
+      ['synthetic-native-event','getPhoneNumber:ok',17]])
+
     for(const role of ['customer','entry']){
       storage.clear()
       const check=(ok,reason)=>{if(!ok)failures.push(role+': '+reason)}
       const context={platform_user_id:'91',entry_mode:'customer',staff_context:null}
+      const restricted={state:'wechat_authenticated',phone_bound:false}
       const session={state:'authenticated',token_type:'Bearer',access_token:'s'.repeat(43),context}
+      const wxSession={state:'wechat_authenticated',token_type:'Bearer',access_token:'w'.repeat(43),context:restricted}
       const ok=data=>({statusCode:200,header:{},data:{data}})
-      let fault='',bound=false,phones=0,wrongAuth=false
-      const keys=[]
+      const error=(code,status=401)=>({statusCode:status,data:{code},header:{}})
+      let fault='',bound=false,revoked=false,phones=0,wrongAuth=false
+      const keys=[], cancels=[]
       global.uni={...original,
         getStorageSync(k){if(fault==='read')throw Error('transient device fault');return storage.get(k)},
         setStorageSync(k,v){if(fault==='write')throw Error('storage quota');storage.set(k,v)},
-        async request({url,header}){
+        async request({url,header,method,data}){
           const path=new URL(url).pathname
           if(path.endsWith('/stores'))return ok({items:[],next_cursor:null})
-          if(path.endsWith('/auth/session'))return ok(context)
-          if(path.endsWith('/wechat/exchange'))return ok(bound?session:{state:'mobile_required',challenge_token:'x'.repeat(43)})
+          if(path.endsWith('/auth/session')){
+            if(method==='DELETE'){revoked=true;return {statusCode:204,header:{}}}
+            if(header.Authorization==='Bearer '+wxSession.access_token)
+              return revoked?error('SESSION_REVOKED'):ok(restricted)
+            if(header.Authorization==='Bearer '+session.access_token && bound)return ok(context)
+            return error('SESSION_REVOKED')
+          }
+          if(path.endsWith('/wechat/exchange')){revoked=false;return ok(bound?session:wxSession)}
           if(path.endsWith('/wechat/phone')){
             phones++
-            if(header.Authorization!=='Bearer '+'x'.repeat(43)){
+            if(header.Authorization!=='Bearer '+wxSession.access_token){
               wrongAuth=true
-              return {statusCode:401,data:{code:'INVALID_AUTH_PROOF'},header:{}}
+              return error('INVALID_AUTH_PROOF')
             }
+            if(fault==='phone')return error('INVALID_AUTH_PROOF')
             return ok({state:'rebind_required',challenge_token:'r'.repeat(43)})
+          }
+          if(path.endsWith('/wechat/rebind/cancel')){
+            if(header.Authorization!=='Bearer '+wxSession.access_token)wrongAuth=true
+            cancels.push(data?.challenge_token)
+            if(fault==='cancel-network')throw Error('lost cancellation receipt')
+            if(fault==='cancel-unexpected')return ok({})
+            return {statusCode:204,header:{}}
           }
           if(path.endsWith('/wechat/rebind')){
             if(header.Authorization!=='Bearer '+'r'.repeat(43))wrongAuth=true
-            keys.push(header['Idempotency-Key']);bound=true
-            if(fault==='network')throw Error('lost confirmation')
+            keys.push(header['Idempotency-Key'])
+            if(fault==='network')throw Error('confirmation transport failure before commit')
+            if(revoked)return error('INVALID_AUTH_PROOF')
+            bound=true;revoked=true
+            if(fault==='lost-success')throw Error('lost committed confirmation')
             return ok(session)
           }
           throw Error('Unexpected call in offline login fixture')
         }}
       const {page:{api}}=await mount(role)
       await api.login()
-      check(api.phase.value==='phone','phone verification required')
+      check(api.phase.value==='phone' && !api.context.value &&
+        storage.get('newpet:customer:token')===wxSession.access_token,'restricted login saved without granting User context')
+      const prompt=api.authPrompt.value
+      await api.phone(undefined,'getPhoneNumber:fail no permission',prompt)
+      check(api.phase.value==='phone'&&api.message.value.includes('权限')&&phones===0,'native permission refusal leaves login unchanged')
+      await api.phone(undefined,'getPhoneNumber:fail user deny',prompt)
+      check(api.phase.value==='phone'&&phones===0,'native cancellation must not send a backend phone call')
+      // Native callback while foreground revalidation is pending must follow
+      // a newer verification, not wait forever on a superseded transport.
+      const live=global.uni.request
+      let oldResponse
+      global.uni.request=()=>new Promise(resolve=>{oldResponse=resolve})
+      const superseded=api.boot()
+      const callback=api.phone(undefined,'getPhoneNumber:fail no permission',prompt)
+      global.uni.request=live
+      await api.boot();await callback
+      check(api.phase.value==='phone'&&api.message.value.includes('权限')&&phones===0,
+        'native callback must follow newest verified restricted session')
+      oldResponse(ok(context));await superseded
+      check(api.phase.value==='phone'&&!api.context.value,'stale session reply cannot promote restricted login')
+      fault='phone';await api.phone('synthetic-bad-phone');fault=''
+      check(api.phase.value==='phone'&&!api.context.value,'remote phone verification refusal preserves restricted login')
       fault='read';await api.boot()
       check(api.phase.value==='retry','storage read error has an explicit retry')
       fault='';await api.boot()
-      check(api.phase.value==='phone','retry must recover the open phone challenge')
-      if(api.phase.value!=='phone')await api.login() // independent negative control on old code
+      check(api.phase.value==='phone','retry must recover the verified restricted login')
       await api.phone('synthetic-phone')
       check(api.phase.value==='rebind' && !bound,'explicit consent required')
       fault='read';await api.boot();fault='';await api.boot()
       check(api.phase.value==='rebind' && !bound,'retry restores pending consent, never auto-confirms it')
-      if(api.phase.value!=='rebind'){await api.login();await api.phone('synthetic-phone')}
+      fault='cancel-network';await api.cancelRebind();fault=''
+      check(api.phase.value==='rebind' && api.cancelPending.value && !bound,'uncertain cancellation must block confirm')
+      await api.rebind();check(keys.length===0,'a lost cancellation response cannot be followed by confirm')
+      fault='cancel-unexpected';await api.cancelRebind();fault=''
+      check(api.phase.value==='rebind' && api.cancelPending.value,'non-204 is not a verified cancellation')
+      await api.cancelRebind()
+      check(api.phase.value==='phone'&&!bound&&!api.cancelPending.value,'verified cancel leaves original binding and restricted login unchanged')
+      check(cancels.length===3&&cancels.every(x=>x==='r'.repeat(43)),'cancel retry uses the same challenge')
+      await api.rebind();check(keys.length===0,'cancelled challenge cannot be confirmed by old UI')
+      await api.phone('synthetic-phone')
       fault='network';await api.rebind()
-      check(api.phase.value==='rebind' && !api.context.value,'lost confirmation remains pending')
+      check(api.phase.value==='rebind' && !api.context.value,'transport failure remains pending')
       fault='write';await api.rebind();fault=''
       check(keys.length===2 && !!keys[0] && keys[0]===keys[1],'uncertain confirmation must retain its original key')
       check(api.phase.value==='login' && !api.context.value && !storage.size &&
@@ -176,12 +240,24 @@ async function nativeLoginRecovery(){
       await api.login()
       check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91','fresh login after storage recovery')
       const count=phones
-      await api.phone('late-callback');await api.phone()
+      await api.phone('late-callback',undefined,prompt);await api.phone()
       check(api.phase.value==='ready' && api.context.value?.platform_user_id==='91' &&
         phones===count && !wrongAuth && !api.message.value,'a late phone callback must not change the active session')
+
+      // A response may fail after the server has committed a valid rebind. Its
+      // challenge and restricted session must not be treated as reusable proof.
+      await api.logout();bound=false;revoked=false
+      await api.login()
+      await api.phone('synthetic-phone')
+      fault='lost-success';await api.rebind();fault=''
+      check(api.phase.value==='rebind' && !api.context.value,'lost successful receipt grants no local User context')
+      await api.rebind()
+      check(api.phase.value==='login' && !storage.size,'spent restricted session is rejected on revalidation')
+      check(keys.at(-1)===keys.at(-2),'lost successful confirmation repeated the original key')
+      await api.login();check(api.phase.value==='ready','fresh exchange recovers confirmed account')
     }
     assert.deepEqual(failures,[])
-    console.log('PASS login recovery: both Vue audiences, transient storage, lost rebind, explicit retry, late phone callback')
+    console.log('PASS login recovery: customer and enrollment Vue entry, restricted session, native denial/cancellation, remote refusal, transient storage, cancelled/lost rebind, explicit retry, late phone callback')
   }finally{global.uni=original;storage.clear();for(const [key,value] of initial)storage.set(key,value)}
 }
 
@@ -248,6 +324,15 @@ async function main() {
     failLate(Error('old request failed'));await slow
     expect(api.phase.value==='ready'&&api.message.value===''&&api.context.value?.platform_user_id===good.platform_user_id,
       'stale failure must not cover an accepted session')
+    let rejectOld
+    global.uni.request=()=>new Promise(resolve=>{rejectOld=resolve})
+    const stale401=api.boot()
+    global.uni.request=original
+    await api.boot()
+    rejectOld({statusCode:401,data:{code:'SESSION_REVOKED'},header:{}})
+    await stale401
+    expect(api.phase.value==='ready'&&storage.get('newpet:staff:token')===token&&api.context.value?.platform_user_id===good.platform_user_id,
+      'stale 401 from superseded same-token GET must not revoke newer verified UI')
     // Return a short cursor cycle. The test ceiling keeps the faulty version finite.
     let pages=0,aborted=false
     global.uni.request=async()=>{
@@ -354,5 +439,14 @@ async function invitationPreview(){
     console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
   }finally{global.uni.login=login;global.uni.request=send}
 }
-module.exports={mount,mountComponent,storage,calls,signInWorkbench}
-if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})
+module.exports={mount,mountComponent,storage,calls,signInWorkbench,nativeLoginRecovery}
+if(require.main===module){
+  let settled=false
+  // An unresolved promise by itself does not keep Node alive. Never let a
+  // truncated test appear green just because its last Promise has no handles.
+  const watchdog=setTimeout(()=>{console.error('FAIL K2 client suite timed out');process.exit(1)},300000)
+  watchdog.unref()
+  process.once('beforeExit',()=>{if(!settled){console.error('FAIL K2 client suite ended before completion');process.exitCode=1}})
+  main().catch(e=>{console.error(e.stack||e.message);process.exitCode=1})
+    .finally(()=>{settled=true;clearTimeout(watchdog)})
+}

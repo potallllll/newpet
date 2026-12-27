@@ -1,5 +1,6 @@
 <template>
-  <view class="screen"><K2Login :phase="phase" :message="message" @login="login" @phone="phone" @retry="boot" @rebind="rebind"/>
+  <view class="screen"><K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
+    @login="login" @phone="phone" @retry="boot" @rebind="rebind" @cancel-rebind="api.cancelRebind" @logout="signOut"/>
     <view v-if="phase==='ready' && !context?.staff_context" class="card">
       <view class="heading">加入门店</view>
       <input v-model="inviteToken" maxlength="512" placeholder="填写入职邀请码"/>
@@ -15,16 +16,25 @@
   </view>
 </template>
 <script setup lang="ts">
+import {watch} from 'vue'
 import {onLoad,onShow,onUnload} from '@dcloudio/uni-app'
 import {miniapp} from '../../../../../shared/k2'
 import {management} from '../index/management'
 import K2Login from '../../../components/K2Login.vue'
-const api=miniapp('customer'),{phase,context,message,login,phone,rebind,boot}=api
+const api=miniapp('customer'),{phase,context,message,authPrompt,authBusy,login,phone,rebind,boot}=api
 const team=management(api),{inviteToken,inviteName,storeName,storeAddress,preview,busy,error}=team
+// Preserve the non-authorizing invitation target across revalidation, but
+// never carry private enrollment or store-registration drafts into another login.
+watch(phase,p=>{
+  if(p==='login'){
+    const target=inviteToken.value
+    team.reset();inviteToken.value=target
+  }
+},{flush:'sync'})
 async function signOut(){await team.run(async()=>{await api.logout();team.reset();home()})}
 function home(){uni.reLaunch({url:'/pages/index/index'})}
 onLoad(opts=>{if(/^[A-Za-z0-9_-]{43}$/.test(opts?.invite_token||''))inviteToken.value=opts!.invite_token!})
-onShow(boot)
+onShow(()=>boot())
 onUnload(()=>{api.detach();team.reset()})
 </script>
 <style src="../../../../../shared/k2.css"></style>

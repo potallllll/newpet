@@ -46,7 +46,10 @@ def replay():
             if introduced_at(rev)
         )
         policy_tip = git("rev-parse", "HEAD")
-        review_tip = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, env=env).decode().strip()
+        # Replay the actual M4.2 post-image, not an unrelated future HEAD that
+        # may legitimately contain later contract stages and migrations.
+        review_tip = "630f6e7f7f00ac5baf78d63d0acb9240853dc55b"
+        assert git("merge-base", PRE_M42, review_tip)==PRE_M42
         assert policy_tip == PRE_M42 and review_tip != PRE_M42
         approved_tree = git("rev-parse", review_tip + "^{tree}")
 

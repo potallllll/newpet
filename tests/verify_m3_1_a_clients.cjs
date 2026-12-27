@@ -80,7 +80,7 @@ async function request(path, method='GET', data, token, key) {
 async function otherShop() {
   const exchange=()=>request('/auth/wechat/exchange','POST',{wx_login_code:'local-founder'})
   let a=await exchange()
-  if(a.state==='mobile_required')a=await request('/auth/wechat/phone','POST',{wx_phone_code:'local-founder-phone'},a.challenge_token)
+  if(a.state==='wechat_authenticated')a=await request('/auth/wechat/phone','POST',{wx_phone_code:'local-founder-phone'},a.access_token)
   const shop=await request('/owner/store','POST',{store_name:'Vue alternate shop',store_address:'Fixture'},a.access_token,'m31-vue-other-shop')
   const s=await request('/auth/session/switch','POST',{target_context:'staff'},(await exchange()).access_token);return {id:shop.store_id,token:s.access_token}
 }

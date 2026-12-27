@@ -125,11 +125,11 @@ def exercise(base, sql):
     assert session(customer)["staff_context"] is None
     assert session(staff, "staff")["staff_context"]["store_id"] == "910001"
     session(staff, want=403, error="APP_AUDIENCE_MISMATCH")
-    phone_challenge = exchange("new")["challenge_token"]
+    phone_challenge = exchange("new")["access_token"]
     newcomer = verify_phone(phone_challenge,"local-new-phone")["access_token"]
-    verify_phone(phone_challenge,"local-new-phone",want=401,error="INVALID_AUTH_PROOF")
+    verify_phone(phone_challenge,"local-new-phone",want=401,error="SESSION_REVOKED")
     assert session(newcomer)["platform_user_id"] != session(customer)["platform_user_id"]
-    conflict = verify_phone(exchange("conflict")["challenge_token"],"local-conflict-phone")
+    conflict = verify_phone(exchange("conflict")["access_token"],"local-conflict-phone")
     assert conflict["state"] == "rebind_required"
     session(conflict["challenge_token"],want=401,error="SESSION_REVOKED")
     print("PASS authentication, phone validation, single-use challenges, rebind prompt and cold session",flush=True)

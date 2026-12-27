@@ -93,7 +93,10 @@ final class MediaBoundaryFixture implements ServicePhotoCapability {
             var member = members.get(invocation.<String>getArgument(1));
             return member == null ? List.of() : List.of(member);
         });
-        return new Sessions(db, new Secrets(config));
+        var restricted = mock(RestrictedSessions.class);
+        org.mockito.Mockito.when(restricted.find(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(null);
+        return new Sessions(db, new Secrets(config), restricted);
     }
 
     @Override public Optional<Subject> currentSubject(SessionRef ref) {

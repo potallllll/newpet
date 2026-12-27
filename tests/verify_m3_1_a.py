@@ -61,8 +61,8 @@ def exercise(base, sql):
 
     def login(user):
         _, auth = send("exchangeWeChat", "POST", "/auth/wechat/exchange", body={"wx_login_code": "local-" + user})
-        if auth["state"] == "mobile_required":
-            _, auth = send("verifyWeChatPhone", "POST", "/auth/wechat/phone", who=auth["challenge_token"],
+        if auth["state"] == "wechat_authenticated":
+            _, auth = send("verifyWeChatPhone", "POST", "/auth/wechat/phone", who=auth["access_token"],
                            body={"wx_phone_code": "local-" + user + "-phone"})
         if auth["context"]["staff_context"]:
             _,auth=send("switchSessionContext","POST","/auth/session/switch",who=auth["access_token"],body={"target_context":"staff"})
