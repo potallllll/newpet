@@ -1,0 +1,1181 @@
+{
+  "baseline": "63e8002abcb342230c9115ec1d900822651df51b",
+  "mapped": [
+    {
+      "original": "dbce5c2dd5f3a8986ff3bbad590816de74b1b82e0b6f00dd044464df5715ba8a",
+      "updated": "ad840c59a937a5e0f38b4247f371c2d53c793a5acd217f5d9fff1c8b747e97db",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "context.platform_user_id+':'+shop.store_id"
+          ],
+          [
+            "if:",
+            "shop && context"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "context.platform_user_id+':'+shop.store_id"
+        ],
+        [
+          "bind:store",
+          "shop.store_id"
+        ],
+        [
+          "on:order",
+          "walletOrder"
+        ]
+      ],
+      "reason": "原四项绑定不变，新增首屏摘要与查看明细。"
+    },
+    {
+      "original": "39eef4c1ec01e5e0ef759e4e1e791a947651b24b2b8514c0d5302606b8cb3bad",
+      "updated": "e2aff0303b161a518843a83b4bb635402691a0bfa26cffba22ffa79cbdd9a45e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "open(entry.resource_id)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "ed70b91e8fad7a8872d1a017ae600358c82f55b27d21f6a30cae1460188df342",
+      "updated": "f0570d7f9df70adbd409398e16c22ee81b140a1884dd4d946e44241a9a652158",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "'stay'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.active_boarding"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "'stay'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "62b72daa9f92419ae8f12e52254df0b7d63929327f8734a4afc29e3673085d15",
+      "updated": "bdaa8019d81ba9df1ab98ccedb8a4a09a4aedd28d86b4312d02c773f763dc34b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.kind+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.exception_and_due"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "entry.kind+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    }
+  ],
+  "extra": [
+    {
+      "id": "556b4598cd3b0d2a1250d5c20f198b6885c0dda21810777f21fcf2b5fd30c00b",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "›",
+      "behavior": [
+        [
+          "on:click",
+          "emit('open-wallet')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "summaryOnly"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b8c7a60ed1c54a7095ce59df149d22a6839b21d597ce3104067aea919ac45f22",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "重新读取",
+      "behavior": [
+        [
+          "on:click",
+          "refresh()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "summaryOnly"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "error"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c2792ad495027af020c1511727dc08a2fb663bffaf19533a3c8327e25eafb953",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的预约",
+      "behavior": [
+        [
+          "on:click",
+          "openMyAppointments"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "activeTab==='book'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "58e8117414770f413227bd515e8c229bca229091f43fc51706c27f2e652d0537",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "minePane='overview'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "09d7517349141ac20acc3cc06d27b4600bd97ac0c44ba98f64bb69b8da15f424",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{entry.title}} {{pets.length}} 只 {{inbox.unreadCount.value}} 条未读",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.id"
+        ],
+        [
+          "on:click",
+          "openMineSection(entry.id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='overview'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.id"
+          ],
+          [
+            "for:",
+            "entry in myEntries"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c75b0106157e0400adae0e8bbe02c217503bbc8aab2687774752129cfb94d8be",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回预约",
+      "behavior": [
+        [
+          "on:click",
+          "bookingPane='form'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bookingPane==='appointments'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f898133583de3e39db49c74d2f1dbe0a8a39b39cee24abea27b2fe8cc15f284c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "添加宠物",
+      "behavior": [
+        [
+          "on:click",
+          "goAddFromBooking"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1f7c9bd5b721e74a44d74e2033dfabbb572d3ca62f13ef78c112dddb70d682df",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{label}}",
+      "behavior": [
+        [
+          "bind:aria-pressed",
+          "types[kind]===label"
+        ],
+        [
+          "bind:key",
+          "label"
+        ],
+        [
+          "on:click",
+          "setType({detail:{value:idx}})"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "label"
+          ],
+          [
+            "for:",
+            "(label,idx) in ['洗护','美容','寄养']"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d9b38493982db64695c96f651467c829dc6ce3929d5da18e264f99c8cdef74f4",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "closeHomePane"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1f68771afbd859b599f658aaed3280c714c218706407e7332b12424d901638c6",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的订单",
+      "behavior": [
+        [
+          "on:click",
+          "openMyOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "0b2b402e249c3ba176a13377fb5cf1ac13bcd902b0af64b1271e504c1ef2adff",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "稍后查看",
+      "behavior": [
+        [
+          "on:click",
+          "feed.defer(row.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.key"
+          ],
+          [
+            "for:",
+            "row in displayCurrent"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.done && !deferredCards.includes(row.key)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "cee4603b840cc72c2d2dd80632f3ec08db8b1eefae691d34ecf0e87b67710c88",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{row.action}}",
+      "behavior": [
+        [
+          "on:click",
+          "openCurrent(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.key"
+          ],
+          [
+            "for:",
+            "row in displayCurrent"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a5733978eb5d598633cedf87c2f94a26e6e8eca4a7737425f450146d95ba93eb",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取",
+      "behavior": [
+        [
+          "on:click",
+          "loadCurrent"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "feedError"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2e9828077470ace5a43b1755f6340a520a2095af2de33c609d139dcfa605e0f7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "去预约",
+      "behavior": [
+        [
+          "on:click",
+          "selectTab('book')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "feedReady && !feedRows.length && !feedMore"
+          ],
+          [
+            "else-of",
+            "feedError|feedBusy"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8028c1bf3f702a929892bf0b799ff676500f1eabc78b0c470e86c816075f2905",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}",
+      "behavior": [
+        [
+          "on:click",
+          "showAllCurrent"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e6d581e1f5130e0b87beaec6ed321a7ba652f284f36694e75d314d197a30fe31",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看详情",
+      "behavior": [
+        [
+          "on:click",
+          "openDeskAppointment(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3c0139b27a6b02301d0e94c92631125e10fdb25ae638ca6eb8b345f352b885e3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "确认预约",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || changeBusy"
+        ],
+        [
+          "on:click",
+          "confirmDeskAppointment(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f4a71bdfbd88e074fb6cb04d2d595d64a6e81214b6ef59db09e07de3a0fcbaed",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "待处理商品订单 {{displayTime(entry.occurred_at)}} ›",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "showProductOrders(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.pending_product.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_product"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f4a320cc9ec59d2277516b7dbb978fc40211c40287fb0059cfd77410f00d521d",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "洗护与护理服务 {{displayTime(entry.occurred_at)}} ›",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openDeskService(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.active_service.length || desk.active_boarding.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.active_service"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "29c99c52d96af66f28c61292290b9129739a53e91d17444c358959ace994191f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "‹",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='overview';panel=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "97dfac080f02d4b28b92ee2126376c9b76a4461efdcfa70b2a3eaa623a22a458",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}} {{deskStore||'本店'}} · 在职 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='profile'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b5eca03a3c44f256749f33e5636067522b54b7f978a7bce21c53b9a0ca3f843f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的业绩 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='performance'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5f30637c68bf810a76eb5059f2b121a2f7859ad136445c2a2ed9efb88b91489c",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "站内消息 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='inbox'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3f2c04f56743a8394ed7a7ecc361b655d05fb46ef8dcae9995c68ebf670c8eb5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回顾客端 ›",
+      "behavior": [
+        [
+          "on:click",
+          "leaveWorkbench"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c552a154eef3d3ed19d988f12900b60a853d2921887ee384706a15708b5c1cb3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "老板管理 仅限本店老板 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='owner'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -173,12 +173,17 @@ export function management(api:ReturnType<typeof miniapp>){
       pet_ids:selectedPets.value,arrival_at:arrivalDay.value+'T'+arrivalTime.value+':00+08:00'})
     if(scope()===owner && customer.value?.customer_id===current.customer_id){matches.value=result.items;matchReady.value=true}
   }
+  let deskRevision=0
+function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||''}catch{return ''}}
+  const staffIdentity=()=>[scope(),staffCredential(),api.context.value?.staff_context?.staff_id,api.context.value?.staff_context?.role_key].join(':')
   async function loadDesk(){
-    const owner=scope(),snapshot=await api.call<S['Workbench']>('/staff/workbench')
-    if(scope()===owner)desk.value=snapshot
+    if(!api.context.value?.staff_context || api.phase.value!=='ready')return
+    const owner=staffIdentity(),revision=++deskRevision
+    const snapshot=await api.call<S['Workbench']>('/staff/workbench')
+    if(revision===deskRevision && staffIdentity()===owner && api.phase.value==='ready')desk.value=snapshot
   }
   function reset(){
-    generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
+    deskRevision++;generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
     storeName.value='';storeAddress.value='';customerName.value='';phone.value='';wechat.value=''
     petName.value='';petBreed.value='';petType.value=0;arrivalDay.value='';arrivalTime.value=''
     weekday.value=1;from.value='09:00';to.value='20:00';closedDay.value='';closedEndDay.value='';closedFrom.value='09:00';closedTo.value='20:00'

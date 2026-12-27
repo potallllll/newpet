@@ -841,7 +841,7 @@ def check_standards(spec):
 
     interrupted = {"service_record_id": "1", "order_id": "2", "pet_id": "3", "service_type": "wash",
                    "service_customer_status": "interrupted", "service_summary": None,
-                   "service_result_version": None, "media": []}
+                   "service_result_version": None, "service_result_viewed": False, "media": []}
     photo = {"comparison_group": "full_body", "media_stage": "before", "media_asset_ref": "photo-1"}
     staff_service = {"service_record_id":"1","order_id":"2","order_item_id":"3","pet_id":"4","service_type":"wash",
                      "service_internal_status":"completed","service_record_version":"3","service_started_at":date,
@@ -856,6 +856,8 @@ def check_standards(spec):
     for name, value in details.items():
         case("customer result excludes internal " + name, "CustomerService",
              {**interrupted, "service_customer_status":"completed", name:value}, False)
+    case("cannot treat an in-progress result as viewed", "CustomerService",
+         with_field(interrupted, service_customer_status="in_progress", service_result_viewed=True), False)
     case("interrupted customer response has no result", "CustomerService", interrupted, True)
     for field, value in (("service_summary", "过程"), ("service_result_version", "1"), ("media", [photo])):
         case(f"interruption hides {field}", "CustomerService", with_field(interrupted, **{field: value}), False)

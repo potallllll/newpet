@@ -1,5 +1,17 @@
 <template>
-  <view class="card np-widget np-card">
+  <view class="card np-widget np-card fd-wallet-summary">
+    <template v-if="summaryOnly">
+      <view class="fd-between"><text class="fd-muted">当前可用余额</text><button aria-label="查看本店钱包明细" class="fd-all fd-arrow" @click="emit('open-wallet')">›</button></view>
+      <text v-if="summary" class="fd-money">¥{{summary.available_balance}}</text>
+      <view v-if="summary" class="fd-lines">
+        <view class="fd-between"><text class="fd-muted">可用优惠券</text><text class="fd-value">{{summary.available_coupon_count}} 张</text></view>
+        <view class="fd-between"><text class="fd-muted">本金余额</text><text class="fd-value">¥{{summary.principal_balance}}</text></view>
+        <view class="fd-between"><text class="fd-muted">赠送余额</text><text class="fd-value">¥{{summary.bonus_balance}}</text></view>
+      </view>
+      <text v-if="busy" class="fd-muted">正在读取本店余额…</text>
+      <view v-if="error" role="alert"><text>{{error}}</text><button class="fd-card-button" @click="refresh()">重新读取</button></view>
+    </template>
+    <view :class="{'fd-off':summaryOnly}">
     <view class="wallet-title np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>我的 · 本店会员资产</view>
     <view v-if="summary" class="np-balance">
       <view class="total np-amount">可用余额 ¥{{summary.available_balance}}</view>
@@ -18,6 +30,7 @@
       <text class="np-empty" v-if="loaded&&!rows.length">暂无余额流水</text><text aria-live="polite" v-if="ledgerError" class="notice np-feedback">{{ledgerError}}</text>
       <button v-if="next" class="secondary np-action np-secondary" :disabled="ledgerBusy" @click="ledger(true)">更多流水</button>
     </view>
+    </view>
   </view>
 </template>
 <script setup lang="ts">
@@ -26,8 +39,8 @@ import {displayTime} from '../../../../shared/k2'
 import type {miniapp} from '../../../../shared/k2'
 import type {components} from '../../../../../contracts/generated/openapi'
 type S=components['schemas']
-const props=defineProps<{api:ReturnType<typeof miniapp>,store:string}>()
-const emit=defineEmits<{(e:'order',id:string):void}>()
+const props=defineProps<{api:ReturnType<typeof miniapp>,store:string,summaryOnly?:boolean}>()
+const emit=defineEmits<{(e:'order',id:string):void;(e:'open-wallet'):void}>()
 const summary=ref<S['CustomerWallet']|null>(null),rows=ref<S['OwnWalletLedgerRow'][]>([]),next=ref<string|null>(null)
 const busy=ref(false),error=ref(''),ledgerBusy=ref(false),ledgerError=ref(''),loaded=ref(false),opened=ref(false)
 const types={recharge:'门店充值',consumption:'余额消费',consumption_refund:'消费退款',recharge_refund:'充值退款'}

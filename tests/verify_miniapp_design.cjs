@@ -50,7 +50,26 @@ const additions=new Map([
  ['98df61876e322da4c0939c9d2eaff7c7d4ff314a85750f33abc2faa854a3d30e','重新加载宠物'],
  ['9c1837e457129496fe9f58a90894f04de5c87eefa7a45e1494f4d089ef1953a7','添加宠物后继续预约']
 ])
-const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id))
+const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.json'))
+assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
+const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
+const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[25,25,4])
+for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
+const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
+for(const c of mapped){
+ const a=approvedMap.get(c.id),oldKey=sha(JSON.stringify([a.file,c.tag,a.originalGates,a.originalBehavior]))
+ assert.equal(oldKey,a.original);assert.equal(a.file,c.file)
+ // Preserve every antecedent incl audience, staff role, key and loop. Require
+ // all original direct event/native bindings, except key may live on its exact
+ // original keyed resource wrapper. Additional predicates cannot grant access.
+ for(const v of a.originalGates.flat(1))assert.ok(c.ctx.flat(1).some(w=>pair(v,w)),c.file+' original ancestor '+v)
+ for(const v of a.originalBehavior)assert.ok(c.behavior.some(w=>pair(v,w)) ||
+   v[0]==='bind:key' && c.ctx.some(g=>g.some(w=>pair(v,w))),c.file+' original control '+v)
+}
+const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id)&&!extraMap.has(c.id)).map(c=>{
+ const a=approvedMap.get(c.id);return a?{...c,id:a.original}:c
+})
 assert.equal(new Set(added.map(c=>c.id)).size,2);assert.equal(added.length,2)
 for(const c of added){assert.equal(c.name,additions.get(c.id));assert.equal(c.tag,'button')}
 
@@ -62,7 +81,7 @@ if(process.argv.includes('--audit-original')){
  assert.deepEqual(key(retained),key(old),'events, native semantics, or gating changed')
  const outdir=path.join(ROOT,'docs/execution/complete-ui');fs.mkdirSync(outdir,{recursive:true})
  const csv=s=>'"'+String(s??'').replaceAll('"','""')+'"'
- fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据'],...retained.map((c,i)=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(i+1).padStart(3,'0'),c.file,m.line,c.line,c.tag,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；四项显式结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验']})].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.writeFileSync(path.join(outdir,'booking-controls-added.csv'),'\uFEFF'+[['新增ID','文件','行','名称','完整父级/自身条件链','原生属性与事件','精确结构SHA256'],...added.map((c,i)=>['BOOK-PET-'+String(i+1).padStart(2,'0'),c.file,c.line,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),c.id])].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.mkdirSync(path.dirname(baseline),{recursive:true});fs.writeFileSync(baseline,JSON.stringify({baseline:ORIG,...key(old),byFile:Object.fromEntries(files.map(f=>[f,key(old.filter(x=>x.file===f))]))},null,2)+'\n')
 } else{
@@ -90,6 +109,6 @@ const config=JSON.parse(fs.readFileSync(path.join(dist,'app.json'),'utf8'))
 assert.equal(config.window.navigationBarTextStyle,'black')
 assert.equal(config.window.navigationBarBackgroundColor,'#F7F3ED')
 const nativePage=id=>fs.readFileSync(path.join(dist,id+'.wxml'),'utf8')
-assert.match(nativePage('pages/index/index'),/np-store-pick/);assert.match(nativePage('pages/index/index'),/np-nav-icon/);assert.match(nativePage('workbench/pages/index/index'),/np-workspace/)
+assert.match(nativePage('pages/index/index'),/np-store-pick/);assert.match(nativePage('pages/index/index'),/np-nav-icon/);assert.match(nativePage('workbench/pages/index/index'),/fd-work-head/);assert.match(nativePage('workbench/pages/index/index'),/fd-queue-card/);assert.match(nativePage('pages/index/index'),/fd-service-card/)
 assert.match(nativePage('components/K2Login'),/open-type="getPhoneNumber"/)
-console.log('PASS design: '+retained.length+' original control occurrences plus '+added.length+' explicit booking-pet additions, '+files.length+' registered template sources, 75 original tokens, 57 embedded original icon sources, compiled native shells, no external visual dependencies.')
+console.log('PASS design: '+retained.length+' original control occurrences plus '+added.length+' explicit booking-pet additions and '+extra.length+' registered faithful navigation/actions, '+files.length+' registered template sources, 75 original tokens, 57 embedded original icon sources, compiled native shells, no external visual dependencies.')

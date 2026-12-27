@@ -1,0 +1,98 @@
+/* Mobile handoff: .head, .serviceHero, .petTiles, .gridform, .walletCard,
+   .item and .tabbar. The miniapp uses real OS navigation/safe areas, not the
+   desktop prototype's decorative phone frame. UI only; no role predicates. */
+.fd-customer,.fd-staff{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;color:var(--np-color-text-primary);background:var(--np-color-canvas);font-size:16px;line-height:1.45;overflow-wrap:break-word}
+.fd-customer.np-shell,.fd-staff.np-shell{box-sizing:border-box;padding:12px 16px calc(84px + env(safe-area-inset-bottom));min-height:100vh}
+.fd-off{display:none!important}
+.fd-grow{flex:1;min-width:0}
+.fd-card,.fd-list,.fd-customer .np-card,.fd-staff .np-card{box-sizing:border-box;background:#fff;border:1px solid #efe8e0;border-radius:17px;padding:16px;margin:0 0 12px;box-shadow:none}
+.fd-head,.fd-customer .np-storebar{background:transparent;border:0;padding:0;box-shadow:none;margin:0 0 8px}
+.fd-customer .np-store-head{display:flex;align-items:center;min-height:52px;gap:8px}
+.fd-customer .np-store-selector{flex:1;min-width:0}
+.fd-customer .np-overline,.fd-muted,.fd-eyebrow{display:block;font-size:14px;font-weight:400;line-height:1.45;color:var(--np-color-text-secondary);margin:0}
+.fd-customer .np-store-pick{display:block;padding:0;width:100%;border:0;background:none;min-height:44px}
+.fd-customer .fd-storeline{display:flex;align-items:center;gap:8px;min-height:44px;flex-wrap:wrap}
+.fd-customer .np-store-name{font-weight:720;font-size:22px;line-height:1.15;min-width:0;max-width:65%;color:var(--np-color-text-primary)}
+.fd-customer .fd-switch,.fd-subtle,.fd-all{font-size:14px;color:var(--np-color-brand-strong);font-weight:600}
+.fd-customer .fd-switch{margin-left:4px}
+.fd-customer .fd-storeline>.np-i-down{width:14px;height:14px}
+.fd-customer .fd-head .np-inbox{position:relative;overflow:visible;border-radius:50%;background:#fff;color:var(--np-color-text-primary);border:1px solid #efe8e0;min-height:44px;width:44px;min-width:44px;max-width:44px;flex:0 0 44px;padding:0}
+.fd-customer .fd-head .np-inbox>.np-i-bell{width:22px;height:22px}
+.fd-customer .fd-head .np-inbox .fd-bell-count{position:absolute;top:-3px;right:-1px;width:auto;min-width:17px;padding:0 4px;border-radius:99px;background:#9a3726;color:#fff;font-size:12px;line-height:18px}
+.fd-me-page .fd-head{display:none}
+.fd-book-page .np-store-name,.fd-staff .fd-big-title{font-size:30px;line-height:1.2;font-weight:750;letter-spacing:-.4px}
+.fd-section-label{min-height:32px;margin:16px 0 9px;display:flex;gap:10px;align-items:center;justify-content:space-between;color:var(--np-color-text-primary);font-size:17px;font-weight:650}
+.fd-section-label .fd-muted{font-size:13px}
+.fd-customer button.fd-subtle,.fd-staff button.fd-subtle,.fd-customer button.fd-all{background:none;border:0;margin:0;padding:5px 4px;min-width:44px;min-height:44px;width:auto;line-height:1.35;color:#8a431b;font-size:14px;font-weight:600}
+.fd-subtle::after,.fd-all::after,.fd-menurow::after,.fd-back::after,.fd-seg-btn::after,.fd-card-button::after{border:0}
+.fd-customer .fd-card-button,.fd-staff .fd-card-button{display:flex;align-items:center;justify-content:center;text-align:center;width:100%;min-height:44px;line-height:1.35;font-size:15px;font-weight:620;padding:8px 12px;margin:0;border:1px solid #927961;background:#fff;color:#302820;border-radius:12px;box-sizing:border-box}
+.fd-customer .fd-card-button.fd-primary,.fd-staff .fd-card-button.fd-primary{background:#f2be8d;color:#5c341a;border-color:#8a431b}
+.fd-customer .fd-service-card{padding:16px;margin-bottom:10px}
+.fd-service-title,.fd-account-head,.fd-svc-head{display:flex;align-items:center;gap:14px}
+.fd-service-avatar,.fd-pet-avatar,.fd-svc-thumb{background:#f1e9de;border-radius:17px;width:76px;height:76px;flex:none;overflow:hidden}
+.fd-monogram,.fd-pet-avatar,.fd-svc-thumb,.fd-initial{display:flex;align-items:center;justify-content:center;background:#f9e4d1;color:#5c341a;font-size:24px;font-weight:600}
+.fd-monogram,.fd-service-avatar image,.fd-pet-avatar image,.fd-svc-thumb image{width:100%;height:100%}
+.fd-service-name,.fd-menu-name,.fd-petname,.fd-profile-name{display:block;font-size:17px;line-height:1.35;font-weight:650;color:#302820}
+.fd-flags{margin:5px 0;display:flex;gap:6px;align-items:center}
+.fd-flag{display:inline-flex;align-items:center;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:650;line-height:1.45;color:#655b53;background:#eeeae6}
+.fd-flag.go{color:#275675;background:#e5eff5}.fd-flag.wait{color:#6a4a28;background:#efe4d3}.fd-flag.yes{color:#355e42;background:#e6eee7}.fd-flag.hint{color:#8a431b;background:#f9e4d1}
+.fd-card-actions,.fd-pair,.fd-between,.fd-activity{display:flex;align-items:center;gap:8px}.fd-card-actions{margin-top:12px}.fd-card-actions .fd-card-button{flex:1;min-width:0}
+.fd-between{justify-content:space-between}.fd-activity{margin:10px 0;color:#6d5b4d;font-size:14px}.fd-activity .np-glyph{width:16px;height:16px}
+.fd-state{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}.fd-state>.np-glyph{width:32px;height:32px}.fd-state .fd-card-button{margin-top:6px}
+.fd-navtitle{display:flex;align-items:center;justify-content:center;min-height:48px;position:relative;margin-bottom:13px;border-bottom:1px solid #ded4c8;font-size:17px;font-weight:650}
+.fd-customer button.fd-back,.fd-staff button.fd-back{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:#fff;padding:0;margin:0;color:#302820}
+.fd-initial{width:56px;height:56px;flex:none;border-radius:50%;font-size:22px}
+.fd-customer .fd-account-head{padding:16px;margin-bottom:18px}.fd-profile-name{font-size:21px}
+.fd-customer .fd-identity-switch{padding-block:0}.fd-card .fd-muted{font-size:14px}
+.fd-list{padding:0 16px}.fd-customer button.fd-menurow,.fd-staff button.fd-menurow{display:flex;align-items:center;gap:12px;min-height:60px;width:100%;margin:0;padding:9px 0;background:#fff;text-align:left;line-height:1.35;border:0;border-bottom:1px solid #ded4c8;border-radius:0;font-size:16px;color:#302820}.fd-menurow:last-child{border-bottom:none!important}.fd-menurow>.np-glyph{width:21px;height:21px;color:#8a431b}.fd-menurow>.fd-chevron{width:14px;height:14px;color:#75685d}
+.fd-wallet-summary .fd-money{font-size:28px;color:#8a431b;font-weight:730;line-height:1.2;margin:8px 0 12px;display:block}.fd-wallet-summary .fd-lines{border-top:1px solid #ded4c8;padding-top:8px}.fd-lines .fd-between{padding:4px 0}.fd-lines .fd-value{font-size:14px;font-weight:650;color:#302820}
+.fd-book-form,.fd-recommended{margin:0 0 18px}.fd-book-form .fd-section-label{margin-top:18px}.fd-book-form .np-note{font-size:13px;margin-top:4px}
+.fd-pets{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px}
+.fd-pet-tile{position:relative;display:flex;align-items:flex-start;flex-direction:column;gap:5px;min-height:110px;border:2px solid transparent;border-radius:14px;background:#fff;padding:12px;box-sizing:border-box;min-width:0}
+.fd-pet-tile.fd-picked{border-color:#8a431b}.fd-pet-avatar{width:53px;height:53px;border-radius:50%;font-size:21px}.fd-petname{font-size:15px}.fd-petcheck{font-size:13px;color:#6d5b4d}
+.fd-native-check{position:absolute;inset:0;opacity:0;width:100%;height:100%}.fd-native-check:focus-visible{opacity:1;outline:2px solid #8a431b}
+.fd-book-service,.fd-time-card{margin-bottom:18px}.fd-seg{display:flex;border-radius:13px;background:#f1e9de;padding:3px;gap:2px}
+.fd-customer .fd-seg-btn{flex:1;min-width:0;width:auto;padding:8px 4px;margin:0;border:0;border-radius:11px;min-height:44px;color:#6d5b4d;background:transparent;font-size:14px;line-height:1.25}
+.fd-customer .fd-seg-btn.fd-on{background:#fff;color:#8a431b;font-weight:650}.fd-native-type{min-height:44px;display:flex;align-items:center;margin-top:4px;font-size:14px;color:#6d5b4d}
+.fd-gridform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.fd-field-label{display:block;font-size:14px;font-weight:600}
+.fd-time-card .np-picker{margin:4px 0 10px;color:#302820;min-height:46px}.fd-secondary-heading{margin-bottom:7px}.fd-book-foot{margin:15px 0 9px}
+.fd-foot-tools{margin-top:18px;border-top:1px solid #ded4c8}
+.fd-product-strip{display:flex;gap:10px;overflow-x:auto}.fd-customer .fd-product-strip .np-merch-row{display:flex;flex-direction:column;align-items:flex-start;min-width:144px;max-width:180px;padding:12px;border-radius:15px;background:#fff;border:1px solid #efe8e0}
+.fd-customer .fd-product-strip .np-merch-icon{width:100%;height:82px;background:#f1e9de}.fd-customer .fd-product-strip .np-merch-icon .np-glyph{width:30px;height:30px}
+.fd-customer .customer-nav-button.selected,.fd-staff .staff-nav button.active{background:transparent!important}
+.fd-nav-glyph{padding:4px 12px;border-radius:20px;display:flex;align-items:center;justify-content:center}.selected .fd-nav-glyph,.active .fd-nav-glyph{background:#f9e4d1}
+.fd-customer .customer-nav,.fd-staff .staff-nav{background:#fff;min-height:56px;border-top:1px solid #ded4c8}
+.fd-customer .fd-nav-glyph .np-glyph,.fd-staff .fd-nav-glyph .np-glyph{width:21px;height:21px}
+.fd-staff .fd-work-head{display:flex;align-items:flex-start;justify-content:space-between;padding:4px 0 9px}
+.fd-staff .fd-work-head .fd-flag{margin-top:8px}.fd-staff .fd-svc-thumb{width:64px;height:64px;border-radius:14px;flex:none}
+.fd-staff .fd-queue-card{margin-bottom:10px}.fd-staff .fd-queue-card .fd-svc-head{margin:12px 0}.fd-staff .fd-queue-card .fd-pair>.fd-card-button{flex:1;min-width:0}
+.fd-staff .fd-group-title{font-size:17px;font-weight:650;line-height:1.35;margin:20px 0 9px;color:#302820}
+.fd-staff .fd-notice{background:#e6eee7;color:#355e42;border-radius:12px;padding:12px 14px;margin:0 0 10px;font-size:14px}
+.fd-staff .fd-owner-list{padding:0 16px}
+.fd-staff .fd-owner-list .np-link-row{min-height:60px}
+.fd-customer button[disabled],.fd-staff button[disabled]{opacity:.65}
+@media (max-width:360px){.fd-gridform{grid-template-columns:1fr}.fd-service-title,.fd-svc-head{gap:10px}.fd-customer .fd-card,.fd-staff .fd-card{padding-inline:14px}.fd-pets{grid-template-columns:repeat(auto-fit,minmax(82px,1fr))}}
+@media (prefers-reduced-motion:reduce){.fd-customer .fd-card-button,.fd-staff .fd-card-button{transition:none!important;animation:none!important}}
+
+.fd-staff .fd-list>.fd-menurow{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid #ded4c8}
+.fd-staff .fd-neutral{background:#f0eae3;color:#62584f}
+.fd-staff .fd-support-links{margin-top:24px}
+
+.fd-customer .np-store-selector>.np-overline{position:static;display:block;margin-bottom:1px}
+.fd-customer .fd-head .np-store-selector .np-store-pick{padding:0;min-height:44px}
+.fd-customer .fd-book-form .fd-pet-tile{align-items:center;text-align:center}
+.fd-customer .fd-book-page .np-store-selector{min-width:130px}
+
+.fd-customer .fd-pets{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fd-customer .fd-more-type{display:flex;align-items:center;justify-content:flex-end;min-height:44px;color:#8a431b;font-size:14px;font-weight:600;background:transparent;border:0;padding:0}
+.fd-customer .fd-service-hint{margin-top:12px}
+.fd-wallet-summary .fd-all.fd-arrow{width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;margin:0;background:transparent;border:0;padding:0;color:#302820;font-size:20px}
+.fd-wallet-summary .fd-money{margin-top:1px}
+.fd-staff .fd-queue-card .fd-svc-head .fd-service-name{font-size:20px}
+.fd-staff .fd-work-head .fd-eyebrow{margin-bottom:3px}
+
+/* One native picker exposes the full authorized store list; the current store
+   stays on one line and does not take room from switch / inbox. */
+.fd-customer .fd-head .fd-storeline{flex-wrap:nowrap;min-width:0}
+.fd-customer .fd-head .fd-storeline .np-store-name{display:block;min-width:0;max-width:100%;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.fd-customer .fd-head .fd-storeline .fd-switch,.fd-customer .fd-head .fd-storeline .np-i-down{flex-shrink:0}
