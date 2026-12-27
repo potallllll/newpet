@@ -7179,6 +7179,281 @@
         ]
       ],
       "reason": "仅已读的同一合法消息、同主体、同店目标可重新导航；不再写已读或完成业务。"
+    },
+    {
+      "id": "f33d0f798825400a652dac45914487a22e9d9f52261adc92441aa713e1951d8f",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "{{changingCustomer?'保留此顾客':'更换顾客'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "changingCustomer=!changingCustomer"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "已选顾客可显式重新打开原查询控件，未选择不改变当前人。"
+    },
+    {
+      "id": "6575bba1909d978ac9e020f8746f6becd78272a85be353d1a5a34bcd2c097e7e",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "{{label}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "label"
+        ],
+        [
+          "on:click",
+          "chooseCategory(pet.pet_id,String(idx))"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in selected.pets"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft.pets[pet.pet_id]"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "label"
+          ],
+          [
+            "for:",
+            "(label,idx) in categories"
+          ]
+        ]
+      ],
+      "reason": "逐宠选择原有项目类别，原生picker和实际项目绑定均保留。"
+    },
+    {
+      "id": "b096ee85d7035abc9e89dc75472fe58cbd99f9b8190bc7293c1edbd8216e3dd1",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "checkbox-group",
+      "name": "宠物已到店，准备完成前检查",
+      "behavior": [
+        [
+          "on:change",
+          "acknowledgeArrival"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "记录当前所选宠物的本次到店核对；不向后端生成到店/订单。"
+    },
+    {
+      "id": "dddfd2191a5194439173295d109ba4f36230a4d050f8beaa35451436bd1e7f55",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "checkbox",
+      "name": "checkbox",
+      "behavior": [
+        [
+          "bind:checked",
+          "!!arrivalKey && arrivalKey===selectionKey"
+        ],
+        [
+          "value",
+          "arrived"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "局部实际到店核对，同一所选宠物范围；不是数据库授权字段。"
+    },
+    {
+      "id": "913eaefbff623e0632502019d90d94360720e32cf8781a64dac30c55bed1e5a5",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "继续填写检查",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "continueChecks"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "检查前的本地核对步骤，绝不发出创建订单。"
+    },
+    {
+      "id": "de3e06ef80911e36030b62ec5786ab01fcb00f9601b377ebcfb1e481edb74651",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "返回选择宠物及项目",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "returnToItems"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "明确回到当单相同宠物和项目，不生成订单。"
+    },
+    {
+      "id": "7fbefb43cf82d94b16a1628afe957c7eaab86db5956bc44be4ed0f1ad668cd81",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "closeQuick"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "quickMode"
+          ]
+        ]
+      ],
+      "reason": "离开快开表单，已发未确认原单保持现有恢复语义。"
     }
   ]
 }

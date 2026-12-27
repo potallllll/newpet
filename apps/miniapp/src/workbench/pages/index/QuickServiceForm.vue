@@ -1,11 +1,12 @@
 <template>
-  <view class="quick-service np-widget">
+  <view class="quick-service np-widget fd-quick-form" :class="{'fd-quick-checking':screenStep==='checks'}">
     <template v-if="pending">
       <text>上次开单尚未确认，请先核实原单，不要重复开单。</text>
       <button class="np-action np-primary" :disabled="busy" @click="run(()=>submit(false))">核实上次开单</button>
     </template>
     <template v-else-if="!blocked">
-    <picker class="np-field np-picker" :range="customers" range-key="customer_name" @change="selectCustomer(customers[Number($event.detail.value)]?.customer_id)">
+    <view class="fd-q-selection fd-q-customer" :class="{'fd-q-customer-locked':!!selected&&!changingCustomer}"><view class="fd-between"><text class="fd-section-name">顾客{{selected?' · '+selected.customer_name:''}}</text><button v-if="selected" class="fd-subtle" :disabled="busy" @click="changingCustomer=!changingCustomer">{{changingCustomer?'保留此顾客':'更换顾客'}}</button></view>
+    <view :class="{'fd-off':!!selected&&!changingCustomer}"><picker class="np-field np-picker" :range="customers" range-key="customer_name" @change="selectCustomer(customers[Number($event.detail.value)]?.customer_id)">
       选择本店顾客　{{selected?.customer_name || '请选择'}}
     </picker>
     <input aria-label="搜索本店顾客" class="np-field" v-model="query" placeholder="搜索本店顾客"/>
@@ -16,23 +17,32 @@
       <input aria-label="微信号" class="np-field" v-model="draft.wechat" placeholder="微信号"/>
       <button class="secondary np-action np-secondary" :disabled="busy" @click="run(createCustomer)">新增临时顾客</button>
     </template>
+    </view></view>
     <template v-if="selected">
-      <view v-for="pet in selected.pets" :key="pet.pet_id" class="row np-row">
-        <button class="secondary np-action np-secondary" :disabled="busy" @click="togglePet(pet.pet_id)">
-          {{draft.pets[pet.pet_id]?'移出本单':'加入本单'}} · {{pet.pet_name}}
-        </button>
+      <view class="fd-q-selection fd-q-pet-grid">
+        <view v-for="pet in selected.pets" :key="pet.pet_id">
+          <button class="secondary np-action np-secondary fd-q-pet" :class="{'fd-picked':draft.pets[pet.pet_id]}" :aria-label="(draft.pets[pet.pet_id]?'移出本单：':'加入本单：')+pet.pet_name" :disabled="busy" @click="togglePet(pet.pet_id)">
+            <view class="fd-q-initial">{{pet.pet_name.slice(0,1)}}</view><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted" v-if="selected.pets.some(other=>other.pet_id!==pet.pet_id&&other.pet_name===pet.pet_name)">{{pet.pet_breed||'品种待补齐'}} · #{{pet.pet_id}}</text><text class="fd-muted">{{draft.pets[pet.pet_id]?'已选':'选择'}}</text>
+          </button>
+        </view>
+      </view>
+      <text class="fd-section-name fd-q-selection">开单项目</text><text class="fd-section-name fd-q-inspection">逐宠服务前检查</text>
+      <view v-for="pet in selected.pets" :key="pet.pet_id" class="fd-q-lines" :class="{'fd-off':!draft.pets[pet.pet_id]}">
         <template v-if="draft.pets[pet.pet_id]">
-          <view>{{pet.pet_name}} · {{pet.pet_breed?.trim() || '品种待补齐'}}</view>
+          <view class="fd-q-line-head"><text class="fd-menu-name">{{pet.pet_name}}</text><text class="fd-muted">{{pet.pet_breed?.trim() || '品种待补齐'}}</text></view>
+          <view class="fd-q-selection fd-q-project">
           <input aria-label="补齐品种（不明确可填不详）" class="np-field" v-if="!pet.pet_breed?.trim()" v-model="draft.pets[pet.pet_id].breed"
             placeholder="补齐品种（不明确可填不详）" maxlength="64"/>
-          <picker class="np-field np-picker" :range="categories" @change="chooseCategory(pet.pet_id,$event.detail.value)">
+          <view class="fd-seg fd-q-segments"><button v-for="(label,idx) in categories" :key="label" class="fd-seg-btn" :class="{'fd-on':draft.pets[pet.pet_id].category===kinds[idx]}" :disabled="busy" @click="chooseCategory(pet.pet_id,String(idx))">{{label}}</button></view>
+          <picker aria-label="更多服务类型" class="np-field np-picker fd-q-more-type" :range="categories" @change="chooseCategory(pet.pet_id,$event.detail.value)">
             服务类型　{{labels[draft.pets[pet.pet_id].category]}}
           </picker>
           <picker class="np-field np-picker" :range="options(pet.pet_id)" range-key="service_item_name" @change="chooseItem(pet.pet_id,$event.detail.value)">
             服务项目　{{caption(pet.pet_id)}}
           </picker>
           <input aria-label="本次开单价（元）" class="np-field" v-model="draft.pets[pet.pet_id].price" type="digit" placeholder="本次开单价（元）" maxlength="20"/>
-          <view v-for="part in inspections(pet.pet_id)" :key="part.key" class="row np-row">
+          </view><view class="fd-q-inspection">
+          <view v-for="part in inspections(pet.pet_id)" :key="part.key" class="row np-row fd-q-check">
             <picker class="np-field np-picker" :range="part.tags" @change="chooseCheck(pet.pet_id,part.key,part.tags,Number($event.detail.value))">
               {{part.label}}　{{draft.pets[pet.pet_id].checks[part.key]?.tags?.[0] || '请选择'}}
             </picker>
@@ -42,22 +52,27 @@
           <picker class="np-field np-picker" v-if="hasFinding(pet.pet_id)" :range="decisions" @change="draft.pets[pet.pet_id].decision=decisions[Number($event.detail.value)]">
             主人决定　{{draft.pets[pet.pet_id].decision || '请选择'}}
           </picker>
+          </view>
         </template>
       </view>
-      <button class="secondary np-action np-secondary" :disabled="busy" @click="addingPet=!addingPet">新增宠物</button>
+      <view class="fd-q-selection"><button class="secondary np-action np-secondary" :disabled="busy" @click="addingPet=!addingPet">新增宠物</button>
       <template v-if="addingPet">
         <input aria-label="宠物昵称" class="np-field" v-model="draft.petName" placeholder="宠物昵称"/>
         <picker class="np-field np-picker" :range="petTypes" @change="draft.petType=Number($event.detail.value)">宠物类型　{{petTypes[draft.petType]}}</picker>
         <input aria-label="品种（不明确可填不详）" class="np-field" v-model="draft.petBreed" placeholder="品种（不明确可填不详）"/>
         <button class="secondary np-action np-secondary" :disabled="busy" @click="run(createPet)">保存宠物</button>
       </template>
+      <view class="fd-q-attest"><checkbox-group aria-label="核对实际到店" @change="acknowledgeArrival"><label><checkbox value="arrived" :checked="!!arrivalKey && arrivalKey===selectionKey"/>宠物已到店，准备完成前检查</label></checkbox-group></view>
+      <view class="fd-q-action"><button class="fd-card-button fd-primary" :disabled="busy" @click="continueChecks">继续填写检查</button></view></view>
+      <view class="fd-q-inspection"><button class="fd-subtle" :disabled="busy" @click="returnToItems">返回选择宠物及项目</button>
       <template v-if="matches.length">
         <view>本次可能已有预约，请核对。</view>
         <button v-for="row in matches" :key="row.appointment_id" class="secondary np-action np-secondary" :disabled="busy"
           @click="leaveForAppointment(row.appointment_id)">查看原预约 · {{displayTime(row.confirmed_start_at || row.requested_start_at)}}</button>
         <button class="secondary np-action np-secondary" :disabled="busy" @click="run(()=>submit(true))">确认是另一次服务并开单</button>
       </template>
-      <button class="np-action np-primary" v-else :disabled="busy" @click="run(()=>submit(false))">开单并开始服务</button>
+      <button class="np-action np-primary fd-q-final" v-else :disabled="busy" @click="run(()=>submit(false))">开单并开始服务</button>
+      </view>
     </template>
     </template>
     <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
@@ -65,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, shallowRef} from 'vue'
+import {computed,onBeforeUnmount, onMounted, ref, shallowRef,watch} from 'vue'
 import type {components} from '../../api-types'
 import {actionKey, rejectedWrite, displayTime, miniapp} from '../../../../../shared/k2'
 import {careTags, parts, matchesServiceOrder} from './service'
@@ -90,8 +105,24 @@ const pending=shallowRef<Pending>(),blocked=ref(false)
 let alive=true
 const customers=ref<S['StoreCustomer'][] >([]),selected=ref<S['StoreCustomer']|null>(null)
 const catalog=ref<S['ServiceItem'][] >([]),matches=ref<S['MatchAppointmentHint']['items']>([])
-const query=ref(''),busy=ref(false),error=ref(''),addingPet=ref(false)
+const query=ref(''),busy=ref(false),error=ref(''),addingPet=ref(false),changingCustomer=ref(false)
+let searchSeq=0
+watch(query,()=>{searchSeq++;customers.value=[]},{flush:'sync'})
 const customerKey=actionKey(),petKey=actionKey(),orderKey=actionKey()
+const screenStep=ref<'selection'|'checks'>('selection'),arrivalKey=ref('')
+const selectionKey=computed(()=>selected.value&&Object.keys(draft.value.pets).length?JSON.stringify([staff?.store_id,staff?.staff_id,selected.value.customer_id,Object.keys(draft.value.pets).sort()]):'')
+watch(selectionKey,()=>{arrivalKey.value='';screenStep.value='selection'},{flush:'sync'})
+function acknowledgeArrival(e:unknown){const values=(e as {detail?:{value?:unknown}}|null)?.detail?.value;arrivalKey.value=selectionKey.value&&Array.isArray(values)&&values.length===1&&values[0]==='arrived'?selectionKey.value:''}
+function returnToItems(){if(!busy.value){screenStep.value='selection';error.value=''}}
+function continueChecks(){
+ if(busy.value||pending.value||!alive)return
+ if(!selectionKey.value){error.value='请选择顾客和至少一只宠物。';return}
+ for(const [id,row] of Object.entries(draft.value.pets)){
+  if(!selected.value?.pets.some(p=>p.pet_id===id)||!options(id).some(i=>i.service_item_id===row.item)||!moneyValue(row.price)){error.value='请为每只宠物选择实际项目并填写开单价。';return}
+ }
+ if(arrivalKey.value!==selectionKey.value){error.value='请先核对本单所选宠物已实际到店。';return}
+ error.value='';screenStep.value='checks'
+}
 function loadAttempt(){
   const row=uni.getStorageSync(cache)
   const p=row?.pending as Pending|undefined
@@ -114,16 +145,16 @@ async function run(action:()=>Promise<void>){
   finally{if(alive)busy.value=false}
 }
 async function search(){
-  const filter=query.value.trim()
+  const filter=query.value.trim(),seq=++searchSeq,viewer=props.api.context.value
   const rows=await props.api.all<S['StoreCustomer']>('/staff/customers'+(filter?'?query='+encodeURIComponent(filter):''))
-  if(alive)customers.value=rows
+  if(alive&&seq===searchSeq&&query.value.trim()===filter&&viewer===props.api.context.value)customers.value=rows
 }
 async function loadCustomer(id:string){
   const row=await props.api.call<S['StoreCustomer']>('/staff/customers/'+id)
   if(!alive)return
   if(row?.customer_id!==id||!Array.isArray(row.pets))throw Error('未取得所选本店顾客的完整资料。')
   if(draft.value.customer!==id){draft.value.pets={};matches.value=[]}
-  selected.value=row;draft.value.customer=id
+  selected.value=row;draft.value.customer=id;changingCustomer.value=false
 }
 function selectCustomer(id?:string){if(id)void run(()=>loadCustomer(id))}
 async function createCustomer(){
@@ -147,7 +178,8 @@ function togglePet(id:string){
   matches.value=[]
 }
 function chooseCategory(id:string,index:string){
-  draft.value.pets[id]={category:kinds[Number(index)],item:'',price:'',checks:{},decision:'',breed:draft.value.pets[id].breed}
+  const row=draft.value.pets[id],kind=kinds[Number(index)];if(!row||!kind||row.category===kind)return
+  draft.value.pets[id]={category:kind,item:'',price:'',checks:{},decision:'',breed:row.breed};matches.value=[]
 }
 function options(id:string){return catalog.value.filter(row=>row.business_item_category===draft.value.pets[id].category)}
 function chooseItem(id:string,index:string){
@@ -193,11 +225,21 @@ async function submit(confirmed:boolean){
   let attempt=pending.value
   const fresh=!attempt
   if(!attempt){
-    const body=orderBody(), signature=JSON.stringify(body)
+    const body=orderBody(), signature=JSON.stringify(body),viewer=props.api.context.value
+    const session=()=>{try{return uni.getStorageSync('newpet:staff:token')||''}catch{return ''}}
+    const credential=session()
+    if(!credential||!viewer?.staff_context||props.api.phase.value!=='ready')throw Error('请先重新核验当前门店身份。')
     if(!confirmed || matchSignature!==signature || !matchToken){
       const check=await props.api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',
         {customer_id:body.customer_id,pet_ids:body.items.map(item=>item.pet_id),arrival_at:new Date().toISOString()})
       if(!alive)return
+      // Matching is a genuine asynchronous read. Do not use its reply to send an
+      // obsolete payload if an input (incl. a late native inspection note) changed.
+      let latest=''
+      try{latest=JSON.stringify(orderBody())}catch{/* invalidated draft must also stop */}
+      if(latest!==signature||session()!==credential||props.api.context.value!==viewer||props.api.context.value?.staff_context?.staff_id!==staff?.staff_id||props.api.context.value?.staff_context?.store_id!==staff?.store_id){
+        matches.value=[];matchToken=null;matchSignature='';throw Error('开单资料已变化，请核对当前检查后重新确认。')
+      }
       matches.value=check.items;matchToken=check.match_token;matchSignature=signature
       if(check.items.length)return
     }else{
@@ -236,4 +278,17 @@ onMounted(()=>void run(async()=>{
 </script>
 <style scoped>
 .quick-service .row { display: block; }
+
+.fd-quick-form{padding-bottom:calc(72px + env(safe-area-inset-bottom))}.fd-quick-form .fd-section-name{display:block;font-size:17px;font-weight:650;margin:12px 0 8px}
+.fd-quick-form .fd-q-inspection,.fd-quick-checking .fd-q-selection{display:none!important}.fd-quick-checking .fd-q-inspection{display:block!important}
+.fd-q-customer,.fd-q-lines{background:#fff;border:1px solid #eee5da;border-radius:16px;padding:14px;margin:8px 0 14px}
+.fd-q-customer .np-picker,.fd-q-customer .np-field{margin-top:7px}.fd-q-customer-locked{background:transparent;border:0;padding:0;margin:0 0 8px}.fd-q-customer-locked .fd-section-name{margin:0}.fd-q-project .fd-q-more-type{font-size:13px;background:transparent;border:0;color:#79583c;padding:8px 0}
+.fd-q-pet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fd-q-pet.np-action{display:flex;flex-direction:column;align-items:center;min-height:104px;background:white;border:1px solid #eee4d8;margin:0;padding:8px 4px}
+.fd-q-pet.fd-picked{border:2px solid #9b572a}.fd-q-initial{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:#f7e5d5;color:#754622;font-weight:700}
+.fd-q-line-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}.fd-q-segments{display:flex;gap:3px;background:#f1e9de;padding:3px;border-radius:12px}
+.fd-q-segments .fd-seg-btn{flex:1;background:transparent;border:0;margin:0;min-height:44px}.fd-q-segments .fd-seg-btn.fd-on{background:white;color:#8a431b}
+.fd-q-project .np-picker,.fd-q-project .np-field,.fd-q-check{margin:6px 0}.fd-q-attest{padding:12px 3px;font-size:14px}.fd-q-attest label{display:flex;align-items:center;gap:8px;min-height:44px}
+.fd-q-action,.fd-quick-checking .fd-q-final{position:fixed;left:0;right:0;bottom:0;z-index:5;box-sizing:border-box;background:#fff;border-top:1px solid #ded4c8;margin:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+.fd-quick-checking .fd-q-final{left:16px;right:16px;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100% - 32px);padding:10px;background:#f2be8d;border:1px solid #996846;box-shadow:0 0 0 10px white}
 </style>

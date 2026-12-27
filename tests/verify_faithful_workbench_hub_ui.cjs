@@ -11,7 +11,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,nap}){
   await wait(has('K1 豆豆'));await wait(present('待结算'));await wait(has('煤球'));await mobile('ST01')
   await click('待结算');await wait(has('¥45.00'));await click('在住寄养');await wait(v('[role=button].fd-menurow')+'.filter(e=>e.innerText.includes("实际入住")).length===2');await mobile('ST01-expanded');await click('业务');await wait(present('预约管理'));await mobile('ST03')
   await click('预约管理');await wait(v('.fd-schedule .fd-appt-row')+'.length>0');await click('返回业务目录');await click('快捷入口');await wait(present('临时开单'));await mobile('ST04')
-  await click('临时开单');await wait(v('.quick-service')+'.length>0');await click('我的');await wait(present('返回顾客端'));A.equal(await ev('Boolean('+present('老板管理')+')'),false)
+  await click('临时开单');await wait(v('.quick-service')+'.length>0');await click('返回快捷入口');await click('我的');await wait(present('返回顾客端'));A.equal(await ev('Boolean('+present('老板管理')+')'),false)
   A.equal(traffic.slice(before).filter(r=>r[0]!=='GET').length,0)
  }else if(mode==='profile'){
   await click('我的');await click('Fixture join · 店员');await wait(has('本人称呼'));await wait(has('NewPet K1'))

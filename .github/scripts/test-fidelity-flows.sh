@@ -12,7 +12,7 @@ export UI_POINTER_INPUT=1
 py="${NEWPET_TEST_PYTHON:-python}"
 # Each Python suite creates and tears down its own infra, account sessions and records.
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
-suites=(switch_ui boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui cash_ui stock_ui shop report_ui coupon_ui customer_stay_ui directory_ui member_assets_ui refund_ui current_ui pet_history_ui booking_entry_ui store_switch_ui workbench_hub_ui)
+suites=(switch_ui boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui owner_ui cash_ui stock_ui shop report_ui coupon_ui customer_stay_ui directory_ui member_assets_ui refund_ui current_ui pet_history_ui booking_entry_ui store_switch_ui workbench_hub_ui walkin_ui)
 commit=$(git rev-parse --verify HEAD)
 node tests/verify_fidelity_provenance.cjs
 node tests/verify_coupon_terms_receipt.cjs
