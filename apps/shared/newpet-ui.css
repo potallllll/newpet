@@ -89,3 +89,9 @@
 .np-metric-n { font-variant-numeric:tabular-nums;font-size:var(--np-type-title-size);font-weight:700;line-height:1.25;color:var(--np-color-text-primary); }
 .np-signout { margin:16px 0; }
 .np-area { resize:none; }
+
+/* Caption is visually inside the native touch box, *not* part of the
+   picker's selected-value text. AT and store-history callers read the name only. */
+.np-store-selector { flex:1;min-width:0;position:relative; }
+.np-store-selector > .np-overline { position:absolute;top:0;left:0;pointer-events:none; }
+.np-store-selector .np-store-pick { width:100%;padding:19px 0 0;min-height:52px; }

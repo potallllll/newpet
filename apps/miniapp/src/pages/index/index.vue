@@ -6,10 +6,12 @@
   <view v-show="!resumeGate" class="screen newpet-customer-surface np-widget np-shell">
     <view class="np-storebar">
       <view class="np-store-head">
-        <picker class="np-store-pick" aria-label="选择预约门店" :range="stores" range-key="store_name" @change="chooseStore">
+        <view class="np-store-selector">
           <text class="np-overline">{{ activeTab==='book'?'预约门店':'当前门店' }} · 切换门店</text>
-          <view class="np-store-line"><text class="np-store-name">{{ shop?.store_name || '选择门店' }}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
-        </picker>
+          <picker class="np-store-pick" aria-label="选择预约门店" :range="stores" range-key="store_name" @change="chooseStore">
+            <view class="np-store-line"><text class="np-store-name">{{ shop?.store_name || '选择门店' }}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
+          </picker>
+        </view>
         <button v-if="activeTab==='home'" size="mini" class="secondary np-inbox np-action np-secondary np-inline" aria-label="消息" @click="openInbox"><view class="np-glyph np-i-bell" aria-hidden="true"/><text>消息</text></button>
       </view>
       <view v-if="shop" class="np-store-location"><view class="np-glyph np-i-pin np-location-glyph" aria-hidden="true"/>{{ shop.store_address }}</view>
