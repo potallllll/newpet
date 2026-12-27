@@ -65,7 +65,7 @@
         <view class="fd-pet-context"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{w.petName(row.pet_id)}}</text><text class="fd-muted">{{w.petSubtitle(row.pet_id)}}</text></view></view>
         <text class="fd-field-label">本次整段日价（元）</text>
         <input aria-label="更正本次日价（元）" class="np-field" v-model="rate" type="digit" maxlength="20" placeholder="更正本次日价（元）"/>
-        <text class="fd-field-label">说明（选填）</text><input aria-label="调价原因（选填）" class="np-field" v-model="rateReason" maxlength="255" placeholder="调价原因（选填）"/>
+        <text class="fd-field-label">说明（选填）</text><textarea aria-label="调价原因（选填）" class="np-field np-area fd-optional-reason" v-model="rateReason" maxlength="255" placeholder="调价原因（选填）"/>
         <text class="fd-notice fd-neutral">未离店前可更正本宠整次日价，不按时段拆价。免单请在最终结算办理。</text>
         <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="w.setRate()">更正本宠整次日价</button></view>
         </view>

@@ -23,7 +23,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   const row=v('.fd-counter-order')+'.find(b=>b.innerText.includes("原单 '+id+' ·"))';await wait(row)
   if(phase==='price'){await click('已结清');await wait(bodyHas('本店暂无此状态原单'));await click('待结算');await wait(row);await shots3('ST55')}await hit(row);await wait(v('#staff-settlement .fd-navtitle')+'[0]');const i=traffic.length
   if(phase==='price'){
-   await shots3('ST56');await click('查看本次服务');await wait(present('更正普通说明'));await click('返回服务上一级');await wait(present('调整应收'));A.equal(writes(i).length,0);await click('调整应收');const amt=v('input[aria-label="新的整单或本批应收"]')+'[0]',reason=v('input[placeholder="改应收／挂单原因（选填）"]')+'[0]'
+   await shots3('ST56');await click('查看本次服务');await wait(present('更正普通说明'));await click('返回服务上一级');await wait(present('调整应收'));A.equal(writes(i).length,0);await click('调整应收');const amt=v('input[aria-label="新的整单或本批应收"]')+'[0]',reason=v('textarea[placeholder="改应收／挂单原因（选填）"]')+'[0]'
    await fill(amt,'10.005');await click('核对调前和调后');await wait(bodyHas('最多两位小数'));A.equal(writes(i).length,0)
    await fill(amt,'63.25');await fill(reason,'隔离测试调整') ;await shots3('ST58');await click('核对调前和调后');await wait(present('确认调整应收'));await click('返回原单上一级');A.equal(writes(i).length,0)
    await fill(amt,'67.25');await click('核对调前和调后');await wait(bodyHas('¥67.25'));await shots3('ST59');await click('确认调整应收');await wait(present('登记实收'))
@@ -33,7 +33,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
    await click('核对免单');const yes=v('#staff-settlement button')+'.find(b=>b.innerText.trim()==="确认免单")';await wait(yes);A.equal(await ev(yes+'.disabled'),true);A.equal(writes(i).length,0)
    await fill(v('textarea[aria-label="免单原因（必填）"]')+'[0]','隔离验收线下明确免单');await shots3('ST57-waive');await click('确认免单');await wait(bodyHas('已免单'))
   }else if(phase==='hold'){
-   await click('办理挂单');await fill(v('input[placeholder="改应收／挂单原因（选填）"]')+'[0]','顾客线下稍后处理');await shots3('ST60');await click('确认挂单');await wait(present('核对挂单跟进'))
+   await click('办理挂单');await fill(v('textarea[placeholder="改应收／挂单原因（选填）"]')+'[0]','顾客线下稍后处理');await shots3('ST60');await click('确认挂单');await wait(present('核对挂单跟进'))
   }else if(phase==='contact'||phase==='release'){
    await click('核对挂单跟进')
    if(phase==='contact'){await click('登记人工联系');await wait(bodyHas('请填写联系时间或沟通备注'));A.equal(writes(i).length,0);await fill(v('input[aria-label="沟通备注（仅本店）"]')+'[0]','按门店原单核对');A.ok(!await ev('document.body.innerText.includes("请填写联系时间或沟通备注")'));await shots3('ST61');await click('登记人工联系');await wait(present('核对挂单跟进'))}

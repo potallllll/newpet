@@ -585,3 +585,6 @@
 .fd-visit-actions .fd-reschedule-form{margin-bottom:12px}
 .fd-visit-rule{display:flex;align-items:flex-start;gap:8px;padding:12px;background:#f0eae1;color:#493a2e;border-radius:12px;font-size:14px;line-height:1.5;margin-bottom:calc(82px + env(safe-area-inset-bottom))}
 .fd-visit-rule .np-glyph{flex:none;width:16px;height:16px;margin-top:2px}
+.fd-price-entry .fd-cash-edit-title,.fd-price-entry .fd-original-ref{display:block;margin-bottom:8px}
+.fd-price-entry .fd-before-amount{margin:12px 0}
+.fd-price-entry .fd-optional-reason,.fd-board-panel .fd-optional-reason{display:block;width:100%;min-height:94px;margin-bottom:12px}

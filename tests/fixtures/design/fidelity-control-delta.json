@@ -916,6 +916,78 @@
         ]
       ],
       "reason": "原work与关闭事件/身份门禁保留，显式传递当前已读门店名称，仅展示用。"
+    },
+    {
+      "original": "b1f3778e7cb3f352e4ffe57f1955bbde7fd256154b856466c51303ef1cc742f3",
+      "updated": "9f14016ccbdc014df8a51685125303dbf1b695909f1e9a1291ba192a6b404ef0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "originalTag": "input",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "rateReason"
+        ]
+      ],
+      "reason": "核准的专用原备注从单行改为原稿多行，同一v-model、maxlength与逐项原权限/版本/绑定，不增加任何服务端字段。"
+    },
+    {
+      "original": "b716a301cfe0f2263e3d8919f3d49ab09e2a651112f31f2744c57a122570b8de",
+      "updated": "9b6e821310b826a1acf98ef6f04348e3b4c51f33ab55788c2785cbc0774a0a00",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalTag": "input",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:placeholder",
+          "bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'"
+        ],
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "settlementReason"
+        ]
+      ],
+      "reason": "核准的专用原备注从单行改为原稿多行，同一v-model、maxlength与逐项原权限/版本/绑定，不增加任何服务端字段。"
     }
   ],
   "extra": [

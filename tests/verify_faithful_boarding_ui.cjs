@@ -66,6 +66,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  await click('保存本宠这一次照护');await wait('document.body.innerText.includes("仅本店的云端验收照护") && '+$visible(root+' .fd-stay-hero')+'[0]')
  await click('更正日价')
  const price=$visible(root+' input[aria-label="更正本次日价（元）"]')+'[0]';await ev(price+".value='42.50';"+price+".dispatchEvent(new Event('input',{bubbles:true}))")
+ const why=$visible(root+' textarea[aria-label="调价原因（选填）"]')+'[0]';await wait(why);await ev(why+".value='已核对本宠整次实际约定日价';"+why+".dispatchEvent(new Event('input',{bubbles:true}))");
  await click('更正本宠整次日价');await wait($visible(root+' .fd-stay-hero')+'.some(e=>e.textContent.includes("42.50"))')
  await click('返回寄养上一级');await wait($visible(row)+'.length===2');await pick(row,'.find(e=>e.textContent.includes("云团"))')
  await click('核对本次实际接走的宠物');const grp=$visible(root+' .fd-checkout-check checkbox-group')+'.find(e=>e.textContent.includes("云团"))'

@@ -35,6 +35,7 @@ def scenario(base,sql):
     assert sql("SELECT COUNT(*) FROM boarding_care_event WHERE boarding_event_visibility='store_internal' AND boarding_event_content='仅本店的云端验收照护' AND boarding_id="+second)=="1"
     assert "仅本店的云端验收照护" not in str(own(second)["care_timeline"])
     assert sql("SELECT COUNT(*) FROM consumption_order_item i JOIN boarding_stay b ON i.order_item_id=b.order_item_id WHERE b.boarding_id="+second+" AND i.item_original_unit_price=42.50")=="1"
+    assert sql("SELECT COUNT(*) FROM audit_log WHERE action_key='boarding.rate' AND object_id="+second+" AND audit_reason='已核对本宠整次实际约定日价'")=="1"
     def facts():
         a=api("getStaffBoarding","GET","/staff/boardings/"+first,**staff);b=api("getStaffBoarding","GET","/staff/boardings/"+second,**staff)
         assert a["boarding_status"]=="checked_out" and b["boarding_status"]=="in_store" and b["actual_checkout_at"] is None

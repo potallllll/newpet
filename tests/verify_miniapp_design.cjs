@@ -23,11 +23,15 @@ const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.jso
 assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
 const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
 const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
-assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[192,192,22])
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[192,192,24])
 for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
 const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
+// Exactly two signed 255-character free-text reasons change native presentation; all guards and bindings stay identical.
+const multilineReasons=new Map([["b1f3778e7cb3f352e4ffe57f1955bbde7fd256154b856466c51303ef1cc742f3", "9f14016ccbdc014df8a51685125303dbf1b695909f1e9a1291ba192a6b404ef0"], ["b716a301cfe0f2263e3d8919f3d49ab09e2a651112f31f2744c57a122570b8de", "9b6e821310b826a1acf98ef6f04348e3b4c51f33ab55788c2785cbc0774a0a00"]])
 for(const c of mapped){
- const a=approvedMap.get(c.id),oldKey=sha(JSON.stringify([a.file,c.tag,a.originalGates,a.originalBehavior]))
+ const a=approvedMap.get(c.id);let originalTag=c.tag
+ if(a.originalTag){assert.equal(a.originalTag,'input');assert.equal(c.tag,'textarea');assert.equal(multilineReasons.get(a.original),c.id);assert.deepEqual(c.ctx,a.originalGates);assert.deepEqual(c.behavior,a.originalBehavior);assert.ok(c.behavior.some(v=>pair(v,['maxlength','255'])));originalTag=a.originalTag}
+ const oldKey=sha(JSON.stringify([a.file,originalTag,a.originalGates,a.originalBehavior]))
  assert.equal(oldKey,a.original);assert.equal(a.file,c.file)
  // Preserve every antecedent incl audience, staff role, key and loop. Require
  // all original direct event/native bindings, except key may live on its exact
