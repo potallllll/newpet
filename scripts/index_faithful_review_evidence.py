@@ -8,6 +8,8 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'boarding_snack_paths_ui':('CU27 CU29','03j、03e：加餐先生成本人原购买需求','本人在住顾客','非加餐SKU不得混入；原生选择宿主、取舍数量、独立备注与丢真实201仅一次加餐需求，无喂食/收款/库存预占。','PASS true original controls:'),
+ 'customer_hub_paths_ui':('CU29','03、03b、03c、03j：本人原单与在住、门店公开页面','本人顾客','首页消息/营业时间/推荐真实入口，钱包刷新、20+2原单分页、原寄养和本批收款回读；人/店/单及库存无写。','PASS true original controls:'),
  'shop_estimates_ui':('CU30 CU31 CU32 CU33 CU34','03e、03d：本店商品需求不付款，门店确认后才有正式应收','本人顾客、本店经办','真实0.10×3+0.20×2参考合计0.70；更改数量或备注、取消/二次核实不产生交易。明确提交一次，两行原申请及最终备注，正式应收未确认、预占/付款0；实际缺货显示待核对不能提第二单','PASS exact cart preview only'),
  'hours_temp_ui':('ST32 ST91 ST94','04 §3/4：门店营业与项目、临时顾客及逐宠开单，03a 原预约不随营业调整自动变化','老板、有效员工、门店临时顾客和另一位已绑定顾客','真实改每周营业、增加并移除临休，原预约不取消、新单422/201；店内护理项目不向顾客开放；临时客新建猫、六项检查及已成功201丢回执后只一原单，零收款','PASS actual weekly replacement'),
  'booking_paths_ui':('CU14 CU15 CU17 ST28','03a、04 预约与改期；03j寄养意向非入住；既有幂等恢复','同店顾客与实名测试店员、两只本人宠物','寄养申请真实201和已有详情200先后丢失，只有1个原预约。四次双方修改建议各自查原版本/原宠物/离店日，明确撤回或保留原预约，独立拒绝留原因；另查22条本人预约，不开服务原单','PASS original boarding appointment lost real creation'),

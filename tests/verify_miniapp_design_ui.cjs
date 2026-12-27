@@ -136,6 +136,8 @@ async function run(){
  }
  await wait('document.body.innerText.includes("NewPet K1")')
  if(process.env.UI_DESIGN_SCENARIO==='shop-estimates'){await require('./verify_faithful_shop_estimates_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
+ if(process.env.UI_DESIGN_SCENARIO==='existing-snack-paths'){await require('./verify_faithful_boarding_snack_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
+ if(process.env.UI_DESIGN_SCENARIO==='existing-customer-hub-paths'){await require('./verify_faithful_customer_hub_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='hours-local-service'){await require('./verify_faithful_hours_temp_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='booking-paths'){await require('./verify_faithful_booking_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='owner-filters'){await require('./verify_faithful_owner_filters_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}

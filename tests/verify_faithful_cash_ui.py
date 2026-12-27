@@ -16,7 +16,8 @@ def scenario(base,sql):
  row=api('getStaffService','GET',spath,**st);detail=api('getStaffAppointment','GET',path,**st)
  started=api('startService','POST',spath+'/start',**st,key='r23-start',body={'service_record_version':row['service_record_version'],'appointment_version':detail['appointment_version'],'pre_service_check_items':{'check_kind':'wash_groom',**{part:{'result':'no_obvious_issue'} for part in ('skin','ears','eyes','mouth','nails','coat')}}})
  api('completeService','POST',spath+'/complete',**st,key='r23-complete',body={'service_record_version':started['service_record_version'],'post_service_has_new_abnormality':False,'service_summary':'原服务已完成'})
- def web(mode):subprocess.run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],env={**os.environ,'UI_DESIGN_SCENARIO':'cash-original','UI_APT_PHASE':mode,'UI_CASH_ORDER':oid},check=True,timeout=160,cwd=ROOT)
+ entered=(datetime.now(timezone(timedelta(hours=8)))-timedelta(minutes=2)).replace(second=0,microsecond=0)
+ def web(mode):subprocess.run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],env={**os.environ,'UI_DESIGN_SCENARIO':'cash-original','UI_APT_PHASE':mode,'UI_CASH_ORDER':oid,'UI_CASH_DAY':entered.strftime('%Y-%m-%d'),'UI_CASH_TIME':entered.strftime('%H:%M')},check=True,timeout=160,cwd=ROOT)
  def state(n,paid,hold):
   s=api('getStaffSettlement','GET','/staff/orders/'+oid+'/settlements/'+bid,**st);b=api('getOwnOrder','GET','/customer/stores/910001/orders/'+oid,**cu)
   assert s['order_id']==oid and s['final_receivable_amount']==n and s['original_receivable_amount']=='80.00' and s['order_on_hold'] is hold and s['paid_amount']==paid
@@ -30,9 +31,12 @@ def scenario(base,sql):
  web('contact');contact,own=state('67.25','0.00',True);assert contact['order_held_at']==held['order_held_at']
  assert sql("SELECT COUNT(*) FROM audit_log WHERE action_key='settlement.hold_contact' AND object_id="+bid)=='1' and '按门店原单核对' not in str(own)
  assert sql("SELECT JSON_UNQUOTE(JSON_EXTRACT(new_state,'$.order_collection_note')) FROM audit_log WHERE action_key='settlement.hold_contact' AND object_id="+bid)=='按门店原单核对'
+ contact_clock=sql("SELECT JSON_UNQUOTE(JSON_EXTRACT(new_state,'$.order_collection_contacted_at')) FROM audit_log WHERE action_key='settlement.hold_contact' AND object_id="+bid)
+ assert datetime.fromisoformat(contact_clock)==entered,(contact_clock,entered.isoformat())
  web('release');released,_=state('67.25','0.00',False);assert released['order_held_at']==held['order_held_at'] and released['order_hold_released_at']
  web('pay');receipt,own=state('67.25','67.25',False);assert receipt['settlement_status']=='paid' and own['order']['payment_status']=='paid'
  assert sql("SELECT CONCAT_WS('|',p.payment_method,p.payment_amount) FROM payment_split p JOIN payment_record r USING(payment_record_id) WHERE r.settlement_id="+bid)=='cash|67.25'
+ assert sql("SELECT DATE_FORMAT(payment_occurred_at,'%Y-%m-%dT%H:%i:%s') FROM payment_record WHERE settlement_id="+bid)==entered.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')
  web('customer-paid');state('67.25','67.25',False)
  assert api('getOwnService','GET','/customer/stores/910001/service-records/'+service,**cu)['service_summary']=='原服务已完成'
  first_oid,first_bid=oid,bid

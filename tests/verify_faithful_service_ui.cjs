@@ -25,6 +25,18 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
    // Both original related queries are still reachable from the legal filter context and return to the exact wash list.
    for(const label of ['寄养管理','已离店待结（无须先挂单）']){await click(label);await wait(v('.fd-board-panel .fd-navtitle')+'[0]');await click('返回寄养上一级');await wait(present('收起筛选'))}
    A.ok(traffic.slice(navFrom).some(t=>t[0]==='GET'&&t[1].endsWith('/staff/boardings')&&t[2]===200));A.equal(traffic.slice(navFrom).filter(t=>t[0]!=='GET').length,0)
+   const filters='.fd-records-surface .fd-card',field=(start)=>v(filters+' picker')+'.find(e=>e.innerText.trim().startsWith('+JSON.stringify(start)+'))'
+   const today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10)
+   const from=new Date(Date.now()+8*3600e3-864e5).toISOString().slice(0,10)
+   const noResult='document.querySelector(".fd-records-surface")?.innerText.includes("暂无记录")'
+   const input=v(filters+' input[aria-label="顾客手机号（选填）"]')+'[0]'
+   // Existing original filters: non-matching synthetically chosen contact cannot disclose another customer.
+   await pick(field('洗美历史'),3);await fill(input,'19900000000');await click('查询');await wait(noResult)
+   await fill(input,'');await pick(field('结算状态'),1);await pick(field('开始日期'),from);await pick(field('结束日期'),today)
+   await pick(field('业务类型'),1);await pick(field('服务状态'),2);await click('查询');await wait(noResult)
+   const answer=(state)=>'performance.getEntriesByType("resource").some(e=>{const u=new URL(e.name);return u.pathname.endsWith("/staff/service-records")&&u.searchParams.get("payment_status")==="unpaid"&&u.searchParams.get("view")==="history"&&u.searchParams.get("service_type")==="wash"&&u.searchParams.get("service_internal_status")==='+JSON.stringify(state)+'&&u.searchParams.get("date_from")==='+JSON.stringify(from)+'&&u.searchParams.get("date_to")==='+JSON.stringify(today)+'})'
+   await wait(answer('cancelled'));await pick(field('服务状态'),1);await click('查询');await wait(v('.fd-service-list-row')+'.some(e=>e.innerText.includes("K1 豆豆"))');await wait(answer('completed'))
+   await click('清除日期');await click('查询');await wait(v('.fd-service-list-row')+'.some(e=>e.innerText.includes("K1 豆豆"))');A.equal(traffic.slice(navFrom).filter(t=>t[0]!=='GET').length,0)
    await click('收起筛选')}
 
   await choose(v('.fd-service-list-row')+'.find(e=>e.innerText.includes("K1 豆豆"))')
