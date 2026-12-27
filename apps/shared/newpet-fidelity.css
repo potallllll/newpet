@@ -138,3 +138,38 @@
 
 .fd-staff .fd-board-panel>.fd-navtitle{margin-top:0}.fd-staff .fd-board-panel .fd-stay-icon{width:44px;height:44px;border-radius:13px}
 .fd-staff .fd-board-panel .fd-stay-hero .fd-svc-thumb{width:64px;height:64px}
+
+/* ST45–ST53: real store records. Separate the transaction forms from the reading surface. */
+.fd-staff .fd-board-panel{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.fd-board-panel .fd-section-line{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:8px 0 0}
+.fd-board-panel .fd-section-name{font-size:16px;font-weight:650;color:#34291f}
+.fd-board-panel .fd-text-action{padding:0 4px;min-height:44px;min-width:64px;background:transparent;border:0;color:#8a431b;font-size:14px;font-weight:600}
+.fd-board-panel .fd-card.fd-pet-context,.fd-board-panel .fd-pet-context{display:flex;align-items:center;gap:14px}
+.fd-board-panel .fd-pet-context .fd-svc-thumb,.fd-board-panel .fd-stay-hero .fd-svc-thumb{height:72px;width:72px;flex-shrink:0;border-radius:15px}
+.fd-board-panel .fd-svc-thumb{display:flex;align-items:center;justify-content:center;background:#f7e5d6;color:#764726;font-size:20px;font-weight:650}
+.fd-staff .fd-board-panel .fd-stay-icon{border-radius:50%;font-size:16px}
+.fd-board-panel .fd-flag.fd-alert{background:#f7e4dd;color:#963a22}
+.fd-board-panel .fd-stay-intake>.fd-between{margin:9px 0 3px;gap:16px}
+.fd-board-panel .fd-rate-entry{width:100%;margin:0 0 12px}
+.fd-board-panel .fd-board-event .fd-muted{display:block;margin:6px 0}
+.fd-board-panel .fd-rate-form .fd-field-label,.fd-board-panel .fd-care-editor .fd-field-label{display:block;margin:14px 0 6px}
+.fd-staff .fd-care-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+.fd-staff .fd-care-seg .fd-seg-btn{min-width:44px;padding:0 2px;border:0;font-size:14px}
+.fd-staff .fd-care-seg .fd-seg-btn.active{background:white;color:#8a431b;font-weight:700}
+.fd-staff .fd-care-seg .fd-seg-btn.secondary{background:transparent;color:#5b4e41}
+.fd-board-panel .fd-board-bar{position:fixed;z-index:5;bottom:0;left:0;right:0;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ded4c8;background:#fff}
+.fd-board-bar .fd-card-button{width:100%;margin:0}
+.fd-board-panel .fd-stay-primary-action,.fd-board-panel .fd-stay-secondary-action{position:fixed;z-index:4;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(50% - 20px);margin:0;box-shadow:0 0 0 9px #fff}
+.fd-board-panel .fd-stay-primary-action{left:16px}
+.fd-board-panel .fd-stay-secondary-action{right:16px}
+
+.fd-board-panel .fd-rate-form .fd-notice{display:block;line-height:1.55;margin-top:12px}
+.fd-board-panel .fd-board-action-bg{position:fixed;z-index:3;bottom:0;left:0;right:0;height:calc(60px + env(safe-area-inset-bottom));background:white;border-top:1px solid #ded4c8}
+.fd-board-panel .fd-stay-primary-action,.fd-board-panel .fd-stay-secondary-action{box-shadow:none;height:44px}
+.fd-board-panel .fd-stay-primary-action.fd-solo{width:calc(100% - 32px)}
+.fd-board-panel .fd-checkout-pet{min-height:64px;display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box}
+.fd-board-panel .fd-clock{padding:8px 0;border:0}
+.fd-board-panel .fd-clock .fd-field-label{margin:8px 0;display:block}
+.fd-board-panel .fd-clock-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+.fd-board-panel .fd-clock-grid .np-picker{width:100%;min-width:0;margin:0}
+.fd-board-panel .fd-clock-grid .np-picker:last-child{grid-column:2}

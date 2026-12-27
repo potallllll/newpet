@@ -37,9 +37,9 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
                              onAdmission:(order:S['StaffOrder'],source:string)=>void,onSelect:()=>void,
                              onDecline:(appointment:string)=>void){
   const rows=ref<Row[]>([]),row=ref<Row|null>(null),siblings=ref<Row[]>([]),order=ref<S['StaffOrder']|null>(null)
-  const rate=ref(''),rateReason=ref(''),view=ref<View>('in_store'),next=ref<string|null>(null),loaded=ref(false)
+  const rate=ref(''),rateReason=ref(''),rateOpen=ref(false),view=ref<View>('in_store'),next=ref<string|null>(null),loaded=ref(false)
   const loading=ref(false),busy=ref(false),error=ref(''),listError=ref(''),info=ref('')
-  const names=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
+  const names=ref<Record<string,string>>({}),subtitles=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
   const checkout=ref<Checkout|null>(null),matches=ref<S['AppointmentSummary'][]>([])
   const hasDeclined=computed(()=>admission.value?.pets.some(p=>p.declined)??false)
   const seen=recordWindow()
@@ -51,15 +51,22 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   }
   function active(seq:number,owner:string){return !!owner && seq===selection && owner===scope()}
   function clearSelection(){
-    onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';busy.value=false
+    onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';rateOpen.value=false;busy.value=false
     admission.value=null;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
   }
   function reset(){
     clearSelection();listing++;seen.reset();view.value='in_store';rows.value=[];next.value=null;loaded.value=false
-    loading.value=false;listError.value='';names.value={};keys.clear()
+    loading.value=false;listError.value='';names.value={};subtitles.value={};keys.clear()
   }
   function petName(id:string){return names.value[id] || '宠物 '+id}
-  function remember(c:S['StoreCustomer']){for(const p of c.pets)names.value[p.pet_id]=p.pet_name}
+  function petSubtitle(id:string){return subtitles.value[id] || ''}
+  function remember(c:S['StoreCustomer']){
+    for(const p of c.pets){
+      names.value[p.pet_id]=p.pet_name
+      subtitles.value[p.pet_id]=[p.pet_breed,p.pet_type==='cat'?'猫':p.pet_type==='dog'?'犬':''].filter(Boolean).join(' · ')
+    }
+  }
+  function closeRate(){if(!busy.value){rateOpen.value=false;rate.value=row.value?.item_original_unit_price || '';rateReason.value=''}}
   async function list(v:View=view.value,more=false){
     const cursor=more?next.value:null,owner=scope()
     if(!owner || (more && (v!==view.value || !cursor || loading.value)))return
@@ -323,7 +330,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     await openCashier(result.order_id,result.settlement_id)
     if(active(opened,owner)){info.value='本批离店费用已确认。收款请回原批次登记。';await list('pending_settlement')}
   })}
-  return {rows,row,siblings,order,view,next,loaded,loading,busy,error,listError,info,rate,rateReason,admission,care,checkout,matches,
+  return {rows,row,siblings,order,view,next,loaded,loading,busy,error,listError,info,rate,rateReason,rateOpen,closeRate,petSubtitle,admission,care,checkout,matches,
     clearSelection,reset,browse,list,open,petName,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
 }
 export type BoardingWork=ReturnType<typeof boardingWork>

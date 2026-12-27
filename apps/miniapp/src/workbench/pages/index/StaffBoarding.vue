@@ -1,12 +1,15 @@
 <template>
   <view class="np-widget fd-board-panel">
-    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'办理入住':care?'记录照护':checkout?'核对离店':row?'寄养详情':'寄养列表'}}</text></view>
+    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'办理入住':care?'记录照护':checkout?(checkout.settlement?'更正实际时间':'核对离店'):rateOpen?'更正日价':row?'寄养详情':'寄养'}}</text></view>
     <view :class="{'fd-off':admission||row||care||checkout}">
-      <text class="fd-muted">每只宠物单独记录。预计离店是提醒，不表示实际离店。</text>
+      <view class="fd-section-line"><text class="fd-section-name">在住与历史</text><button class="fd-text-action" :disabled="busy" @click="emit('admit')">办理入住</button></view>
       <view class="fd-seg"><button v-for="tab in tabs" :key="tab.key" size="mini" class="secondary np-action np-secondary np-inline fd-seg-btn" :class="{'fd-on':view===tab.key}" @click="w.browse(tab.key)">{{tab.name}}</button></view>
-      <view class="fd-list fd-card" :class="{'fd-off':!rows.length}"><button v-for="p in rows" :key="p.boarding_id" class="secondary np-action np-secondary fd-menurow" @click="w.open(p.boarding_id)"><view class="fd-svc-thumb fd-stay-icon"><view class="np-glyph np-i-bed"/></view><view class="fd-grow"><text class="fd-menu-name">{{w.petName(p.pet_id)}}</text><text class="fd-muted">{{p.actual_checkout_at?'实际离店':'预计离店'}} {{displayTime(p.actual_checkout_at || p.expected_checkout_at)}}</text></view><text class="fd-flag go">{{status[p.boarding_status]}}</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
+      <view class="fd-list fd-card" :class="{'fd-off':!rows.length}"><button v-for="p in rows" :key="p.boarding_id" class="secondary np-action np-secondary fd-menurow fd-stay-row" @click="w.open(p.boarding_id)"><view class="fd-svc-thumb fd-stay-icon" aria-hidden="true">{{w.petName(p.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{w.petName(p.pet_id)}}</text><text class="fd-muted">{{p.actual_checkout_at?'实际离店':'预计离店'}} {{displayTime(p.actual_checkout_at || p.expected_checkout_at)}}</text></view><text class="fd-flag go">{{status[p.boarding_status]}}</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
       <text v-if="loaded && !loading && !rows.length" class="fd-notice fd-neutral">暂无{{tabName}}记录</text>
     <button v-if="next" class="secondary np-action np-secondary" :disabled="loading" @click="w.list(view,true)">更多寄养</button>
+    <view class="fd-section-line"><text class="fd-section-name">异常跟进</text><text v-if="next" class="fd-muted">当前已加载记录</text></view>
+    <view v-if="pendingCare.length" class="fd-card fd-list"><button class="fd-menurow" v-for="event in pendingCare" :key="event.id" :disabled="busy" @click="w.open(event.stay)"><view class="np-glyph np-i-bell"/><view class="fd-grow"><text class="fd-menu-name">{{event.pet}} · {{event.label}}</text><text class="fd-muted">{{displayTime(event.at)}}</text></view><text class="fd-flag fd-alert">待处理</text><view class="np-glyph np-i-right fd-chevron"/></button></view>
+    <text v-else-if="loaded && !loading && !listError" class="fd-notice fd-neutral">{{next?'已加载记录暂无待处理异常。':'当前列表暂无待处理异常。'}}</text>
     <text aria-live="polite" v-if="listError" class="notice np-feedback">{{listError}}</text>
     </view>
     <template v-if="admission">
@@ -45,28 +48,30 @@
       <button v-for="v in matches" :key="v.appointment_id" class="secondary np-action np-secondary" :disabled="busy" @click="$emit('appointment',v.appointment_id)">打开原预约 {{displayTime(v.confirmed_start_at || v.requested_start_at)}}</button>
     </template>
     <template v-if="row && order">
+      <view v-if="!care && !checkout && !rateOpen && siblings.some(s=>s.boarding_status==='in_store')" class="fd-board-action-bg" aria-hidden="true"></view>
       <view :class="{'fd-off':care||checkout}">
-      <view class="fd-card fd-stay-hero"><view class="fd-between"><view class="fd-svc-thumb"><view class="np-glyph np-i-bed" aria-hidden="true"/></view><text class="fd-flag go">{{status[row.boarding_status]}}</text></view><text class="fd-detail-title">{{w.petName(row.pet_id)}} · 寄养</text><text class="fd-muted">原单 {{row.order_id}}</text>
-        <view class="fd-facts"><view class="fd-between"><text>实际入住</text><text>{{localClock(row.check_in_at)}}</text></view><view class="fd-between"><text>预计离店</text><text>{{localClock(row.expected_checkout_at)}}</text></view><view class="fd-between"><text>本次日价</text><text>¥{{row.item_original_unit_price}}</text></view></view>
+      <view :class="{'fd-off':rateOpen}"><view class="fd-card fd-stay-hero"><view class="fd-between"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><text class="fd-flag go">{{status[row.boarding_status]}}</text></view><text class="fd-detail-title">{{w.petName(row.pet_id)}} · 寄养</text><text class="fd-muted">原单 {{row.order_id}}</text>
+        <view class="fd-facts"><view class="fd-between"><text>实际入住</text><text>{{localClock(row.check_in_at)}}</text></view><view class="fd-between"><text>预计离店</text><text>{{localClock(row.expected_checkout_at)}}</text></view><view class="fd-between"><text>今日公开动态</text><text>{{todayPublic}} 条</text></view><view class="fd-between"><text>本次日价</text><text>¥{{row.item_original_unit_price}}</text></view></view>
       </view>
-<view v-if="row.boarding_belongings?.length">随带物品　{{belongingNames(row.boarding_belongings)}}</view>
+      <view class="fd-card fd-stay-intake"><text class="fd-section-name">本次入住资料</text><view class="fd-between"><text class="fd-muted">随带物品</text><text>{{belongingNames(row.boarding_belongings || []) || '未登记'}}</text></view></view>
       <view v-if="row.actual_checkout_at">实际离店　{{localClock(row.actual_checkout_at)}} · {{row.boarding_billable_nights}} 晚</view>
       <view v-if="row.boarding_checkout_confirmed_at">首次确认本批费用　{{localClock(row.boarding_checkout_confirmed_at)}}</view>
-      <button v-for="s in siblings" :key="s.boarding_id" size="mini" class="secondary np-action np-secondary np-inline" @click="w.open(s.boarding_id)">
-        {{w.petName(s.pet_id)}} · {{status[s.boarding_status]}}
-      </button>
+      </view>
       <template v-if="row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at">
-        <button class="fd-menurow" aria-label="更正日价" :disabled="busy" @click="rateOpen=!rateOpen"><view class="np-glyph np-i-receipt"/><text class="fd-grow">{{rateOpen?'收起日价更正':'更正本次日价'}}</text><view class="np-glyph np-i-right fd-chevron"/></button>
-        <view class="fd-card" :class="{'fd-off':!rateOpen}">
+        <button class="fd-card-button fd-rate-entry" :class="{'fd-off':rateOpen}" aria-label="更正日价" :disabled="busy" @click="rateOpen=!rateOpen"><view class="np-glyph np-i-receipt"/><text class="fd-grow">{{rateOpen?'收起日价更正':'更正本次日价'}}</text><view class="np-glyph np-i-right fd-chevron"/></button>
+        <view class="fd-card fd-rate-form" :class="{'fd-off':!rateOpen}">
+        <view class="fd-pet-context"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{w.petName(row.pet_id)}}</text><text class="fd-muted">{{w.petSubtitle(row.pet_id)}}</text></view></view>
+        <text class="fd-field-label">本次整段日价（元）</text>
         <input aria-label="更正本次日价（元）" class="np-field" v-model="rate" type="digit" maxlength="20" placeholder="更正本次日价（元）"/>
-        <input aria-label="调价原因（选填）" class="np-field" v-model="rateReason" maxlength="255" placeholder="调价原因（选填）"/>
-        <button class="secondary np-action np-secondary" :disabled="busy" @click="w.setRate()">更正本宠整次日价</button>
+        <text class="fd-field-label">说明（选填）</text><input aria-label="调价原因（选填）" class="np-field" v-model="rateReason" maxlength="255" placeholder="调价原因（选填）"/>
+        <text class="fd-notice fd-neutral">未离店前可更正本宠整次日价，不按时段拆价。免单请在最终结算办理。</text>
+        <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="w.setRate()">更正本宠整次日价</button></view>
         </view>
-        <button class="np-action np-primary" :disabled="busy" @click="w.beginCare()">记一次真实照护</button>
+        <button aria-label="记一次真实照护" class="np-action np-primary fd-card-button fd-primary fd-stay-secondary-action" :class="{'fd-off':rateOpen}" :disabled="busy" @click="w.beginCare()">记照护</button>
       </template>
-      <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bowl"/></view>本宠照护时间轴</view>
-      <view v-for="c in row.care_timeline" :key="c.boarding_event_id" class="row np-row fd-timeline">
-        <view>{{localClock(c.occurred_at)}} · {{careNames[c.boarding_event_type]}} · {{c.boarding_event_visibility==='store_internal'?'仅本店':'顾客可见'}}</view>
+      <view :class="{'fd-off':rateOpen}"><view class="fd-section-line"><text class="fd-section-name">本宠照护时间轴</text></view>
+      <view v-for="c in row.care_timeline" :key="c.boarding_event_id" class="fd-card fd-board-event">
+        <view class="fd-between"><text class="fd-menu-name">{{careNames[c.boarding_event_type]}}</text><text class="fd-flag">{{c.boarding_event_visibility==='store_internal'?'仅本店':'顾客可见'}}</text></view><text class="fd-muted">{{localClock(c.occurred_at)}}</text>
         <text v-if="c.boarding_event_content">{{c.boarding_event_content}}</text>
         <view v-if="c.boarding_abnormal_handling_status">{{c.boarding_abnormal_handling_status==='handled'?'已处理':'异常待处理'}}</view>
         <text v-if="c.boarding_abnormal_handling_result">{{c.boarding_abnormal_handling_result}}</text>
@@ -74,13 +79,15 @@
         <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="busy" @click="w.beginCare(c)">更正此条</button>
       </view>
       <text class="np-empty" v-if="!row.care_timeline.length">暂无照护记录</text>
+      <view class="fd-section-line" :class="{'fd-off':siblings.length<2}"><text class="fd-section-name">同单其他宠物</text></view>
+      <view class="fd-card fd-list" :class="{'fd-off':siblings.length<2}"><button v-for="s in siblings" :key="s.boarding_id" size="mini" class="secondary np-action np-secondary np-inline fd-menurow" :class="{'fd-off':s.boarding_id===row.boarding_id}" @click="w.open(s.boarding_id)"><view class="fd-svc-thumb fd-stay-icon" aria-hidden="true">{{w.petName(s.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{w.petName(s.pet_id)}}</text><text class="fd-muted">{{status[s.boarding_status]}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view></view>
       </view>
-      <template v-if="care"><view class="fd-card fd-care-editor">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bowl"/></view>{{care.id?'更正原照护':'新增照护'}} · {{w.petName(row.pet_id)}}</view>
-        <view>选择实际发生的一种照护</view>
-        <button class="np-action np-primary np-inline" v-for="kind in careTypes" :key="kind" size="mini" :class="care.type===kind?'active':'secondary'" :disabled="busy" @click="care.type=kind">{{careNames[kind]}}</button>
+      <template v-if="care"><view class="fd-card fd-pet-context"><view class="fd-svc-thumb" aria-hidden="true">{{w.petName(row.pet_id).slice(0,1)}}</view><view class="fd-grow"><text class="fd-service-name">{{w.petName(row.pet_id)}}</text><text class="fd-muted">{{w.petSubtitle(row.pet_id)}}</text></view></view>
+      <view class="fd-section-line"><text class="fd-section-name">{{care.id?'更正原照护':'发生了什么？'}}</text></view><view class="fd-card fd-care-editor">
+        <view class="fd-seg fd-care-seg" aria-label="选择实际发生的一种照护">
+        <button class="np-action np-inline fd-seg-btn" v-for="kind in careTypes" :key="kind" size="mini" :class="care.type===kind?'active':'secondary'" :disabled="busy" @click="care.type=kind">{{careNames[kind]}}</button></view>
         <BoardingTime v-model="care.at" label="实际发生"/>
-        <textarea aria-label="简短说明（选填）" class="np-field np-area" v-model="care.content" maxlength="500" placeholder="简短说明（选填）"/>
+        <text class="fd-field-label">一句说明（选填）</text><textarea aria-label="简短说明（选填）" class="np-field np-area" v-model="care.content" maxlength="500" placeholder="简短说明（选填）"/>
         <picker class="np-field np-picker" :range="['仅本店（顾客不可见）','顾客可见']" @change="care.visibility=Number($event.detail.value)?'customer_visible':'store_internal'">
           可见范围　{{care.visibility==='store_internal'?'仅本店（顾客不可见）':'顾客可见'}}
         </picker>
@@ -96,10 +103,10 @@
         <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="busy" @click="w.pickPhotos()">选照护图片（选填）</button>
         <button v-for="(id,i) in care.refs" :key="id" size="mini" class="secondary np-action np-secondary np-inline" :disabled="busy" @click="care.refs.splice(i,1)">移除原图 {{i+1}}</button>
         <button v-for="(p,i) in care.pictures" :key="p.key" size="mini" class="secondary np-action np-secondary np-inline" :disabled="busy" @click="care.pictures.splice(i,1)">移除新图 {{i+1}}</button>
-        <button class="np-action np-primary" :disabled="busy" @click="w.saveCare()">保存本宠这一次照护</button>
+        <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="w.saveCare()">保存本宠这一次照护</button></view>
       </view></template>
-      <view :class="{'fd-off':care||checkout}">
-      <button v-if="siblings.some(s=>s.boarding_status==='in_store')" class="secondary np-action np-secondary" :disabled="busy" @click="w.beginCheckout()">核对本次实际接走的宠物</button>
+      <view :class="{'fd-off':care||checkout||rateOpen}">
+      <button v-if="siblings.some(s=>s.boarding_status==='in_store')" aria-label="核对本次实际接走的宠物" class="secondary np-action np-secondary fd-card-button fd-stay-primary-action" :class="{'fd-solo':row.boarding_status!=='in_store'||row.boarding_checkout_confirmed_at}" :disabled="busy" @click="w.beginCheckout()">核对离店</button>
       <view v-for="batch in order.settlements" :key="batch.settlement_id" class="row np-row">
         <template v-if="batch.settlement_scope==='boarding_batch'">
           <view>原批次 {{batch.settlement_id}} · {{batchPets(batch.boarding_ids)}}</view>
@@ -114,19 +121,19 @@
         <view>按北京时间 03:00 计晚。入住恰在截点不计，离店恰在截点计；0 晚合法。</view>
         <view v-for="p in checkout.items" :key="p.id" class="row np-row">
           <checkbox-group v-if="!checkout.settlement" @change="p.selected=$event.detail.value.includes('yes')">
-            <label><checkbox value="yes" :checked="p.selected"/>{{w.petName(p.petId)}} 本次实际接走</label>
+            <label class="fd-checkout-pet"><checkbox value="yes" :checked="p.selected"/><view class="fd-svc-thumb fd-stay-icon" aria-hidden="true">{{w.petName(p.petId).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{w.petName(p.petId)}}</text><text class="fd-muted">¥{{p.rate}} / 晚 · 本次实际接走</text></view></label>
           </checkbox-group>
           <text v-else>{{w.petName(p.petId)}}</text>
           <template v-if="p.selected">
             <BoardingTime v-model="p.checkIn" label="实际入住"/><BoardingTime v-model="p.checkOut" label="实际离店"/>
             <text>{{w.estimate(p)}} · 最终以服务端原批次为准</text>
-            <view v-if="checkoutBelongings(p.id)">核对随带物品　{{checkoutBelongings(p.id)}}</view>
+            <view>核对随带物品　{{checkoutBelongings(p.id) || '未登记'}}</view>
           </template>
         </view>
         <input aria-label="更正原因（选填）" class="np-field" v-if="checkout.settlement" v-model="checkout.reason" maxlength="255" placeholder="更正原因（选填）"/>
         <view v-if="quote" class="row np-row">本批基础费 ¥{{quote.base}}<text v-if="quote.delta!=='0.00'"> · 保留原批调整 ¥{{quote.delta}}</text> · 预计应收 ¥{{quote.total}}</view>
         <text>确认应收即记录所选宠物离店并停止计费，不等于已收款。请核对随带物品并交还。</text>
-        <button class="np-action np-primary" :disabled="busy" @click="w.submitCheckout()">{{checkout.settlement?'确认更正原批实际时间':'确认已接走并保存本批应收'}}</button>
+        <view class="fd-board-bar"><button class="np-action np-primary fd-card-button fd-primary" :disabled="busy" @click="w.submitCheckout()">{{checkout.settlement?'确认更正原批实际时间':'确认已接走并保存本批应收'}}</button></view>
       </view></template>
     </template>
     <text v-if="busy">正在处理…</text><text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text><text v-if="info">{{info}}</text>
@@ -134,17 +141,18 @@
 </template>
 <script setup lang="ts">
 import {switchValue} from './input-event'
-import {computed,ref,watch} from 'vue'
+import {computed} from 'vue'
 import type {BoardingWork} from './boarding'
 import {displayTime} from '../../../../../shared/k2'
 import {careNames,careTypes,localClock} from '../../../../../shared/boarding-clock'
 import BoardingTime from '../../components/BoardingTime.vue'
 const props=defineProps<{work:BoardingWork}>()
-const emit=defineEmits<{(e:'close'):void;(e:'appointment',id:string):void,(e:'pay',order:string,batch:string):void}>()
+const emit=defineEmits<{(e:'close'):void;(e:'admit'):void;(e:'appointment',id:string):void,(e:'pay',order:string,batch:string):void}>()
 const w=props.work
 const {row,rows,order,siblings,admission,hasDeclined,checkout,care,view,next,loaded,busy,loading,error,info,listError,rate,rateReason,matches,quote}=w
 async function back(){
  if(busy.value)return
+ if(rateOpen.value){w.closeRate();return}
  if(admission.value){const r=await uni.showModal({title:'返回寄养记录？',content:'本页尚未提交的入住内容不会保存。'});if(r.confirm&&!busy.value)emit('close');return}
  if(row.value&&(care.value||checkout.value)){
   const id=row.value.boarding_id;const r=await uni.showModal({title:'返回寄养详情？',content:'尚未提交的内容不会保存；已落账的原记录不变。'})
@@ -153,8 +161,9 @@ async function back(){
  if(row.value){await w.browse(view.value);return}
  emit('close')
 }
-const rateOpen=ref(false)
-watch(()=>row.value?.boarding_id,()=>{rateOpen.value=false})
+const {rateOpen}=w
+const todayPublic=computed(()=>{const day=localClock().slice(0,10);return row.value?.care_timeline.filter(e=>e.boarding_event_visibility==='customer_visible'&&localClock(e.occurred_at).slice(0,10)===day).length ?? 0})
+const pendingCare=computed(()=>rows.value.flatMap(s=>s.care_timeline.filter(e=>e.boarding_abnormal_handling_status==='pending').map(e=>({id:e.boarding_event_id,stay:s.boarding_id,pet:w.petName(s.pet_id),label:careNames[e.boarding_event_type],at:e.occurred_at}))))
 const tabs=[{key:'in_store',name:'在住'},{key:'pending_settlement',name:'已离店待结'},{key:'history',name:'寄养历史'}] as const
 function checked(event:unknown,key:string,previous:boolean){
   const values=(event as {detail?:{value?:unknown}} | undefined)?.detail?.value

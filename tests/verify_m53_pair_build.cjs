@@ -54,7 +54,7 @@ function checkBindings(dir) {
   const same = x => x
   const vendor = {
     defineComponent: same, unref: x => x?.value ?? x, computed: fn => ({ get value() { return fn() } }),
-    t: same, o: same, p: same, localClock: same, e: (...parts) => Object.assign({}, ...parts),
+    t: same, o: same, p: same, localClock: value=>value||"2026-12-01 10:00:00", e: (...parts) => Object.assign({}, ...parts),
     f: (items, fn) => items.map((item, index) => fn(item, index, index))
   }
   const inputs = {}
@@ -72,10 +72,14 @@ function checkBindings(dir) {
     wx: { createComponent(def) { component = def } }
   }, { timeout: 2000 })
   const pets = [1, 2].map(id => ({ id, petId: id, selected: true, belongings: [], pictures: [] }))
+  // Model shape must match the runtime Vue refs. Two populated loops here intentionally
+  // stress distinct nested component IDs; this is compiler binding coverage, not a business fixture.
+  const box=value=>({value})
   const render = component.setup({ work: {
-    rows: [], matches: [], admission: { pets }, checkout: { items: pets }, petName: String,
-    siblings: { value: [] }, row: { care_timeline: [] }, order: { settlements: [] }, estimate: String
-  } })
+    rows: box([]), matches: box([]), admission: box({ pets }), checkout: box({ items: pets }), petName: String, petSubtitle:()=>"",
+    siblings: box([]), row: box({pet_id:"1",care_timeline:[],boarding_belongings:[]}), order: box({ settlements: [] }), estimate: String,
+    rateOpen:box(false), view:box("in_store"), care:box(null)
+  } },{emit(){}})
   const data = render({}, [])
   const xml = read(file + '.wxml')
   const loops = Array.from(xml.matchAll(/wx:for="{{(\w+)}}" wx:for-item="p"/g), m => data[m[1]])

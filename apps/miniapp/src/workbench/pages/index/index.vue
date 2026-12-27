@@ -227,7 +227,7 @@
         <text class="np-empty" v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
         <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
       </view>
-      <StaffBoarding id="staff-boarding" class="fd-boarding-component" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @pay="cashier.open" @appointment="leaveForAppointment"/>
+      <StaffBoarding id="staff-boarding" class="fd-boarding-component" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @admit="openAdmissionLookup" @pay="cashier.open" @appointment="leaveForAppointment"/>
       <view :class="{'fd-off':boardPanel || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
       <view id="staff-service" v-if="service" class="card np-card">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
@@ -387,8 +387,8 @@
           <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
         <text aria-live="polite" v-if="payError" class="notice np-feedback">{{payError}}</text>
-      <OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text>{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?'站内消息':'我的业绩'}}</text></view>
+      <view :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?'站内消息':'我的业绩'}}</text></view>
       <view v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
@@ -401,7 +401,7 @@
         <input class="np-field" v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
         <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
       </view>
-      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card np-card fd-card fd-owner-list" :class="{'fd-off':staffPane!=='owner'}">
+      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" role="group" aria-labelledby="workbench-my-pane-title" class="card np-card fd-card fd-owner-list" :class="{'fd-off':staffPane!=='owner'}">
         <button class="secondary np-action np-secondary np-link-row" @click="openOwnerStore"><view class="np-glyph np-i-shop" aria-hidden="true"/>门店资料</button>
         <view v-if="panel==='store'" class="fd-inset-detail"><text class="fd-service-name">{{deskStore || '正在读取本店名称…'}}</text><text class="fd-muted">{{deskAddress || '门店地址暂不可用'}}</text><text class="fd-muted">本页只读。</text></view>
         <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>

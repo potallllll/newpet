@@ -81,7 +81,7 @@ async function run(){
  if(process.env.UI_DESIGN_SCENARIO==='booking-pets'){await require('./verify_booking_pet_flow.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='modules'){
   await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('查看本店商品');await click('商品详情');await wait(present('加入购物车'));await snap('modules-product-detail',320)
-  await click('返回上一层');await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('寄养：在住、待结、历史');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320)
+  await click('返回上一层');await click('返回门店');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('寄养：在住、待结、历史');await wait('document.querySelector("#staff-boarding")');await snap('modules-boarding',320);await click('返回寄养上一级');await wait(present('业务'))
   await click('业务');await click('商品处理');await click('商品管理 · 分类、入库与库存纠错');await wait(present('商品分类'));await snap('modules-stock',320);await click('商品分类');await wait(present('新增分类'));await snap('modules-categories',375);await click('返回业务')
   await click('商品需求 · 待处理与待付款');await wait(present('柜台开单'));await snap('modules-product-orders',320);await click('柜台开单');await snap('modules-counter',375);await click('返回业务')
   await click('订单与收银 · 充值记录');await wait(present('返回'));await snap('modules-wallet-register',320);await click('返回')

@@ -4,7 +4,7 @@ const A=require('node:assert/strict'),fs=require('node:fs'),path=require('node:p
 module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,nap}){
  const $visible=sel=>'[...document.querySelectorAll('+JSON.stringify(sel)+')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height>0)'
  const page=()=>ev('document.body.innerText')
- const root='.fd-board-panel', row=root+' .fd-menurow', title=root+' .fd-navtitle'
+ const root='.fd-board-panel', row=root+' .fd-stay-row', title=root+' .fd-navtitle'
  const pick=async(sel,extra='[0]')=>{const el=$visible(sel)+extra;await wait(el);await ev(el+'.click()');await nap(200)}
  const screen=async id=>{for(const width of [320,375,430])await snap(id,width)}
  await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('刷新门店待办'));await click('业务');await click('寄养')
@@ -14,12 +14,27 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  try{await wait($visible(root+' .fd-stay-hero')+'[0]')}catch(e){console.error('Stay open diagnostic: ',JSON.stringify({calls:traffic.slice(noPost),runtime:await ev('window.failures'),visible:(await page()).slice(0,1200)}));throw e}
  A.ok((await page()).includes('云团 · 寄养'));A.match(await page(),/40\.00/);A.ok((await page()).includes('隔离测试跟进'))
  await screen('ST47');await click('更正日价');await wait($visible(root+' input[aria-label="更正本次日价（元）"]')+'[0]');await screen('ST49')
+ A.ok((await page()).includes('本次整段日价'));A.ok(!(await page()).includes('本宠照护时间轴'))
+ await click('返回寄养上一级');await wait($visible(root+' .fd-stay-hero')+'[0]')
  // Open the original corresponding sibling, not a fixture route shortcut.
  await pick(root+' button','.find(e=>e.textContent.includes("煤球")&&e.textContent.includes("在住"))')
  await wait($visible(root+' .fd-detail-title')+'.some(e=>e.textContent.includes("煤球"))');A.ok(!(await page()).includes('隔离测试跟进'));await screen('ST48')
+ await click('核对本次实际接走的宠物');await wait($visible(root+' .fd-checkout-check')+'[0]');await screen('ST50')
+ await ev("window.uni.showModal=async()=>({confirm:true,cancel:false})");await click('返回寄养上一级')
+ await wait($visible(root+' .fd-detail-title')+'.some(e=>e.textContent.includes("煤球"))')
  await click('记一次真实照护');await wait($visible(root+' .fd-care-editor')+'[0]');await screen('ST52')
  A.ok(traffic.slice(noPost).filter(t=>t[0]!=='GET').length===0)
  A.ok(traffic.slice(noPost).some(t=>/\/staff\/orders\/\d+$/.test(t[1])&&t[2]===200))
+ // Assert persisted writes separately from read-only navigation.
+ await click('喂食');const area=$visible(root+' textarea[aria-label="简短说明（选填）"]')+'[0]'
+ await ev(area+".value='仅本店的云端验收照护';"+area+".dispatchEvent(new Event('input',{bubbles:true}))")
+ await click('保存本宠这一次照护');await wait('document.body.innerText.includes("仅本店的云端验收照护") && '+$visible(root+' .fd-stay-hero')+'[0]')
+ await click('更正日价')
+ const price=$visible(root+' input[aria-label="更正本次日价（元）"]')+'[0]';await ev(price+".value='42.50';"+price+".dispatchEvent(new Event('input',{bubbles:true}))")
+ await click('更正本宠整次日价');await wait($visible(root+' .fd-stay-hero')+'.some(e=>e.textContent.includes("42.50"))')
+ await click('返回寄养上一级');await wait($visible(row)+'.length===2');await click('办理入住');await wait(present('查询本店顾客'))
+ A.equal(traffic.filter(x=>x[0]==='POST'&&x[1].endsWith('/care-events')&&x[2]===201).length,1)
+ A.equal(traffic.filter(x=>['PATCH','POST'].includes(x[0])&&x[1].endsWith('/daily-rate')&&x[2]===200).length,1)
  const r={kind:'actual Vue in Chromium, real Spring/MySQL/Redis, NOT WeChat or phone',shots,traffic}
  if(output)fs.writeFileSync(path.join(output,'boarding-journey.json'),JSON.stringify(r,null,2))
  console.log('PASS original store boarding list → two sibling details, rate and care screens; no business write by navigation.')

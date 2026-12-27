@@ -192,6 +192,44 @@
         ]
       ],
       "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "9857a6ca5ed0be38298af1a85961615aede1fb28d67bdb152e46e59b5299099e",
+      "updated": "cd8939b4a767d97c1d621ba34556427cf048226f8067d20347abf4e8f0ed0be0",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "boardPanel"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:work",
+          "boarding"
+        ],
+        [
+          "id",
+          "staff-boarding"
+        ],
+        [
+          "on:appointment",
+          "leaveForAppointment"
+        ],
+        [
+          "on:pay",
+          "cashier.open"
+        ]
+      ],
+      "reason": "保留有效任职及寄养面板门禁和全部原事件；新增返回与已有顾客查找入口，不自动办理入住。"
     }
   ],
   "extra": [
@@ -2337,6 +2375,156 @@
           [
             "if:",
             "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "780f5a98f76931ae313eabbc36554707db523c125b75342869a7bfe95b73ecc1",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "受邀加入",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "entryMode='join'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "bf97b8cb91027fc66ebd0004f545212822eb6b774c5460b4f8889a0005460e39",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "开设门店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "entryMode='register'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5309c72d7737f6f1d7d56ab386a8022378dd9e1e4efe00976912bf6b94271dad",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "back"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "00912e01945f4e8e7c5b90231a4bd049a082455329467fb871e1863dc8e491c9",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "办理入住",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "emit('admit')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "34d59554babb1cd13f816482b432758debc882984a9ca999e92e19efef5c2767",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "{{event.pet}} · {{event.label}} {{displayTime(event.at)}} 待处理",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "event.id"
+        ],
+        [
+          "on:click",
+          "w.open(event.stay)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "pendingCare.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "event.id"
+          ],
+          [
+            "for:",
+            "event in pendingCare"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3a8e5c9b1f75601eed46357c243ab2ebd1cbdb5c096f5c2bd37d6f8fe3546c34",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "{{rateOpen?'收起日价更正':'更正本次日价'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "rateOpen=!rateOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at"
           ]
         ]
       ]
