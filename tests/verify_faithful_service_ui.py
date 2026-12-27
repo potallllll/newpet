@@ -44,5 +44,7 @@ def scenario(base,sql):
     assert c['service_summary']=='已复核普通说明' and a['service_summary']==c['service_summary']
     assert sql("SELECT COUNT(*) FROM outbox_event WHERE event_type='service.complete' AND subject_id="+sid)=='1'
     browser('reopen');a,c=dual(sid);check_sibling();assert a['service_internal_status']=='in_progress' and c['service_result_version'] is None and c['service_summary'] is None
+    assert sql("SELECT COUNT(*) FROM audit_log WHERE object_id="+sid+" AND audit_reason='同宠原单重新核对'")=='1'
+    assert sql('SELECT COUNT(*) FROM payment_record')=='0'
     print('PASS true staff check-to-start, actual one-pet care add-on, explicit recheck/finish, ordinary edit without second completion notification, unpaid reopen. Own/staff GET and SQL agree; untouched sibling remains not started, no payment.')
 if __name__=='__main__':main(scenario,client_probe=None)

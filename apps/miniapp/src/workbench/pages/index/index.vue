@@ -308,7 +308,7 @@
           <button class="fd-card-button fd-stop-final" :disabled="serviceBusy||stopConfirming" @click="confirmStop">{{stopConfirming?'正在核对中止…':'确认本次中止'}}</button>
         </view>
         <button v-if="servicePane==='detail' && service.service_internal_status==='interrupted'" class="fd-card-button" :disabled="payBusy||serviceBusy" @click="openStoppedFee()">明确中止费用</button>
-        <view :class="{'fd-off':servicePane!=='detail' && servicePane!=='reopen'}"><input aria-label="操作原因（选填）" class="np-field" v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
+        <view :class="{'fd-off':servicePane!=='detail'}"><input aria-label="操作原因（选填）" class="np-field" v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
           :class="{'fd-off':service.service_internal_status==='in_progress'}" v-model="serviceReason" placeholder="操作原因（选填）" maxlength="255"/>
         <button v-if="service.service_internal_status==='not_started'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
         <button v-if="service.service_internal_status==='in_progress'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
@@ -316,9 +316,13 @@
           <textarea aria-label="更正普通说明（可清空）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
           <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button><text class="fd-muted">仅更正记录，不改账。</text></view>
           <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'" class="fd-card-button" :class="{'fd-off':servicePane!=='detail'}" @click="servicePane='reopen'">核对重新处理条件</button>
-          <text v-if="servicePane==='reopen'" class="fd-notice">仅未结算且符合条件的服务可重新处理；原结果保留，不能直接改账。</text>
+          <view v-if="servicePane==='reopen'" class="fd-card fd-reopen-card">
+            <view class="fd-reopen-notice"><view class="np-glyph np-i-alert" aria-hidden="true"/><text>仅未结算且符合条件的服务可重新处理；原结果保留，不能直接改账。</text></view>
+            <text class="fd-field-label">原因（选填）</text>
+            <textarea aria-label="重新处理原因（选填）" class="np-field np-area fd-reopen-reason" v-model="serviceReason" maxlength="255" :disabled="serviceBusy"/>
+          </view>
           <button :class="{'fd-off':servicePane!=='reopen'}" v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
-            class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('reopen')">重新处理</button>
+            class="secondary np-action np-secondary fd-reopen-primary" aria-label="重新处理" :disabled="serviceBusy" @click="serviceEdit('reopen')">确认重新处理</button>
         </template>
         <template v-if="service.service_type!=='other' && ['not_started','in_progress','completed'].includes(service.service_internal_status)
           && (!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending')">

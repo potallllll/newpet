@@ -50,7 +50,10 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  }else if(phase==='edit'){
   await click('更正普通说明');await fill(v('#staff-service textarea[aria-label="更正普通说明（可清空）"]')+'[0]','已复核普通说明');await mobile('ST41');await click('保存普通说明或补图');await wait(present('更正普通说明'))
  }else{
-  await click('核对重新处理条件');await fill(v('#staff-service input[aria-label="操作原因（选填）"]')+'[0]','同宠原单重新核对');await mobile('ST42')
+  await click('核对重新处理条件');const reason=v('#staff-service textarea[aria-label="重新处理原因（选填）"]')+'[0]'
+  await wait(reason);A.equal(await ev(v('#staff-service input[aria-label="操作原因（选填）"]')+'.length'),0,'only the visible pane owns the reason field')
+  await fill(reason,'同宠原单重新核对');await mobile('ST42')
+  const cta=present('重新处理');await wait(cta);A.equal(await ev(cta+'.innerText.trim()'),'确认重新处理');A.ok(await ev('Math.abs(innerHeight-'+cta+'.getBoundingClientRect().bottom)<42'),'bottom primary CTA');A.ok(await ev(reason+'.getBoundingClientRect().height>=90'),'multiline voluntary reason')
   await ev(`window.uni.showModal=opt=>new Promise(resolve=>{const d=document.createElement('dialog');d.textContent=opt.title;for(const [label,confirm] of [['暂不重新处理',false],['确认本宠重新处理',true]]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{d.close();d.remove();resolve({confirm})};d.append(b)}document.body.append(d);d.showModal()})`)
   await click('重新处理');await click('暂不重新处理');A.equal(traffic.slice(from).filter(x=>x[0]==='POST').length,0);await click('重新处理');await click('确认本宠重新处理');await wait(present('完成前复检'))
  }

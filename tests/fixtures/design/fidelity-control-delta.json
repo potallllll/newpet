@@ -7693,6 +7693,52 @@
         ]
       ],
       "reason": "ST46在本次真实到店宠物间定位，选卡不代表接收或取消其他宠物。"
+    },
+    {
+      "id": "6ad3359a7c4111bbb8050dc0686350bc286878e5d74022afe354f52fa4007c82",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "serviceReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='reopen'"
+          ]
+        ]
+      ],
+      "reason": "ST42原服务重新处理的可选多行原因，使用现有serviceReason/255限制；原单行输入保留于其他原操作，零新增契约。"
     }
   ]
 }
