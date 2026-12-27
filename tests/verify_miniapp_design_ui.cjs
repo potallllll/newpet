@@ -92,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='faithful-service'){await require('./verify_faithful_service_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='verified-arrival'){await require('./verify_faithful_arrival_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='appointment-two-roles'){await require('./verify_faithful_appointment_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='wallet-inbox-real'){await require('./verify_faithful_wallet_inbox_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
@@ -139,7 +140,7 @@ async function run(){
  await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-customer'");await click('微信一键登录');await click('我的')
  await wait(present('加入或开设门店'));A.equal(await ev('Boolean('+present('进入门店工作台')+')'),false);await snap('customer-me',320)
  await click('我的钱包');await click('查看余额明细');await wait('document.body.innerText.includes("余额明细")');await snap('wallet',375);await click('返回上一级')
- await click('我的优惠券');await wait(present('可使用'));await snap('coupons',375);await click('返回上一级');await click('预约');await wait(present('提交给门店确认').replace('&&!b.disabled',''));await snap('booking',320)
+ await click('我的优惠券');await wait(present('可使用'));await snap('coupons',375);await click('返回上一级');await wait(present('查看余额明细'));await click('返回上一级');await wait(present('我的钱包'));await click('预约');await wait(present('提交给门店确认').replace('&&!b.disabled',''));await snap('booking',320)
  await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await wait(present('进入门店工作台'));await snap('owner-in-customer',375)
  await click('进入门店工作台');await wait('location.pathname.includes("/workbench/pages/index/index")');await wait(present('刷新门店待办'));await click('刷新门店待办');await snap('staff-desk',320)
  for(const t of ['业务','快捷入口','客户','我的']){await click(t);await snap('staff-'+({'业务':'business','快捷入口':'quick','客户':'customers','我的':'me'}[t]),320)}

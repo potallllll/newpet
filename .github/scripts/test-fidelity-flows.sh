@@ -9,7 +9,15 @@ export UI_CHROME_BIN
 py="${NEWPET_TEST_PYTHON:-python}"
 # Each Python suite creates and tears down its own infra, account sessions and records.
 # Serial here to avoid starving MySQL/Chromium in a shared hosted runner.
-for suite in boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui; do
+suites=(boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arrival_ui service_ui)
+commit=$(git rev-parse --verify HEAD)
+if [[ -n "${UI_EVIDENCE_ROOT:-}" ]]; then
+  mkdir -p "$UI_EVIDENCE_ROOT"
+  if [[ -n "$(find "$UI_EVIDENCE_ROOT" -mindepth 1 -maxdepth 1 -print -quit)" || -n "$(git status --porcelain)" ]]; then
+    echo "Evidence requires a clean checkout and fresh output directory" >&2; exit 1
+  fi
+fi
+for suite in "${suites[@]}"; do
   echo "::group::verify_faithful_${suite}"
   if [[ -n "${UI_EVIDENCE_ROOT:-}" ]]; then
     mkdir -p "$UI_EVIDENCE_ROOT/$suite"
@@ -19,3 +27,9 @@ for suite in boarding_ui pet_ui onboarding_ui wallet_inbox_ui appointment_ui arr
   fi
   echo '::endgroup::'
 done
+test "$(git rev-parse HEAD)" = "$commit"
+if [[ -n "${UI_EVIDENCE_ROOT:-}" ]]; then
+  test -z "$(git status --porcelain)"
+  printf '%s\n' "$commit" > "$UI_EVIDENCE_ROOT/source-commit.txt"
+  printf '%s\n' "${suites[@]}" > "$UI_EVIDENCE_ROOT/passed-suites.txt"
+fi

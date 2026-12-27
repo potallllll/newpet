@@ -14,7 +14,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  await change('checkbox-group.fd-pets',['910001']);await wait(visible('.fd-picked'));await change('.fd-book-service picker.np-picker',0)
  const next=new Date(Date.now()+3*86400000).toISOString().slice(0,10);await change('picker[mode=date]',next);await change('picker[mode=time]','10:30');await capture('CU14');await snap('CU14-bottom',375,'#newpet-booking-form button.np-primary')
  await click('我的');await wait(visible('.fd-wallet-summary'));await capture('CU35')
- await selClick('.fd-menurow');await wait(present('编辑'));await capture('CU-pets');await selClick('.fd-back')
+ await click('我的宠物');await wait(present('查看宠物档案：K1 豆豆'));await capture('CU-pets');await selClick('.fd-back')
  await click('我的订单');await wait(visible('.fd-navtitle'));await capture('CU-orders')
  await live('join');await wait(visible('.np-inbox'));await click('我的');await click('进入门店工作台');await wait(visible('.fd-work-head'));await wait(visible('.fd-group-title'));A.ok((await textAt('.fd-work-head')).includes('店员'));await capture('ST01')
  await click('我的');await wait(visible('.fd-menurow'));A.equal(await ev('Boolean('+present('老板管理')+')'),false);await capture('ST05')

@@ -75,15 +75,35 @@ function nativeHost(){
   function node(type,value=''){return {type,text:value,children:[],parent:null,props:{},style:{},tagName:type.toUpperCase(),
     addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){}}}
   function remove(n){const p=n.parent;if(p){const i=p.children.indexOf(n);if(i>=0)p.children.splice(i,1)}n.parent=null}
-  const renderer=createRenderer({createElement:tag=>node(tag),createText:t=>node('#text',t),createComment:()=>node('#comment'),
-    insert(n,p,anchor){remove(n);const i=anchor?p.children.indexOf(anchor):-1;p.children.splice(i<0?p.children.length:i,0,n);n.parent=p},
+  const insert=(n,p,anchor)=>{remove(n);const i=anchor?p.children.indexOf(anchor):-1;p.children.splice(i<0?p.children.length:i,0,n);n.parent=p}
+  function insertStaticContent(fragment,parent,anchor){
+    const ast=require('@vue/compiler-dom').parse(fragment)
+    function fromAst(e){
+      if(e.type===2)return node('#text',e.content)
+      if(e.type!==1)return node('#comment')
+      const made=node(e.tag);for(const a of e.props)if(a.type===6)made.props[a.name]=a.value?.content||''
+      for(const child of e.children)insert(fromAst(child),made,null)
+      return made
+    }
+    const children=ast.children.map(fromAst);assert.ok(children.length)
+    for(const child of children)insert(child,parent,anchor)
+    return [children[0],children.at(-1)]
+  }
+  const renderer=createRenderer({insertStaticContent,createElement:tag=>node(tag),createText:t=>node('#text',t),createComment:()=>node('#comment'),
+    insert,
     remove,patchProp(n,k,_,v){n.props[k]=v},setText(n,s){n.text=s},setElementText(n,s){n.text=s;n.children=[]},
     parentNode:n=>n.parent,nextSibling:n=>n.parent?.children[n.parent.children.indexOf(n)+1]||null})
-  const tree=node('root'),text=n=>n.text+n.children.map(text).join('')
-  function find(n,pred){if(pred(n))return n;for(const child of n.children){const hit=find(child,pred);if(hit)return hit}}
-  const button=label=>{const n=find(tree,n=>n.type==='button'&&text(n).trim()===label);assert.ok(n,'missing button: '+label)
+  const tree=node('root'),classes=n=>String(n.props.class||'').split(/\s+/)
+  const shown=n=>n.style.display!=='none'&&!classes(n).includes('fd-off')&&!(classes(n).includes('np-storebar')&&ancestor(n,p=>classes(p).includes('fd-me-page')))
+  function ancestor(n,pred){for(let p=n.parent;p;p=p.parent)if(pred(p))return true;return false}
+  const text=n=>shown(n)?n.text+n.children.map(text).join(' '):''
+  function find(n,pred){if(!shown(n))return;if(pred(n))return n;for(const child of n.children){const hit=find(child,pred);if(hit)return hit}}
+  const button=label=>{const n=find(tree,n=>n.type==='button'&&(text(n).trim()===label||n.props['aria-label']===label||n.children.some(c=>classes(c).includes('fd-menu-name')&&text(c).trim()===label)));assert.ok(n,'missing visible button: '+label)
     assert.ok(!n.props.disabled,'disabled: '+label);return n.props.onClick({})}
-  return {renderer,tree,text:()=>text(tree),find:pred=>find(tree,pred),button}
+  function balance(){const node=find(tree,n=>classes(n).includes('fd-wallet-balance'));if(!node)return null
+    const amount=find(node,n=>classes(n).includes('fd-money'));return amount?text(amount).trim():null}
+  return {renderer,tree,text:()=>text(tree),find:pred=>find(tree,pred),button,balance}
+
 }
 async function liveCustomer(){
   const filename=fileOf('customer','index'),allow=new Set([filename,fileOf('customer','CustomerWallet')])
@@ -115,24 +135,27 @@ function chooseDisplayedStore(view,store){
   return picker.props.onChange({detail:{value:String(i)}})
 }
 async function customerSwitch(wire,balance){
-  const v=await liveCustomer(),oldMoney=new RegExp('可用余额 ¥'+eqMoney(balance))
+  const v=await liveCustomer()
+  const tap=async label=>{await v.button(label);await nextTick()}
   try{
-    // Catalog ordering is not an acceptance condition.
-    await chooseDisplayedStore(v,S);await waitFor(()=>oldMoney.test(v.text()),'original store balance did not render')
-    await v.button('查看余额明细');await nextTick()
-    assert.match(v.text(),new RegExp('当时余额 ¥'+eqMoney(balance)))
+    await chooseDisplayedStore(v,S);await tap('我的');await tap('查看本店钱包明细')
+    await waitFor(()=>v.balance()==='¥'+balance,'exact visible original store balance')
+    await tap('查看余额明细');assert.match(v.text(),new RegExp('当时余额 ¥'+eqMoney(balance)))
     const failed=wire.hold(own(S));const f=v.button('刷新余额');await failed.received();failed.fail();await f;await nextTick()
-    assert.match(v.text(),/网络连接失败/);assert.doesNotMatch(v.text(),/可用余额 ¥0\.00/)
+    assert.match(v.text(),/网络连接失败/);assert.equal(v.balance(),null,'a read failure is not an actual ¥0.00 balance')
+    await tap('返回上一级')
     const balanceGate=wire.hold(own(S)),ledgerGate=wire.hold(own(S,true))
     const a=v.button('刷新余额'),b=v.button('查看余额明细')
     const [ob,ol]=await Promise.all([balanceGate.received(),ledgerGate.received()])
     assert.equal(ob.data.data.available_balance,balance);assert.ok(ol.data.data.items.length>0)
-    await chooseDisplayedStore(v,T)
-    await waitFor(()=>/可用余额 ¥0\.00/.test(v.text()),'current guest should see a real zero wallet in the second shop')
-    await v.button('查看余额明细');await nextTick();assert.match(v.text(),/暂无余额流水/)
+    // Via the actual visible navigation, leave the ledger, then select a different store.
+    await tap('返回上一级');await tap('返回上一级');await tap('首页')
+    await chooseDisplayedStore(v,T);await tap('我的');await tap('查看本店钱包明细')
+    await waitFor(()=>v.balance()==='¥0.00','second store genuinely has a zero balance')
+    await tap('查看余额明细');assert.match(v.text(),/暂无余额流水/)
     balanceGate.pass();ledgerGate.fail();await Promise.all([a,b]);await nextTick()
-    assert.match(v.text(),/可用余额 ¥0\.00/);assert.match(v.text(),/暂无余额流水/)
-    assert.doesNotMatch(v.text(),oldMoney);assert.doesNotMatch(v.text(),/网络连接失败|当时余额 ¥|可用余额 ¥88\.00/)
+    assert.equal(v.balance(),'¥0.00');assert.match(v.text(),/暂无余额流水/)
+    assert.doesNotMatch(v.text(),new RegExp(eqMoney(balance)+'|网络连接失败|当时余额 ¥|¥88\\.00'))
   }finally{v.close()}
 }
 
@@ -230,7 +253,24 @@ async function run(){
     await a.refresh();await a.ledger();assert.equal(a.summary.value.available_balance,'444.07')
     assert.equal(a.rows.value.length,ledgerCount+1);assert.equal(a.rows.value[0].balance_after,'444.07')
     const customerHtml=await renderPage('customer','CustomerWallet',customerProps,a)
-    assert.match(customerHtml,/可用余额 ¥444\.07/);assert.match(customerHtml,/当时余额 ¥430\.00/)
+    // Different labelled surfaces now render amounts as separate elements. Verify the
+    // actual compiled markup and visible scope, never match a number in the hidden ledger by accident.
+    const {parse:parseDom}=require('@vue/compiler-dom')
+    function visibleText(root,klass){
+      const matches=[]
+      const walk=(n,visible=true)=>{if(n.type===2)return visible?n.content:''
+        const styles=String(n.props?.find(p=>p.name==='class')?.value?.content||'').split(/\s+/)
+        visible=visible&&!styles.includes('fd-off')
+        const inner=(n.children||[]).map(c=>walk(c,visible)).join(' ')
+        if(visible&&styles.includes(klass))matches.push(inner.replace(/\s+/g,' ').trim());return inner}
+      walk(parseDom(root));return matches
+    }
+    assert.deepEqual(visibleText(customerHtml,'fd-money'),['¥444.07'])
+    assert.match(visibleText(customerHtml,'fd-wallet-balance')[0],/当前可用余额 ¥444\.07/)
+    assert.equal(visibleText(customerHtml,'fd-wallet-record').length,0,'ledger is a separate screen, not hidden text evidence')
+    const ledgerHtml=await renderPage('customer','CustomerWallet',{...customerProps,ledgerOnly:true},a)
+    assert.ok(visibleText(ledgerHtml,'fd-wallet-record').some(text=>text.includes('当时余额 ¥430.00')))
+    assert.doesNotMatch(ledgerHtml,/Vue private test note/)
     assert.doesNotMatch(customerHtml,/Vue private test note/);assert.match(await renderPage('staff','StaffWallet',staffProps,w),/已记账 · 原充值单/)
     // Read old balance before a second genuine payment. Deliver it only after the new wallet is displayed.
     const oldWalletGate=wire.hold(staffWallet),slow=w.refresh(),raw=await oldWalletGate.received()

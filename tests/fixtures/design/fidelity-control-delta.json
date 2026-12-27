@@ -3405,6 +3405,372 @@
           ]
         ]
       ]
+    },
+    {
+      "id": "d92ed154c1076d6be7091f26253414d282846f67297b1ab8636f02da36acb9df",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{g.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "g.key"
+        ],
+        [
+          "on:click",
+          "business.select(g.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "g.key"
+          ],
+          [
+            "for:",
+            "g in washGroups"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "690652f43248231531283ba184c363de2d784fe7326401c11a84c81b445832c6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{washFilters?'收起筛选':'查询与筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "washFilters=!washFilters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "646e7a93e82410b2e666378aba56311957eb1971500bc87d5870019606fca609",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy || payBusy"
+        ],
+        [
+          "on:click",
+          "leaveServicePage"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ae47057850359be031c1350ba34d655acea3c729e89e41fd3a5d797b4a15570d",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务前检查 核对本宠；未选择不等于正常",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='check'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='not_started'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "daca3620dcf3cdff4cb0852b61e5b0c0b01f9a159c074d76c958a79d501c92c4",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务前检查记录 {{Object.keys(checks).length?'本次已记录 '+Object.keys(checks).length+' 项':'暂无本次可读检查记录'}}",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='check-read'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='in_progress'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f9d0ffa3b743d4c1e19211ac5d3d1a51321d8441524c75446fe89af6f58afe36",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "护理照片 七部位前后独立选填；未上传不作已保存",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='photos'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2b0783e6e0230f68d3b22276ebf30c11a6afffd4139b2d22affaecb34a0912d5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "完成前复检 只完成本次本宠，不登记收款",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='finish'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='in_progress'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "52078d5a28578f4961645f1e0d6bb05b844caa2441cb77f76b7013d2713f72e3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "更正普通说明 仅更新当前允许的普通说明或补图",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='edit-result'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1717be08935260b5cc92cbb504e7585da5a990e50c1cadb1b01720bc2e2b356e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "本次结算 核对原单与实际收款状态",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy"
+        ],
+        [
+          "on:click",
+          "openServiceSettlement"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e782e9f0f1d9d6ae8305d3e92d6d18838b9cef457c54955dbc7ee55bcf6010e5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对重新处理条件",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='reopen'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
+          ]
+        ]
+      ]
     }
   ]
 }

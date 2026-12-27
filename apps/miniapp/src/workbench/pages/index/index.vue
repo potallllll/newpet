@@ -1,15 +1,15 @@
 <template>
-  <view class="screen np-widget np-shell fd-staff">
+  <view class="screen np-widget np-shell fd-staff" :class="{'fd-service-focused':serviceIsolated,'fd-hide-billing':servicePane!=='billing'}">
     <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
       <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
-      <view class="fd-work-head" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view class="fd-work-head fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <view><text v-if="staffTab==='workbench'" class="fd-eyebrow">{{staffTab==='workbench'?(desk?deskDate(desk.business_date)+' · ':'今日 · '):''}}{{deskStore || '本店'}}</text><text class="fd-big-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':staffPane==='owner'?'老板管理':'我的'}}</text></view>
         <text class="fd-flag hint" v-if="staffTab==='workbench'">{{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
       </view>
-      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
-      <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
-      <view v-if="staffTab==='workbench'" class="fd-desktop" :class="{'fd-off':boardPanel || visitIsolated}">
+      <view v-if="staffTab==='me' && staffPane!=='overview'" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回工作台我的" @click="staffPane='overview';panel=''"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text id="workbench-my-pane-title">{{staffPane==='owner'?'老板管理':staffPane==='profile'?'员工与门店信息':staffPane==='inbox'?(inbox.opened.value?'消息详情':'站内消息'):'我的业绩'}}</text></view>
+      <view class="fd-service-underlay" v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
+      <view v-if="staffTab==='workbench'" class="fd-desktop fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-if="!desk" class="fd-card"><text class="fd-muted">{{manageError?'待办读取失败，请重试。':'正在核对本店待办…'}}</text></view>
         <template v-if="desk">
           <view class="fd-between fd-group-title"><text>待处理</text><text class="fd-muted">{{desk.pending_appointment.length+(desk.pending_product.length?1:0)+(deskDue.length?1:0)}} 组</text></view>
@@ -29,7 +29,7 @@
           <view v-if="!desk.pending_appointment.length && !desk.pending_product.length && !deskDue.length" class="fd-notice">暂无待处理事项。</view>
           <view class="fd-group-title">服务中</view>
           <view class="fd-list fd-card" v-if="desk.active_service.length || desk.active_boarding.length">
-            <button v-for="entry in desk.active_service" :key="entry.resource_id" class="fd-menurow" @click="openDeskService(entry.resource_id)"><view class="np-glyph np-i-bath"/><view class="fd-grow"><text class="fd-menu-name">洗护与护理服务</text><text class="fd-muted">{{displayTime(entry.occurred_at)}}</text></view><text>›</text></button>
+            <button v-for="entry in desk.active_service" :key="entry.resource_id" class="fd-menurow" @click="openDeskService(entry.resource_id)"><view class="np-glyph np-i-bath"/><view class="fd-grow"><text class="fd-menu-name">洗护与护理服务</text><text class="fd-muted">服务 {{entry.resource_id}} · {{displayTime(entry.occurred_at)}}</text></view><text>›</text></button>
             <button v-if="deskStays" class="fd-menurow" @click="expandedBoard=!expandedBoard"><view class="np-glyph np-i-bed"/><view class="fd-grow"><text class="fd-menu-name">在住寄养</text><text class="fd-muted">{{deskPetNames.length?deskPetNames.join('、'):'查看在住记录'}}</text></view><text class="fd-flag go">{{deskStays}} 只</text><view class="np-glyph np-i-right fd-chevron"/></button>
             <view role="button" v-for="entry in desk.active_boarding" :key="'stay'+entry.resource_id" class="row np-row fd-menurow" :class="{'fd-off':!expandedBoard}" @click="openTask(entry)"><view class="np-glyph np-i-bed"/><view class="fd-grow"><text class="fd-menu-name">在住寄养</text><text class="fd-muted">实际入住 {{displayTime(entry.occurred_at)}}</text></view><text>›</text></view>
           </view>
@@ -43,11 +43,11 @@
         </template>
         <view class="fd-support-links"><button class="secondary np-action np-secondary np-link-row" @click="showBoardings('in_store')"><view class="np-glyph np-i-bed" aria-hidden="true"/>寄养：在住、待结、历史</button><button class="secondary np-action np-secondary np-link-row" @click="manage.run(manage.loadDesk)"><view class="np-glyph np-i-list" aria-hidden="true"/>刷新门店待办</button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu" :class="{'fd-off':visitIsolated}">
+      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu fd-service-underlay" :class="{'fd-off':visitIsolated}">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
-      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card">
+      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
+      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
           <button class="secondary np-action np-secondary np-link-row fd-menurow" @click="toggleQuick('temporary')"><view class="np-glyph np-i-quick" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">临时开单</text><text class="fd-muted">无需先办理会员</text></view></button>
@@ -102,18 +102,18 @@
           </view>
         </template>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='trade'||walletOpen}">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card fd-service-underlay" :class="{'fd-off':businessPane!=='trade'||walletOpen}">
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bag"/></view>商品处理</view>
         <button class="secondary np-action np-secondary np-link-row" @click="openWallet()"><view class="np-glyph np-i-wallet" aria-hidden="true"/>订单与收银 · 充值记录</button>
         <button class="secondary np-action np-secondary np-link-row" @click="showProductOrders()"><view class="np-glyph np-i-bag" aria-hidden="true"/>商品需求 · 待处理与待付款</button>
         <button class="secondary np-action np-secondary np-link-row" @click="showProductOrders(undefined,true)"><view class="np-glyph np-i-bag" aria-hidden="true"/>柜台商品开单</button>
         <button class="secondary np-action np-secondary np-link-row" @click="showStock"><view class="np-glyph np-i-box" aria-hidden="true"/>商品管理 · 分类、入库与库存纠错</button>
       </view>
-      <StaffWallet v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
+      <StaffWallet class="fd-service-underlay" v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
         :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @close="closeWallet"/>
-      <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
-      <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule" :class="{'fd-off':businessPane!=='schedule'||visitIsolated}">
+      <StaffStock class="fd-service-underlay" v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
+      <StaffProductOrders class="fd-service-underlay" v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule fd-service-underlay" :class="{'fd-off':businessPane!=='schedule'||visitIsolated}">
         <view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':view!=='day_slots'}" @click="scheduleTab(false)">列表</button><button class="fd-seg-btn" :class="{'fd-on':view==='day_slots'}" @click="scheduleTab(true)">今日时段</button></view><text class="fd-muted">逐笔确认，不因预约自动占位或开单。</text>
         <view class="fd-card fd-schedule-filters">
         <picker class="np-field np-picker" :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
@@ -126,7 +126,7 @@
         </view>
         <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view id="staff-appointment" v-if="detail" class="fd-staff-visit">
+      <view id="staff-appointment" v-if="detail" class="fd-staff-visit fd-service-underlay">
         <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{visitReview==='arrive'?'核实到店':visitReview==='no-show'?'标记未到店':visitReview==='cancel'?'终止预约':showReschedule?'改期建议':'预约详情'}}</text></view>
         <view v-if="visitReview" class="fd-card fd-arrive-facts">
           <text class="fd-detail-title">{{visitReview==='cancel'?displayTime(detail.confirmed_start_at || detail.requested_start_at):detail.items.map(p=>p.pet_name).join('、')}}</text>
@@ -190,7 +190,10 @@
         <button class="np-action np-primary fd-review-submit" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy || !arrivalAttested" :class="{'fd-off':visitReview!=='arrive'}" aria-label="到店转服务单" @click="convertVisit">从原预约开单</button>
         <button v-for="(id,index) in serviceIds" :key="id" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card" :class="{'fd-off':businessPane!=='records'}">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-records-surface fd-service-underlay" :class="{'fd-off':businessPane!=='records'}">
+        <view v-if="businessTitle==='洗美'" class="fd-seg fd-wash-seg"><button v-for="g in washGroups" :key="g.key" class="fd-seg-btn" :class="{'fd-on':businessTab===g.key}" @click="business.select(g.key)">{{g.label}}</button></view>
+        <button v-if="businessTitle==='洗美'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
+        <view class="fd-card" :class="{'fd-off':businessTitle==='洗美'&&!washFilters}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>业务</view>
         <button class="secondary np-action np-secondary" @click="showBoardings('in_store')">寄养管理</button>
         <button class="secondary np-action np-secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
@@ -221,7 +224,7 @@
           服务状态　{{serviceStatus[businessStatus] || '全部'}}
         </picker>
         <button :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load()">查询</button>
-        <template v-if="businessTab==='holds'">
+        </view><template v-if="businessTab==='holds'">
           <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary" @click="cashier.open(row.order_id,row.settlement_id)">
             {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
@@ -234,65 +237,85 @@
           </button>
         </template>
         <template v-else>
-          <button v-for="row in businessServices" :key="row.service_record_id" class="secondary np-action np-secondary" @click="openBusinessService(row)">
-            {{orderTime(row.order_id)}}
-            · {{business.person(business.orderFor(row.order_id))}} / {{business.pet(row)}} · {{itemLabel(row)}}
-            · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}}
-            · 整单应收 ¥{{business.orderFor(row.order_id)?.order.final_receivable_amount ?? '待确认'}}
-          </button>
+          <view class="fd-card fd-list" :class="{'fd-off':!businessServices.length}"><button v-for="row in businessServices" :key="row.service_record_id" class="secondary np-action np-secondary fd-menurow fd-service-list-row" @click="openBusinessService(row)">
+            <view class="fd-initial">{{business.pet(row).slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{business.pet(row)}} · {{itemLabel(row)}}</text>
+            <text class="fd-muted">{{business.person(business.orderFor(row.order_id))}} · 原单 {{row.order_id}} · {{orderTime(row.order_id)}}</text><text class="fd-muted">{{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}} · 整单应收 {{business.orderFor(row.order_id)?.order.final_receivable_amount!==null && business.orderFor(row.order_id)?.order.final_receivable_amount!==undefined?'¥'+business.orderFor(row.order_id)?.order.final_receivable_amount:'待确认'}}</text></view><text class="fd-flag">{{serviceStatus[row.service_internal_status]}}</text>
+          </button></view>
         </template>
         <button v-if="businessNext" :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load(true)">更多记录</button>
         <text class="np-empty" v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
         <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
       </view>
-      <StaffBoarding id="staff-boarding" class="fd-boarding-component" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @admit="openAdmissionLookup" @pay="cashier.open" @appointment="leaveForAppointment"/>
-      <view :class="{'fd-off':boardPanel || visitIsolated || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
-      <view id="staff-service" v-if="service" class="card np-card">
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
-        <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
+      <StaffBoarding id="staff-boarding" class="fd-boarding-component fd-service-underlay" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @admit="openAdmissionLookup" @pay="cashier.open" @appointment="leaveForAppointment"/>
+      <view class="fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
+
+      <view id="staff-service" v-if="service" :data-service-id="service.service_record_id" class="fd-service-pages" :class="{'fd-off':!serviceIsolated}">
+        <view class="fd-navtitle"><button class="fd-back" aria-label="返回服务上一级" :disabled="serviceBusy || payBusy" @click="leaveServicePage"><view class="np-glyph np-i-back"/></button><text>{{servicePageTitle}}</text></view>
+        <view class="fd-card fd-svc-info" :class="{'fd-off':!['detail','check','check-read','care','photos','finish'].includes(servicePane)}">
+          <view class="fd-between"><text class="fd-section-name">{{servicePetName}} · {{serviceLabels[service.service_type]}}</text><text class="fd-flag" :class="service.service_internal_status==='completed'?'hint':'go'">{{serviceStatus[service.service_internal_status]}}</text></view>
+          <text class="fd-muted">{{serviceCustomerName?serviceCustomerName+' · ':''}}原单 {{service.order_id}} · 服务 {{service.service_record_id}}</text>
+          <view class="fd-pet-record fd-service-profile" v-if="servicePetInfo"><view class="fd-initial">{{servicePetName.slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{servicePetName}}</text><text class="fd-muted">{{petTypes[servicePetInfo.pet_type] || '宠物'}}{{servicePetInfo.pet_breed?' · '+servicePetInfo.pet_breed:''}}</text></view></view>
+          <text class="fd-muted" v-if="servicePane==='detail'&&service.service_internal_status==='completed'&&service.service_summary">{{service.service_summary}}</text>
+          <text v-if="service.service_started_at && servicePane==='detail'" class="fd-muted">实际开始 {{displayTime(service.service_started_at)}}</text>
+          <text v-if="service.service_completed_at && servicePane==='detail'" class="fd-muted">实际完成 {{displayTime(service.service_completed_at)}}</text>
+        </view>
+        <view v-if="servicePane==='detail'" class="fd-card fd-list fd-service-menu">
+          <button v-if="service.service_internal_status==='not_started'" class="fd-menurow" @click="servicePane='check'"><view class="np-glyph np-i-check"/><view class="fd-grow"><text class="fd-menu-name">服务前检查</text><text class="fd-muted">核对本宠；未选择不等于正常</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+          <button v-if="service.service_internal_status==='in_progress'" class="fd-menurow" @click="servicePane='check-read'"><view class="np-glyph np-i-check"/><view class="fd-grow"><text class="fd-menu-name">服务前检查记录</text><text class="fd-muted">{{Object.keys(checks).length?'本次已记录 '+Object.keys(checks).length+' 项':'暂无本次可读检查记录'}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+          <button class="fd-menurow" @click="servicePane='photos'"><view class="np-glyph np-i-photo"/><view class="fd-grow"><text class="fd-menu-name">护理照片</text><text class="fd-muted">七部位前后独立选填；未上传不作已保存</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+          <button v-if="service.service_internal_status==='in_progress'" class="fd-menurow fd-svc-final-cta" @click="servicePane='finish'"><view class="np-glyph np-i-check"/><view class="fd-grow"><text class="fd-menu-name">完成前复检</text><text class="fd-muted">只完成本次本宠，不登记收款</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+          <button v-if="service.service_internal_status==='completed'" class="fd-menurow" @click="servicePane='edit-result'"><view class="np-glyph np-i-list"/><view class="fd-grow"><text class="fd-menu-name">更正普通说明</text><text class="fd-muted">仅更新当前允许的普通说明或补图</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+          <button class="fd-menurow" :class="{'fd-svc-final-cta':service.service_internal_status==='completed'}" :disabled="payBusy" @click="openServiceSettlement"><view class="np-glyph np-i-receipt"/><view class="fd-grow"><text class="fd-menu-name">本次结算</text><text class="fd-muted">核对原单与实际收款状态</text></view><view class="np-glyph np-i-right fd-chevron"/></button>
+        </view>
+        <text v-if="servicePane==='check'" class="fd-notice">逐项如实记录，不默认正常，不作诊断。</text>
+        <view :class="{'fd-off':servicePane!=='detail'}">        <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
           class="secondary np-action np-secondary" @click="selectService(id)">宠物 {{index+1}} · 查看服务</button>
+        </view><view class="fd-card fd-check-card" :class="{'fd-off':service.service_internal_status==='not_started'?servicePane!=='check':service.service_internal_status==='in_progress'?servicePane!=='check-read':servicePane!=='detail'}">
         <view v-for="part in (service.service_type==='other'?careChecks:parts)" :key="part.key" class="row np-row">
-          <picker class="np-field np-picker" v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
-            {{part.label}}　{{checkLabel(part.key)}}
+          <text v-if="service.service_internal_status==='not_started'" class="fd-field-label">{{part.label}}</text><picker class="np-field np-picker" v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
+            {{checks[part.key]?checkLabel(part.key):'未检查'}}
           </picker>
-          <text v-else>{{part.label}}　{{checkLabel(part.key)}}</text>
+          <view v-else class="fd-between"><text>{{part.label}}</text><text>{{checks[part.key]?checkLabel(part.key):'未记录'}}</text></view>
           <input class="np-field" v-if="service.service_internal_status==='not_started' && checks[part.key]" v-model="checks[part.key].note" maxlength="500" :placeholder="checks[part.key].result==='no_obvious_issue'?'说明（选填）':'检查情况（必填）'"/>
           <text v-else-if="checks[part.key]?.note">{{checks[part.key].note}}</text>
         </view>
         <view v-if="hasFlags">主人决定　{{decision==='continue'?'同意继续':decision==='stop'?'停止':'请选择'}}</view>
         <picker class="np-field np-picker" v-if="hasFlags && service.service_internal_status==='not_started'" :range="['同意继续','停止']" @change="decision=Number($event.detail.value)===0?'continue':'stop'">选择主人决定</picker>
         <button class="np-action np-primary" v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="startSelected">开始服务</button>
-        <template v-if="service.service_internal_status==='in_progress'">
-          <picker class="np-field np-picker" :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">复检　{{abnormal===null?'请选择':abnormal?'有新增异常':'无新增异常'}}</picker>
+        </view><template v-if="service.service_internal_status==='in_progress'"><view class="fd-card fd-finish-form" :class="{'fd-off':servicePane!=='finish'}"><text class="fd-field-label">是否有新增异常</text>
+          <picker class="np-field np-picker" :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">{{abnormal===null?'待核对':abnormal?'有新增异常':'无新增异常'}}</picker>
           <textarea aria-label="新增异常说明" class="np-field np-area" v-if="abnormal" v-model="postNote" maxlength="500" placeholder="新增异常说明"/>
-          <textarea aria-label="服务小结（选填）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
-          <button class="np-action np-primary" :disabled="serviceBusy" @click="completeSelected">完成服务</button>
+          <text class="fd-field-label">本次服务说明（选填）</text><textarea aria-label="服务小结（选填）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
+          <button class="np-action np-primary" :disabled="serviceBusy" @click="completeSelected">完成服务</button><text class="fd-muted">完成后顾客可查看记录，结算单独办理。</text></view>
         </template>
-        <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
-        <input aria-label="操作原因（选填）" class="np-field" v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
+        <view v-if="service.service_internal_status==='completed'" class="fd-card fd-service-post" :class="{'fd-off':servicePane!=='detail'}">复检　{{abnormal===null?'未核实':abnormal?'有新增异常':'无新增异常'}}　{{postNote}}</view>
+        <view :class="{'fd-off':servicePane!=='detail' && servicePane!=='reopen'}"><input aria-label="操作原因（选填）" class="np-field" v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
           v-model="serviceReason" placeholder="操作原因（选填）" maxlength="255"/>
         <button v-if="service.service_internal_status==='not_started'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
         <button v-if="service.service_internal_status==='in_progress'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
-        <template v-if="service.service_internal_status==='completed'">
+        </view><template v-if="service.service_internal_status==='completed'"><view class="fd-card" :class="{'fd-off':servicePane!=='edit-result'}"><text class="fd-field-label">本次服务说明（可清空）</text>
           <textarea aria-label="更正普通说明（可清空）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
-          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button>
-          <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
+          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button><text class="fd-muted">仅更正记录，不改账。</text></view>
+          <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'" class="fd-card-button" :class="{'fd-off':servicePane!=='detail'}" @click="servicePane='reopen'">核对重新处理条件</button>
+          <text v-if="servicePane==='reopen'" class="fd-notice">仅未结算且符合条件的服务可重新处理；原结果保留，不能直接改账。</text>
+          <button :class="{'fd-off':servicePane!=='reopen'}" v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
             class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('reopen')">重新处理</button>
         </template>
         <template v-if="service.service_type!=='other' && ['not_started','in_progress','completed'].includes(service.service_internal_status)
           && (!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending')">
-          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="toggleCare">追加护理</button>
-          <template v-if="showCare && careFor===service.service_record_id">
+          <button class="secondary np-action np-secondary" :disabled="serviceBusy" :class="{'fd-off':servicePane!=='detail'}" @click="toggleCare">追加护理</button>
+          <template v-if="showCare && careFor===service.service_record_id"><view class="fd-card" :class="{'fd-off':servicePane!=='care'}"><text class="fd-section-name">同一宠物的原服务</text><view class="fd-between"><text>原主服务</text><text>{{baseServiceLine?.item_name || serviceLabels[service.service_type]}}</text></view><view class="fd-between" v-if="baseServiceLine"><text>本宠主项原价</text><text>¥{{baseServiceLine.item_original_unit_price}}</text></view><text class="fd-muted">护理加项共用原进度，不新开独立服务单。</text>
             <picker class="np-field np-picker" :range="careItems" range-key="service_item_name" @change="selectCare(Number($event.detail.value))">
               护理项目　{{careItems.find(item=>item.service_item_id===careProject)?.service_item_name || '请选择'}}
             </picker>
-            <input aria-label="护理项目原价（元）" class="np-field" v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
-            <button class="np-action np-primary" :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button>
+            <text class="fd-field-label">本次护理价格（元）</text><input aria-label="护理项目原价（元）" class="np-field" v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
+            <view v-if="carePreviewAmount" class="fd-between"><text>主项与本次加项小计</text><text>¥{{carePreviewAmount}}</text></view><text v-if="careProject && careAlreadyOnOrder" class="fd-muted">本宠原单已有此护理，不要重复添加。</text>
+            <button class="np-action np-primary" :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button></view>
           </template>
         </template>
-        <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
-        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>洗护前后照片（选填）</view>
-        <view v-for="part in photoParts" :key="part.key" class="row np-row">
+        <view :class="{'fd-off':servicePane!=='billing'}"><button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">重新核对原单与收款</button></view>
+        <view :class="{'fd-off':servicePane!=='photos'}"><text class="fd-muted">选图不会自动上传；以本次服务保存回执为准。</text><view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>洗护前后照片（选填）</view>
+        <view v-for="part in photoParts" :key="part.key" class="fd-card fd-photo-pair">
           <text>{{part.label}}</text>
           <view v-for="side in stages" :key="side">
             <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
@@ -302,8 +325,9 @@
             </template>
           </view>
         </view>
-      </view>
-        <view id="staff-batches" v-if="bill?.order.order_type==='boarding'" class="card np-card">
+      </view></view>
+
+        <view id="staff-batches" v-if="bill?.order.order_type==='boarding'" class="card np-card fd-service-bill-underlay">
           <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>寄养原单 {{bill.order.order_id}} · 分批离店</view>
           <text v-if="!bill.settlements.length">尚未确认离店批次，没有可收款项。</text>
           <button v-for="b in bill.settlements" :key="b.settlement_id" class="secondary np-action np-secondary" @click="cashier.open(b.order_id,b.settlement_id)">
@@ -311,7 +335,7 @@
           </button>
           <button v-for="id in bill.boarding_ids" :key="id" class="secondary np-action np-secondary" @click="openBoardRow(id)">打开寄养记录 {{id}}</button>
         </view>
-        <view id="staff-settlement" v-if="bill && settlement" class="card np-card">
+        <view id="staff-settlement" v-if="bill && settlement" class="card np-card fd-service-bill-underlay">
           <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
           <view v-if="settlement.settlement_scope==='boarding_batch'">只处理本批 {{settlement.boarding_ids.length}} 只宠物，不结其他批次。</view>
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
@@ -394,31 +418,31 @@
           <view v-else-if="settlement.settled_at">{{settlement.settlement_status==='waived'?'已免单':'已结算'}}　{{displayTime(settlement.settled_at)}}</view>
           <view v-else-if="settlement.settlement_status==='pending'">{{bill.order.order_type==='product'?'门店确认预占并核对应收后才可收款或免单':'完成本单业务并确认应收后才可收款或免单'}}</view>
         </view>
-        <view v-if="cPending && cExtended" class="card np-card">
+        <view v-if="cPending && cExtended" class="card np-card fd-service-bill-underlay">
           <text>结果尚未确认，请核实订单 {{cPending.orderId}} 的上次操作，不要重新登记。</text>
           <button class="np-action np-primary" :disabled="payBusy" @click="cashier.retry()">核实上次结算操作</button>
           <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单状态</button>
         </view>
-        <view v-if="cReceipt && cConfirmed" class="card np-card">
+        <view v-if="cReceipt && cConfirmed" class="card np-card fd-service-bill-underlay">
           <view>{{cReceipt}}</view>
           <view>订单 {{cConfirmed.order_id}} · 结算 {{cConfirmed.settlement_id}} · 实收 ¥{{cConfirmed.paid_amount}}</view>
           <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
-        <text aria-live="polite" v-if="payError" class="notice np-feedback">{{payError}}</text>
-      <view :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
-      <view v-if="staffTab==='me' && staffPane==='overview'">
+        <text aria-live="polite" v-if="payError" class="notice np-feedback fd-service-bill-underlay">{{payError}}</text>
+      <view class="fd-service-bill-underlay" :class="{'fd-off':boardPanel && (boarding.rateOpen.value || boarding.care.value || boarding.checkout.value)}"><OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/></view>
+      <view class="fd-service-underlay" v-if="staffTab==='me' && staffPane==='overview'">
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='profile'"><view class="np-glyph np-i-user"/><view class="fd-grow"><text class="fd-menu-name">{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}}</text><text class="fd-muted">{{deskStore||'本店'}} · 在职</text></view><text>›</text></button></view>
         <view class="fd-list fd-card"><button class="fd-menurow" aria-label="我的业绩" @click="openOwnPerformance"><view class="np-glyph np-i-chart"/><text class="fd-grow">我的业绩</text><text>›</text></button><button class="fd-menurow" aria-label="站内消息" @click="staffPane='inbox'"><view class="np-glyph np-i-bell"/><text class="fd-grow">站内消息</text><text>›</text></button><button class="fd-menurow" aria-label="返回顾客端" @click="leaveWorkbench"><view class="np-glyph np-i-user"/><text class="fd-grow">返回顾客端</text><text>›</text></button></view>
         <view v-if="context.staff_context.role_key==='merchant_owner'" class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='owner'"><view class="np-glyph np-i-brief"/><view class="fd-grow"><text class="fd-menu-name">老板管理</text><text class="fd-muted">仅限本店老板</text></view><text>›</text></button></view>
       </view>
-      <view :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
-      <view v-if="staffTab==='me'" class="card np-card fd-card" :class="{'fd-off':staffPane!=='profile'}">
+      <view class="fd-service-underlay" :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
+      <view v-if="staffTab==='me'" class="card np-card fd-card fd-service-underlay" :class="{'fd-off':staffPane!=='profile'}">
         <button class="secondary np-action np-secondary np-link-row" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
         <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>我的称呼</view>
         <input class="np-field" v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
         <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
       </view>
-      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" role="group" aria-labelledby="workbench-my-pane-title" class="card np-card fd-card fd-owner-list" :class="{'fd-off':staffPane!=='owner'}">
+      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" role="group" aria-labelledby="workbench-my-pane-title" class="card np-card fd-card fd-owner-list fd-service-underlay" :class="{'fd-off':staffPane!=='owner'}">
         <button class="secondary np-action np-secondary np-link-row" @click="openOwnerStore"><view class="np-glyph np-i-shop" aria-hidden="true"/>门店资料</button>
         <view v-if="panel==='store'" class="fd-inset-detail"><text class="fd-service-name">{{deskStore || '正在读取本店名称…'}}</text><text class="fd-muted">{{deskAddress || '门店地址暂不可用'}}</text><text class="fd-muted">本页只读。</text></view>
         <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>
@@ -479,8 +503,8 @@
           <button v-if="selectedItem" class="secondary np-action np-secondary" @click="manage.edit(null)">取消编辑</button>
         </view>
       </view>
-      <view v-if="staffTab==='me'" class="np-signout" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
-      <view class="staff-nav" aria-label="门店工作台一级导航" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
+      <view v-if="staffTab==='me'" class="np-signout fd-service-underlay" :class="{'fd-off':staffPane!=='overview'}"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
+      <view class="staff-nav fd-service-underlay" aria-label="门店工作台一级导航" :class="{'fd-off':serviceIsolated || boardPanel || visitIsolated || staffTab==='business'&&businessPane==='schedule' || staffTab==='me' && staffPane!=='overview'}">
         <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
           @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="fd-nav-glyph"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/></view><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
@@ -602,7 +626,24 @@ async function confirmDeskAppointment(id:string){
  if(!prompt.confirm||actor!==deskActor()||detail.value!==original||staffTab.value!=='workbench'||phase.value!=='ready')return
  await confirm();if(actor===deskActor())await refreshDesk()
 }
-async function openDeskService(id:string){const actor=deskActor();await selectService(id);await focusOpened(service.value?.service_record_id===id,'staff-service',()=>actor===deskActor())}
+let deskServiceRevision=0
+async function openDeskService(id:string){
+ const actor=deskActor(),scope=context.value?.staff_context?.store_id,seq=++deskServiceRevision
+ const entry=desk.value?.active_service.find(e=>e.resource_id===id)
+ if(!scope||staffTab.value!=='workbench'||!entry?.order_id)return
+ const current=()=>seq===deskServiceRevision&&phase.value==='ready'&&actor===deskActor()&&staffTab.value==='workbench'
+ try{
+  const original=await api.call<S['StaffOrder']>('/staff/orders/'+entry.order_id)
+  if(!current())return
+  if(original?.order?.order_id!==entry.order_id || original.order.store_id!==scope || !original.service_record_ids?.includes(id))throw Error('原单与当前服务不一致，请刷新工作台。')
+  // Use the same original-order, related-service and appointment checks as the business list.
+  // The desk cache by itself cannot authorize changing a service or supply its appointment version.
+  await openBusinessOrder(original,id)
+  if(!current()||service.value?.service_record_id!==id)return
+  serviceFrom.value='desk';serviceSurface.value=true;servicePane.value='detail'
+  await focusOpened(true,'staff-service',current)
+ }catch(e){if(current())serviceError.value=(e as Error).message}
+}
 const lookupMode=ref<'customer'|'pet'>('customer'),admissionLookup=ref(false)
 const petSearchRows=computed(()=>{
  const key=query.value.trim()
@@ -620,12 +661,13 @@ const businessMenu=[
  [{key:'orders',icon:'receipt',title:'订单与收银',note:'待结算、挂单和历史记录'},{key:'wash',icon:'bath',title:'洗美',note:'接宠、服务与历史记录'}]
 ] as const
 type BusinessMenuKey=typeof businessMenu[number][number]['key']
+const washFilters=ref(false),washGroups=[{key:'ready',label:'待接宠'},{key:'in_progress',label:'服务中'},{key:'pending_settlement',label:'待结算'},{key:'history',label:'历史'}] as const
 const businessPane=ref<'overview'|'trade'|'schedule'|'records'|'stays'>('overview'),businessTitle=ref('')
 function backBusiness(){if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
 async function openBusinessPane(key:BusinessMenuKey){
  if(phase.value!=='ready'||staffTab.value!=='business'||!context.value?.staff_context)return
  const item=businessMenu.flat().find(v=>v.key===key);if(!item)return
- businessTitle.value=item.title
+ businessTitle.value=item.title;washFilters.value=false
  if(key==='trade'||key==='schedule'){businessPane.value=key;if(key==='schedule')await load();return}
  if(key==='stays'){businessPane.value='stays';await showBoardings('in_store');return}
  businessPane.value='records';await business.select(key==='orders'?'orders':'ready')
@@ -747,6 +789,43 @@ const serviceStatus:Record<string,string>={not_started:'待开始',in_progress:'
 const serviceLabels={wash:'洗护',groom:'美容',other:'护理'}
 const careChecks=[{key:'general',label:'护理前检查',tags:careTags}]
 const quickMode=ref<'temporary'|'member'|''>('')
+type ServicePane='detail'|'check'|'check-read'|'finish'|'photos'|'edit-result'|'reopen'|'care'|'billing'
+const servicePane=ref<ServicePane>('detail'),serviceSurface=ref(false),serviceFrom=ref<'desk'|'business'|'visit'|'source'>('source')
+const serviceIsolated=computed(()=>!!service.value && serviceSurface.value && !boardPanel.value && !walletOpen.value && !stockPanel.value && !productOrderPanel.value)
+const servicePageTitle=computed(()=>({detail:'服务详情',check:'服务前检查','check-read':'服务前检查记录',finish:'完成前复检',photos:'护理照片','edit-result':'更正普通说明',reopen:'重新处理',care:'追加护理',billing:'原单与收款'})[servicePane.value])
+type PetSummary={pet_id:string,pet_name:string,pet_type:string,pet_breed:string|null}
+const careDisplayOwner=ref<{actor:string,order:string,customer:string,pets:PetSummary[]}|null>(null)
+const safeServiceContact=computed(()=>service.value && careDisplayOwner.value?.actor===deskActor() && careDisplayOwner.value.order===service.value.order_id?careDisplayOwner.value:null)
+const servicePetInfo=computed(()=>{const r=service.value;if(!r)return null
+ return (serviceIds.value.includes(r.service_record_id)?detail.value?.items.find(p=>p.pet_id===r.pet_id):null) || safeServiceContact.value?.pets.find(p=>p.pet_id===r.pet_id) || null
+})
+const servicePetName=computed(()=>servicePetInfo.value?.pet_name || (service.value?business.pet(service.value):''))
+const serviceCustomerName=computed(()=>safeServiceContact.value?.customer || (service.value && serviceIds.value.includes(service.value.service_record_id)?detail.value?.customer_name:'') || '')
+const baseServiceLine=computed(()=>{const r=service.value,b=bill.value;return r&&b?.order.order_id===r.order_id?b.items.find(i=>i.order_item_id===r.order_item_id&&i.pet_id===r.pet_id):null})
+const careAlreadyOnOrder=computed(()=>!!careProject.value && !!service.value && bill.value?.order.order_id===service.value.order_id && bill.value.items.some(i=>i.pet_id===service.value?.pet_id && i.service_item_id===careProject.value))
+const carePreviewAmount=computed(()=>{const a=baseServiceLine.value?.item_original_unit_price,b=moneyValue(carePrice.value);if(!a||!b||careAlreadyOnOrder.value)return ''
+ const cents=(v:string)=>Number(v.split('.')[0])*100+Number((v.split('.')[1]||'').padEnd(2,'0'))
+ const total=cents(a)+cents(b);return Number.isSafeInteger(total)?Math.floor(total/100)+'.'+String(total%100).padStart(2,'0'):''
+})
+async function loadServiceHeader(order:S['StaffOrder'],recordId:string){
+ const actor=deskActor();careDisplayOwner.value=null
+ if(!order.customer_id || order.order.store_id!==context.value?.staff_context?.store_id || !order.service_record_ids.includes(recordId))return
+ try{const c=await api.call<S['StoreCustomer']>('/staff/customers/'+order.customer_id)
+ if(actor===deskActor()&&service.value?.service_record_id===recordId&&service.value.order_id===order.order.order_id&&c.customer_id===order.customer_id)
+  careDisplayOwner.value={actor,order:order.order.order_id,customer:c.customer_name,pets:c.pets.filter(p=>order.items.some(i=>i.pet_id===p.pet_id)).map(p=>({pet_id:p.pet_id,pet_name:p.pet_name,pet_breed:p.pet_breed,pet_type:p.pet_type}))}
+ }catch{/* Names are optional; an unavailable header cannot call a different store or override the actual service. */}
+}
+
+function leaveServicePage(){
+ if(serviceBusy.value || payBusy.value || cashier.blocked.value)return
+ if(servicePane.value!=='detail'){if(servicePane.value==='care')clearCare();servicePane.value='detail';return}
+ if(work.keepPhotoRecovery()){serviceError.value='请先核实当前服务照片的保存结果。';return}
+ serviceSurface.value=false
+ if(serviceFrom.value==='desk'||serviceFrom.value==='business'){careDisplayOwner.value=null;++detailRequest;detail.value=null;cashier.reset();work.reset();if(serviceFrom.value==='desk')void refreshDesk();else if(businessLoaded.value)void business.load()}
+}
+async function openServiceSettlement(){const r=service.value;if(!r||payBusy.value)return;await cashier.open(r.order_id)
+ if(service.value?.service_record_id===r.service_record_id && bill.value?.order.order_id===r.order_id)servicePane.value='billing'
+}
 const serviceReason=ref(''),showCare=ref(false),careFor=ref(''),careProject=ref(''),carePrice=ref('')
 const careItems=ref<S['ServiceItem'][] >([])
 // Form input belongs to the mounted page. A sent, unconfirmed request is not a draft.
@@ -797,6 +876,8 @@ function itemLabel(row:S['StaffService']){
   return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
 }
 async function openBusinessOrder(order:S['StaffOrder'],id?:string){
+  const actor=deskActor()
+  if(order.order.store_id!==context.value?.staff_context?.store_id || (id&&!order.service_record_ids.includes(id)))return
   if(order.order.order_type==='product')return showProductOrders(order.order.order_id)
   detailRequest++;detail.value=null
   boardPanel.value=false;boarding.clearSelection()
@@ -812,6 +893,7 @@ async function openBusinessOrder(order:S['StaffOrder'],id?:string){
     if(row?.service_internal_status==='not_started')await openLinkedAppointment(order,row)
     if(row && work.record.value?.order_id!==order.order.order_id)return
     await cashier.open(order.order.order_id)
+    if(row && work.record.value?.service_record_id===row.service_record_id){await loadServiceHeader(order,row.service_record_id);if(actor!==deskActor()||work.record.value?.service_record_id!==row.service_record_id)return;serviceSurface.value=true;servicePane.value=id?'detail':'billing';serviceFrom.value='business'}
   }
   catch(e){serviceError.value=(e as Error).message}
 }
@@ -822,7 +904,7 @@ async function openBusinessService(row:S['StaffService']){
 async function startSelected(){
   const row=service.value
   if(!row)return
-  if(detail.value){await work.change(true);return}
+  if(detail.value){if(await work.change(true))servicePane.value='detail';return}
   serviceError.value='请从原预约确认开工。'
 }
 async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']){
@@ -852,7 +934,7 @@ async function openLinkedAppointment(order:S['StaffOrder'],row:S['StaffService']
 }
 async function completeSelected(){
   const row=service.value
-  if(row && await work.change(false) && work.completedHere(row))await cashier.open(row.order_id)
+  if(row && await work.change(false) && work.completedHere(row)){await cashier.open(row.order_id);servicePane.value='detail'}
 }
 async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
   const row=service.value
@@ -868,7 +950,7 @@ async function serviceEdit(action:'cancel'|'interrupt'|'reopen'|'result'){
   }
   if(service.value!==row)return
   if(await work.edit(action,{audit_reason:reason}) && (action!=='result'||work.completedHere(row))){
-    serviceReason.value='';await cashier.open(row.order_id)
+    serviceReason.value='';servicePane.value='detail';await cashier.open(row.order_id)
     if(businessLoaded.value)await business.load()
   }
 }
@@ -878,7 +960,7 @@ function clearCare(){
 async function toggleCare(){
   const id=service.value?.service_record_id
   if(showCare.value || !id){clearCare();return}
-  careFor.value=id;showCare.value=true
+  careFor.value=id;showCare.value=true;servicePane.value='care'
   try{
     const items=await api.all<S['ServiceItem']>('/staff/service-items?business_item_category=other')
     if(careFor.value===id && service.value?.service_record_id===id)
@@ -895,11 +977,12 @@ async function addCare(){
   const row=service.value,price=moneyValue(carePrice.value)
   if(!row || !showCare.value || careFor.value!==row.service_record_id || payBusy.value)return
   if(!careProject.value || !price || price==='0.00'){serviceError.value='请选择护理项目并填写大于 0 元的价格。';return}
+  if(careAlreadyOnOrder.value){serviceError.value='本宠本单已有该护理，不能重复追加。';return}
   const currentSettlement=settlement.value
   const version=currentSettlement?.order_id===row.order_id ? currentSettlement.order_amount_version : row.order_amount_version
   if(await work.edit('care-items',{service_item_id:careProject.value,item_original_unit_price:price,order_amount_version:version})
       && service.value?.service_record_id===row.service_record_id){
-    clearCare()
+    clearCare();servicePane.value='detail'
     await cashier.open(row.order_id)
   }
 }
@@ -912,17 +995,20 @@ async function convertVisit(){
   const visit=detail.value
   if(!visit || visitReview.value!=='arrive' || !arrivalAttested.value || !visitReviewCurrent?.())return
   await work.convert(visit)
-  if(service.value || serviceIds.value.length)clearVisitReview()
+  if(service.value || serviceIds.value.length){clearVisitReview();serviceSurface.value=true;servicePane.value='detail';serviceFrom.value='visit'}
   const failure=serviceError.value
   if(failure && detail.value?.appointment_id===visit.appointment_id){
     await open(visit.appointment_id)
     if(!serviceIds.value.length)serviceError.value=failure
   }
 }
-async function selectService(id:string){try{await work.openService(id)}catch(e){error.value=(e as Error).message}}
+async function selectService(id:string){try{
+ await work.openService(id)
+ if(service.value?.service_record_id===id){serviceSurface.value=true;servicePane.value='detail';serviceFrom.value=detail.value?'visit':'source'}
+}catch(e){error.value=(e as Error).message}}
 const {phase,context,message}=api
 const appointments=ref<S['StaffAppointmentSummary'][] >([]),detail=ref<S['StaffAppointmentDetail']|null>(null)
-const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !service.value && !bill.value && !walletOpen.value && !productOrderPanel.value && !stockPanel.value &&
+const visitIsolated=computed(()=>!!detail.value && !boardPanel.value && !serviceIsolated.value && (!bill.value || !!service.value) && !walletOpen.value && !productOrderPanel.value && !stockPanel.value &&
  (staffTab.value==='workbench' || staffTab.value==='business'&&businessPane.value==='schedule' || staffTab.value==='me'&&staffPane.value==='inbox'))
 function leaveStaffVisit(){
  if(changeBusy.value||busy.value||serviceBusy.value||cashier.blocked.value)return
@@ -1017,7 +1103,7 @@ async function open(id:string,linked?:{data:S['StaffAppointmentDetail'],ids:stri
   const seq=++detailRequest
   boardPanel.value=false;boarding.clearSelection()
   try{
-    error.value='';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
+    error.value='';serviceSurface.value=false;servicePane.value='detail';detail.value=null;proposalPetNames.value={};work.reset();cashier.reset();showReschedule.value=false;changeNote.value=''
     const {data:row,ids}=linked??await api.detailWithServices<S['StaffAppointmentDetail']>('/staff/appointments/'+id,'/staff')
     if(seq!==detailRequest || !context.value?.staff_context)return
     detail.value=row
@@ -1076,7 +1162,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}

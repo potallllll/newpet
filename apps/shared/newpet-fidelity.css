@@ -277,3 +277,34 @@
 .fd-pets-surface .fd-pet-info-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border-bottom:1px solid #e1d6c7;color:#695d53}
 .fd-pets-surface .fd-pet-info-row:last-child{border-bottom:0}
 .fd-pets-surface .fd-pet-info-row .fd-menu-name,.fd-pets-surface .fd-pet-info-row .fd-muted{display:block}
+.fd-service-pages{padding-bottom:80px}
+.fd-service-pages .fd-field-label,.fd-service-pages .fd-muted{display:block;margin:6px 0}
+.fd-service-pages .fd-check-card .fd-between{padding:5px 0;gap:12px}
+.fd-service-pages .fd-check-card .fd-between>text:last-child{font-weight:650}
+.fd-service-pages .fd-check-card .np-row,.fd-service-pages .fd-svc-info>.fd-between{margin:0}
+.fd-service-pages .fd-flag{flex:none}
+.fd-service-pages .fd-service-menu .fd-menurow{min-height:60px}
+.fd-service-pages .fd-photo-pair>.np-row{width:100%;box-sizing:border-box}
+.fd-service-pages .fd-check-card .np-primary,.fd-service-pages .fd-finish-form .np-primary{position:fixed;left:16px;right:16px;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;z-index:5;box-shadow:0 0 0 12px #fff}
+.fd-service-pages .fd-menurow.fd-svc-final-cta{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:5;width:auto;min-height:48px;justify-content:center;background:#f2be8d;border:1px solid #92532a;border-radius:12px;box-shadow:0 0 0 12px #fff}
+.fd-service-pages .fd-svc-final-cta .fd-muted,.fd-service-pages .fd-svc-final-cta>.np-glyph{display:none}
+.fd-service-pages .fd-svc-final-cta .fd-grow{text-align:center}
+.fd-records-surface .fd-wash-seg{display:flex;gap:0}
+.fd-records-surface .fd-wash-seg button{flex:1;width:auto}
+.fd-records-surface .fd-service-list-row{padding:10px 0;text-align:left;min-height:76px}
+.fd-records-surface .fd-service-list-row .fd-initial{width:40px;height:40px;font-size:16px}
+.fd-service-pages{display:flex;flex-direction:column}
+.fd-service-pages>.fd-navtitle{order:0}
+.fd-service-pages>.fd-notice{order:1;display:block}
+.fd-service-pages>.fd-svc-info{order:2}
+.fd-service-pages>.fd-check-card{order:3}
+.fd-service-pages>.fd-service-post{order:4}
+.fd-service-pages>.fd-service-menu{order:5}
+.fd-service-pages>view,.fd-service-pages>text,.fd-service-pages>button{order:6}
+.fd-service-pages .fd-check-card .row.np-row{display:block;min-height:44px;padding:7px 0}
+.fd-service-pages .fd-check-card .fd-between{justify-content:space-between;align-items:flex-start}
+.fd-service-pages .fd-service-profile{margin:10px 0}
+.fd-service-pages .fd-service-profile .fd-initial{border-radius:12px;flex:none}
+.fd-service-pages .fd-check-card .fd-field-label{color:#372b24;font-weight:600}
+.fd-service-pages .fd-svc-info>.fd-between .fd-section-name{font-size:17px;font-weight:650}
+.fd-staff.fd-service-focused .fd-service-underlay,.fd-staff.fd-service-focused.fd-hide-billing .fd-service-bill-underlay{display:none!important}

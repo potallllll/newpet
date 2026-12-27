@@ -1,0 +1,97 @@
+"""Package only a completed, same-checkout CI run as an offline engineering evidence index.
+Source reference and executed UI are deliberately different columns. No rights, source, or target inferred from filenames alone.
+Usage: python scripts/index_faithful_review_evidence.py ./immutable-R20 ./reference ./out --checkout ./immutable-checkout --log ./run.log --sha FULL_SHA
+"""
+import argparse,csv,hashlib,html,json,re,shutil,struct,subprocess
+from collections import Counter,defaultdict
+from pathlib import Path
+
+# Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
+SUITES={
+ 'boarding_ui':('ST45 ST47 ST48 ST49 ST50 ST51 ST52 ST53','04 §5；03b、03j','门店老板、独立顾客','分批离店和应收、更正、异常结果原行；顾客可见范围','PASS separately read notification'),
+ 'pet_ui':('CU36 CU37 CU38 CU39','03b、03a；原预约回填','顾客','旧宠版本、新宠新增与显式修改；生日在原字段持久化','PASS separate explicit edit'),
+ 'onboarding_ui':('ST11 ST12','02、04；现行单 AppID 邀请契约','无任职顾客、有效员工、新老板','任职、门店、角色及原顾客身份','PASS independently reauthenticated both'),
+ 'wallet_inbox_ui':('CU12 CU13 CU44 CU45 CU46 ST08','03c、03f、03i、04','顾客、门店老板','钱包原单／分账与 read_at 主体；列表不记已读','PASS both genuine isolated mailbox'),
+ 'appointment_ui':('CU15 CU16 CU17 CU18 ST26 ST27 ST28','03a、04 §3.7','顾客、门店老板','双向改期六阶段、单次明确取消、无消费单','PASS one real booking through'),
+ 'arrival_ui':('ST02 ST29 ST30 ST31','03a §6/11、04 §3.7','顾客、门店老板','到点不自动失约，明确到店开单不自动开工、收款','PASS real near-term booking'),
+ 'service_ui':('CU01 CU20 ST33 ST34 ST35 ST36 ST37 ST38 ST39 ST40 ST41 ST42','03d、04 §4','有效普通店员、独立顾客、老板','逐宠检查、开工、护理、完成、更正、重新处理；同单兄弟与未收款','PASS true staff check-to-start'),
+}
+W=(320,375,430)
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def filedata(p):
+ b=p.read_bytes()
+ if b[:8]!=b'\x89PNG\r\n\x1a\n' or b[12:16]!=b'IHDR':raise ValueError(f'Invalid PNG: {p.name}')
+ width,height=struct.unpack('>II',b[16:24]);return {'width':width,'height':height,'sha256':hashlib.sha256(b).hexdigest()}
+def main():
+ a=argparse.ArgumentParser();a.add_argument('run',type=Path);a.add_argument('reference',type=Path);a.add_argument('output',type=Path);a.add_argument('--checkout',type=Path,required=True,help='immutable, clean checkout that actually ran the tests');a.add_argument('--log',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()
+ root=Path(__file__).resolve().parents[1];hashed=args.sha
+ if not re.fullmatch(r'[a-f0-9]{40}',hashed):raise ValueError('full immutable Git SHA required')
+ known=subprocess.check_output(['git','rev-parse','--verify',hashed+'^{commit}'],cwd=root,text=True).strip();assert known==hashed
+ assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=args.checkout,text=True).strip()==hashed
+ assert not subprocess.check_output(['git','status','--porcelain'],cwd=args.checkout,text=True).strip(),'test checkout must still match its recorded source'
+ with (root/'docs/execution/complete-ui/faithful-visual-ledger.csv').open(encoding='utf-8-sig') as f:legacy=list(csv.DictReader(f))
+ assert len(legacy)==185 and len({r['样本ID'] for r in legacy})==185
+ if (args.run/'source-commit.txt').exists():assert (args.run/'source-commit.txt').read_text().strip()==hashed
+ complete=args.log.read_text();assert 'Traceback (most recent call last)' not in complete and 'AssertionError' not in complete
+ out=args.output;out.mkdir(parents=True,exist_ok=True)
+ if any(out.iterdir()):raise ValueError('Choose a fresh output directory to avoid mixing previous evidence.')
+ proof=defaultdict(list);steps=[];receipts=[];suites=[]
+ for key,(allow,rule,role,effects,passed) in SUITES.items():
+  d=args.run/key
+  if not d.exists():continue
+  assert passed in complete,key+' final independent persistence assertion missing'
+  evidence=out/'runs'/key;evidence.mkdir(parents=True)
+  allowed=allow.split();names={f.name[:-len('-320.png')] for f in d.glob('*-320.png')};assert names and all(n.split('-')[0] in allowed for n in names)
+  traces=sorted(d.glob('control-trace-*.json'));assert traces,key+' no trace'
+  for t in traces:
+   data=json.loads(t.read_text());assert data['scenarioPassed'] is True
+   # Deliberately use only the gateway's already sanitized method/path/status. No query string, headers, body, credentials or phone input.
+   network=data['traffic'];assert all(len(r)==3 and r[0] in {'GET','POST','PUT','PATCH','DELETE'} and re.fullmatch(r'/api/v1/[A-Za-z0-9_./-]+',r[1]) and isinstance(r[2],int) for r in network)
+   actions=data['actions'];assert all({'step','label','firstHttpIndex','throughHttpIndex','eventDelivered'}==set(s) for s in actions)
+   receipts.append({'suite':key,'phase':data['scenario'],'actions':len(actions),'lowLevelEvents':len(data['domEvents']),'requests':len(network),'validation':effects,'rule':rule,'role':role,'source':hashed})
+   for step in actions:steps.append({'suite':key,'phase':data['scenario'],'step':step['step'],'label':step['label'],'rule':rule,'role':role,'networkDuringClick':network[step['firstHttpIndex']:step['throughHttpIndex']], 'meaning':'已送达控件；事务结果见该场景独立持久化断言；非微信真机'})
+   shutil.copyfile(t,evidence/t.name)
+  for name in sorted(names):
+   can=name.split('-')[0];frames=[]
+   for w in W:
+    p=d/f'{name}-{w}.png';facts=filedata(p);assert facts['width']==w
+    dest=evidence/p.name;shutil.copyfile(p,dest);frames.append({'width':w,'path':dest.relative_to(out).as_posix(),**facts})
+   proof[can].append({'state':name,'suite':key,'frames':frames,'note':'宿主确认框，非微信系统截图' if 'dialog-adapter' in name else '门禁外观：没有真实上传下载' if can=='ST39' else '真实 Vue + 临时 API；视觉证据不等于逐控件验收'})
+  suites.append(key)
+ if (args.run/'passed-suites.txt').exists():assert set(suites)==set((args.run/'passed-suites.txt').read_text().splitlines())
+ rows=[]
+ for r in legacy:
+  code=r['样本ID'];refs=[]
+  for w in W:
+   p=args.reference/str(w)/(code+'.png')
+   if not p.is_file():continue
+   facts=filedata(p);dest=out/'reference'/str(w)/p.name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest);refs.append({'viewport':w,'path':dest.relative_to(out).as_posix(),**facts})
+  native={'stage':r['真实微信回执阶段'],'width':r['原生逻辑宽度'],'legacyPath':r['原生截图相对路径'],'recordedSHA256':r['原生截图 SHA256'],'scope':'历史 Windows 原生工具记录，仅转录旧清单；未在此候选重新执行'} if r['真实微信回执阶段'] else None
+  states=proof.get(code,[])
+  rows.append({'id':code,'name':r['原稿页面／状态'],'role':r['端'],'classification':r['原分类'],'rule':r['正式依据'],'ops':r['对应操作'],'originalFrames':refs,'legacyNative':native,'cloudFrames':states,
+   'verdict':'本 SHA 有三宽浏览器回执，非原生验收' if states else '此 SHA 本轮无对应浏览器回执；不计通过','originalScope':r['未完成或范围说明']})
+ totals={'samples':len(rows),'originalMobileThreeWidths':sum(len(r['originalFrames'])==3 for r in rows),'testedSampleIDs':sum(bool(r['cloudFrames']) for r in rows),'states':sum(map(len,proof.values())),'executedPNG':sum(len(f['frames']) for f in sum(proof.values(),[])),'legacyNativeIDs':sum(bool(r['legacyNative']) for r in rows),'recordedActionSteps':len(steps),'suites':suites,'sourceSHA':hashed}
+ for name,data in [('覆盖索引',{'totals':totals,'samples':rows}),('逐步操作记录',steps),('事务核对场景',receipts)]:
+  (out/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+ (out/'核对说明.md').write_text(f"""# 原稿与实跑按编号索引
+代码 {hashed}；原始185条。源截图指用户原稿，不是应用已实现。请双击 index.html 离线查看，也可直接看 PNG 和 JSON。
+- 本次三宽浏览器的原编号：{totals['testedSampleIDs']}。画面子状态 {totals['states']}，PNG {totals['executedPNG']}，逻辑宽度320/375/430。没有在此候选实际执行的原编号一律不标通过。
+- 旧 Windows 工具记录 {totals['legacyNativeIDs']} 个编号在索引独立标示为旧证据；不是当前候选真机验收。平台 Web M7、媒体、提案与退役锚点不因为原稿存在而开通。
+- JSON 单列原始映射、逐步交互和场景末独立 API/SQL断言。网络窗口是每次显式按钮点击时观测到的请求，不用于推断后台事务，不含输入值。原生控件适配时的细粒度事件分类在 runs 各标记 trace 中，不等于原583个AST控件逐项实测。
+""")
+ # Static HTML, no JS, requests or third-party assets; use plain links rather than auto-loading all images on a phone.
+ e=html.escape
+ fmt=lambda frame,label:f'<a href="{e(frame["path"],quote=True)}">{e(label)}</a>'
+ widthlinks=lambda group:' · '.join(fmt(f,str(f.get('viewport',f['width']))) for f in group)
+ markup=[]
+ for r in rows:
+  mid=next((f for f in r['originalFrames'] if f['viewport']==375),None)
+  def panel(g):
+   app=next(f for f in g['frames'] if f['width']==375)
+   comparison=('<details><summary>375px 原稿 / 实跑并排</summary><div class="pair"><figure><figcaption>用户原稿</figcaption><img loading="lazy" alt="原稿 '+e(r['id'])+'" src="'+e(mid['path'],quote=True)+'"></figure><figure><figcaption>实际 Vue；非微信原生</figcaption><img loading="lazy" alt="实际 '+e(g['state'])+'" src="'+e(app['path'],quote=True)+'"></figure></div></details>') if mid else ''
+   return '<li>'+e(g['state'])+'：'+widthlinks(g['frames'])+'<small>'+e(g['note'])+'</small>'+comparison+'</li>'
+  states=''.join(panel(g) for g in r['cloudFrames'])
+  markup.append('<details><summary>'+e(r['id']+' '+r['name'])+(' <b>云端三宽</b>' if states else '')+'</summary><p>'+e(r['classification']+' · '+r['rule'])+'</p><p>原稿 '+(widthlinks(r['originalFrames']) or '见设计包')+'</p><ul>'+(states or '<li>当前候选未实测此编号</li>')+'</ul><small>'+e(r['originalScope'])+'</small></details>')
+ (out/'index.html').write_text('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NewPet 原稿与实跑索引</title><style>body{max-width:800px;margin:24px auto;padding:0 16px;background:#f7f3ed;color:#32291f;font:16px/1.55 -apple-system,sans-serif}details{padding:10px 14px;background:white;border:1px solid #e7ded2;border-radius:10px;margin:5px 0}summary,a{cursor:pointer}a{color:#754019}small{display:block;color:#64594f}b{font-size:12px;color:#765022}code{overflow-wrap:anywhere}</style><h1>NewPet 原稿与实跑索引</h1><p>候选 <code>'+e(hashed)+'</code><br>185 个原编号；本次有三宽云浏览器回执 '+str(totals['testedSampleIDs'])+' 个。原稿不代表软件已开通；浏览器截图不是微信真机。</p>'+''.join(markup)+'</html>')
+ print(json.dumps(totals,ensure_ascii=False))
+if __name__=='__main__':main()
