@@ -67,7 +67,7 @@ async function run(){
  const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()==='+text(s)+'||b.getAttribute("aria-label")==='+text(s)+'||b.querySelector(".fd-menu-name")?.textContent.trim()==='+text(s)+'))'
  const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
  const pointerMode=process.env.UI_POINTER_INPUT==='1'
- const click=async s=>{const r=present(s);await wait(r);const from=traffic.length
+ const click=async (s,target)=>{const r=target||present(s);await wait(r);const from=traffic.length
   if(pointerMode){
    await ev(r+'.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})');await nap(55)
    const point=await ev('(()=>{const e='+r+';if(!e||e.disabled)return null;const b=e.getBoundingClientRect(),l=Math.max(0,b.left),t=Math.max(0,b.top),w=Math.min(innerWidth,b.right)-l,h=Math.min(innerHeight,b.bottom)-t;if(w<1||h<1)return null;for(const fy of [.5,.25,.75,.1,.9])for(const fx of [.5,.25,.75]){const x=l+w*fx,y=t+h*fy,n=document.elementFromPoint(x,y);if(n&&e.contains(n))return {x,y}}return null})()')

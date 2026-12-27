@@ -32,7 +32,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic}){
   A.deepEqual(saves().map(t=>t[2]),[201]);A.equal(traffic.filter(t=>t[0]!=='GET'&&t[1].includes('/media/')).length,0)
  }else{
   await click('业务');await click('预约管理');await ch(v('.fd-schedule picker')+'[0]',1)
-  const row=v('.fd-schedule .fd-appt-row')+'.find(e=>e.innerText.includes("寄养"))';await wait(row);await click(await ev(row+'.textContent.trim()'));await click('从本预约办理实际入住');await wait(present('确认办理实际入住'))
+  const row=v('.fd-schedule .fd-appt-row')+'.find(e=>e.innerText.includes("寄养"))';await wait(row);await click('打开松果和柏叶的已确认寄养原预约',row);await wait('document.querySelector("#staff-appointment .fd-visit-id")?.textContent==='+JSON.stringify(process.env.UI_ADMIT_APT));await click('从本预约办理实际入住');await wait(present('确认办理实际入住'))
   await click('定位入住资料：柏叶 · '+process.env.UI_ADMIT_DECLINE_LOCAL);await ch(find('picker[aria-label=入住检查]'),2);await typ(find('textarea[aria-label^=异常或无法检查]'),'本次现场已沟通，不予接收');await ch(group('不接收本宠'),['declined'])
   await wait(present('记录不接收并取消整笔预约'));A.ok(!await ev(present('确认办理实际入住')));await shots('ST46-decline')
   await ev(`window.uni.showModal=o=>new Promise(resolve=>{const d=document.createElement('dialog');d.textContent=o.content;for(const [label,confirm] of [['再核对',false],['确认取消此预约',true]]){const b=document.createElement('button');b.style.minWidth='65px';b.style.minHeight='44px';b.textContent=label;b.onclick=()=>{d.close();d.remove();resolve({confirm})};d.append(b)}document.body.append(d);d.showModal()})`)
