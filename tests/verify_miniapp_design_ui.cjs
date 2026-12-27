@@ -92,6 +92,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='member-assets'){await require('./verify_faithful_member_assets_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='directory-real'){await require('./verify_faithful_directory_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='customer-stay'){await require('./verify_faithful_customer_stay_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='coupon-real'){await require('./verify_faithful_coupon_ui.cjs')({ev,wait,click,present,snap,traffic});return}

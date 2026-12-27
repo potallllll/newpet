@@ -421,3 +421,13 @@
 .fd-directory .fd-dir-detail>.fd-dir-addpet{order:3}.fd-directory .fd-dir-detail>.fd-dir-assets{order:4}
 .fd-directory .fd-directory-profile .fd-money{color:#88431c;font-size:26px;font-weight:700}
 .fd-directory .fd-directory-profile .fd-text-link{min-height:44px;color:#815535;border:0;background:transparent}
+.fd-staff-wallet .fd-card,.fd-member-coupons .fd-card{margin:12px 0;padding:16px}
+.fd-wallet-sum{display:block;font-size:29px;font-weight:730;color:#944820}
+.fd-staff-wallet .fd-between,.fd-member-coupons .fd-between{padding:6px 0;gap:8px}
+.fd-staff-wallet .fd-recharge-entry{padding-bottom:88px}
+.fd-staff-wallet .fd-recharge-commit{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;width:auto;z-index:6}
+.fd-staff-wallet .fd-field-label{display:block;margin:11px 0 3px;font-weight:650}
+.fd-staff-wallet .fd-recharge-record.np-action{display:block;text-align:left;width:100%;color:#392d22}
+.fd-member-coupons .fd-coupon-seg{display:flex}.fd-member-coupons .fd-coupon-seg button{flex:1}
+.fd-member-coupons .coupon-line{display:block}.fd-member-coupons .coupon-line checkbox{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
+.fd-member-coupons .fd-coupon-value{font-size:22px;color:#924819;font-weight:730}

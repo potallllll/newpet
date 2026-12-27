@@ -663,7 +663,7 @@
     },
     {
       "original": "4347679568ae44f3ed5f0059c002b17e5b9aca64e5a0a95055587e81d6ba4d9b",
-      "updated": "6c4f9b8fd54daeae4b488b8b6961e012705f0ff439905c6f8fc24d4bb8aa81aa",
+      "updated": "c61a8053d4a33dcba7e4470cdf891ba70b8b3ec604ad2ce871b495bd9a08e02e",
       "file": "apps/miniapp/src/workbench/pages/index/index.vue",
       "originalGates": [
         [
@@ -695,7 +695,7 @@
           "manage.run(manage.findCustomers)"
         ]
       ],
-      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。"
+      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。；保持独立目录读取时的互斥。"
     },
     {
       "original": "c19506e84829fd91236ee5a130631a5eef80d022ef4702f8b0d46e1973d9f79d",
@@ -746,6 +746,140 @@
         ]
       ],
       "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。"
+    },
+    {
+      "original": "ec78289d50a1b20451e80663fefe48c0b6cda274cce7fd6a227a761ddba4d87e",
+      "updated": "61ad454272567cf3640c5d298f9ef3677fd7cb11e6c8c24d0d6144244440ba38",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.loadDesk)"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
+    },
+    {
+      "original": "91605fb8674dbbdfa9eb183d2880b72f7943674f6e5ad0ef8e52c5d87e5e379e",
+      "updated": "02c343861761b474e567c142d3c7ea2eebda18eeb8c5f49e66241e3f57a017de",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.lookupAppointment)"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
+    },
+    {
+      "original": "3961698d1c7ee7053f6f890a1b6860842e02c472c345c802ec3a2b177f3dd356",
+      "updated": "921faf17a557330476bdf5238ea9d1218b621499a5d42cb4c15f78f33ef3cd1f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "context.staff_context.store_id+':'+(walletCustomer?.id||'all')"
+          ],
+          [
+            "if:",
+            "walletOpen"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:customer",
+          "walletCustomer"
+        ],
+        [
+          "bind:key",
+          "context.staff_context.store_id+':'+(walletCustomer?.id||'all')"
+        ],
+        [
+          "bind:refund-readable",
+          "refundReadable"
+        ],
+        [
+          "bind:resume",
+          "walletResume"
+        ],
+        [
+          "bind:store",
+          "context.staff_context.store_id"
+        ],
+        [
+          "bind:writable",
+          "walletWritable"
+        ],
+        [
+          "on:close",
+          "closeWallet"
+        ],
+        [
+          "on:receipt",
+          "rememberWalletReceipt"
+        ],
+        [
+          "on:refund",
+          "openRechargeRefund"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
     }
   ],
   "extra": [
@@ -5916,6 +6050,229 @@
           [
             "if:",
             "directoryPet && directoryFace==='pet'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "659445f2f661bce4ebb690c1e761b82d49792d358a510030c5f6984bef033b40",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "可使用",
+      "behavior": [
+        [
+          "on:click",
+          "historical=false"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "5f84736d922c8cab7c2abbecfe951bb8a9f290d3a6e42e68d112c606b05c3cee",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "历史券",
+      "behavior": [
+        [
+          "on:click",
+          "historical=true"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "b9779b063d58f3e799989ac0984cf1461b4b30c606e75d48d45c61b4448f6bc0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "单独赠送优惠券",
+      "behavior": [
+        [
+          "on:click",
+          "chooseFace('grant')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "cd6a37fcd585431caf1fc065ac8183347f403f99a39a51396fd04a98dc4a72c7",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "减少未用券",
+      "behavior": [
+        [
+          "on:click",
+          "chooseFace('remove')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "598d283158cc410862e482deae48ec49901fcfb0d54e30e9d07bf19b50f8bee4",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "on:click",
+          "backWallet"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "innerWallet"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d26f875abad5d4ac3c55ec95480de60de171cad4b07d5dc518fa2f42441753d5",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "充值记录",
+      "behavior": [
+        [
+          "on:click",
+          "openRecords"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7521cc254a85e77dfe294e509c2f5db290256c558d093f296bb98a7b7b94569b",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "登记充值",
+      "behavior": [
+        [
+          "on:click",
+          "openEntry"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable&&wallet"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "43ef05477942e6a0e25105aa6ddbf977f68e18c0eb8921352a63fc7612bb59cf",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "查看充值记录",
+      "behavior": [
+        [
+          "on:click",
+          "openRecords"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "result"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "4eecfdbb1eac0ad0f3603c35122ec24160afd1c7795123a803e680da738b1e6a",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "{{filtersOpen?'收起筛选':'日期或顾客筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filtersOpen=!filtersOpen"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "d2f12421b4c7dc7d518a02dbd1e084dc5c9d06123816f3865e4e256609047efb",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "登记充值",
+      "behavior": [
+        [
+          "on:click",
+          "openEntry"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer&&wallet&&writable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "146094b9f76e551180af78e36c7c0dafe1829af22813e2740d8fe6d196e8f909",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "登记本店充值",
+      "behavior": [
+        [
+          "on:click",
+          "openWallet(person.customer_id,person.customer_name,'entry')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "walletWritable"
           ]
         ]
       ]

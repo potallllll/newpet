@@ -142,13 +142,16 @@ export function management(api:ReturnType<typeof miniapp>){
       'POST',{service_item_version:row.service_item_version});edit(null);await loadItems()
   }
   let lookupRevision=0,detailRevision=0
-  const searchedTerm=ref<string|null>(null)
-  watch(query,()=>{lookupRevision++;customers.value=[];searchedTerm.value=null},{flush:'sync'})
+  const searchedTerm=ref<string|null>(null),directoryLoading=ref(false),directoryError=ref('')
+  watch(query,()=>{lookupRevision++;customers.value=[];searchedTerm.value=null;directoryLoading.value=false;directoryError.value=''},{flush:'sync'})
   async function findCustomers(){
     const owner=staffIdentity(),turn=++lookupRevision
-    const term=query.value.trim()
-    const rows=await api.all<S['StoreCustomer']>('/staff/customers'+(term?'?query='+encodeURIComponent(term):''))
-    if(turn===lookupRevision&&staffIdentity()===owner&&query.value.trim()===term){customers.value=rows;searchedTerm.value=term}
+    const term=query.value.trim(),current=()=>turn===lookupRevision&&staffIdentity()===owner&&query.value.trim()===term
+    directoryLoading.value=true;directoryError.value=''
+    try{const rows=await api.all<S['StoreCustomer']>('/staff/customers'+(term?'?query='+encodeURIComponent(term):''))
+     if(current()){customers.value=rows;searchedTerm.value=term}
+    }catch{if(current()){customers.value=[];searchedTerm.value=null;directoryError.value='本店顾客暂时无法读取，请重新查询。'}}
+    finally{if(current())directoryLoading.value=false}
   }
   async function openCustomer(id:string){
     const owner=staffIdentity(),turn=++detailRevision,current=await api.call<S['StoreCustomer']>('/staff/customers/'+id)
@@ -193,7 +196,7 @@ function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||
     if(revision===deskRevision && staffIdentity()===owner && api.phase.value==='ready')desk.value=snapshot
   }
   function reset(){
-    lookupRevision++;detailRevision++;searchedTerm.value=null;deskRevision++;generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
+    lookupRevision++;detailRevision++;searchedTerm.value=null;directoryError.value='';directoryLoading.value=false;deskRevision++;generation++;busy.value=false;error.value='';invitation.value=null;clearPreview();team.value=[];hours.value=null
     storeName.value='';storeAddress.value='';customerName.value='';phone.value='';wechat.value=''
     petName.value='';petBreed.value='';petType.value=0;arrivalDay.value='';arrivalTime.value=''
     weekday.value=1;from.value='09:00';to.value='20:00';closedDay.value='';closedEndDay.value='';closedFrom.value='09:00';closedTo.value='20:00'
@@ -203,6 +206,6 @@ function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||
   return {busy,error,run,reset,inviteToken,inviteName,storeName,storeAddress,invitation,preview,register,join,readInvite,
     createInvite,team,loadTeam,changeMember,newName,rename,hours,loadHours,weekday,from,to,closedDay,closedEndDay,closedFrom,closedTo,
     addWindow,addClosure,removeWindow,items,item,itemName,itemPrice,itemDescription,category,loadItems,edit,saveItem,toggleItem,
-    query,customers,customer,customerName,phone,wechat,petName,petBreed,petType,searchedTerm,closeCustomer,findCustomers,openCustomer,saveCustomer,savePet,
+    query,customers,customer,customerName,phone,wechat,petName,petBreed,petType,searchedTerm,directoryLoading,directoryError,closeCustomer,findCustomers,openCustomer,saveCustomer,savePet,
     arrivalDay,arrivalTime,selectedPets,matches,matchReady,lookupAppointment,desk,loadDesk}
 }
