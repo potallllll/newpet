@@ -1,101 +1,115 @@
 <template>
-  <view class="screen">
-    <view v-if="phase!=='ready'" class="card"><text>{{message || '正在核对工作台身份…'}}</text>
-      <button class="secondary" @click="refresh">重试</button><button class="secondary" @click="home">返回顾客端</button></view>
+  <view class="screen np-widget np-shell">
+    <view v-if="phase!=='ready'" class="card np-card"><text>{{message || '正在核对工作台身份…'}}</text>
+      <button class="secondary np-action np-secondary" @click="refresh">重试</button><button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button></view>
     <template v-if="phase==='ready' && context?.staff_context">
+      <view class="np-workspace">
+        <view class="np-workspace-mark" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>
+        <view><text class="np-overline">门店工作台 · {{ context.staff_context.role_key==='merchant_owner'?'老板':'店员' }}</text>
+          <view class="np-workspace-title">{{staffTab==='workbench'?'工作台':staffTab==='business'?'业务':staffTab==='quick'?'快捷入口':staffTab==='customers'?'客户':'我的'}}</view></view>
+      </view>
       <view v-if="refundTarget && refundReadable" id="staff-refund"><StaffRefunds :work="refund"/></view>
-      <view v-if="staffTab==='workbench'" class="card">
-        <view class="heading">工作台</view>
-        <button class="secondary" @click="showBoardings('in_store')">寄养：在住、离店与待结批次</button>
-        <button class="secondary" @click="manage.run(manage.loadDesk)">查看门店待办</button>
+      <view v-if="staffTab==='workbench'" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-grid"/></view>门店待办</view>
+        <button class="secondary np-action np-secondary np-link-row" @click="showBoardings('in_store')"><view class="np-glyph np-i-bed" aria-hidden="true"/>寄养：在住、离店与待结批次</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="manage.run(manage.loadDesk)"><view class="np-glyph np-i-list" aria-hidden="true"/>查看门店待办</button>
         <template v-if="desk">
-          <view v-for="entry in desk.pending_appointment" :key="entry.resource_id" class="row" @click="open(entry.resource_id)">待确认预约 · {{displayTime(entry.occurred_at)}}</view>
-          <view v-for="entry in desk.active_boarding" :key="'stay'+entry.resource_id" class="row" @click="openTask(entry)">在住寄养 · 实际入住 {{displayTime(entry.occurred_at)}}</view>
-          <view v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row" @click="openTask(entry)">
+          <view class="np-count-caption">本次列表</view>
+          <view class="np-task-counts">
+            <view class="np-metric"><text class="np-metric-n">{{desk.pending_appointment.length}}</text><text>待确认预约</text></view>
+            <view class="np-metric"><text class="np-metric-n">{{desk.active_boarding.length}}</text><text>在住寄养</text></view>
+            <view class="np-metric"><text class="np-metric-n">{{desk.exception_and_due.length}}</text><text>异常与临期</text></view>
+          </view>
+          <view v-if="desk.pending_appointment.length" class="np-desk-label">待处理</view>
+          <view role="button" v-for="entry in desk.pending_appointment" :key="entry.resource_id" class="row np-row" @click="open(entry.resource_id)">待确认预约 · {{displayTime(entry.occurred_at)}}</view>
+          <view v-if="desk.active_boarding.length" class="np-desk-label">服务中</view>
+          <view role="button" v-for="entry in desk.active_boarding" :key="'stay'+entry.resource_id" class="row np-row" @click="openTask(entry)">在住寄养 · 实际入住 {{displayTime(entry.occurred_at)}}</view>
+          <view v-if="desk.exception_and_due.length" class="np-desk-label">异常与临期</view>
+          <view role="button" v-for="entry in desk.exception_and_due" :key="entry.kind+entry.resource_id" class="row np-row" @click="openTask(entry)">
             {{entry.kind==='appointment'?(entry.order_id?'营业变动 · 查看原单':'预约待处理'):entry.kind==='boarding'?'寄养预计离店，请核对':entry.kind==='settlement'?'原批次待收款':'服务待结算'}} · {{displayTime(entry.occurred_at)}}
           </view>
-          <view v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
+          <view class="np-empty" v-if="!desk.pending_appointment.length && !desk.exception_and_due.length">暂无待确认或待结算</view>
         </template>
       </view>
-      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card">
-        <view class="heading">{{staffTab==='quick'?'快捷入口':'客户'}}</view>
+      <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>{{staffTab==='quick'?'快捷入口':'客户'}}</view>
         <template v-if="staffTab==='quick'">
-          <button class="secondary" @click="toggleQuick('temporary')">临时开单</button>
-          <button class="secondary" @click="toggleQuick('member')">会员开单</button>
+          <button class="secondary np-action np-secondary np-link-row" @click="toggleQuick('temporary')"><view class="np-glyph np-i-quick" aria-hidden="true"/>临时开单</button>
+          <button class="secondary np-action np-secondary np-link-row" @click="toggleQuick('member')"><view class="np-glyph np-i-quick" aria-hidden="true"/>会员开单</button>
           <QuickServiceForm v-if="quickMode" :key="quickMode" :api="api" :mode="quickMode"
             @created="openQuickOrder" @appointment="leaveForAppointment"/>
-          <button class="secondary" @click="selectStaffTab('customers')">顾客查询／现场寄养入住</button>
+          <button class="secondary np-action np-secondary np-link-row" @click="selectStaffTab('customers')"><view class="np-glyph np-i-bed" aria-hidden="true"/>顾客查询／现场寄养入住</button>
         </template>
         <template v-else>
-          <input v-model="query" placeholder="姓名、电话、微信或宠物名"/>
-          <button class="secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
-          <button v-for="row in people" :key="row.customer_id" class="secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
+          <input aria-label="姓名、电话、微信或宠物名" class="np-field" v-model="query" placeholder="姓名、电话、微信或宠物名"/>
+          <button class="secondary np-action np-secondary" @click="manage.run(manage.findCustomers)">查询本店顾客</button>
+          <button v-for="row in people" :key="row.customer_id" class="secondary np-action np-secondary" @click="manage.run(()=>manage.openCustomer(row.customer_id))">
             {{row.customer_name}} · {{row.pets.map(p=>p.pet_name).join('、')}}
           </button>
-          <button class="secondary" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
+          <button class="secondary np-action np-secondary" @click="addingCustomer=!addingCustomer">{{addingCustomer?'收起':'新增顾客'}}</button>
           <view v-if="addingCustomer">
-            <input v-model="newCustomer" placeholder="顾客称呼"/>
-            <input v-model="newPhone" placeholder="手机号"/>
-            <input v-model="newWechat" placeholder="微信号"/>
-            <button :disabled="manageBusy" @click="manage.run(manage.saveCustomer)">保存顾客</button>
+            <input aria-label="顾客称呼" class="np-field" v-model="newCustomer" placeholder="顾客称呼"/>
+            <input aria-label="手机号" class="np-field" v-model="newPhone" placeholder="手机号"/>
+            <input aria-label="微信号" class="np-field" v-model="newWechat" placeholder="微信号"/>
+            <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.saveCustomer)">保存顾客</button>
           </view>
           <view v-if="person">
-            <button class="secondary" @click="openWallet(person.customer_id,person.customer_name)">顾客钱包与充值记录</button>
-            <button class="secondary" @click="couponCustomerId=couponCustomerId===person.customer_id?'':person.customer_id">会员资产 · 优惠券</button>
+            <button class="secondary np-action np-secondary np-link-row" @click="openWallet(person.customer_id,person.customer_name)"><view class="np-glyph np-i-wallet" aria-hidden="true"/>顾客钱包与充值记录</button>
+            <button class="secondary np-action np-secondary" @click="couponCustomerId=couponCustomerId===person.customer_id?'':person.customer_id">会员资产 · 优惠券</button>
             <StaffCustomerCoupons v-if="couponCustomerId===person.customer_id" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id+':'+context.staff_context.role_key+':'+person.customer_id"
               :api="api" :store="context.staff_context.store_id" :customer="{id:person.customer_id,name:person.customer_name}"/>
-            <view class="heading">{{person.customer_name}}</view>
+            <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{person.customer_name}}</view>
             <view>{{person.customer_contact_mobile || ''}}　{{person.customer_contact_wechat || ''}}</view>
             <checkbox-group @change="selectedPets=$event.detail.value">
-              <label v-for="p in person.pets" :key="p.pet_id" class="row"><checkbox :value="p.pet_id"/>{{p.pet_name}} · {{p.pet_breed || '不详'}}</label>
+              <label v-for="p in person.pets" :key="p.pet_id" class="row np-row"><checkbox :value="p.pet_id"/>{{p.pet_name}} · {{p.pet_breed || '不详'}}</label>
             </checkbox-group>
-            <button class="secondary" @click="addingPet=!addingPet">{{addingPet?'收起':'新增宠物'}}</button>
+            <button class="secondary np-action np-secondary" @click="addingPet=!addingPet">{{addingPet?'收起':'新增宠物'}}</button>
             <view v-if="addingPet">
-              <input v-model="newPet" placeholder="宠物昵称"/>
-              <picker :range="['狗','猫','其他']" @change="newPetType=Number($event.detail.value)">{{['狗','猫','其他'][newPetType]}}</picker>
-              <input v-model="newBreed" placeholder="品种（不明确可填不详）"/>
-              <button :disabled="manageBusy" @click="manage.run(manage.savePet)">保存宠物</button>
+              <input aria-label="宠物昵称" class="np-field" v-model="newPet" placeholder="宠物昵称"/>
+              <picker class="np-field np-picker" :range="['狗','猫','其他']" @change="newPetType=Number($event.detail.value)">{{['狗','猫','其他'][newPetType]}}</picker>
+              <input aria-label="品种（不明确可填不详）" class="np-field" v-model="newBreed" placeholder="品种（不明确可填不详）"/>
+              <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.savePet)">保存宠物</button>
             </view>
-            <picker mode="date" :value="arrivalDay" @change="arrivalDay=$event.detail.value">到店日期　{{arrivalDay}}</picker>
-            <picker mode="time" :value="arrivalTime" @change="arrivalTime=$event.detail.value">到店时间　{{arrivalTime}}</picker>
-            <button class="secondary" @click="manage.run(manage.lookupAppointment)">查同次到店预约</button>
-            <button class="secondary" v-for="match in matches" :key="match.appointment_id" @click="open(match.appointment_id)">打开原预约 · {{displayTime(match.confirmed_start_at || match.requested_start_at)}}</button>
-            <view v-if="matchReady && !matches.length">未找到对应的已确认预约</view>
-            <button class="secondary" :disabled="!selectedPets.length" @click="beginWalkin">为所选宠物办理现场寄养</button>
+            <picker class="np-field np-picker" mode="date" :value="arrivalDay" @change="arrivalDay=$event.detail.value">到店日期　{{arrivalDay}}</picker>
+            <picker class="np-field np-picker" mode="time" :value="arrivalTime" @change="arrivalTime=$event.detail.value">到店时间　{{arrivalTime}}</picker>
+            <button class="secondary np-action np-secondary" @click="manage.run(manage.lookupAppointment)">查同次到店预约</button>
+            <button class="secondary np-action np-secondary" v-for="match in matches" :key="match.appointment_id" @click="open(match.appointment_id)">打开原预约 · {{displayTime(match.confirmed_start_at || match.requested_start_at)}}</button>
+            <view class="np-empty" v-if="matchReady && !matches.length">未找到对应的已确认预约</view>
+            <button class="secondary np-action np-secondary" :disabled="!selectedPets.length" @click="beginWalkin">为所选宠物办理现场寄养</button>
           </view>
         </template>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
-        <view class="heading">商品处理</view>
-        <button class="secondary" @click="openWallet()">订单与收银 · 充值记录</button>
-        <button class="secondary" @click="showProductOrders()">商品需求 · 待处理与待付款</button>
-        <button class="secondary" @click="showProductOrders(undefined,true)">柜台商品开单</button>
-        <button class="secondary" @click="showStock">商品管理 · 分类、入库与库存纠错</button>
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bag"/></view>商品处理</view>
+        <button class="secondary np-action np-secondary np-link-row" @click="openWallet()"><view class="np-glyph np-i-wallet" aria-hidden="true"/>订单与收银 · 充值记录</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="showProductOrders()"><view class="np-glyph np-i-bag" aria-hidden="true"/>商品需求 · 待处理与待付款</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="showProductOrders(undefined,true)"><view class="np-glyph np-i-bag" aria-hidden="true"/>柜台商品开单</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="showStock"><view class="np-glyph np-i-box" aria-hidden="true"/>商品管理 · 分类、入库与库存纠错</button>
       </view>
       <StaffWallet v-if="walletOpen" ref="walletPane" :key="context.staff_context.store_id+':'+(walletCustomer?.id||'all')" :api="api"
         :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @close="closeWallet"/>
       <StaffStock v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
-        <view class="heading">预约管理</view>
-        <picker :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
-        <picker :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
-        <picker mode="date" :value="dateFilter" @change="filterDate">预约日期　{{ dateFilter || (view==='day_slots'?'今天':'全部日期') }}</picker>
-        <button class="secondary" v-if="dateFilter" @click="dateFilter='';load()">清除日期</button>
-        <button class="secondary" @click="refresh">刷新预约</button>
-        <view v-for="item in appointments" :key="item.appointment_id" class="row" @click="open(item.appointment_id)">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>预约管理</view>
+        <picker class="np-field np-picker" :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
+        <picker class="np-field np-picker" :range="typeLabels" @change="filterType">预约类型　{{ typeLabels[typeKeys.indexOf(typeFilter)] }}</picker>
+        <picker class="np-field np-picker" mode="date" :value="dateFilter" @change="filterDate">预约日期　{{ dateFilter || (view==='day_slots'?'今天':'全部日期') }}</picker>
+        <button class="secondary np-action np-secondary" v-if="dateFilter" @click="dateFilter='';load()">清除日期</button>
+        <button class="secondary np-action np-secondary" @click="refresh">刷新预约</button>
+        <view role="button" v-for="item in appointments" :key="item.appointment_id" class="row np-row" @click="open(item.appointment_id)">
           {{ displayTime(item.confirmed_start_at || item.requested_start_at) }}　{{ item.customer_name }} · {{ item.items.map(p=>p.pet_name).join('、') }}
         </view>
-        <text v-if="!loading && !error && !appointments.length">暂无此类预约</text>
+        <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view id="staff-appointment" v-if="detail" class="card">
-        <view class="heading">{{ detail.customer_name }}的预约</view>
+      <view id="staff-appointment" v-if="detail" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>{{ detail.customer_name }}的预约</view>
         <view>{{ statusLabel(detail.appointment_status) }} · {{ displayTime(detail.confirmed_start_at || detail.requested_start_at) }}</view>
         <view v-if="detail.boarding_checkout_at">预计离店　{{ displayTime(detail.boarding_checkout_at) }}</view>
-        <view v-for="pet in detail.items" :key="pet.pet_id" class="row">
+        <view v-for="pet in detail.items" :key="pet.pet_id" class="row np-row">
           {{ pet.pet_name }} · {{ pet.pet_breed || petTypes[pet.pet_type] }} · {{ pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养' }}
         </view>
-        <view v-if="detail.customer_contact_mobile" class="row" @click="dial">电话　{{ detail.customer_contact_mobile }}</view>
+        <view role="button" v-if="detail.customer_contact_mobile" class="row np-row" @click="dial">电话　{{ detail.customer_contact_mobile }}</view>
         <view v-if="detail.customer_contact_wechat">微信　{{ detail.customer_contact_wechat }}</view>
         <view v-if="detail.special_request">本次要求　{{ detail.special_request }}</view>
         <view v-if="detail.appointment_status==='pending'">共享提醒暂不可用，可继续。</view>
@@ -105,328 +119,328 @@
           <view>建议到店　{{displayTime(detail.active_proposal.requested_start_at)}}</view>
           <view>回应截止　{{displayTime(detail.active_proposal.reschedule_proposal_expires_at)}}</view>
           <view v-if="detail.active_proposal.boarding_checkout_at">建议离店　{{displayTime(detail.active_proposal.boarding_checkout_at)}}</view>
-          <view v-for="pet in detail.active_proposal.items" :key="pet.pet_id" class="row">
+          <view v-for="pet in detail.active_proposal.items" :key="pet.pet_id" class="row np-row">
             {{proposalPetNames[pet.pet_id] || '宠物 '+pet.pet_id}} · {{pet.service_item_id ? serviceNames[pet.service_item_id] || '项目 '+pet.service_item_id : '寄养'}}
           </view>
           <template v-if="detail.active_proposal.reschedule_proposed_by_actor_type==='customer'">
-            <button :disabled="changeBusy" @click="appointmentAction('accept')">同意改期</button>
-            <button class="secondary" :disabled="changeBusy" @click="appointmentAction('decline')">拒绝改期</button>
+            <button class="np-action np-primary" :disabled="changeBusy" @click="appointmentAction('accept')">同意改期</button>
+            <button class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('decline')">拒绝改期</button>
           </template>
-          <button v-else class="secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回建议</button>
+          <button v-else class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('withdraw')">撤回建议</button>
         </view>
         <view v-if="appointmentEditable">
-          <input v-model="changeNote" placeholder="说明（选填）" maxlength="255"/>
-          <button v-if="!detail.confirmed_start_at" class="secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
-          <button v-else class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
-          <button v-if="canMarkNoShow" class="secondary" :disabled="changeBusy" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
-          <button v-if="!detail.active_proposal" class="secondary" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
+          <input aria-label="说明（选填）" class="np-field" v-model="changeNote" placeholder="说明（选填）" maxlength="255"/>
+          <button v-if="!detail.confirmed_start_at" class="secondary np-action np-secondary" :disabled="changeBusy" @click="appointmentAction('reject')">拒绝预约</button>
+          <button v-else class="secondary np-action np-secondary np-alert-action" :disabled="changeBusy" @click="confirmAppointmentAction('cancel','取消这笔预约？')">取消预约</button>
+          <button v-if="canMarkNoShow" class="secondary np-action np-secondary" :disabled="changeBusy" @click="confirmAppointmentAction('mark-no-show','已核实顾客未到店？')">标记未到店</button>
+          <button v-if="!detail.active_proposal" class="secondary np-action np-secondary" @click="beginReschedule">{{showReschedule?'收起改期':'建议新时间'}}</button>
           <template v-if="showReschedule">
-            <picker mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
-            <picker mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
+            <picker class="np-field np-picker" mode="date" :value="changeDay" @change="changeDay=$event.detail.value">新到店日期　{{changeDay}}</picker>
+            <picker class="np-field np-picker" mode="time" :value="changeTime" @change="changeTime=$event.detail.value">新到店时间　{{changeTime}}</picker>
             <template v-if="detail.appointment_type==='boarding'">
-              <picker mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
-              <picker mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
+              <picker class="np-field np-picker" mode="date" :value="changeEndDay" @change="changeEndDay=$event.detail.value">新离店日期　{{changeEndDay}}</picker>
+              <picker class="np-field np-picker" mode="time" :value="changeEndTime" @change="changeEndTime=$event.detail.value">新离店时间　{{changeEndTime}}</picker>
             </template>
-            <button :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button>
+            <button class="np-action np-primary" :disabled="changeBusy" @click="appointmentAction('reschedule-proposals')">发送改期建议</button>
           </template>
         </view>
-        <text v-if="changeError" class="notice">{{changeError}}</text>
-        <button v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
-        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary" @click="beginVisitBoarding">从本预约办理实际入住</button>
-        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
-        <button v-for="(id,index) in serviceIds" :key="id" class="secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
+        <text aria-live="polite" v-if="changeError" class="notice np-feedback">{{changeError}}</text>
+        <button class="np-action np-primary" v-if="detail.appointment_status==='pending'" :disabled="busy" @click="confirm">确认预约</button>
+        <button v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type==='boarding'" class="secondary np-action np-secondary" @click="beginVisitBoarding">从本预约办理实际入住</button>
+        <button class="np-action np-primary" v-if="appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length" :disabled="serviceBusy" @click="convertVisit">到店转服务单</button>
+        <button v-for="(id,index) in serviceIds" :key="id" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="selectService(id)">{{detail.items[index]?.pet_name || '宠物'}} · 查看服务</button>
       </view>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card">
-        <view class="heading">业务</view>
-        <button class="secondary" @click="showBoardings('in_store')">寄养管理</button>
-        <button class="secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
-        <picker :range="businessLabels" @change="business.select(businessViews[Number($event.detail.value)])">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>业务</view>
+        <button class="secondary np-action np-secondary" @click="showBoardings('in_store')">寄养管理</button>
+        <button class="secondary np-action np-secondary" @click="showBoardings('pending_settlement')">已离店待结（无须先挂单）</button>
+        <picker class="np-field np-picker" :range="businessLabels" @change="business.select(businessViews[Number($event.detail.value)])">
           {{businessLabels[businessViews.indexOf(businessTab)]}}
         </picker>
         <template v-if="businessTab==='holds'">
-          <input v-model="businessPhone" placeholder="手机号、微信、宠物昵称或订单号"/>
-          <picker :range="['未解除','已解除']" @change="holdsState=Number($event.detail.value)?'released':'open';business.load()">
+          <input aria-label="手机号、微信、宠物昵称或订单号" class="np-field" v-model="businessPhone" placeholder="手机号、微信、宠物昵称或订单号"/>
+          <picker class="np-field np-picker" :range="['未解除','已解除']" @change="holdsState=Number($event.detail.value)?'released':'open';business.load()">
             {{holdsState==='open'?'未解除':'已解除'}}
           </picker>
         </template>
         <template v-else>
-          <input v-model="businessPhone" placeholder="顾客手机号（选填）"/>
-          <picker :range="['全部结算状态','未收款','已收款','已免单','部分退款','已退款']"
+          <input aria-label="顾客手机号（选填）" class="np-field" v-model="businessPhone" placeholder="顾客手机号（选填）"/>
+          <picker class="np-field np-picker" :range="['全部结算状态','未收款','已收款','已免单','部分退款','已退款']"
             @change="businessPayment=paymentFilters[Number($event.detail.value)]">
             结算状态　{{paymentLabel[businessPayment] || '全部'}}
           </picker>
-          <picker mode="date" :value="businessFrom" @change="businessFrom=$event.detail.value">开始日期　{{businessFrom || '默认'}}</picker>
-          <picker mode="date" :value="businessTo" @change="businessTo=$event.detail.value">结束日期　{{businessTo || '默认'}}</picker>
-          <button v-if="businessFrom || businessTo" class="secondary" @click="businessFrom='';businessTo=''">清除日期</button>
+          <picker class="np-field np-picker" mode="date" :value="businessFrom" @change="businessFrom=$event.detail.value">开始日期　{{businessFrom || '默认'}}</picker>
+          <picker class="np-field np-picker" mode="date" :value="businessTo" @change="businessTo=$event.detail.value">结束日期　{{businessTo || '默认'}}</picker>
+          <button v-if="businessFrom || businessTo" class="secondary np-action np-secondary" @click="businessFrom='';businessTo=''">清除日期</button>
         </template>
-        <picker :range="businessTypes" @change="pickBusinessType(Number($event.detail.value))">
+        <picker class="np-field np-picker" :range="businessTypes" @change="pickBusinessType(Number($event.detail.value))">
           业务类型　{{businessTypes[businessTypeKeys.indexOf(businessType)] || '全部'}}
         </picker>
-        <picker v-if="businessTab==='history'" :range="['全部服务状态','已完成','已取消','已中止']"
+        <picker class="np-field np-picker" v-if="businessTab==='history'" :range="['全部服务状态','已完成','已取消','已中止']"
           @change="businessStatus=['','completed','cancelled','interrupted'][Number($event.detail.value)]">
           服务状态　{{serviceStatus[businessStatus] || '全部'}}
         </picker>
-        <button :disabled="businessBusy" class="secondary" @click="business.load()">查询</button>
+        <button :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load()">查询</button>
         <template v-if="businessTab==='holds'">
-          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary" @click="cashier.open(row.order_id,row.settlement_id)">
+          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary" @click="cashier.open(row.order_id,row.settlement_id)">
             {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
         <template v-else-if="businessTab==='orders'">
-          <button v-for="row in businessOrders" :key="row.order.order_id" class="secondary" @click="openBusinessOrder(row)">
+          <button v-for="row in businessOrders" :key="row.order.order_id" class="secondary np-action np-secondary" @click="openBusinessOrder(row)">
             {{displayTime(row.order.created_at)}} · {{business.person(row)}} · {{row.items.map(item=>item.item_name).join('、')}}<text v-if="productScenario(row)"> · {{productScenario(row)}}</text>
             · 应收 ¥{{row.order.final_receivable_amount ?? '待确认'}} · 实收 ¥{{row.order.paid_amount}}
           </button>
         </template>
         <template v-else>
-          <button v-for="row in businessServices" :key="row.service_record_id" class="secondary" @click="openBusinessService(row)">
+          <button v-for="row in businessServices" :key="row.service_record_id" class="secondary np-action np-secondary" @click="openBusinessService(row)">
             {{orderTime(row.order_id)}}
             · {{business.person(business.orderFor(row.order_id))}} / {{business.pet(row)}} · {{itemLabel(row)}}
             · {{serviceStatus[row.service_internal_status]}} · {{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}}
             · 整单应收 ¥{{business.orderFor(row.order_id)?.order.final_receivable_amount ?? '待确认'}}
           </button>
         </template>
-        <button v-if="businessNext" :disabled="businessBusy" class="secondary" @click="business.load(true)">更多记录</button>
-        <text v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
-        <text v-if="businessError" class="notice">{{businessError}}</text>
+        <button v-if="businessNext" :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load(true)">更多记录</button>
+        <text class="np-empty" v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
+        <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
       </view>
       <StaffBoarding id="staff-boarding" v-if="boardPanel" :work="boarding" @pay="cashier.open" @appointment="leaveForAppointment"/>
       <MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/>
-      <view id="staff-service" v-if="service" class="card">
-        <view class="heading">{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
+      <view id="staff-service" v-if="service" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>{{serviceLabels[service.service_type]}} · {{serviceStatus[service.service_internal_status]}}</view>
         <button v-if="!detail && serviceIds.length>1" v-for="(id,index) in serviceIds" :key="id"
-          class="secondary" @click="selectService(id)">宠物 {{index+1}} · 查看服务</button>
-        <view v-for="part in (service.service_type==='other'?careChecks:parts)" :key="part.key" class="row">
-          <picker v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
+          class="secondary np-action np-secondary" @click="selectService(id)">宠物 {{index+1}} · 查看服务</button>
+        <view v-for="part in (service.service_type==='other'?careChecks:parts)" :key="part.key" class="row np-row">
+          <picker class="np-field np-picker" v-if="service.service_internal_status==='not_started'" :range="part.tags" @change="work.choose(part.key,Number($event.detail.value))">
             {{part.label}}　{{checkLabel(part.key)}}
           </picker>
           <text v-else>{{part.label}}　{{checkLabel(part.key)}}</text>
-          <input v-if="service.service_internal_status==='not_started' && checks[part.key]" v-model="checks[part.key].note" maxlength="500" :placeholder="checks[part.key].result==='no_obvious_issue'?'说明（选填）':'检查情况（必填）'"/>
+          <input class="np-field" v-if="service.service_internal_status==='not_started' && checks[part.key]" v-model="checks[part.key].note" maxlength="500" :placeholder="checks[part.key].result==='no_obvious_issue'?'说明（选填）':'检查情况（必填）'"/>
           <text v-else-if="checks[part.key]?.note">{{checks[part.key].note}}</text>
         </view>
         <view v-if="hasFlags">主人决定　{{decision==='continue'?'同意继续':decision==='stop'?'停止':'请选择'}}</view>
-        <picker v-if="hasFlags && service.service_internal_status==='not_started'" :range="['同意继续','停止']" @change="decision=Number($event.detail.value)===0?'continue':'stop'">选择主人决定</picker>
-        <button v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="startSelected">开始服务</button>
+        <picker class="np-field np-picker" v-if="hasFlags && service.service_internal_status==='not_started'" :range="['同意继续','停止']" @change="decision=Number($event.detail.value)===0?'continue':'stop'">选择主人决定</picker>
+        <button class="np-action np-primary" v-if="service.service_internal_status==='not_started'" :disabled="serviceBusy" @click="startSelected">开始服务</button>
         <template v-if="service.service_internal_status==='in_progress'">
-          <picker :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">复检　{{abnormal===null?'请选择':abnormal?'有新增异常':'无新增异常'}}</picker>
-          <textarea v-if="abnormal" v-model="postNote" maxlength="500" placeholder="新增异常说明"/>
-          <textarea v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
-          <button :disabled="serviceBusy" @click="completeSelected">完成服务</button>
+          <picker class="np-field np-picker" :range="['未发现新增异常','有新增异常']" @change="abnormal=Number($event.detail.value)===1">复检　{{abnormal===null?'请选择':abnormal?'有新增异常':'无新增异常'}}</picker>
+          <textarea aria-label="新增异常说明" class="np-field np-area" v-if="abnormal" v-model="postNote" maxlength="500" placeholder="新增异常说明"/>
+          <textarea aria-label="服务小结（选填）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="服务小结（选填）"/>
+          <button class="np-action np-primary" :disabled="serviceBusy" @click="completeSelected">完成服务</button>
         </template>
         <view v-if="service.service_internal_status==='completed'">复检　{{abnormal?'有新增异常':'无新增异常'}}　{{postNote}}<view v-if="serviceSummary">{{serviceSummary}}</view></view>
-        <input v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
+        <input aria-label="操作原因（选填）" class="np-field" v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)"
           v-model="serviceReason" placeholder="操作原因（选填）" maxlength="255"/>
-        <button v-if="service.service_internal_status==='not_started'" class="secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
-        <button v-if="service.service_internal_status==='in_progress'" class="secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
+        <button v-if="service.service_internal_status==='not_started'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('cancel')">取消服务</button>
+        <button v-if="service.service_internal_status==='in_progress'" class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('interrupt')">中止服务</button>
         <template v-if="service.service_internal_status==='completed'">
-          <textarea v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
-          <button class="secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button>
+          <textarea aria-label="更正普通说明（可清空）" class="np-field np-area" v-model="serviceSummary" maxlength="2500" placeholder="更正普通说明（可清空）"/>
+          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('result')">保存普通说明或补图</button>
           <button v-if="!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
-            class="secondary" :disabled="serviceBusy" @click="serviceEdit('reopen')">重新处理</button>
+            class="secondary np-action np-secondary" :disabled="serviceBusy" @click="serviceEdit('reopen')">重新处理</button>
         </template>
         <template v-if="service.service_type!=='other' && ['not_started','in_progress','completed'].includes(service.service_internal_status)
           && (!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending')">
-          <button class="secondary" :disabled="serviceBusy" @click="toggleCare">追加护理</button>
+          <button class="secondary np-action np-secondary" :disabled="serviceBusy" @click="toggleCare">追加护理</button>
           <template v-if="showCare && careFor===service.service_record_id">
-            <picker :range="careItems" range-key="service_item_name" @change="selectCare(Number($event.detail.value))">
+            <picker class="np-field np-picker" :range="careItems" range-key="service_item_name" @change="selectCare(Number($event.detail.value))">
               护理项目　{{careItems.find(item=>item.service_item_id===careProject)?.service_item_name || '请选择'}}
             </picker>
-            <input v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
-            <button :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button>
+            <input aria-label="护理项目原价（元）" class="np-field" v-model="carePrice" type="digit" maxlength="20" placeholder="护理项目原价（元）"/>
+            <button class="np-action np-primary" :disabled="serviceBusy || payBusy" @click="addCare" :loading="serviceBusy">加入原单</button>
           </template>
         </template>
-        <button class="secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
-        <view class="heading">洗护前后照片（选填）</view>
-        <view v-for="part in photoParts" :key="part.key" class="row">
+        <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">查看原单与收款</button>
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>洗护前后照片（选填）</view>
+        <view v-for="part in photoParts" :key="part.key" class="row np-row">
           <text>{{part.label}}</text>
           <view v-for="side in stages" :key="side">
             <text>{{side==='before'?'洗前':'洗后'}}　{{photoSlot(part.key,side)}}</text>
             <template v-if="['not_started','in_progress','completed'].includes(service.service_internal_status)">
-              <button class="secondary" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
-              <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
+              <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="serviceBusy" @click="work.choosePhoto(part.key,side)">选图</button>
+              <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary np-action np-secondary np-inline" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
             </template>
           </view>
         </view>
       </view>
-        <view id="staff-batches" v-if="bill?.order.order_type==='boarding'" class="card">
-          <view class="heading">寄养原单 {{bill.order.order_id}} · 分批离店</view>
+        <view id="staff-batches" v-if="bill?.order.order_type==='boarding'" class="card np-card">
+          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>寄养原单 {{bill.order.order_id}} · 分批离店</view>
           <text v-if="!bill.settlements.length">尚未确认离店批次，没有可收款项。</text>
-          <button v-for="b in bill.settlements" :key="b.settlement_id" class="secondary" @click="cashier.open(b.order_id,b.settlement_id)">
+          <button v-for="b in bill.settlements" :key="b.settlement_id" class="secondary np-action np-secondary" @click="cashier.open(b.order_id,b.settlement_id)">
             批次 {{b.settlement_id}} · {{b.boarding_ids.length}} 只 · {{paymentLabel[b.payment_status]}} · 应收 ¥{{b.final_receivable_amount ?? '待确认'}}
           </button>
-          <button v-for="id in bill.boarding_ids" :key="id" class="secondary" @click="openBoardRow(id)">打开寄养记录 {{id}}</button>
+          <button v-for="id in bill.boarding_ids" :key="id" class="secondary np-action np-secondary" @click="openBoardRow(id)">打开寄养记录 {{id}}</button>
         </view>
-        <view id="staff-settlement" v-if="bill && settlement" class="card">
-          <view class="heading">订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
+        <view id="staff-settlement" v-if="bill && settlement" class="card np-card">
+          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>订单 {{bill.order.order_id}}{{settlement.settlement_scope==='boarding_batch'?' · 本次离店批次 '+settlement.settlement_id:''}}</view>
           <view v-if="settlement.settlement_scope==='boarding_batch'">只处理本批 {{settlement.boarding_ids.length}} 只宠物，不结其他批次。</view>
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status==='pending' && !cExtended">本批已锁券，请先按原单流程核对，不能绕过券锁更改应收。</view>
           <view v-if="settlement.coupon_instance_id && settlement.settlement_status!=='pending'">本批已核销优惠券 {{settlement.coupon_instance_id}}</view>
           <view>应收 ¥{{settlement.final_receivable_amount ?? '待确认'}}　实收 ¥{{settlement.paid_amount}}</view>
           <LocalSupplement v-if="supplementVisible" :work="supplement"/>
-          <button v-if="refundReadable" class="secondary" @click="openRefund('order',bill.order.order_id,settlement.settlement_id)">核对本批原路退款</button>
+          <button v-if="refundReadable" class="secondary np-action np-secondary" @click="openRefund('order',bill.order.order_id,settlement.settlement_id)">核对本批原路退款</button>
           <view v-if="settlement.order_held_at">挂单时间　{{displayTime(settlement.order_held_at)}}</view>
           <view v-if="settlement.order_hold_released_at">解除时间　{{displayTime(settlement.order_hold_released_at)}}</view>
           <template v-if="settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)">
-            <input type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
-            <input v-model="settlementReason" :placeholder="bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'" maxlength="255"/>
-            <button class="secondary" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
+            <input aria-label="新的整单或本批应收" class="np-field" type="digit" v-model="newReceivable" placeholder="新的整单或本批应收" maxlength="20"/>
+            <input class="np-field" v-model="settlementReason" :placeholder="bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'" maxlength="255"/>
+            <button class="secondary np-action np-secondary" :disabled="cashierBlocked || couponBlocked || !!settlement.coupon_instance_id" @click="cashier.change('receivable')">保存应收</button>
             <button v-if="bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
-              class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold')">挂单</button>
+              class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold')">挂单</button>
             <template v-if="bill.order.order_type!=='product' && settlement.order_on_hold">
-              <picker mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
-              <picker mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
-              <input v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
-              <button class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold-contact')">登记人工联系</button>
-              <button class="secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('release-hold')">解除挂单</button>
+              <picker class="np-field np-picker" mode="date" :value="contactDay" @change="contactDay=$event.detail.value">联系日期　{{contactDay || '选填'}}</picker>
+              <picker class="np-field np-picker" mode="time" :value="contactTime" @change="contactTime=$event.detail.value">联系时间　{{contactTime || '选填'}}</picker>
+              <input aria-label="沟通备注（仅本店）" class="np-field" v-model="contactNote" placeholder="沟通备注（仅本店）" maxlength="500"/>
+              <button class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('hold-contact')">登记人工联系</button>
+              <button class="secondary np-action np-secondary" :disabled="cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked" @click="cashier.change('release-hold')">解除挂单</button>
             </template>
           </template>
-          <view v-if="cExtended && bill.customer_id && dueForPayment && settlement.settlement_status==='pending'" class="row">
-            <view class="heading">本批优惠券</view>
+          <view v-if="cExtended && bill.customer_id && dueForPayment && settlement.settlement_status==='pending'" class="row np-row">
+            <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-coupon"/></view>本批优惠券</view>
             <view v-if="quoted && cQuote">已锁券 {{settlement.coupon_instance_id}} · 锁定至 {{quoteExpiry(cQuote)}}</view>
-            <view v-if="couponBlocked" class="notice">锁券凭证不在当前会话或已过期。请刷新原单，不能按未用券结算。</view>
-            <button v-if="quoted" class="secondary" :disabled="cashierBlocked" @click="cashier.releaseCoupon()">释放已选券</button>
-            <button class="secondary" :disabled="cashierBlocked" @click="cashier.listCoupons()">查看可用优惠券</button>
-            <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新结算原单</button>
+            <view aria-live="polite" v-if="couponBlocked" class="notice np-feedback">锁券凭证不在当前会话或已过期。请刷新原单，不能按未用券结算。</view>
+            <button v-if="quoted" class="secondary np-action np-secondary" :disabled="cashierBlocked" @click="cashier.releaseCoupon()">释放已选券</button>
+            <button class="secondary np-action np-secondary" :disabled="cashierBlocked" @click="cashier.listCoupons()">查看可用优惠券</button>
+            <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新结算原单</button>
             <template v-if="couponOpen">
-              <text v-if="couponLoading">正在核对本批适用的券…</text>
-              <text v-if="couponError" class="notice">{{couponError}}</text>
+              <text class="np-loading" v-if="couponLoading">正在核对本批适用的券…</text>
+              <text aria-live="polite" v-if="couponError" class="notice np-feedback">{{couponError}}</text>
               <text v-if="couponLoaded && !candidateCoupons.length && !couponError">当前没有其他可选优惠券。</text>
-              <button v-for="c in candidateCoupons" :key="c.coupon_instance_id" class="secondary" :disabled="cashierBlocked || couponBlocked"
+              <button v-for="c in candidateCoupons" :key="c.coupon_instance_id" class="secondary np-action np-secondary" :disabled="cashierBlocked || couponBlocked"
                 @click="cashier.selectCoupon(c.coupon_instance_id)">选用 {{c.coupon_name}} · {{formatCouponTerms(c.terms)}} · 有效至 {{displayTime(c.valid_until)}}</button>
-              <button v-if="couponNext" class="secondary" :disabled="cashierBlocked || couponLoading" @click="cashier.listCoupons(true)">更多可用券</button>
+              <button v-if="couponNext" class="secondary np-action np-secondary" :disabled="cashierBlocked || couponLoading" @click="cashier.listCoupons(true)">更多可用券</button>
             </template>
           </view>
           <template v-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'">
             <template v-if="cExtended">
-              <picker :range="cModeOptions.map(m=>collectionLabels[collectionModes.indexOf(m)])" :value="cModeOptions.indexOf(cMode)" :disabled="cashierBlocked"
+              <picker class="np-field np-picker" :range="cModeOptions.map(m=>collectionLabels[collectionModes.indexOf(m)])" :value="cModeOptions.indexOf(cMode)" :disabled="cashierBlocked"
                 @change="cashier.setMode(cModeOptions[Number($event.detail.value)])">结算方式　{{collectionLabels[collectionModes.indexOf(cMode)]}}</picker>
               <view v-if="cMode!=='single' && bill.customer_id">
                 <text v-if="cWallet">当前钱包 ¥{{cWallet.available_balance}}（本金 ¥{{cWallet.principal_balance}} · 赠送 ¥{{cWallet.bonus_balance}}）</text>
-                <text v-if="cWalletError" class="notice">{{cWalletError}}</text>
-                <button class="secondary" :disabled="cWalletLoading || cashierBlocked" @click="cashier.loadWallet()">{{cWalletLoading?'读取钱包中…':'刷新会员余额'}}</button>
+                <text aria-live="polite" v-if="cWalletError" class="notice np-feedback">{{cWalletError}}</text>
+                <button class="secondary np-action np-secondary" :disabled="cWalletLoading || cashierBlocked" @click="cashier.loadWallet()">{{cWalletLoading?'读取钱包中…':'刷新会员余额'}}</button>
               </view>
               <view v-if="cMode==='wallet'">本次从会员钱包实扣 ¥{{settlement.final_receivable_amount}}，先本金后赠送金，以服务端记账为准。</view>
               <template v-else>
                 <view>{{cMode==='combo'?'渠道一实收（元）':'本单实收（元）'}}</view>
-                <input type="digit" v-model="receivedAmount" placeholder="填写实收金额" maxlength="20" :disabled="cashierBlocked"/>
-                <picker :range="cMode==='combo'&&bill.customer_id?extendedLabels:methodLabels" :value="method<0?0:method" :disabled="cashierBlocked"
+                <input aria-label="填写实收金额" class="np-field" type="digit" v-model="receivedAmount" placeholder="填写实收金额" maxlength="20" :disabled="cashierBlocked"/>
+                <picker class="np-field np-picker" :range="cMode==='combo'&&bill.customer_id?extendedLabels:methodLabels" :value="method<0?0:method" :disabled="cashierBlocked"
                   @change="method=Number($event.detail.value)">实际收款渠道　{{(cMode==='combo'&&bill.customer_id?extendedLabels:methodLabels)[method] || '请选择'}}</picker>
               </template>
               <template v-if="cMode==='combo'">
                 <view>渠道二实收（元）</view>
-                <input type="digit" v-model="cSecondAmount" placeholder="填写第二渠道实收" maxlength="20" :disabled="cashierBlocked"/>
-                <picker :range="bill.customer_id?extendedLabels:methodLabels" :value="cSecondMethod<0?0:cSecondMethod" :disabled="cashierBlocked"
+                <input aria-label="填写第二渠道实收" class="np-field" type="digit" v-model="cSecondAmount" placeholder="填写第二渠道实收" maxlength="20" :disabled="cashierBlocked"/>
+                <picker class="np-field np-picker" :range="bill.customer_id?extendedLabels:methodLabels" :value="cSecondMethod<0?0:cSecondMethod" :disabled="cashierBlocked"
                   @change="cSecondMethod=Number($event.detail.value)">第二收款渠道　{{(bill.customer_id?extendedLabels:methodLabels)[cSecondMethod] || '请选择'}}</picker>
               </template>
             </template>
             <template v-else>
               <view>本单实收（元）</view>
-              <input type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
-              <picker :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
+              <input aria-label="填写本单实收" class="np-field" type="digit" v-model="receivedAmount" placeholder="填写本单实收" maxlength="20"/>
+              <picker class="np-field np-picker" :range="methodLabels" :value="method<0?0:method" @change="method=Number($event.detail.value)">实际收款渠道　{{methodLabels[method] || '请选择'}}</picker>
             </template>
             <template v-if="!cExtended || cMode!=='wallet'">
-              <picker mode="date" :value="payDay" :disabled="cashierBlocked" @change="payDay=$event.detail.value">实际线下收款日期　{{payDay}}</picker>
-              <picker mode="time" :value="payTime" :disabled="cashierBlocked" @change="payTime=$event.detail.value">实际线下收款时间　{{payTime}}</picker>
+              <picker class="np-field np-picker" mode="date" :value="payDay" :disabled="cashierBlocked" @change="payDay=$event.detail.value">实际线下收款日期　{{payDay}}</picker>
+              <picker class="np-field np-picker" mode="time" :value="payTime" :disabled="cashierBlocked" @change="payTime=$event.detail.value">实际线下收款时间　{{payTime}}</picker>
             </template>
-            <button :disabled="cashierBlocked || couponBlocked" @click="cashier.record()">{{cExtended?'确认结算':'登记已收款'}} ¥{{settlement.final_receivable_amount}}</button>
+            <button class="np-action np-primary" :disabled="cashierBlocked || couponBlocked" @click="cashier.record()">{{cExtended?'确认结算':'登记已收款'}} ¥{{settlement.final_receivable_amount}}</button>
           </template>
           <template v-else-if="settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'">
             <view>当前应收为 0 元，尚未结算。</view>
-            <textarea v-model="waiverReason" :disabled="cashierBlocked || couponBlocked" placeholder="免单原因（必填）" maxlength="255"/>
+            <textarea aria-label="免单原因（必填）" class="np-field np-area" v-model="waiverReason" :disabled="cashierBlocked || couponBlocked" placeholder="免单原因（必填）" maxlength="255"/>
             <view v-if="bill.order.order_type==='product'">确认免单即成交，并一次出库。不登记虚假付款。</view>
-            <button :disabled="cashierBlocked || !waiverReason.trim() || couponBlocked" @click="cashier.waive()">确认免单</button>
+            <button class="np-action np-primary" :disabled="cashierBlocked || !waiverReason.trim() || couponBlocked" @click="cashier.waive()">确认免单</button>
           </template>
           <view v-else-if="settlement.settled_at">{{settlement.settlement_status==='waived'?'已免单':'已结算'}}　{{displayTime(settlement.settled_at)}}</view>
           <view v-else-if="settlement.settlement_status==='pending'">{{bill.order.order_type==='product'?'门店确认预占并核对应收后才可收款或免单':'完成本单业务并确认应收后才可收款或免单'}}</view>
         </view>
-        <view v-if="cPending && cExtended" class="card">
+        <view v-if="cPending && cExtended" class="card np-card">
           <text>结果尚未确认，请核实订单 {{cPending.orderId}} 的上次操作，不要重新登记。</text>
-          <button :disabled="payBusy" @click="cashier.retry()">核实上次结算操作</button>
-          <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单状态</button>
+          <button class="np-action np-primary" :disabled="payBusy" @click="cashier.retry()">核实上次结算操作</button>
+          <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单状态</button>
         </view>
-        <view v-if="cReceipt && cConfirmed" class="card">
+        <view v-if="cReceipt && cConfirmed" class="card np-card">
           <view>{{cReceipt}}</view>
           <view>订单 {{cConfirmed.order_id}} · 结算 {{cConfirmed.settlement_id}} · 实收 ¥{{cConfirmed.paid_amount}}</view>
-          <button class="secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
+          <button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.refreshOriginal()">刷新原单详情</button>
         </view>
-        <text v-if="payError" class="notice">{{payError}}</text>
+        <text aria-live="polite" v-if="payError" class="notice np-feedback">{{payError}}</text>
       <OrderAttribution v-if="attributionOrder" :key="perfIdentity+':'+attributionOrder.order.order_id" :api="api" :order="attributionOrder" @fresh="syncAttribution"/>
       <StaffPerformance v-if="staffTab==='me'" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/>
-      <view v-if="staffTab==='me'" class="card">
-        <button class="secondary" @click="leaveWorkbench">返回顾客端</button>
-        <view class="heading">我的称呼</view>
-        <input v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
-        <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
-        <button class="secondary" @click="signOut">退出登录</button>
+      <view v-if="staffTab==='me'" class="card np-card">
+        <button class="secondary np-action np-secondary np-link-row" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-user"/></view>我的称呼</view>
+        <input class="np-field" v-model="newName" :placeholder="context.staff_context.staff_display_name || '填写称呼'" maxlength="64"/>
+        <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.rename)">保存我的称呼</button>
       </view>
-      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card">
-        <view class="heading">老板管理</view>
+      <view v-if="staffTab==='me' && context.staff_context.role_key==='merchant_owner'" class="card np-card">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-settings"/></view>老板管理</view>
+        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('hours',manage.loadHours)"><view class="np-glyph np-i-calendar" aria-hidden="true"/>营业与预约设置</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('items',manage.loadItems)"><view class="np-glyph np-i-bath" aria-hidden="true"/>服务项目</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="ownerMenu('team',manage.loadTeam)"><view class="np-glyph np-i-group" aria-hidden="true"/>员工管理</button>
         <StaffPerformance surface="store" :key="perfIdentity+':store'" :api="api" @order="openQuickOrder"/>
-        <button class="secondary" @click="panel=panel==='coupons'?'':'coupons'">优惠券管理</button>
+        <button class="secondary np-action np-secondary np-link-row" @click="panel=panel==='coupons'?'':'coupons'"><view class="np-glyph np-i-coupon" aria-hidden="true"/>优惠券管理</button>
         <OwnerCouponTemplates v-if="panel==='coupons'" :key="context.platform_user_id+':'+context.staff_context.store_id+':'+context.staff_context.staff_id" :api="api" :store="context.staff_context.store_id"/>
-        <button class="secondary" @click="ownerMenu('team',manage.loadTeam)">员工管理</button>
-        <button class="secondary" @click="ownerMenu('hours',manage.loadHours)">营业与预约设置</button>
-        <button class="secondary" @click="ownerMenu('items',manage.loadItems)">服务项目</button>
         <view v-if="panel==='team'">
-          <button :disabled="manageBusy" @click="manage.run(manage.createInvite)">邀请员工</button>
+          <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.createInvite)">邀请员工</button>
           <view v-if="invitation">
             <view>有效至 {{displayTime(invitation.staff_invitation_expires_at)}}，每份邀请限一人使用</view>
-            <button id="newpet-recruitment-share" open-type="share">微信分享入职邀请</button>
-            <button class="secondary" @click="copyInvite">复制邀请码</button>
+            <button class="np-action np-primary" id="newpet-recruitment-share" open-type="share">微信分享入职邀请</button>
+            <button class="secondary np-action np-secondary" @click="copyInvite">复制邀请码</button>
           </view>
-          <view v-for="row in team" :key="row.staff_id" class="row">
+          <view v-for="row in team" :key="row.staff_id" class="row np-row">
             <view>{{row.staff_display_name}}　{{row.verified_mobile}}　{{row.staff_status==='active'?'在职':'已停用'}}</view>
             <template v-if="row.staff_id!==context.staff_context.staff_id">
-              <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.changeMember(row,row.staff_status==='active'?'disable':'restore'))">{{row.staff_status==='active'?'停用':'恢复'}}</button>
-              <button class="secondary" size="mini" :disabled="manageBusy" @click="removeEmployee(row)">移出</button>
+              <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.changeMember(row,row.staff_status==='active'?'disable':'restore'))">{{row.staff_status==='active'?'停用':'恢复'}}</button>
+              <button class="secondary np-action np-secondary np-inline np-alert-action" size="mini" :disabled="manageBusy" @click="removeEmployee(row)">移出</button>
             </template>
           </view>
         </view>
         <view v-if="panel==='hours' && hours">
-          <view class="heading">营业时间</view>
+          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>营业时间</view>
           <view v-for="(row,index) in hours.store_business_hours" :key="row.weekday+row.local_start">
             {{weekdays[row.weekday-1]}}　{{row.local_start}}–{{row.local_end}}
-            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,false))">移除</button>
+            <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,false))">移除</button>
           </view>
-          <picker :range="weekdays" @change="weekday=Number($event.detail.value)+1">{{weekdays[weekday-1]}}</picker>
-          <picker mode="time" :value="from" @change="from=$event.detail.value">开始　{{from}}</picker>
-          <picker mode="time" :value="to" @change="to=$event.detail.value">结束　{{to}}</picker>
-          <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.addWindow)">添加营业时段</button>
-          <view class="heading">临时关闭</view>
+          <picker class="np-field np-picker" :range="weekdays" @change="weekday=Number($event.detail.value)+1">{{weekdays[weekday-1]}}</picker>
+          <picker class="np-field np-picker" mode="time" :value="from" @change="from=$event.detail.value">开始　{{from}}</picker>
+          <picker class="np-field np-picker" mode="time" :value="to" @change="to=$event.detail.value">结束　{{to}}</picker>
+          <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.addWindow)">添加营业时段</button>
+          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-list"/></view>临时关闭</view>
           <view v-for="(closure,index) in hours.store_temporary_closures" :key="closure.starts_at">
             {{displayTime(closure.starts_at)}} 至 {{displayTime(closure.ends_at)}}
-            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,true))">移除</button>
+            <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.removeWindow(index,true))">移除</button>
           </view>
-          <picker mode="date" :value="closedDay" @change="closedDay=$event.detail.value">临休日期　{{closedDay || '请选择'}}</picker>
-          <picker mode="time" :value="closedFrom" @change="closedFrom=$event.detail.value">开始　{{closedFrom}}</picker>
-          <picker mode="date" :value="closedEndDay || closedDay" @change="closedEndDay=$event.detail.value">结束日期　{{closedEndDay || closedDay || '同一天'}}</picker>
-          <picker mode="time" :value="closedTo" @change="closedTo=$event.detail.value">结束　{{closedTo}}</picker>
-          <button class="secondary" :disabled="manageBusy" @click="manage.run(manage.addClosure)">添加临休</button>
+          <picker class="np-field np-picker" mode="date" :value="closedDay" @change="closedDay=$event.detail.value">临休日期　{{closedDay || '请选择'}}</picker>
+          <picker class="np-field np-picker" mode="time" :value="closedFrom" @change="closedFrom=$event.detail.value">开始　{{closedFrom}}</picker>
+          <picker class="np-field np-picker" mode="date" :value="closedEndDay || closedDay" @change="closedEndDay=$event.detail.value">结束日期　{{closedEndDay || closedDay || '同一天'}}</picker>
+          <picker class="np-field np-picker" mode="time" :value="closedTo" @change="closedTo=$event.detail.value">结束　{{closedTo}}</picker>
+          <button class="secondary np-action np-secondary" :disabled="manageBusy" @click="manage.run(manage.addClosure)">添加临休</button>
         </view>
         <view v-if="panel==='items'">
-          <view v-for="row in catalog" :key="row.service_item_id" class="row">
+          <view v-for="row in catalog" :key="row.service_item_id" class="row np-row">
             {{row.service_item_name}} · ¥{{row.reference_price}} · {{row.service_item_enabled?'启用':'停用'}}
-            <button class="secondary" size="mini" @click="manage.edit(row)">编辑</button>
-            <button class="secondary" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
+            <button class="secondary np-action np-secondary np-inline" size="mini" @click="manage.edit(row)">编辑</button>
+            <button class="secondary np-action np-secondary np-inline" size="mini" :disabled="manageBusy" @click="manage.run(()=>manage.toggleItem(row))">{{row.service_item_enabled?'停用':'恢复'}}</button>
           </view>
-          <view class="heading">{{selectedItem?'修改服务项目':'新增服务项目'}}</view>
-          <picker :range="categoryLabels" @change="category=Number($event.detail.value)">{{categoryLabels[category]}}</picker>
-          <input v-model="itemName" placeholder="项目名称"/>
-          <input v-model="itemPrice" type="digit" placeholder="参考价"/>
-          <input v-model="itemDescription" placeholder="服务说明（选填）"/>
-          <button :disabled="manageBusy" @click="manage.run(manage.saveItem)">保存项目</button>
-          <button v-if="selectedItem" class="secondary" @click="manage.edit(null)">取消编辑</button>
+          <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bath"/></view>{{selectedItem?'修改服务项目':'新增服务项目'}}</view>
+          <picker class="np-field np-picker" :range="categoryLabels" @change="category=Number($event.detail.value)">{{categoryLabels[category]}}</picker>
+          <input aria-label="项目名称" class="np-field" v-model="itemName" placeholder="项目名称"/>
+          <input aria-label="参考价" class="np-field" v-model="itemPrice" type="digit" placeholder="参考价"/>
+          <input aria-label="服务说明（选填）" class="np-field" v-model="itemDescription" placeholder="服务说明（选填）"/>
+          <button class="np-action np-primary" :disabled="manageBusy" @click="manage.run(manage.saveItem)">保存项目</button>
+          <button v-if="selectedItem" class="secondary np-action np-secondary" @click="manage.edit(null)">取消编辑</button>
         </view>
       </view>
-      <view class="staff-nav">
-        <button v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
-          @click="selectStaffTab(tab.id)">{{tab.label}}</button>
+      <view v-if="staffTab==='me'" class="np-signout"><button class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button></view>
+      <view class="staff-nav" aria-label="门店工作台一级导航">
+        <button class="np-action" v-for="tab in staffTabs" :key="tab.id" :class="staffTab===tab.id?'active':'secondary'"
+          @click="selectStaffTab(tab.id)" :aria-label="tab.label" :aria-current="staffTab===tab.id?'page':undefined"><view class="np-glyph np-nav-icon" :class="'np-i-'+tab.icon" aria-hidden="true"/><text class="np-nav-label">{{tab.label}}</text></button>
       </view>
     </template>
-    <text v-if="manageError" class="notice">{{manageError}}</text>
-    <text v-if="serviceError" class="notice">{{ serviceError }}</text>
-    <text v-if="error" class="notice">{{ error }}</text>
+    <text aria-live="polite" v-if="manageError" class="notice np-feedback">{{manageError}}</text>
+    <text aria-live="polite" v-if="serviceError" class="notice np-feedback">{{ serviceError }}</text>
+    <text aria-live="polite" v-if="error" class="notice np-feedback">{{ error }}</text>
   </view>
 </template>
 <script setup lang="ts">
@@ -507,8 +521,8 @@ const {error:manageError,busy:manageBusy,inviteToken,inviteName,storeName,storeA
   petName:newPet,petBreed:newBreed,petType:newPetType,arrivalDay,arrivalTime,selectedPets,matches,matchReady,desk}=manage
 const couponCustomerId=ref('')
 const addingCustomer=ref(false),addingPet=ref(false),panel=ref('')
-const staffTabs=[{id:'workbench',label:'工作台'},{id:'business',label:'业务'},
-  {id:'quick',label:'快捷入口'},{id:'customers',label:'客户'},{id:'me',label:'我的'}] as const
+const staffTabs=[{id:'workbench',label:'工作台',icon:'grid'},{id:'business',label:'业务',icon:'brief'},
+  {id:'quick',label:'快捷入口',icon:'quick'},{id:'customers',label:'客户',icon:'group'},{id:'me',label:'我的',icon:'user'}] as const
 const staffTab=ref<typeof staffTabs[number]['id']>('workbench')
 const weekdays=['周一','周二','周三','周四','周五','周六','周日']
 const change=appointmentActions(api,'staff')
@@ -922,11 +936,8 @@ onShow(async()=>{await refresh()
 @import "../../../../../shared/k2.css";
 </style>
 <style scoped>
-.screen { padding-bottom: calc(124rpx + env(safe-area-inset-bottom)); }
-.staff-nav {
-  position: fixed; z-index: 5; left: 0; right: 0; bottom: 0;
-  display: flex; padding: 8rpx 12rpx calc(8rpx + env(safe-area-inset-bottom));
-  background: #fff; border-top: 1rpx solid #e2e8e3;
-}
-.staff-nav button { flex: 1; margin: 0 3rpx; padding: 0 4rpx; font-size: 28rpx; }
+.screen { padding-bottom:calc(80px + env(safe-area-inset-bottom)); }
+.staff-nav { position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:2px;background:var(--np-color-surface);border-top:1px solid var(--np-color-border-subtle); }
+.staff-nav button { flex:1;min-width:44px;min-height:48px;width:auto;line-height:1.3;margin:0;padding:4px 0;display:flex;flex-direction:column;justify-content:center;gap:2px;background:transparent;border:0;color:var(--np-color-text-secondary); }
+.staff-nav button.active { color:var(--np-color-brand-strong);background:var(--np-color-brand-tint);font-weight:700; }
 </style>

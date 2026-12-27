@@ -1,66 +1,66 @@
 <template>
-  <view class="quick-service">
+  <view class="quick-service np-widget">
     <template v-if="pending">
       <text>上次开单尚未确认，请先核实原单，不要重复开单。</text>
-      <button :disabled="busy" @click="run(()=>submit(false))">核实上次开单</button>
+      <button class="np-action np-primary" :disabled="busy" @click="run(()=>submit(false))">核实上次开单</button>
     </template>
     <template v-else-if="!blocked">
-    <picker :range="customers" range-key="customer_name" @change="selectCustomer(customers[Number($event.detail.value)]?.customer_id)">
+    <picker class="np-field np-picker" :range="customers" range-key="customer_name" @change="selectCustomer(customers[Number($event.detail.value)]?.customer_id)">
       选择本店顾客　{{selected?.customer_name || '请选择'}}
     </picker>
-    <input v-model="query" placeholder="搜索本店顾客"/>
-    <button class="secondary" :disabled="busy" @click="run(search)">查询顾客</button>
+    <input aria-label="搜索本店顾客" class="np-field" v-model="query" placeholder="搜索本店顾客"/>
+    <button class="secondary np-action np-secondary" :disabled="busy" @click="run(search)">查询顾客</button>
     <template v-if="mode==='temporary' && !selected">
-      <input v-model="draft.name" placeholder="临时顾客称呼"/>
-      <input v-model="draft.mobile" placeholder="手机号"/>
-      <input v-model="draft.wechat" placeholder="微信号"/>
-      <button class="secondary" :disabled="busy" @click="run(createCustomer)">新增临时顾客</button>
+      <input aria-label="临时顾客称呼" class="np-field" v-model="draft.name" placeholder="临时顾客称呼"/>
+      <input aria-label="手机号" class="np-field" v-model="draft.mobile" placeholder="手机号"/>
+      <input aria-label="微信号" class="np-field" v-model="draft.wechat" placeholder="微信号"/>
+      <button class="secondary np-action np-secondary" :disabled="busy" @click="run(createCustomer)">新增临时顾客</button>
     </template>
     <template v-if="selected">
-      <view v-for="pet in selected.pets" :key="pet.pet_id" class="row">
-        <button class="secondary" :disabled="busy" @click="togglePet(pet.pet_id)">
+      <view v-for="pet in selected.pets" :key="pet.pet_id" class="row np-row">
+        <button class="secondary np-action np-secondary" :disabled="busy" @click="togglePet(pet.pet_id)">
           {{draft.pets[pet.pet_id]?'移出本单':'加入本单'}} · {{pet.pet_name}}
         </button>
         <template v-if="draft.pets[pet.pet_id]">
           <view>{{pet.pet_name}} · {{pet.pet_breed?.trim() || '品种待补齐'}}</view>
-          <input v-if="!pet.pet_breed?.trim()" v-model="draft.pets[pet.pet_id].breed"
+          <input aria-label="补齐品种（不明确可填不详）" class="np-field" v-if="!pet.pet_breed?.trim()" v-model="draft.pets[pet.pet_id].breed"
             placeholder="补齐品种（不明确可填不详）" maxlength="64"/>
-          <picker :range="categories" @change="chooseCategory(pet.pet_id,$event.detail.value)">
+          <picker class="np-field np-picker" :range="categories" @change="chooseCategory(pet.pet_id,$event.detail.value)">
             服务类型　{{labels[draft.pets[pet.pet_id].category]}}
           </picker>
-          <picker :range="options(pet.pet_id)" range-key="service_item_name" @change="chooseItem(pet.pet_id,$event.detail.value)">
+          <picker class="np-field np-picker" :range="options(pet.pet_id)" range-key="service_item_name" @change="chooseItem(pet.pet_id,$event.detail.value)">
             服务项目　{{caption(pet.pet_id)}}
           </picker>
-          <input v-model="draft.pets[pet.pet_id].price" type="digit" placeholder="本次开单价（元）" maxlength="20"/>
-          <view v-for="part in inspections(pet.pet_id)" :key="part.key" class="row">
-            <picker :range="part.tags" @change="chooseCheck(pet.pet_id,part.key,part.tags,Number($event.detail.value))">
+          <input aria-label="本次开单价（元）" class="np-field" v-model="draft.pets[pet.pet_id].price" type="digit" placeholder="本次开单价（元）" maxlength="20"/>
+          <view v-for="part in inspections(pet.pet_id)" :key="part.key" class="row np-row">
+            <picker class="np-field np-picker" :range="part.tags" @change="chooseCheck(pet.pet_id,part.key,part.tags,Number($event.detail.value))">
               {{part.label}}　{{draft.pets[pet.pet_id].checks[part.key]?.tags?.[0] || '请选择'}}
             </picker>
-            <input v-if="draft.pets[pet.pet_id].checks[part.key]" v-model="draft.pets[pet.pet_id].checks[part.key].note"
+            <input class="np-field" v-if="draft.pets[pet.pet_id].checks[part.key]" v-model="draft.pets[pet.pet_id].checks[part.key].note"
               maxlength="500" :placeholder="draft.pets[pet.pet_id].checks[part.key].result==='no_obvious_issue'?'说明（选填）':'检查情况（必填）'"/>
           </view>
-          <picker v-if="hasFinding(pet.pet_id)" :range="decisions" @change="draft.pets[pet.pet_id].decision=decisions[Number($event.detail.value)]">
+          <picker class="np-field np-picker" v-if="hasFinding(pet.pet_id)" :range="decisions" @change="draft.pets[pet.pet_id].decision=decisions[Number($event.detail.value)]">
             主人决定　{{draft.pets[pet.pet_id].decision || '请选择'}}
           </picker>
         </template>
       </view>
-      <button class="secondary" :disabled="busy" @click="addingPet=!addingPet">新增宠物</button>
+      <button class="secondary np-action np-secondary" :disabled="busy" @click="addingPet=!addingPet">新增宠物</button>
       <template v-if="addingPet">
-        <input v-model="draft.petName" placeholder="宠物昵称"/>
-        <picker :range="petTypes" @change="draft.petType=Number($event.detail.value)">宠物类型　{{petTypes[draft.petType]}}</picker>
-        <input v-model="draft.petBreed" placeholder="品种（不明确可填不详）"/>
-        <button class="secondary" :disabled="busy" @click="run(createPet)">保存宠物</button>
+        <input aria-label="宠物昵称" class="np-field" v-model="draft.petName" placeholder="宠物昵称"/>
+        <picker class="np-field np-picker" :range="petTypes" @change="draft.petType=Number($event.detail.value)">宠物类型　{{petTypes[draft.petType]}}</picker>
+        <input aria-label="品种（不明确可填不详）" class="np-field" v-model="draft.petBreed" placeholder="品种（不明确可填不详）"/>
+        <button class="secondary np-action np-secondary" :disabled="busy" @click="run(createPet)">保存宠物</button>
       </template>
       <template v-if="matches.length">
         <view>本次可能已有预约，请核对。</view>
-        <button v-for="row in matches" :key="row.appointment_id" class="secondary" :disabled="busy"
+        <button v-for="row in matches" :key="row.appointment_id" class="secondary np-action np-secondary" :disabled="busy"
           @click="leaveForAppointment(row.appointment_id)">查看原预约 · {{displayTime(row.confirmed_start_at || row.requested_start_at)}}</button>
-        <button class="secondary" :disabled="busy" @click="run(()=>submit(true))">确认是另一次服务并开单</button>
+        <button class="secondary np-action np-secondary" :disabled="busy" @click="run(()=>submit(true))">确认是另一次服务并开单</button>
       </template>
-      <button v-else :disabled="busy" @click="run(()=>submit(false))">开单并开始服务</button>
+      <button class="np-action np-primary" v-else :disabled="busy" @click="run(()=>submit(false))">开单并开始服务</button>
     </template>
     </template>
-    <text v-if="error" class="notice">{{error}}</text>
+    <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
   </view>
 </template>
 

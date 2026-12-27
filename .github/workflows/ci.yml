@@ -88,7 +88,10 @@ jobs:
           "$NEWPET_CI_MAVEN_BIN" --batch-mode --no-transfer-progress clean verify
 
       - name: Build unified miniapp (customer main + workbench subpackage)
-        run: npm run build:miniapp
+        run: |
+          python -B scripts/generate_miniapp_theme.py --check
+          npm run build:miniapp
+          node tests/verify_miniapp_design.cjs
 
       - name: Check OpenAPI contract and release guards
         run: |

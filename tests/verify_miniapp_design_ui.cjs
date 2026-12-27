@@ -1,0 +1,94 @@
+// Native-like Vue DOM for visual comparison. It is not a WeChat IDE / phone receipt.
+// Never connects to the cloud server: API, browser, debugging and proxy all bind loopback.
+'use strict'
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),cp=require('node:child_process'),crypto=require('node:crypto')
+const A=require('node:assert/strict'),{parse,compileScript,compileStyle}=require('@vue/compiler-sfc'),{build}=require('esbuild')
+const root=path.resolve(__dirname,'..'), base=new URL(process.argv[2]), nap=ms=>new Promise(r=>setTimeout(r,ms)), traffic=[],shots=[]
+A.equal(base.protocol,'http:');A.equal(base.hostname,'127.0.0.1');A.equal(base.pathname,'/api/v1')
+const read=p=>fs.readFileSync(path.resolve(root,p),'utf8'), text=s=>JSON.stringify(s)
+const parts=['apps/shared/newpet-theme.css','apps/shared/k2.css','apps/shared/newpet-ui.css'].map(read)
+const output=process.env.UI_SCREENSHOT_DIR?path.resolve(process.env.UI_SCREENSHOT_DIR):null
+if(output)fs.mkdirSync(output,{recursive:true})
+let srv,chrome,cdp,profile
+async function run(){
+ const entry=`import {createApp} from 'vue';
+ import Customer from './apps/miniapp/src/pages/index/index.vue';import Entry from './apps/miniapp/src/workbench/pages/entry/index.vue';import Staff from './apps/miniapp/src/workbench/pages/index/index.vue';
+ const path=location.pathname,query=Object.fromEntries(new URLSearchParams(location.search));window.failures=[];
+ window.uni={getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>JSON.parse(localStorage.getItem(k)||'null'),setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSync:k=>localStorage.removeItem(k),login:async()=>({code:sessionStorage.actor||'local-new'}),showToast:()=>{},reLaunch:async({url})=>location.assign(url),
+ async request({url,method,header,data}){const u=new URL(url);if(u.hostname!=='127.0.0.1')throw Error('network isolation');
+ if(sessionStorage.offline==='on')throw Error('test offline');const r=await fetch(u.pathname+u.search,{method,headers:{...header,'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(data)});return {statusCode:r.status,header:Object.fromEntries(r.headers),data:r.status===204?undefined:await r.json()}}};
+ const app=createApp(path.includes('/entry/')?Entry:path.includes('/workbench/')?Staff:Customer);app.config.errorHandler=e=>window.failures.push(e.name);app.mount('#app');window.onUiLoad?.(query);window.onUiShow?.();`
+ const bundle=await build({stdin:{contents:entry,resolveDir:root,sourcefile:'ui-entry.ts'},bundle:true,write:false,platform:'browser',format:'iife',loader:{'.ts':'ts'},define:{'import.meta.env.VITE_NEWPET_API_BASE':text(base.href),'import.meta.env':'{}','process.env.NODE_ENV':'"production"','__VUE_OPTIONS_API__':'true','__VUE_PROD_DEVTOOLS__':'false','__VUE_PROD_HYDRATION_MISMATCH_DETAILS__':'false'},plugins:[{name:'ui-bridge',setup(b){
+ b.onResolve({filter:/^@dcloudio\/uni-app$/},()=>({path:'lifecycles',namespace:'local'}))
+ b.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const onLoad=f=>window.onUiLoad=f,onShow=f=>window.onUiShow=f,onHide=()=>{},onUnload=()=>{},onShareAppMessage=()=>{};'}))
+ b.onLoad({filter:/\.vue$/},arg=>{
+  const file=arg.path,id=crypto.createHash('sha256').update(path.relative(root,file)).digest('hex').slice(0,8),dir=path.dirname(file)
+  const raw=fs.readFileSync(file,'utf8').replace(/<template src="([^"]+)"><\/template>/g,(_,s)=>'<template>'+fs.readFileSync(path.resolve(dir,s),'utf8')+'</template>')
+  const {descriptor:d,errors}=parse(raw,{filename:file});A.deepEqual(errors,[])
+  const scoped=d.styles.some(s=>s.scoped)
+  for(const s of d.styles){if(s.src)continue;const source=s.content.replace(/@import\s+["'][^"']+["'];/g,'');const style=compileStyle({source,filename:file,id:'data-v-'+id,scoped:!!s.scoped});A.deepEqual(style.errors,[]);parts.push(style.code)}
+  const script=compileScript(d,{id,inlineTemplate:true,templateOptions:{scoped,compilerOptions:{isCustomElement:t=>['view','text','picker','image','scroll-view','slider','switch','radio','radio-group','checkbox','checkbox-group','block'].includes(t)}}})
+  return {contents:script.content.replace('export default','const UiComponent=')+(scoped?'\nUiComponent.__scopeId="data-v-'+id+'";':'')+'\nexport default UiComponent;',loader:'ts',resolveDir:dir}
+ })
+ }}]})
+ const nativeCSS=parts.join('\n').replace(/(^|[\n}])\s*page\s*\{/g,'$1html {').replace(/(\d*\.?\d+)rpx\b/g,'calc($1 * 100vw / 750)')
+ const html='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}view,picker,scroll-view,block{display:block}button,input,textarea{font-family:inherit}text{display:inline}'+nativeCSS+'</style><div id="app"></div><script src="/miniapp.js"></script></html>'
+ srv=http.createServer(async(req,res)=>{try{
+  if(req.url.startsWith('/api/v1/')){const a=[];for await(const c of req)a.push(c);const body=Buffer.concat(a),h={'Content-Type':'application/json'};for(const k of ['authorization','x-miniapp-client','idempotency-key','if-match','x-http-method-override'])if(req.headers[k])h[k]=req.headers[k];
+   const r=await fetch(base.origin+req.url,{method:req.method,headers:h,body:body.length?body:undefined});traffic.push([req.method,new URL(req.url,base).pathname,r.status]);for(const k of ['content-type','x-request-id','cache-control','link'])if(r.headers.has(k))res.setHeader(k,r.headers.get(k));res.statusCode=r.status;res.end(Buffer.from(await r.arrayBuffer()))}
+  else if(req.url==='/miniapp.js')res.writeHead(200,{'Content-Type':'text/javascript'}).end(bundle.outputFiles[0].contents)
+  else res.writeHead(200,{'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'self';style-src 'unsafe-inline';img-src 'self' data:;connect-src 'self'"}).end(html)
+ }catch{res.writeHead(502).end()}})
+ await new Promise((ok,no)=>srv.once('error',no).listen(0,'127.0.0.1',ok))
+ const origin='http://127.0.0.1:'+srv.address().port
+ profile=fs.mkdtempSync(path.join(os.tmpdir(),'newpet-ui-layout-'))
+ const exe=process.env.UI_CHROME_BIN||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium')
+ chrome=cp.spawn(exe,['--headless=new','--disable-component-update','--disable-background-networking','--disable-extensions','--disable-sync','--no-first-run','--disable-default-apps','--disable-gpu','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true})
+ const port=path.join(profile,'DevToolsActivePort');for(let t=0;t<160&&!fs.existsSync(port);t++)await nap(75)
+ const targets=await(await fetch('http://127.0.0.1:'+fs.readFileSync(port,'utf8').split('\n')[0]+'/json/list')).json()
+ cdp=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{cdp.onopen=ok;cdp.onerror=no})
+ let seq=0;const queue=new Map()
+ cdp.onmessage=e=>{const v=JSON.parse(e.data);if(v.id&&queue.has(v.id)){queue.get(v.id)(v);queue.delete(v.id)}}
+ const send=(method,params={})=>new Promise(ok=>{const id=++seq;queue.set(id,ok);cdp.send(JSON.stringify({id,method,params}))})
+ const ev=async x=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});if(r.result?.exceptionDetails)throw Error('browser expression failed: '+r.result.exceptionDetails.text);return r.result.result.value}
+ const visit=async rel=>{await send('Page.navigate',{url:origin+rel});await nap(550)}
+ const present=s=>'Array.from(document.querySelectorAll("button")).find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='+text(s)+')'
+ const wait=async expr=>{for(let i=0;i<100;i++){try{if(await ev('Boolean('+expr+')'))return}catch{}await nap(75)}throw Error('Expected '+expr+'; visible: '+(await ev('document.body.innerText')).slice(0,800))}
+ const click=async s=>{const r=present(s);await wait(r);await ev(r+'.click()');await nap(260)}
+ const viewport=async width=>{await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await nap(75)}
+ async function snap(name,width=375){
+  await viewport(width);await wait('document.querySelector(".np-shell")');await ev('scrollTo(0,0)');await nap(130)
+  const r=await ev(`(()=>({vw:innerWidth,screen:document.documentElement.scrollWidth,roleErrors:window.failures,background:getComputedStyle(document.documentElement).backgroundColor,visibleControls:[...document.querySelectorAll("button,input,picker,textarea")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width>0).map(e=>[e.tagName,e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focused:document.activeElement?.tagName}))()`)
+  A.deepEqual(r.roleErrors,[],name);A.equal(r.background,'rgb(247, 243, 237)',name);A.ok(r.screen<=width+1,name+' overflow: '+r.screen+'/'+width)
+  const bad=r.visibleControls.filter(x=>x[1]<43.95||x[2]<43.95);A.deepEqual(bad,[],name+' 44px hit area')
+  shots.push({name,width,controls:r.visibleControls.length,overflow:r.screen-width,background:r.background})
+  if(output){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(output,name+'-'+width+'.png'),Buffer.from(shot.result.data,'base64'))}
+  console.log('PASS VIEW',name,width,r.visibleControls.length,'controls')
+ }
+ await send('Page.enable');await send('Runtime.enable');await viewport(375);await visit('/pages/index/index');await wait(present('微信一键登录'));await wait('document.body.innerText.includes("NewPet K1")')
+ for(const w of [320,375,430])await snap('guest',w)
+ await click('查看本店商品');await wait('document.body.innerText.includes("体验用软毛梳")');await snap('public-catalog',320);await click('返回门店')
+ await click('微信一键登录');await wait('document.body.innerText.includes("手机号未绑定")');await click('我的');await wait(present('绑定手机号'));await snap('phone-unbound',375)
+ A.equal(await ev('Boolean('+present('进入门店工作台')+')'),false)
+ await ev("document.querySelector('button[open-type=getPhoneNumber]').dispatchEvent(new CustomEvent('getphonenumber',{detail:{errMsg:'getPhoneNumber:fail no permission'}}))")
+ await wait('document.body.innerText.includes("权限")');await snap('phone-permission-denied',320)
+ await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-customer'");await click('微信一键登录');await click('我的')
+ await wait(present('加入或开设门店'));A.equal(await ev('Boolean('+present('进入门店工作台')+')'),false);await snap('customer-me',320)
+ await click('查看余额明细');await wait('document.body.innerText.includes("余额明细")');await snap('wallet',375)
+ await click('我的优惠券');await wait(present('可使用'));await snap('coupons',375);await click('预约');await wait(present('提交给门店确认').replace('&&!b.disabled',''));await snap('booking',320)
+ await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-owner'");await click('微信一键登录');await click('我的');await wait(present('进入门店工作台'));await snap('owner-in-customer',375)
+ await click('进入门店工作台');await wait('location.pathname.includes("/workbench/pages/index/index")');await wait(present('查看门店待办'));await click('查看门店待办');await snap('staff-desk',320)
+ for(const t of ['业务','快捷入口','客户','我的']){await click(t);await snap('staff-'+({'业务':'business','快捷入口':'quick','客户':'customers','我的':'me'}[t]),320)}
+ await click('员工管理');await wait(present('邀请员工'));await snap('owner-team',375)
+ await click('营业与预约设置');await wait('document.body.innerText.includes("营业时间")');await snap('owner-hours',375)
+ await click('返回顾客端');await wait('!location.pathname.includes("workbench")');await wait(present('查看本店商品'));await snap('return-customer',375)
+ await ev("sessionStorage.offline='on'");await click('刷新');await nap(180);const failed=await ev('Array.from(document.querySelectorAll(".np-feedback")).filter(e=>e.getClientRects().length).length');A.ok(failed>0);await snap('offline',320);await ev('delete sessionStorage.offline');await click('刷新')
+ await click('我的');await click('退出登录');await wait(present('微信一键登录'));await ev("sessionStorage.actor='local-join'");await click('微信一键登录');await click('我的');await click('进入门店工作台');await wait(present('查看门店待办'));await click('我的')
+ A.equal(await ev('Boolean('+present('员工管理')+')'),false);A.equal(await ev('document.body.innerText.includes("老板管理")'),false);await snap('employee-no-owner-menu',320)
+ await click('返回顾客端');await wait('!location.pathname.includes("workbench")')
+ A.ok(traffic.some(x=>x[1].endsWith('/auth/session/switch')&&x[2]===200));A.ok(traffic.some(x=>x[1].includes('/wallet')&&x[2]===200));A.ok(traffic.some(x=>x[1].includes('/owner/')&&x[2]===200))
+ const receipt={native_wechat:false,browser:'headless Chromium / actual Vue templates and code / synthetic native bridge',actual_local_backend:true,shots,traffic}
+ if(output)fs.writeFileSync(path.join(output,'layout-receipt.json'),JSON.stringify(receipt,null,2))
+ console.log('PASS '+shots.length+' visual snapshots, real requests '+traffic.length+'; no credentials persisted in report | not a WeChat device proof.')
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{cdp?.close();if(chrome&&!chrome.killed){const done=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([done,nap(1500)])}srv?.closeAllConnections();srv?.close();if(profile&&path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('newpet-ui-layout-'))try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})}catch{console.error('Disposable browser profile cleanup deferred')}})

@@ -1,42 +1,42 @@
 <template>
-  <view class="card">
-    <button v-if="surface==='me'" class="secondary" @click="show('me')">我的业绩</button>
-    <button v-if="surface==='store' && owner" class="secondary" @click="show('store')">经营统计</button>
+  <view class="card np-widget np-card">
+    <button v-if="surface==='me'" class="secondary np-action np-secondary np-link-row" @click="show('me')"><view class="np-glyph np-i-chart" aria-hidden="true"/>我的业绩</button>
+    <button v-if="surface==='store' && owner" class="secondary np-action np-secondary np-link-row" @click="show('store')"><view class="np-glyph np-i-chart" aria-hidden="true"/>经营统计</button>
     <template v-if="mode">
-      <view class="heading">{{mode==='store'?'本店经营统计':'我的业绩'}}</view>
-      <picker :range="['今天','昨天','本月','自定义']" :value="period" @change="setPeriod(Number($event.detail.value))">期间　{{['今天','昨天','本月','自定义'][period]}}</picker>
-      <picker mode="date" :value="from" @change="period=3;from=$event.detail.value;invalidate()">开始　{{from || '不限'}}</picker>
-      <picker mode="date" :value="to" @change="period=3;to=$event.detail.value;invalidate()">结束　{{to || '不限'}}</picker>
-      <view class="row" v-if="from || to">
-        <button v-if="from" class="secondary" size="mini" @click="period=3;from='';invalidate()">不限开始日期</button>
-        <button v-if="to" class="secondary" size="mini" @click="period=3;to='';invalidate()">不限结束日期</button>
+      <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-chart"/></view>{{mode==='store'?'本店经营统计':'我的业绩'}}</view>
+      <picker class="np-field np-picker" :range="['今天','昨天','本月','自定义']" :value="period" @change="setPeriod(Number($event.detail.value))">期间　{{['今天','昨天','本月','自定义'][period]}}</picker>
+      <picker class="np-field np-picker" mode="date" :value="from" @change="period=3;from=$event.detail.value;invalidate()">开始　{{from || '不限'}}</picker>
+      <picker class="np-field np-picker" mode="date" :value="to" @change="period=3;to=$event.detail.value;invalidate()">结束　{{to || '不限'}}</picker>
+      <view class="row np-row" v-if="from || to">
+        <button v-if="from" class="secondary np-action np-secondary np-inline" size="mini" @click="period=3;from='';invalidate()">不限开始日期</button>
+        <button v-if="to" class="secondary np-action np-secondary np-inline" size="mini" @click="period=3;to='';invalidate()">不限结束日期</button>
       </view>
       <template v-if="mode==='me'">
-        <input v-model="phone" maxlength="24" placeholder="本店顾客联系手机号（筛选订单）" @input="invalidate()"/>
-        <picker :range="typeLabels" :value="kind" @change="kind=Number($event.detail.value);invalidate()">订单类型　{{typeLabels[kind]}}</picker>
+        <input aria-label="本店顾客联系手机号（筛选订单）" class="np-field" v-model="phone" maxlength="24" placeholder="本店顾客联系手机号（筛选订单）" @input="invalidate()"/>
+        <picker class="np-field np-picker" :range="typeLabels" :value="kind" @change="kind=Number($event.detail.value);invalidate()">订单类型　{{typeLabels[kind]}}</picker>
       </template>
       <template v-else>
-        <picker :range="staffLabels" :value="staffIndex" @change="staffIndex=Number($event.detail.value);historical='';invalidate()">归属员工　{{staffLabels[staffIndex]}}</picker>
-        <input v-model="historical" type="number" placeholder="或输入历史员工编号" @input="invalidate()"/>
-        <text v-if="teamError">{{teamError}}</text>
+        <picker class="np-field np-picker" :range="staffLabels" :value="staffIndex" @change="staffIndex=Number($event.detail.value);historical='';invalidate()">归属员工　{{staffLabels[staffIndex]}}</picker>
+        <input aria-label="或输入历史员工编号" class="np-field" v-model="historical" type="number" placeholder="或输入历史员工编号" @input="invalidate()"/>
+        <text aria-live="polite" class="np-feedback" v-if="teamError">{{teamError}}</text>
       </template>
-      <button class="secondary" :disabled="busy" @click="search()">查询</button>
-      <view v-if="total" class="row">
+      <button class="secondary np-action np-secondary" :disabled="busy" @click="search()">查询</button>
+      <view v-if="total" class="row np-row">
         <view>消费实收 ¥{{total.consumption_paid}}　已退 ¥{{total.consumption_refunded}}</view>
         <view>净消费 ¥{{total.net_consumption}}　{{mode==='store' && !historical.trim() && !staffIndex?'全店充值实收':'经办充值实收'}} ¥{{total.recharge_paid}}</view>
         <text>收退款按实际发生日期统计；充值只计实收本金，不含赠金，不计入净消费。</text>
       </view>
       <template v-if="mode==='me' && loaded">
-        <view class="heading">本人归属订单（按开单日期）</view>
-        <button v-for="r in rows" :key="r.order_id" class="secondary" :disabled="busy" @click="open(r.order_id)">
+        <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-calendar"/></view>本人归属订单（按开单日期）</view>
+        <button v-for="r in rows" :key="r.order_id" class="secondary np-action np-secondary" :disabled="busy" @click="open(r.order_id)">
           {{displayTime(r.created_at)}} · #{{r.order_id}} · {{r.customer_name || '散客'}} · {{r.item_names.join('、') || '无项目'}}
           应收 {{r.final_receivable_amount===null?'待确认':'¥'+r.final_receivable_amount}}　实收 ¥{{r.paid_amount}}
         </button>
-        <text v-if="!rows.length">没有符合条件的订单</text>
-        <button v-if="next" class="secondary" :disabled="busy" @click="more()">查看更多</button>
+        <text class="np-empty" v-if="!rows.length">没有符合条件的订单</text>
+        <button v-if="next" class="secondary np-action np-secondary" :disabled="busy" @click="more()">查看更多</button>
       </template>
-      <text v-if="error" class="notice">{{error}}</text>
-      <button class="secondary" @click="close()">收起</button>
+      <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
+      <button class="secondary np-action np-secondary" @click="close()">收起</button>
     </template>
   </view>
 </template>

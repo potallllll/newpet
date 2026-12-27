@@ -1,52 +1,52 @@
 <template>
-  <view class="card">
-    <view class="wallet-title">{{customer?.name || '订单与收银'}} · 充值记录</view>
-    <button class="secondary" :disabled="busy||!!pending" @click="emit('close')">返回</button>
+  <view class="card np-widget np-card">
+    <view class="wallet-title np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-wallet"/></view>{{customer?.name || '订单与收银'}} · 充值记录</view>
+    <button class="secondary np-action np-secondary" :disabled="busy||!!pending" @click="emit('close')">返回</button>
     <template v-if="customer">
       <view v-if="wallet">可用 ¥{{wallet.available_balance}} · 本金 ¥{{wallet.principal_balance}} · 赠送 ¥{{wallet.bonus_balance}} · 券 {{wallet.available_coupon_count}} 张</view>
-      <text v-if="walletError" class="notice">{{walletError}}</text>
-      <button class="secondary" :disabled="busy||walletBusy" @click="refresh()">刷新钱包</button>
+      <text aria-live="polite" v-if="walletError" class="notice np-feedback">{{walletError}}</text>
+      <button class="secondary np-action np-secondary" :disabled="busy||walletBusy" @click="refresh()">刷新钱包</button>
       <view v-if="writable&&wallet" class="wallet-row">
         <view>登记已线下收款 · 不在小程序收钱</view>
-        <input v-model="principal" type="digit" :disabled="busy||!!pending" placeholder="实收本金"/>
-        <input v-model="bonus" type="digit" :disabled="busy||!!pending" placeholder="赠送余额（选填）"/>
-        <input v-model="note" maxlength="255" :disabled="busy||!!pending" placeholder="赠送余额或优惠券时须填写备注"/>
-        <picker :range="paymentLabels" :value="method" :disabled="busy||!!pending" @change="method=Number($event.detail.value)">实收渠道：{{paymentLabels[method]}}</picker>
-        <picker mode="date" :value="happenedDay" :disabled="busy||!!pending" @change="happenedDay=$event.detail.value">实际收款日期：{{happenedDay}}</picker>
-        <picker mode="time" :value="happenedTime" :disabled="busy||!!pending" @change="happenedTime=$event.detail.value">实际收款时间：{{happenedTime}}</picker>
+        <input aria-label="实收本金" class="np-field" v-model="principal" type="digit" :disabled="busy||!!pending" placeholder="实收本金"/>
+        <input aria-label="赠送余额（选填）" class="np-field" v-model="bonus" type="digit" :disabled="busy||!!pending" placeholder="赠送余额（选填）"/>
+        <input aria-label="赠送余额或优惠券时须填写备注" class="np-field" v-model="note" maxlength="255" :disabled="busy||!!pending" placeholder="赠送余额或优惠券时须填写备注"/>
+        <picker class="np-field np-picker" :range="paymentLabels" :value="method" :disabled="busy||!!pending" @change="method=Number($event.detail.value)">实收渠道：{{paymentLabels[method]}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="happenedDay" :disabled="busy||!!pending" @change="happenedDay=$event.detail.value">实际收款日期：{{happenedDay}}</picker>
+        <picker class="np-field np-picker" mode="time" :value="happenedTime" :disabled="busy||!!pending" @change="happenedTime=$event.detail.value">实际收款时间：{{happenedTime}}</picker>
         <CouponPicker v-model="bonusItems" :api="api" :store="store" :disabled="busy||!!pending"/>
-        <button :disabled="busy||!!pending" @click="submit()">确认登记</button>
+        <button class="np-action np-primary" :disabled="busy||!!pending" @click="submit()">确认登记</button>
       </view>
       <text v-else-if="!writable">充值登记暂未对真实门店开放。</text>
-      <button v-if="writable&&pending" :disabled="busy" @click="retry()">核实上次提交</button>
+      <button class="np-action np-primary" v-if="writable&&pending" :disabled="busy" @click="retry()">核实上次提交</button>
     </template>
     <view v-if="result">已记账 · 原充值单 {{result.recharge_id}} · 实收 ¥{{result.recharge_paid_amount}}</view>
-    <text v-if="error" class="notice">{{error}}</text>
+    <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
     <view class="wallet-row">
-      <input v-model="mobile" placeholder="本店顾客联系手机号" maxlength="24"/>
-      <picker :range="periodNames" :value="period" @change="setPeriod(Number($event.detail.value))">日期：{{periodNames[period]}}</picker>
+      <input aria-label="本店顾客联系手机号" class="np-field" v-model="mobile" placeholder="本店顾客联系手机号" maxlength="24"/>
+      <picker class="np-field np-picker" :range="periodNames" :value="period" @change="setPeriod(Number($event.detail.value))">日期：{{periodNames[period]}}</picker>
       <template v-if="period===3">
-        <picker mode="date" :value="from" @change="from=$event.detail.value">从 {{from}}</picker>
-        <picker mode="date" :value="to" @change="to=$event.detail.value">到 {{to}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="from" @change="from=$event.detail.value">从 {{from}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="to" @change="to=$event.detail.value">到 {{to}}</picker>
       </template>
-      <button class="secondary" :disabled="listBusy||busy||!!pending" @click="search()">查询充值记录</button>
+      <button class="secondary np-action np-secondary" :disabled="listBusy||busy||!!pending" @click="search()">查询充值记录</button>
     </view>
-    <text v-if="listError" class="notice">{{listError}}</text>
-    <text v-if="loaded&&!rows.length">暂无符合条件的充值记录</text>
-    <button v-for="r in rows" :key="r.recharge_id" class="secondary" @click="detail=r">
+    <text aria-live="polite" v-if="listError" class="notice np-feedback">{{listError}}</text>
+    <text class="np-empty" v-if="loaded&&!rows.length">暂无符合条件的充值记录</text>
+    <button v-for="r in rows" :key="r.recharge_id" class="secondary np-action np-secondary" @click="detail=r">
       {{displayTime(r.created_at)}} · {{names[r.customer_id]||'顾客 #'+r.customer_id}} · 实收 ¥{{r.recharge_paid_amount}}
       <view>赠送 ¥{{r.recharge_bonus_amount}} · 赠券 {{couponCount(r)}} 张</view>
     </button>
-    <button v-if="next" class="secondary" :disabled="listBusy||busy||!!pending" @click="search(true)">更多记录</button>
+    <button v-if="next" class="secondary np-action np-secondary" :disabled="listBusy||busy||!!pending" @click="search(true)">更多记录</button>
     <view v-if="detail" class="wallet-row">
       <view>原充值 {{detail.recharge_id}} · 只读</view>
       <view>实际收款 {{displayTime(detail.occurred_at)}} · 录入 {{displayTime(detail.created_at)}}</view>
       <view>实收 ¥{{detail.recharge_paid_amount}} · 赠送 ¥{{detail.recharge_bonus_amount}} · 赠券 {{couponCount(detail)}} 张</view>
       <view v-if="detail.wallet_note">备注：{{detail.wallet_note}}</view>
-      <button v-if="refundReadable" class="secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
-      <button class="secondary" @click="detail=null">关闭详情</button>
+      <button v-if="refundReadable" class="secondary np-action np-secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
+      <button class="secondary np-action np-secondary" @click="detail=null">关闭详情</button>
     </view>
-    <view class="muted">经办人、历史支付渠道及当时余额目前不在记录接口中提供。</view>
+    <view class="muted np-note">经办人、历史支付渠道及当时余额目前不在记录接口中提供。</view>
   </view>
 </template>
 <script setup lang="ts">
@@ -202,5 +202,5 @@ async function retry(){if(!inScope()||!props.writable||busy.value||!pending.valu
 onMounted(()=>Promise.all([search(),refresh()]))
 </script>
 <style scoped>
-.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row{padding:16rpx 0;border-bottom:1rpx solid #dfe8e3}.muted{color:#52645b}
+.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row{padding:16rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}.muted{color:var(--np-color-text-secondary)}
 </style>

@@ -25,5 +25,10 @@
         }
       ]
     }
-  ]
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#F7F3ED",
+    "backgroundColor": "#F7F3ED"
+  }
 }

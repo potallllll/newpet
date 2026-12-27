@@ -1,9 +1,9 @@
 <template>
-  <view class="row">
+  <view class="row np-widget np-row">
     <text>{{label}}（北京时间）</text>
-    <picker mode="date" :value="day" @change="setDay($event.detail.value)">日期　{{day || '请选择'}}</picker>
-    <picker mode="time" :value="minutes" @change="setTime($event.detail.value)">时分　{{minutes || '请选择'}}</picker>
-    <picker :range="seconds" :value="second" @change="setSecond(Number($event.detail.value))">秒　{{seconds[second]}}</picker>
+    <picker class="np-field np-picker" mode="date" :value="day" @change="setDay($event.detail.value)">日期　{{day || '请选择'}}</picker>
+    <picker class="np-field np-picker" mode="time" :value="minutes" @change="setTime($event.detail.value)">时分　{{minutes || '请选择'}}</picker>
+    <picker class="np-field np-picker" :range="seconds" :value="second" @change="setSecond(Number($event.detail.value))">秒　{{seconds[second]}}</picker>
   </view>
 </template>
 <script setup lang="ts">

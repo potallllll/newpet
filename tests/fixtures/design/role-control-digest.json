@@ -1,0 +1,119 @@
+{
+  "baseline": "1cad5a4631c63a876a7d50f3c71df3ef851c03c8",
+  "count": 583,
+  "sha256": "c7f2f7ecc9716f5b52b65f6365d1bcc2faac4ceadf512e62a828a0b5e49cf4a4",
+  "byFile": {
+    "apps/miniapp/src/App.vue": {
+      "count": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "apps/miniapp/src/components/K2Login.vue": {
+      "count": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "apps/miniapp/src/components/MessageCenter.vue": {
+      "count": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "apps/miniapp/src/pages/index/BoardingSnacks.vue": {
+      "count": 10,
+      "sha256": "dea2942e72280d3762b444df7b3b783df5c5ec60d2c07c837c3828ebb392f4ae"
+    },
+    "apps/miniapp/src/pages/index/CustomerCoupons.vue": {
+      "count": 5,
+      "sha256": "2a5037d88ee4c6153dd645489e23f07da81766595b97328bfbc3d5761ca6de88"
+    },
+    "apps/miniapp/src/pages/index/CustomerHistory.vue": {
+      "count": 7,
+      "sha256": "7310871a9f99a30c7edeb9d47c449199aeacb077db2a0a17b99dabcb578ec75c"
+    },
+    "apps/miniapp/src/pages/index/CustomerProducts.vue": {
+      "count": 23,
+      "sha256": "2e632fc130e8e7233e867d8c80f548edcd2112e2b9162de526a1a75b1e875cc7"
+    },
+    "apps/miniapp/src/pages/index/CustomerWallet.vue": {
+      "count": 4,
+      "sha256": "45dc0bc46ab66a4b5dee7e8426ae2371f93c3b95cf36d05da464a410a55ac740"
+    },
+    "apps/miniapp/src/pages/index/ServicePhotos.vue": {
+      "count": 9,
+      "sha256": "ebb10f058dee1e093861f2be7376ae15f7a447b17def256a41a69b2da63b3838"
+    },
+    "apps/miniapp/src/pages/index/index.vue": {
+      "count": 69,
+      "sha256": "5e1b5c19ce5a8b636f3b1c45f1b7b7efff78e4e6396fd5e321caba246e3a4eb7"
+    },
+    "apps/miniapp/src/workbench/components/BoardingTime.vue": {
+      "count": 3,
+      "sha256": "978b3a92216169fbc47b4b971f761e51bb774cdc8060d2e27d1a7b89c16a7012"
+    },
+    "apps/miniapp/src/workbench/pages/entry/index.vue": {
+      "count": 10,
+      "sha256": "9febf37ad454ed7e47b0ef424a7ba6358d98bacfaa043c43f51f75acab76d8c1"
+    },
+    "apps/miniapp/src/workbench/pages/index/CouponPicker.vue": {
+      "count": 5,
+      "sha256": "c83210eb1030518a0d7bf09d1ce1ab6501e5bfa28ae34a2364e05b10d5ad5ca3"
+    },
+    "apps/miniapp/src/workbench/pages/index/LocalSupplement.vue": {
+      "count": 10,
+      "sha256": "2195d2f4beb16fdb8ccdbaade5fb027d921b65fe9069381ad9f52a7668f08daf"
+    },
+    "apps/miniapp/src/workbench/pages/index/OrderAttribution.vue": {
+      "count": 8,
+      "sha256": "00fd3a4b81487e34954411346e7b0b99d556e5190c27bb9041351433a4ddcccf"
+    },
+    "apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue": {
+      "count": 22,
+      "sha256": "abb22f0756e449dea58e7dee8a1d1ce10c66edff1dc1493166e394140316791d"
+    },
+    "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue": {
+      "count": 24,
+      "sha256": "f164f7681b926de3acb8f118b66d56b2266120e23f590d703a0b258f318d2bdf"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue": {
+      "count": 46,
+      "sha256": "53dd5f24b250d6b33110825592a30771a5a4b258cc9331b5029335cf2997ecb1"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue": {
+      "count": 8,
+      "sha256": "3dda39d908255df06352642e2c85d42a7cae1fbad101dff0d2d7cecb3992752c"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue": {
+      "count": 15,
+      "sha256": "454e62ac366a6bc9acc1b5027b0d6506daf63b640b4dd4be7284f487026d0d0a"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue": {
+      "count": 41,
+      "sha256": "b4f41c9842bf71cd9bfeb76534282efb9d23c6fee029dc2d6844e99a13f6255a"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue": {
+      "count": 15,
+      "sha256": "5fa379cbf8ce12e93697ec179ff132950c9f8299b5a66d768bb23232cdaefd15"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffStock.vue": {
+      "count": 36,
+      "sha256": "b97ea17fd38af5f7fb5f9c3b3e1a32d38c44bce61ab435235b15b03959f38324"
+    },
+    "apps/miniapp/src/workbench/pages/index/StaffWallet.vue": {
+      "count": 19,
+      "sha256": "19ec52802002aaa71587a4c38f38f1ebbe0842fcefa68a3b097e68f0a92e3daa"
+    },
+    "apps/miniapp/src/workbench/pages/index/StockProductFields.vue": {
+      "count": 8,
+      "sha256": "773f048cedeeb8b25145e6307694acf4be8833dcfeb4913ce853393a51962705"
+    },
+    "apps/miniapp/src/workbench/pages/index/index.vue": {
+      "count": 173,
+      "sha256": "d00c30e24ec1fdc082e78f6b9927c43488e180a1d7237c6040e16e3eb4b271f5"
+    },
+    "apps/shared/login.html": {
+      "count": 7,
+      "sha256": "d5897eacc166109d79aee14c1b043e66ae08bbcad1afa4a59fd2b85d7f63c2f6"
+    },
+    "apps/shared/message-center.html": {
+      "count": 6,
+      "sha256": "c11dd21d6682d8c9e4517b0997c62192a3c021867eae93b2c089408c0ef8e713"
+    }
+  }
+}

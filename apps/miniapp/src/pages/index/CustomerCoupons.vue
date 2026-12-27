@@ -1,16 +1,16 @@
 <template>
-  <view class="card">
-    <view class="heading">本店会员资产</view>
-    <button class="secondary" @click="load()">我的优惠券</button>
+  <view class="card np-widget np-card">
+    <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>本店会员资产</view>
+    <button class="secondary np-action np-secondary np-link-row" @click="load()"><view class="np-glyph np-i-coupon" aria-hidden="true"/>我的优惠券</button>
     <view v-if="opened">
       <view class="tabs">
-        <button class="secondary" size="mini" :class="{active:tab==='current'}" @click="tab='current'">可使用</button>
-        <button class="secondary" size="mini" :class="{active:tab==='history'}" @click="tab='history'">历史券</button>
+        <button class="secondary np-action np-secondary np-inline" size="mini" :class="{active:tab==='current'}" @click="tab='current'">可使用</button>
+        <button class="secondary np-action np-secondary np-inline" size="mini" :class="{active:tab==='history'}" @click="tab='history'">历史券</button>
       </view>
-      <text v-if="busy">正在读取本店优惠券…</text><text v-if="error" class="notice">{{error}}</text>
-      <button v-if="error" class="secondary" :disabled="busy" @click="load(!!next)">重试读取优惠券</button>
+      <text class="np-loading" v-if="busy">正在读取本店优惠券…</text><text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
+      <button v-if="error" class="secondary np-action np-secondary" :disabled="busy" @click="load(!!next)">重试读取优惠券</button>
       <view v-for="c in visible" :key="c.coupon_instance_id" class="coupon-line">
-        <view class="heading">{{c.coupon_name}} · {{states[c.coupon_status]}}</view>
+        <view class="heading np-heading">{{c.coupon_name}} · {{states[c.coupon_status]}}</view>
         <view>{{sources[c.coupon_source_type]}} · 券号 {{c.coupon_instance_id}}</view>
         <view v-if="c.terms">{{termsText(c.terms)}}</view>
         <view v-if="c.terms">适用：{{scopeText(c.terms)}}</view>
@@ -18,7 +18,7 @@
         <view>{{displayTime(c.valid_from)}} 至 {{displayTime(c.valid_until)}}</view>
       </view>
       <text v-if="loaded&&!busy&&!error&&!visible.length">{{next?'已加载的券中没有此类，可继续加载。':(tab==='current'?'暂无可使用的本店优惠券。':'暂无本店历史券。')}}</text>
-      <button v-if="next" class="secondary" :disabled="busy" @click="load(true)">加载更多优惠券</button>
+      <button v-if="next" class="secondary np-action np-secondary" :disabled="busy" @click="load(true)">加载更多优惠券</button>
     </view>
   </view>
 </template>
@@ -61,4 +61,4 @@ async function load(more=false){
 }
 onBeforeUnmount(()=>{active=false})
 </script>
-<style scoped>.tabs{display:flex;gap:12rpx;margin-top:12rpx}.active{font-weight:700}.coupon-line{padding:14rpx 0;border-bottom:1rpx solid #dfe8e3}</style>
+<style scoped>.tabs{display:flex;gap:12rpx;margin-top:12rpx}.active{font-weight:700}.coupon-line{padding:14rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}</style>

@@ -1,26 +1,26 @@
 <template>
-  <view class="card">
-    <view class="heading">原单业绩归属 · #{{order.order.order_id}}</view>
+  <view class="card np-widget np-card">
+    <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-chart"/></view>原单业绩归属 · #{{order.order.order_id}}</view>
     <text>{{order.order_performance_staff_id ? '当前归属：员工 #'+order.order_performance_staff_id : '尚无已登记归属'}}</text>
     <text v-if="!order.order_performance_staff_id">未确认的商品需求请通过原确认流程选择员工；历史缺失记录不在这里补填。</text>
-    <button v-if="canChange && !editing && !pending" class="secondary" @click="begin()">更正业绩归属</button>
+    <button v-if="canChange && !editing && !pending" class="secondary np-action np-secondary" @click="begin()">更正业绩归属</button>
     <template v-if="editing && canChange && !pending">
       <text>仅调整业绩归属，不改收退款、余额、库存或经办记录。</text>
-      <picker v-if="owner && team.length" :range="labels" :value="pick" @change="choose(Number($event.detail.value))">选择本店员工　{{labels[pick]}}</picker>
-      <input v-model="target" type="text" maxlength="20" placeholder="目标员工编号" @input="pick=0"/>
+      <picker class="np-field np-picker" v-if="owner && team.length" :range="labels" :value="pick" @change="choose(Number($event.detail.value))">选择本店员工　{{labels[pick]}}</picker>
+      <input aria-label="目标员工编号" class="np-field" v-model="target" type="text" maxlength="20" placeholder="目标员工编号" @input="pick=0"/>
       <text>{{owner?'历史纠错只可恢复该原单审计中有明确归属记录的本店历史员工。':'只能把当前归属自己的订单转给本店有效员工。'}}</text>
-      <text v-if="teamError">{{teamError}}</text>
-      <textarea v-model="reason" maxlength="255" placeholder="更正原因（选填）"/>
-      <button :disabled="working" @click="submit()">保存归属</button>
-      <button class="secondary" :disabled="working" @click="editing=false">取消</button>
+      <text aria-live="polite" class="np-feedback" v-if="teamError">{{teamError}}</text>
+      <textarea aria-label="更正原因（选填）" class="np-field np-area" v-model="reason" maxlength="255" placeholder="更正原因（选填）"/>
+      <button class="np-action np-primary" :disabled="working" @click="submit()">保存归属</button>
+      <button class="secondary np-action np-secondary" :disabled="working" @click="editing=false">取消</button>
     </template>
     <template v-if="pending">
       <text>正在核实上次更正：原单 #{{pending.order}}，目标员工 #{{pending.body.order_performance_staff_id}}。请勿重新发起。</text>
-      <button class="secondary" :disabled="working" @click="retry()">核实上次更正</button>
+      <button class="secondary np-action np-secondary" :disabled="working" @click="retry()">核实上次更正</button>
     </template>
     <text v-if="notice">{{notice}}</text>
-    <text v-if="error" class="notice">{{error}}</text>
-    <button v-if="error || notice" class="secondary" :disabled="working" @click="refresh()">刷新原单归属</button>
+    <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
+    <button v-if="error || notice" class="secondary np-action np-secondary" :disabled="working" @click="refresh()">刷新原单归属</button>
   </view>
 </template>
 <script setup lang="ts">

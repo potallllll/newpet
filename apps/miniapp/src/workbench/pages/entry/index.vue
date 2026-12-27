@@ -1,18 +1,18 @@
 <template>
-  <view class="screen"><K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
+  <view class="screen np-widget np-shell"><K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
     @login="login" @phone="phone" @retry="boot" @rebind="rebind" @cancel-rebind="api.cancelRebind" @logout="signOut"/>
-    <view v-if="phase==='ready' && !context?.staff_context" class="card">
-      <view class="heading">加入门店</view>
-      <input v-model="inviteToken" maxlength="512" placeholder="填写入职邀请码"/>
-      <button :disabled="busy" @click="team.run(team.readInvite)">查看邀请</button>
+    <view v-if="phase==='ready' && !context?.staff_context" class="card np-card">
+      <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-userplus"/></view>加入门店</view>
+      <input aria-label="填写入职邀请码" class="np-field" v-model="inviteToken" maxlength="512" placeholder="填写入职邀请码"/>
+      <button class="np-action np-primary" :disabled="busy" @click="team.run(team.readInvite)">查看邀请</button>
       <view v-if="preview">{{preview.store_name}} · {{preview.store_address}}<view>本人认证手机号：{{preview.verified_mobile}}</view>
-        <input v-model="inviteName" placeholder="填写本人称呼"/><button :disabled="busy" @click="team.run(team.join)">确认加入</button></view>
-      <view class="heading">开设门店</view><input v-model="storeName" placeholder="门店名称"/><input v-model="storeAddress" placeholder="门店地址"/>
-      <button :disabled="busy" @click="team.run(team.register)">创建门店</button>
+        <input aria-label="填写本人称呼" class="np-field" v-model="inviteName" placeholder="填写本人称呼"/><button class="np-action np-primary" :disabled="busy" @click="team.run(team.join)">确认加入</button></view>
+      <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shop"/></view>开设门店</view><input aria-label="门店名称" class="np-field" v-model="storeName" placeholder="门店名称"/><input aria-label="门店地址" class="np-field" v-model="storeAddress" placeholder="门店地址"/>
+      <button class="np-action np-primary" :disabled="busy" @click="team.run(team.register)">创建门店</button>
     </view>
     <text v-if="context?.staff_context">你已有有效门店身份，可从顾客端“我的”进入工作台。</text><text>{{error}}</text>
-    <button v-if="phase==='ready'" class="secondary" @click="signOut">退出登录</button>
-    <button class="secondary" @click="home">返回顾客端</button>
+    <button v-if="phase==='ready'" class="secondary np-action np-secondary np-alert-action" @click="signOut">退出登录</button>
+    <button class="secondary np-action np-secondary np-link-row" @click="home"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
   </view>
 </template>
 <script setup lang="ts">

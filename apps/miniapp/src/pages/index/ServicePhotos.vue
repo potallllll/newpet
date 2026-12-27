@@ -1,19 +1,19 @@
 <template>
-  <view class="photos" aria-label="本次服务照片">
-    <text class="subtitle">{{ mode==='album'?'本次服务照片':'护理前后照片' }}</text>
-    <text v-if="mode==='album'" class="note">这里只显示本次服务，不是宠物的全部历史照片。</text>
-    <text v-if="groups===null" class="note">照片信息无法核对，请重新打开本次服务。</text>
-    <text v-else-if="!groups.length" class="note">本次服务未记录照片。</text>
+  <view class="photos np-widget" aria-label="本次服务照片">
+    <text class="subtitle np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>{{ mode==='album'?'本次服务照片':'护理前后照片' }}</text>
+    <text v-if="mode==='album'" class="note np-note">这里只显示本次服务，不是宠物的全部历史照片。</text>
+    <text v-if="groups===null" class="note np-note">照片信息无法核对，请重新打开本次服务。</text>
+    <text v-else-if="!groups.length" class="note np-note">本次服务未记录照片。</text>
     <template v-else>
       <view class="tabs">
-        <button v-for="g in groups" :key="g.part" class="secondary" size="mini"
+        <button v-for="g in groups" :key="g.part" class="secondary np-action np-secondary np-inline" size="mini"
           :aria-label="'选择'+g.label+'照片'" @click="select(g.part)">{{g.label}}</button>
       </view>
       <view v-if="active" class="group">
-        <text class="subtitle">{{active.label}} · {{active.before&&active.after?'护理前后':active.before?'仅护理前':'仅护理后'}}</text>
-        <text v-if="!reader" class="note">照片已记录，当前暂不支持预览。</text>
+        <text class="subtitle np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>{{active.label}} · {{active.before&&active.after?'护理前后':active.before?'仅护理前':'仅护理后'}}</text>
+        <text v-if="!reader" class="note np-note">照片已记录，当前暂不支持预览。</text>
         <template v-else>
-          <button v-if="!opened" class="secondary" @click="open()">查看本组照片</button>
+          <button v-if="!opened" class="secondary np-action np-secondary" @click="open()">查看本组照片</button>
           <template v-else>
             <view v-if="beforeSrc&&afterSrc" class="pair">
               <view class="canvas" :aria-label="active.label+'护理前后对比'">
@@ -26,8 +26,8 @@
               <slider :value="position" :min="0" :max="100" :step="1" :aria-label="active.label+'护理前后分界'"
                 @changing="slide($event)" @change="slide($event)"/>
               <view class="actions">
-                <button size="mini" class="secondary" @click="place(100)">查看护理前</button>
-                <button size="mini" class="secondary" @click="place(0)">查看护理后</button>
+                <button size="mini" class="secondary np-action np-secondary np-inline" @click="place(100)">查看护理前</button>
+                <button size="mini" class="secondary np-action np-secondary np-inline" @click="place(0)">查看护理后</button>
               </view>
             </view>
             <template v-else>
@@ -35,12 +35,12 @@
                 <text>{{tile.side==='before'?'护理前':'护理后'}}</text>
                 <image v-if="tile.src" :key="tile.key" class="solo" mode="aspectFit" :src="tile.src"
                   :show-menu-by-longpress="false" :aria-label="tile.side==='before'?'护理前单图':'护理后单图'" @error="tile.onError?.()"/>
-                <text v-else-if="tile.status==='failed'" class="note">这张照片暂不可用。</text>
-                <text v-else class="note">正在读取照片…</text>
+                <text v-else-if="tile.status==='failed'" class="note np-note">这张照片暂不可用。</text>
+                <text v-else class="note np-loading np-note">正在读取照片…</text>
               </view>
             </template>
-            <button v-if="hasFailure" class="secondary" @click="retry()">重试不可用照片</button>
-            <button class="secondary" @click="close()">收起本组照片</button>
+            <button v-if="hasFailure" class="secondary np-action np-secondary" @click="retry()">重试不可用照片</button>
+            <button class="secondary np-action np-secondary" @click="close()">收起本组照片</button>
           </template>
         </template>
       </view>
@@ -107,8 +107,8 @@ onBeforeUnmount(close)
 </script>
 <style scoped>
 .photos{margin:16rpx 0}.subtitle,.note{display:block}.subtitle{font-weight:600}
-.note{margin:8rpx 0;color:#42534b}.tabs,.actions{display:flex;flex-wrap:wrap;gap:10rpx;margin:10rpx 0}
-.group{margin-top:14rpx}.canvas{position:relative;overflow:hidden;height:310rpx;background:#f0f2ef}
+.note{margin:8rpx 0;color:var(--np-color-text-secondary)}.tabs,.actions{display:flex;flex-wrap:wrap;gap:10rpx;margin:10rpx 0}
+.group{margin-top:14rpx}.canvas{position:relative;overflow:hidden;height:310rpx;background:var(--np-color-surface-subtle)}
 .layer,.divider{position:absolute;top:0;bottom:0}.layer{left:0;height:100%;width:100%}
-.divider{border-left:3px solid #286343;pointer-events:none}.solo{display:block;width:100%;height:310rpx}
+.divider{border-left:3px solid var(--np-color-brand-strong);pointer-events:none}.solo{display:block;width:100%;height:310rpx}
 </style>
