@@ -45,7 +45,7 @@
         </template>
         <view class="fd-support-links"><button class="secondary np-action np-secondary np-link-row" @click="showBoardings('in_store')"><view class="np-glyph np-i-bed" aria-hidden="true"/>寄养：在住、待结、历史</button><button class="secondary np-action np-secondary np-link-row" :disabled="manageBusy" @click="manage.run(manage.loadDesk)"><view class="np-glyph np-i-list" aria-hidden="true"/>{{manageBusy?'正在读取门店待办…':'刷新门店待办'}}</button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu fd-service-underlay" :class="{'fd-off':visitIsolated}">
+      <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
       <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
@@ -122,7 +122,7 @@
         :customer="walletCustomer" :store="context.staff_context.store_id" :writable="walletWritable" :initial-pane="walletInitial" :resume="walletResume" :refund-readable="refundReadable" @refund="openRechargeRefund" @receipt="rememberWalletReceipt" @summary="syncDirectoryWallet" @close="closeWallet"/>
       <StaffStock class="fd-service-underlay" v-if="staffTab==='business' && stockPanel" :work="stock" @close="closeStock"/>
       <StaffProductOrders class="fd-service-underlay" v-if="staffTab==='business' && productOrderPanel" :work="productOrders" @close="closeProductOrders" @pay="payProductOrder"/>
-      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule fd-service-underlay" :class="{'fd-off':businessPane!=='schedule'||visitIsolated}">
+      <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-schedule fd-service-underlay" :class="{'fd-off':boardPanel||businessPane!=='schedule'||visitIsolated}">
         <view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':view!=='day_slots'}" @click="scheduleTab(false)">列表</button><button class="fd-seg-btn" :class="{'fd-on':view==='day_slots'}" @click="scheduleTab(true)">今日时段</button></view><text class="fd-muted">逐笔确认，不因预约自动占位或开单。</text>
         <view class="fd-card fd-schedule-filters">
         <picker class="np-field np-picker" :range="labels" @change="switchView">{{ labels[views.indexOf(view)] }}</picker>
@@ -135,7 +135,7 @@
         </view>
         <text class="np-empty" v-if="!loading && !error && !appointments.length">暂无此类预约</text>
       </view>
-      <view id="staff-appointment" v-if="detail" class="fd-staff-visit fd-service-underlay">
+      <view id="staff-appointment" v-if="detail" class="fd-staff-visit fd-service-underlay" :class="{'fd-off':boardPanel}">
         <view class="fd-navtitle"><button class="fd-back" aria-label="返回预约上一级" :disabled="changeBusy || busy || serviceBusy" @click="leaveStaffVisit"><view class="np-glyph np-i-back"/></button><text>{{visitReview==='arrive'?'核实到店':visitReview==='no-show'?'标记未到店':visitReview==='cancel'?'终止预约':showReschedule?'改期建议':'预约详情'}}</text></view>
         <view v-if="visitReview" class="fd-card fd-arrive-facts">
           <text class="fd-detail-title">{{visitReview==='cancel'?displayTime(detail.confirmed_start_at || detail.requested_start_at):detail.items.map(p=>p.pet_name).join('、')}}</text>

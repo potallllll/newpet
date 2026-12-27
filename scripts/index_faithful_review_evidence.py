@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'admission_ui':('ST46','03j、04 寄养逐宠实际入住及预约拒收','本店员工、顾客','逐宠检查并接收，差异日价及秒值实际保存；仅明确拒收的宠物留痕，整笔预约取消，不代收款','PASS actual two-pet admission'),
  'interrupt_ui':('ST43 ST44','04 §4.3/4.4、03d，原服务中止与实际整单应收分开','本店普通员工、独立顾客','实际整单可只中止未收费；真实38元仅明确原单保存一次；未产生完成通知/收款，多宠余宠不终止','PASS real interruption without remark'),
  'walkin_ui':('ST32','04 §3.7、§4.3/4.4；会员现场开单→逐宠检查→原预约匹配','有效普通员工、同店本人顾客','两只宠物分别选项目/实际价和六项检查；慢匹配期间改备注旧单不发，重新明确确认仅一单两服务/零收款','PASS actual two-pet member walk-in'),
  'workbench_hub_ui':('ST01 ST03 ST04 ST06 ST09 ST10 ST13','04 §3.0.3、10d，真实任职/站内通知及原单范围','有效普通员工、老板、已移出但保留原顾客身份的人员','工作台原待办与两只实际在住；本人改称呼仅1次；原预约先核对再读通知，重开未重复；真实移出和旧凭证拒绝','PASS actual employee hub'),

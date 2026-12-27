@@ -41,6 +41,8 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   const loading=ref(false),busy=ref(false),error=ref(''),listError=ref(''),info=ref('')
   const names=ref<Record<string,string>>({}),subtitles=ref<Record<string,string>>({}),admission=ref<Admission|null>(null),care=ref<CareDraft|null>(null)
   const checkout=ref<Checkout|null>(null),matches=ref<S['AppointmentSummary'][]>([])
+  const admissionFocus=ref(''),admissionPosting=ref(false)
+  function focusAdmissionPet(id:string){if(!busy.value&&admission.value?.pets.some(p=>p.petId===id))admissionFocus.value=id}
   const hasDeclined=computed(()=>admission.value?.pets.some(p=>p.declined)??false)
   const seen=recordWindow()
   let selection=0,listing=0
@@ -52,7 +54,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   function active(seq:number,owner:string){return !!owner && seq===selection && owner===scope()}
   function clearSelection(){
     onSelect();selection++;row.value=null;siblings.value=[];order.value=null;rate.value='';rateReason.value='';rateOpen.value=false;busy.value=false
-    admission.value=null;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
+    admission.value=null;admissionFocus.value='';admissionPosting.value=false;care.value=null;checkout.value=null;matches.value=[];error.value='';info.value=''
   }
   function reset(){
     clearSelection();listing++;seen.reset();view.value='in_store';rows.value=[];next.value=null;loaded.value=false
@@ -122,6 +124,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
       pets:pets.map(p=>({petId:p.pet_id,name:p.pet_name,rate:'',check:'',accepted:false,declined:false,checkIn:localClock(),
         expected:visit?.boarding_checkout_at?localClock(visit.boarding_checkout_at):'',notes:'',location:'',belongings:[],
         health:'',pictures:[],special:''}))}
+    admissionFocus.value=admission.value.pets[0]?.petId||''
   }
   function prepareVisit(v:S['StaffAppointmentDetail']){
     if(!v || v.appointment_type!=='boarding' || !v.confirmed_start_at || !['confirmed','awaiting_customer','awaiting_store'].includes(v.appointment_status)){
@@ -130,7 +133,7 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     prepare(v.customer_id,v.customer_name,v.items,v)
   }
   function prepareWalkin(c:S['StoreCustomer'],ids:string[]){
-    prepare(c.customer_id,c.customer_name,c.pets.filter(p=>ids.includes(p.pet_id)))
+    remember(c);prepare(c.customer_id,c.customer_name,c.pets.filter(p=>ids.includes(p.pet_id)))
   }
   // Same action + exact payload reuses its key after a lost response. Never reuse on another person, batch or form.
   async function write<T>(path:string,method:'POST'|'PUT'|'PATCH',body:unknown,verify:(result:T)=>boolean){
@@ -145,6 +148,15 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     busy.value=true;error.value='';info.value=''
     try{await op(seq,owner)}catch(e){if(active(seq,owner))error.value=(e as Error).message || '操作未完成。'}
     finally{if(active(seq,owner))busy.value=false}
+  }
+  function credential(){try{return uni.getStorageSync('newpet:staff:token')||''}catch{return ''}}
+  function admissionOwner(seq:number,owner:string,form:Admission){
+    const session=credential(),ctx=api.context.value,phase=api.phase?.value
+    return ()=>active(seq,owner) && admission.value===form && api.context.value===ctx && api.phase?.value===phase && credential()===session
+  }
+  // Local upload receipts may legitimately fill asset IDs; compare the chosen files, not their transport state.
+  function admissionDraft(form:Admission){
+    return JSON.stringify([form.customer,form.appointment,form.version,form.pets.map(({pictures,...p})=>[p,pictures.map(({path,key})=>[path,key])])])
   }
   function declineInput(form:Admission):Pick<Required<S['StaffAppointmentCancelInput']>,'appointment_version'|'declined_boarding_checks'>{
     if(form.owner!==scope() || !form.appointment || !form.version)throw new Error('请从已确认的原寄养预约记录不接收。')
@@ -163,16 +175,16 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   // upload health photos, or convert a walk-in into an appointment to store this evidence.
   function decline(){return run(async(seq,owner)=>{
     const form=admission.value;if(!form)return
-    const body=declineInput(form),id=form.appointment,store=api.context.value?.staff_context?.store_id
+    const current=admissionOwner(seq,owner,form),body=declineInput(form),id=form.appointment,store=api.context.value?.staff_context?.store_id
     if(!store)return
     const result=await uni.showModal({title:'取消整笔寄养预约？',confirmText:'确认取消',cancelText:'返回核对',
       content:'本预约共 '+form.pets.length+' 只宠物，只为勾选不接收的 '+body.declined_boarding_checks.length+' 只留存检查记录。整笔预约将取消，不办理入住，也不生成账单。'})
-    if(!result.confirm || !active(seq,owner) || form!==admission.value)return
+    if(!result.confirm || !current())return
     if(form.appointment!==id || JSON.stringify(declineInput(form))!==JSON.stringify(body))throw new Error('检查内容有变化，请重新确认。')
     await write<S['AppointmentSummary']>('/staff/appointments/'+id+'/cancel','POST',body,
       receipt=>receipt?.appointment_id===id && receipt.store_id===store && receipt.appointment_type==='boarding' &&
         receipt.appointment_status==='cancelled' && oneVersionAfter(body.appointment_version,receipt.appointment_version))
-    if(!active(seq,owner) || form!==admission.value)return
+    if(!current())return
     admission.value=null;info.value='已取消整笔寄养预约，仅为勾选不接收的宠物留存检查记录。'
     onDecline(id)
   })}
@@ -191,24 +203,33 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
   function admit(){return run(async(seq,owner)=>{
     const form=admission.value;if(!form)return
     if(hasDeclined.value)throw new Error('有宠物不接收，不能办理入住。')
-    const items=form.pets.map(petInput)
+    const items=form.pets.map(p=>{try{return petInput(p)}catch(e){admissionFocus.value=p.petId;throw e}})
+    const current=admissionOwner(seq,owner,form),snapshot=admissionDraft(form)
+    const reviewed=()=>{
+      if(!current())return false
+      if(admissionDraft(form)!==snapshot)throw Error('入住资料已变化，请核对当前宠物后重新确认。')
+      return true
+    }
     if(!form.appointment){
       const hints=await api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',
         {customer_id:form.customer,pet_ids:items.map(p=>p.pet_id),arrival_at:items[0].check_in_at})
-      if(!active(seq,owner))return
+      if(!reviewed())return
       matches.value=hints.items.filter(v=>v.appointment_type==='boarding')
       if(matches.value.length)throw new Error('找到同次寄养预约，请打开原预约办理，不另开新单。')
     }
     for(let i=0;i<form.pets.length;i++){
       const files=form.pets[i].pictures
-      if(files.length)items[i].boarding_health_material_refs=await preparePictures(api,files,'boarding_health',()=>active(seq,owner))
+      if(files.length)items[i].boarding_health_material_refs=await preparePictures(api,files,'boarding_health',reviewed)
     }
-    if(!active(seq,owner))return
+    if(!reviewed())return
     const path=form.appointment?'/staff/appointments/'+form.appointment+'/convert':'/staff/boarding-orders'
     const body=form.appointment?{appointment_version:form.version,boarded_pets:items}:{customer_id:form.customer,items}
     const store=api.context.value!.staff_context!.store_id
-    const result=await write<S['StaffOrder']>(path,'POST',body,r=>admissionReceipt(r,store,form.customer,items))
-    if(!active(seq,owner))return
+    admissionPosting.value=true
+    let result:S['StaffOrder']
+    try{result=await write<S['StaffOrder']>(path,'POST',body,r=>admissionReceipt(r,store,form.customer,items))}
+    finally{if(admission.value===form)admissionPosting.value=false}
+    if(!current())return
     admission.value=null;onAdmission(result,form.appointment)
     if(result.boarding_ids.length)await open(result.boarding_ids[0])
     if(scope()===owner && row.value?.order_id===result.order.order_id){info.value='已办理实际入住。';await list('in_store')}
@@ -331,6 +352,6 @@ export function boardingWork(api:ReturnType<typeof miniapp>,openCashier:(order:s
     if(active(opened,owner)){info.value='本批离店费用已确认。收款请回原批次登记。';await list('pending_settlement')}
   })}
   return {rows,row,siblings,order,view,next,loaded,loading,busy,error,listError,info,rate,rateReason,rateOpen,closeRate,petSubtitle,admission,care,checkout,matches,
-    clearSelection,reset,browse,list,open,petName,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
+    clearSelection,reset,browse,list,open,petName,admissionFocus,admissionPosting,focusAdmissionPet,prepareVisit,prepareWalkin,admit,hasDeclined,decline,pickPhotos,preview,syncOrder,setRate,beginCare,saveCare,beginCheckout,estimate,quote,submitCheckout}
 }
 export type BoardingWork=ReturnType<typeof boardingWork>

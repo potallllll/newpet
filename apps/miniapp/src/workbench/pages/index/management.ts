@@ -182,16 +182,21 @@ export function management(api:ReturnType<typeof miniapp>){
     petName.value='';petBreed.value='';await openCustomer(current.customer_id)
   }
   async function lookupAppointment(){
-    const current=customer.value, owner=scope()
+    const current=customer.value,owner=staffIdentity(),revision=++matchRevision
+    matchReady.value=false;matches.value=[]
     if(!current || !selectedPets.value.length || !arrivalDay.value || !arrivalTime.value)
       throw new Error('请选择本次到店的宠物和时间。')
     const result=await api.call<S['MatchAppointmentHint']>('/staff/appointments/match','POST',{customer_id:current.customer_id,
-      pet_ids:selectedPets.value,arrival_at:arrivalDay.value+'T'+arrivalTime.value+':00+08:00'})
-    if(scope()===owner && customer.value?.customer_id===current.customer_id){matches.value=result.items;matchReady.value=true}
+      pet_ids:[...selectedPets.value],arrival_at:arrivalDay.value+'T'+arrivalTime.value+':00+08:00'})
+    if(staffIdentity()===owner && matchRevision===revision && customer.value===current){matches.value=result.items;matchReady.value=true}
   }
   let deskRevision=0
 function staffCredential(){try{return uni.getStorageSync('newpet:staff:token')||''}catch{return ''}}
   const staffIdentity=()=>[scope(),staffCredential(),api.context.value?.staff_context?.staff_id,api.context.value?.staff_context?.role_key].join(':')
+  let matchRevision=0
+  watch([staffIdentity,()=>customer.value?.customer_id,()=>selectedPets.value.join(':'),arrivalDay,arrivalTime],()=>{
+    matchRevision++;matches.value=[];matchReady.value=false
+  },{flush:'sync'})
   async function loadDesk(){
     if(!api.context.value?.staff_context || api.phase.value!=='ready')return
     const owner=staffIdentity(),revision=++deskRevision

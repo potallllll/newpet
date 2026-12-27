@@ -1,6 +1,6 @@
 <template>
   <view class="np-widget fd-board-panel">
-    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'办理入住':care?'记录照护':checkout?(checkout.settlement?'更正实际时间':'核对离店'):rateOpen?'更正日价':row?'寄养详情':'寄养'}}</text></view>
+    <view class="fd-navtitle"><button class="fd-back" :disabled="busy" aria-label="返回寄养上一级" @click="back"><view class="np-glyph np-i-back"/></button><text>{{admission?'寄养入住':care?'记录照护':checkout?(checkout.settlement?'更正实际时间':'核对离店'):rateOpen?'更正日价':row?'寄养详情':'寄养'}}</text></view>
     <view :class="{'fd-off':admission||row||care||checkout}">
       <view class="fd-section-line"><text class="fd-section-name">在住与历史</text><button class="fd-text-action" :disabled="busy" @click="emit('admit')">办理入住</button></view>
       <view class="fd-seg"><button v-for="tab in tabs" :key="tab.key" size="mini" class="secondary np-action np-secondary np-inline fd-seg-btn" :class="{'fd-on':view===tab.key}" @click="w.browse(tab.key)">{{tab.name}}</button></view>
@@ -13,17 +13,19 @@
     <text aria-live="polite" v-if="listError" class="notice np-feedback">{{listError}}</text>
     </view>
     <template v-if="admission">
-      <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-bed"/></view>{{admission.appointment?'从原预约办理实际入住':'现场办理实际入住'}}</view>
-      <view>顾客：{{admission.customerName}}{{admission.appointment?' · 原预约 '+admission.appointment:''}}</view>
-      <text>未到店不办理。逐宠核对检查、决定与日价后再提交。</text>
-      <view v-for="p in admission.pets" :key="p.petId" class="row np-row">
-        <view class="heading np-heading">{{p.name}}</view>
+      <view class="fd-admission-top"><text class="fd-section-name">当前顾客 · {{admission.customerName}}</text><text v-if="admission.appointment" class="fd-muted">原预约 {{admission.appointment}}</text>
+        <view class="fd-admission-pets"><button v-for="p in admission.pets" :key="p.petId" class="fd-admission-pet" :class="{'fd-picked':w.admissionFocus.value===p.petId}" :disabled="busy" :aria-label="'定位入住资料：'+p.name+' · '+p.petId" @click="w.focusAdmissionPet(p.petId)">
+          <view class="fd-initial">{{p.name.slice(0,1)}}</view><text class="fd-menu-name">{{p.name}}</text><text class="fd-muted">{{p.declined?'不接收':p.accepted?'已勾选接收':'待逐宠核对'}}</text></button></view>
+        <text class="fd-muted">本次共 {{admission.pets.length}} 只，切换资料不会移除宠物。</text></view>
+      <text v-if="w.admissionPosting.value" class="fd-notice fd-neutral" aria-live="polite">正在提交已核对的入住内容，请勿重复办理。</text>
+      <view v-for="p in admission.pets" :key="p.petId" class="row np-row fd-card fd-admission-petform" :class="{'fd-off':w.admissionPosting.value||w.admissionFocus.value!==p.petId}">
+        <view class="fd-between fd-admission-name"><view class="fd-svc-thumb">{{p.name.slice(0,1)}}</view><view class="fd-grow"><text class="fd-menu-name">{{p.name}}</text><text class="fd-muted">{{w.petSubtitle(p.petId) || ('本店宠物 #'+p.petId)}}</text></view></view>
         <BoardingTime v-model="p.checkIn" label="实际入住"/>
         <BoardingTime v-model="p.expected" label="预计离店"/>
-        <input aria-label="本宠协商日价（元，须大于 0）" class="np-field" v-model="p.rate" type="digit" maxlength="20" placeholder="本宠协商日价（元，须大于 0）"/>
-        <picker class="np-field np-picker" :range="checkLabels" @change="p.check=checks[Number($event.detail.value)]">入店检查　{{checkLabels[checks.indexOf(p.check)] || '请现场检查'}}</picker>
+        <text class="fd-field-label">本次日价（元）</text><input aria-label="本宠协商日价（元，须大于 0）" class="np-field" v-model="p.rate" type="digit" maxlength="20" placeholder="本宠协商日价（元，须大于 0）"/>
+        <text class="fd-field-label">位置（选填）</text><input aria-label="安置位置（选填）" class="np-field" v-model="p.location" maxlength="64" placeholder="安置位置（选填）"/>
+        <text class="fd-field-label">入住检查</text><picker aria-label="入住检查" class="np-field np-picker" :range="checkLabels" @change="p.check=checks[Number($event.detail.value)]">入店检查　{{checkLabels[checks.indexOf(p.check)] || '请现场检查'}}</picker>
         <textarea aria-label="异常或无法检查时，填写检查及与主人的沟通说明" class="np-field np-area" v-model="p.notes" maxlength="500" placeholder="异常或无法检查时，填写检查及与主人的沟通说明"/>
-        <input aria-label="安置位置（选填）" class="np-field" v-model="p.location" maxlength="64" placeholder="安置位置（选填）"/>
         <text>自带物品（选填）</text>
         <checkbox-group @change="p.belongings=$event.detail.value">
           <label v-for="it in belongings" :key="it.key"><checkbox :value="it.key" :checked="p.belongings.includes(it.key)"/>{{it.name}}</label>
@@ -43,7 +45,7 @@
         <text aria-live="polite" class="notice np-feedback">整笔预约将取消，仅保留勾选不接收的宠物检查记录，不上传图片。若其他宠物需入住，请先核对原预约。</text>
         <button class="secondary np-action np-secondary" :disabled="busy" @click="w.decline()">记录不接收并取消整笔预约</button>
       </template>
-      <button class="np-action np-primary" v-else :disabled="busy" @click="w.admit()">确认办理实际入住</button>
+      <button class="np-action np-primary fd-admission-save" v-else :disabled="busy" @click="w.admit()">{{busy?'正在核对本次入住…':'确认办理实际入住'}}</button>
       <button class="secondary np-action np-secondary" :disabled="busy" @click="w.clearSelection()">先不办理（不改变原预约）</button>
       <button v-for="v in matches" :key="v.appointment_id" class="secondary np-action np-secondary" :disabled="busy" @click="$emit('appointment',v.appointment_id)">打开原预约 {{displayTime(v.confirmed_start_at || v.requested_start_at)}}</button>
     </template>

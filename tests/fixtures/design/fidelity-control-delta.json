@@ -7655,6 +7655,44 @@
         ]
       ],
       "reason": "明确中止费用的独立可选说明，保留原整单应收复核/原说明字段，不新增契约。"
+    },
+    {
+      "id": "a75a4b89c1caed4798b05d7d53dfdc3ce2461debdabac7138a3e008db42ab239",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "p.petId"
+        ],
+        [
+          "on:click",
+          "w.focusAdmissionPet(p.petId)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "admission"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.petId"
+          ],
+          [
+            "for:",
+            "p in admission.pets"
+          ]
+        ]
+      ],
+      "reason": "ST46在本次真实到店宠物间定位，选卡不代表接收或取消其他宠物。"
     }
   ]
 }

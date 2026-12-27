@@ -71,12 +71,12 @@ function checkBindings(dir) {
     },
     wx: { createComponent(def) { component = def } }
   }, { timeout: 2000 })
-  const pets = [1, 2].map(id => ({ id, petId: id, selected: true, belongings: [], pictures: [] }))
+  const pets = [1, 2].map(id => ({ id, petId: id, name: 'Fixture '+id, selected: true, belongings: [], pictures: [] }))
   // Model shape must match the runtime Vue refs. Two populated loops here intentionally
   // stress distinct nested component IDs; this is compiler binding coverage, not a business fixture.
   const box=value=>({value})
   const render = component.setup({ work: {
-    rows: box([]), matches: box([]), admission: box({ pets }), checkout: box({ items: pets }), petName: String, petSubtitle:()=>"",
+    rows: box([]), matches: box([]), admission: box({ pets }), admissionPosting: box(false), admissionFocus: box(1), focusAdmissionPet(){}, checkout: box({ items: pets }), petName: String, petSubtitle:()=>"",
     siblings: box([]), row: box({pet_id:"1",care_timeline:[],boarding_belongings:[]}), order: box({ settlements: [] }), estimate: String,
     rateOpen:box(false), view:box("in_store"), care:box(null)
   } },{emit(){}})
