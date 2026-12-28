@@ -158,7 +158,7 @@ async function run(){
  if(process.env.UI_DESIGN_SCENARIO==='directory-real'){await require('./verify_faithful_directory_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='customer-stay'){await require('./verify_faithful_customer_stay_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='coupon-real'){await require('./verify_faithful_coupon_ui.cjs')({ev,wait,click,present,snap,traffic});return}
- if(process.env.UI_DESIGN_SCENARIO==='report-real'){await require('./verify_faithful_report_ui.cjs')({ev,wait,click,present,snap,traffic});return}
+ if(process.env.UI_DESIGN_SCENARIO==='report-real'){await require('./verify_faithful_report_ui.cjs')({ev,wait,click,present,snap,traffic,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='switch-real'){await require('./verify_faithful_switch_ui.cjs')({ev,wait,click,present,snap,traffic,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='stock-real'){await require('./verify_faithful_stock_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='cash-original'){await require('./verify_faithful_cash_ui.cjs')({ev,wait,click,present,snap,traffic,shots,output,nap});return}

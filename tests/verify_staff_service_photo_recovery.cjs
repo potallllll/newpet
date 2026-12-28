@@ -37,6 +37,11 @@ async function compile(){
     &&node.expression.callee?.name==='watch'&&node.expression.arguments?.[0]?.name==='phase')
   assert.ok(phaseWatch,'the actual page auth observer must exist')
   const observer=parsed.descriptor.scriptSetup.content.slice(phaseWatch.start,phaseWatch.end)
+  // clearPrivate() clears the personal-report return target. Lift the actual
+  // initializer, not a stand-in that silently keeps or ignores private context.
+  const origin=component.scriptSetupAst.find(n=>n.type==='VariableDeclaration'&&n.declarations.length===1&&n.declarations[0].id.name==='storeListOrigin')
+  assert.ok(origin,'actual per-employee report return target must exist')
+  const originSource=parsed.descriptor.scriptSetup.content.slice(origin.start,origin.end)
   const out=await build({stdin:{contents:
     "import {ref,watch} from 'vue';export {serviceWork} from './apps/miniapp/src/workbench/pages/index/service';export {miniapp} from './apps/shared/k2';"+
     "export function callbacks(service,work,cashier,api){const serviceReason=ref(''),settlement=ref(null),serviceError=work.error;"+
@@ -48,7 +53,7 @@ async function compile(){
     "const servicePane=ref('detail'),quickMemberTarget=ref(''),directoryFace=ref('list'),directoryPetId=ref(''),directoryContact=ref(false),directoryWallet=ref(null),addingPet=ref(false),addingCustomer=ref(false),reportOrigin=ref(null),cashAttributionOpen=ref(false),cashActive=ref(false),priceReviewed=ref(null),cashPane=ref('detail'),careDisplayOwner=ref(null),serviceSurface=ref(false),lookupMode=ref('customer'),admissionLookup=ref(false),businessPane=ref('overview'),businessTitle=ref(''),staffPane=ref('overview'),deskStore=ref(''),deskAddress=ref('');"+
     "let serviceCashReturn=null,cashOriginService=null,deskTitleRevision=0;const refreshDesk=()=>Promise.resolve();"+
     "const boarding=resettable,inbox=resettable,manage=resettable;let revision=0,detailRequest=0,inviteRoute='';"+
-    source+'\n'+observer+";\nreturn {completeSelected,saveResult:()=>serviceEdit('result'),pageRefresh:refresh}}",
+    originSource+';\n'+source+'\n'+observer+";\nreturn {storeListOrigin,completeSelected,saveResult:()=>serviceEdit('result'),pageRefresh:refresh}}",
     resolveDir:root,loader:'ts'},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':JSON.stringify(apiBase)}})
   const file=path.join(root,'tests','staff-photo-recovery-virtual.cjs'),mod=new Module(file,module)
@@ -523,7 +528,8 @@ async function main(){
     await f.completeSelected();sameConfirmation(f);assert.deepEqual(f.cashierReads,['81'])
   })
   await group('36 confirmed revocation is not a transient pause and clears the original service and its photo draft',async f=>{
-    await pending(f);const restore=disruptSession(true);await f.pageRefresh();restore()
+    await pending(f);f.storeListOrigin.value={actor:'previous employee',criteria:{}};const restore=disruptSession(true);await f.pageRefresh();restore()
+    assert.equal(f.storeListOrigin.value,null,'revocation must erase the old performance return target')
     assert.equal(f.api.phase.value,'login');assert.equal(f.work.record.value,null);assert.deepEqual(f.work.photoDrafts.value,{})
     await f.completeSelected();assert.deepEqual(f.stages(),['offer','put','verify']);assert.deepEqual(f.cashierReads,[])
   })

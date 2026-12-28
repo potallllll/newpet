@@ -1,8 +1,8 @@
 'use strict'
-const A=require('node:assert/strict')
-module.exports=async function({ev,wait,click,present,snap,traffic}){
+const A=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+module.exports=async function({ev,wait,click,present,snap,traffic,nap}){
  const phase=process.env.UI_APT_PHASE,paid=process.env.UI_PAID,unpaid=process.env.UI_DUE,waived=process.env.UI_WAIVED,target=process.env.UI_RECEIVER
- const actor=phase==='store'?'owner':phase==='received'?'join-2':'join'
+ const actor=phase==='store'?'owner':phase==='received'||phase==='removed-live'?'join-2':'join'
  const vis=q=>'Array.from(document.querySelectorAll('+JSON.stringify(q)+')).filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width>0)'
  const fill=async(q,val)=>{const t=vis(q)+'[0]';await wait(t);await ev(t+'.value='+JSON.stringify(val)+';'+t+".dispatchEvent(new Event('input',{bubbles:true}))")}
  const has=t=>'document.body.innerText.includes('+JSON.stringify(t)+')'
@@ -18,6 +18,16 @@ module.exports=async function({ev,wait,click,present,snap,traffic}){
  }
  A.ok(!await ev(present('老板管理')));await click('我的业绩');await wait(has('净消费'))
  if(phase==='departed'){await wait(has('¥0.00'));A.ok(!await ev(has('¥23.40')))}else await wait(has('¥23.40'))
+ if(phase==='removed-live'){
+  const sync=process.env.UI_REPORT_SYNC;await wait(present('查看本店订单'));fs.writeFileSync(path.join(sync,'at-report'),'ready')
+  for(let i=0;i<450&&!fs.existsSync(path.join(sync,'removed'));i++)await nap(80)
+  A.ok(fs.existsSync(path.join(sync,'removed')));const before=traffic.length
+  await click('查看本店订单');await wait(present('返回顾客端'));await wait('!('+vis('.staff-nav')+'.length)')
+  A.equal(await ev(vis('.fd-counter-order,.fd-performance')+'.length'),0)
+  A.ok(traffic.slice(before).some(r=>r[0]==='GET'&&r[1].endsWith('/staff/orders')&&r[2]===401))
+  await frames('ST85-after-employment-removal');await click('返回顾客端');await wait(present('微信一键登录'));await click('微信一键登录');await click('我的');await wait(present('我的宠物'));A.equal(await ev('Boolean('+present('进入门店工作台')+')'),false)
+  return
+ }
  if(phase==='move'){
   await frames('ST85');const start=traffic.length
   await ev("window.holdReceipt='/staff/orders'");await click('查看本店订单');await wait('window.waitingReceipt===true')

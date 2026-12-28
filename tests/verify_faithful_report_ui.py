@@ -1,5 +1,6 @@
 """Current actor's report, original order, actual attribution, separate authorized aggregates and unchanged money."""
-import os,subprocess
+import os,subprocess,tempfile,time
+from pathlib import Path
 from verify_k2 import main,ROOT
 from verify_m3_1_b import Shop,order_id,STORE
 def scenario(base,sql):
@@ -18,8 +19,9 @@ def scenario(base,sql):
  before=accounts();assert before[0]=='23.40|910001' and before[1]==(1,1)
  def total(who):return t.get('getOwnPerformance','/staff/performance/me',actor=who)
  assert total(seller)['consumption_paid']=='23.40' and total(receiver)['consumption_paid']=='0.00'
- def web(phase):
-  subprocess.run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],cwd=ROOT,env={**os.environ,'UI_DESIGN_SCENARIO':'report-real','UI_APT_PHASE':phase,'UI_PAID':oid,'UI_DUE':order_id(due),'UI_WAIVED':order_id(waived),'UI_RECEIVER':rid},check=True,timeout=125)
+ def web(phase,**extra):
+  run=subprocess.Popen if phase=='removed-live' else subprocess.run
+  return run(['node',str(ROOT/'tests/verify_miniapp_design_ui.cjs'),base],cwd=ROOT,env={**os.environ,'UI_DESIGN_SCENARIO':'report-real','UI_APT_PHASE':phase,'UI_PAID':oid,'UI_DUE':order_id(due),'UI_WAIVED':order_id(waived),'UI_RECEIVER':rid,**extra},**({} if phase=='removed-live' else {'check':True,'timeout':125}))
  web('move')
  assert t.staff_order(oid)['order_performance_staff_id']==rid and accounts()==before
  assert sql('SELECT order_performance_staff_id FROM consumption_order WHERE order_id='+oid)==rid
@@ -36,5 +38,24 @@ def scenario(base,sql):
  assert {k:v for k,v in a.items() if k!='request_id'}=={k:v for k,v in b.items() if k!='request_id'}
  t.get('getStorePerformance','/owner/performance',actor=seller,failure=(403,'ACTION_FORBIDDEN'))
  assert accounts()==before
+ # Park the actual current recipient on ST85, then remove the real employment.
+ # A request that was valid BEFORE departure must not authorize a new read.
+ member=t.get('getSessionContext','/auth/session',actor=receiver)
+ with tempfile.TemporaryDirectory(prefix='newpet-report-employment-') as temp:
+  d=Path(temp);b=web('removed-live',UI_REPORT_SYNC=temp)
+  try:
+   stop=time.monotonic()+100
+   while not (d/'at-report').exists() and b.poll() is None and time.monotonic()<stop:time.sleep(.08)
+   assert (d/'at-report').exists()
+   t.write('removeStaff','/owner/staff/'+rid+'/remove','r60-report-removed',{'row_version':member['staff_context']['row_version']})
+   assert sql('SELECT staff_status FROM staff WHERE staff_id='+rid)=='removed'
+   for op,route in [('getOwnPerformance','/staff/performance/me'),('listStaffOrders','/staff/orders'),('getStaffOrder','/staff/orders/'+oid)]:
+    t.get(op,route,actor=receiver,failure=(401,'SESSION_REVOKED'))
+   (d/'removed').touch();assert b.wait(timeout=125)==0
+  finally:
+   if b.poll() is None:b.terminate();b.wait(timeout=8)
+ regular=t.get('getSessionContext','/auth/session',actor=t.login('customer','join-2'))
+ assert regular['platform_user_id']==member['platform_user_id'] and regular['staff_context'] is None and accounts()==before and t.staff_order(oid)['order_performance_staff_id']==rid
+ print('PASS real ST85 employment removal: three old employee reads denied immediately, open report shortcut returns 401 and renders no store data; original customer identity, original cash and historical business attribution are retained.')
  print('PASS own original/paid/due/waived separately, employee transfer moved ¥23.40 attribution only; both fresh personal totals and store totals verified. Original payer, payment split, inventory and missing regular-employee access to store statistics independently checked.')
 if __name__=='__main__':main(scenario,client_probe=None)

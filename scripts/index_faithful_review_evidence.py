@@ -31,7 +31,7 @@ SUITES={
  'directory_ui':('ST14 ST15 ST16 ST17 ST18 ST19','04/10d、02、本店顾客/宠物 M2.1；门店与个人资料分离','有效普通员工、其他店员工、普通顾客','同名及晚回执、创建一客两宠、会员原客户带入，与个人及资金行数独立核验','PASS real staff/customer directory'),
  'customer_stay_ui':('CU24 CU25 CU27','03d、03e、04 §5 与 M3.2-E2','已绑定顾客、门店经办','双宠独立日价与可见照护、分批离店、加餐需求仅归属于当前宠物且不造喂食','PASS customer cold home, exact siblings'),
  'coupon_ui':('ST99 ST100','03c §8、04 §3.0.15 与 M3.2-B','老板、普通员工、已领券顾客','模板实际保存、丢失/错额回执、本人已领实例快照与禁用后的权限','PASS template mismatch after real commit'),
- 'report_ui':('ST85 ST86 ST87 ST98','04 §3.0.10、§3.0.4.2；M3.2-E1 原单归属','有效普通员工、另一员工、老板','明确转出本人一单，收款、分账、库存不变；两人及本店独立合计','PASS own original/paid/due/waived separately'),
+ 'report_ui':('ST85 ST86 ST87 ST98','04 §3.0.10、§3.0.4.2；M3.2-E1 原单归属','有效普通员工、另一员工、老板','明确转出本人一单，收款、分账、库存不变；两人及本店独立合计；接收员工停在本人业绩页时被老板真实移出，原本店入口与旧经营凭证立刻401、不回显旧数据，顾客身份与历史原账保留。','PASS own original/paid/due/waived separately'),
  'switch_ui':('CU35','02、现行单 AppID 会话契约；授权员工/老板显式切换','门店老板、普通员工、普通顾客','真正的慢回执、一次切换与旧令牌拒绝、跨用户冷启动；业务行数不变','PASS real slow receipt'),
  'stock_ui':('ST66 ST67 ST69 ST70 ST71 ST72 ST73 ST74','04、M3.1-A/B；商品与库存的原单/流水约束','普通员工、顾客','原单预占、实收、实退与可再售、匿名柜台、独立 SQL 可用库存','PASS actual staff category + single SKU'),
  'shop':('CU30 CU31 CU32 CU33 CU34','03e、04、M3.1-B；本人本店购买需求','已登录顾客','只明确提交一次，商品与本人购物车及未收款原单独立回读','PASS SQL exactly one store/customer product request'),
