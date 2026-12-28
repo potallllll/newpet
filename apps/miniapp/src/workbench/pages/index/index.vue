@@ -245,10 +245,18 @@
         </picker>
         <button :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load()">查询</button>
         </view><template v-if="businessTab==='holds'">
-          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary" @click="openHeldOriginal(row)">
-            {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
-            · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
-          </button>
+          <view class="fd-card fd-list fd-hold-list" :class="{'fd-off':!holdRows.length}">
+            <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary fd-menurow fd-hold-row" @click="openHeldOriginal(row)">
+              <view class="np-glyph" :class="holdLabels[row.settlement_id]?.glyph||'np-i-receipt'" aria-hidden="true"/>
+              <view class="fd-grow">
+                <text class="fd-menu-name">{{holdLabels[row.settlement_id]?.title||('订单 '+row.order_id)}}</text>
+                <text class="fd-muted">{{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{row.order_on_hold?'挂单中':row.order_hold_released_at?'已解除挂单':'挂单状态待核对'}}</text>
+                <text class="fd-muted">{{holdLabels[row.settlement_id]?.customer?holdLabels[row.settlement_id].customer+' · ':''}}订单 {{row.order_id}}{{row.settlement_scope==='boarding_batch'?' · 批次 '+row.settlement_id:''}}</text>
+                <text class="fd-hold-amount">应收 {{row.final_receivable_amount==null?'待确认':'¥'+row.final_receivable_amount}} · {{paymentLabel[row.payment_status]||'收款状态待核对'}}</text>
+              </view>
+              <view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
+            </button>
+          </view>
         </template>
         <template v-else-if="businessTab==='orders'">
           <view class="fd-card fd-list" :class="{'fd-off':!businessOrders.length}"><button v-for="row in businessOrders" :key="row.order.order_id" class="secondary np-action np-secondary fd-menurow fd-counter-order" :class="{'fd-off':businessTitle==='订单与收银'&&!matchesCashTab(row)}" @click="openBusinessOrder(row)">
@@ -656,7 +664,7 @@ function openWallet(id?:string,name?:string,initial:'overview'|'entry'|'records'
 const stock=stockWork(api),stockPanel=ref(false)
 const productOrders=staffProductOrders(api),productOrderPanel=ref(false)
 const business=businessWork(api)
-const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,
+const {view:businessTab,services:businessServices,orders:businessOrders,holds:holdRows,holdLabels,
   filterPhone:businessPhone,dateFrom:businessFrom,dateTo:businessTo,type:businessType,status:businessStatus,payment:businessPayment,
   holdState:holdsState,next:businessNext,busy:businessBusy,error:businessError,loaded:businessLoaded}=business
 const paymentFilters=['','unpaid','paid','waived','partially_refunded','refunded']

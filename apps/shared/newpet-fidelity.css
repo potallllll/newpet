@@ -615,3 +615,10 @@
 .fd-cash-list-note{display:block;margin:12px 0}
 
 .fd-performance .fd-perf-shortcuts{display:flex;flex-direction:column;gap:8px;margin-top:12px}.fd-perf-shortcuts .fd-card-button{margin:0;width:100%;min-height:44px}.fd-perf-shortcuts .fd-muted{font-size:14px}
+
+/* ST55: readable original-batch cards rather than a centered run-on button. */
+.fd-staff .fd-hold-list{margin:12px 0;padding:0 14px}
+.fd-staff .fd-hold-list .fd-hold-row{width:100%;min-height:72px;text-align:left;padding:12px 0;gap:10px}
+.fd-hold-row .fd-grow{min-width:0;overflow-wrap:anywhere}
+.fd-hold-row>.np-glyph{flex-shrink:0}
+.fd-hold-row .fd-hold-amount{display:block;color:#6d4327;font-size:13px;line-height:1.5;font-weight:600}

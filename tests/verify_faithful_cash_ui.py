@@ -34,6 +34,8 @@ def scenario(base,sql):
  contact_clock=sql("SELECT JSON_UNQUOTE(JSON_EXTRACT(new_state,'$.order_collection_contacted_at')) FROM audit_log WHERE action_key='settlement.hold_contact' AND object_id="+bid)
  assert datetime.fromisoformat(contact_clock)==entered,(contact_clock,entered.isoformat())
  web('release');released,_=state('67.25','0.00',False);assert released['order_held_at']==held['order_held_at'] and released['order_hold_released_at']
+ old_audits=sql("SELECT COUNT(*) FROM audit_log WHERE action_key LIKE 'settlement.hold%' AND object_id="+bid)
+ web('released-list');again,_=state('67.25','0.00',False);assert again==released and sql("SELECT COUNT(*) FROM audit_log WHERE action_key LIKE 'settlement.hold%' AND object_id="+bid)==old_audits
  web('pay');receipt,own=state('67.25','67.25',False);assert receipt['settlement_status']=='paid' and own['order']['payment_status']=='paid'
  assert sql("SELECT CONCAT_WS('|',p.payment_method,p.payment_amount) FROM payment_split p JOIN payment_record r USING(payment_record_id) WHERE r.settlement_id="+bid)=='cash|67.25'
  assert sql("SELECT DATE_FORMAT(payment_occurred_at,'%Y-%m-%dT%H:%i:%s') FROM payment_record WHERE settlement_id="+bid)==entered.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')

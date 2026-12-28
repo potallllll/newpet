@@ -1,4 +1,5 @@
-import {ref,watch} from 'vue'
+import {computed,ref,watch} from 'vue'
+import {holdRowLabel} from './hold-row'
 import type {components} from '../../api-types'
 import {miniapp} from '../../../../../shared/k2'
 
@@ -93,6 +94,14 @@ export function businessWork(api:ReturnType<typeof miniapp>){
     view.value=nextView;filterPhone.value='';dateFrom.value='';dateTo.value='';type.value='';status.value='';payment.value=''
     await load()
   }
+  const holdLabels=computed(()=>{
+    const staff=api.context.value?.staff_context
+    const byOrder=new Map(orders.value.map(row=>[row.order.order_id,row] as const))
+    return Object.fromEntries(holds.value.map(row=>{
+      const order=byOrder.get(row.order_id),customer=order?.customer_id?people.value[order.customer_id]:undefined
+      return [row.settlement_id,holdRowLabel(row,staff?.store_id,order,customer)]
+    }))
+  })
   function orderFor(id:string){return orders.value.find(row=>row.order.order_id===id)}
   function person(row?:S['StaffOrder']){
     return row?.customer_id?people.value[row.customer_id]?.customer_name || '本店顾客':'到店顾客'
@@ -101,6 +110,6 @@ export function businessWork(api:ReturnType<typeof miniapp>){
     const order=orderFor(row.order_id)
     return order?.customer_id?people.value[order.customer_id]?.pets.find(pet=>pet.pet_id===row.pet_id)?.pet_name || '宠物':'宠物'
   }
-  return {view,services,orders,holds,filterPhone,dateFrom,dateTo,type,status,payment,holdState,
+  return {view,services,orders,holds,holdLabels,filterPhone,dateFrom,dateTo,type,status,payment,holdState,
     next,busy,error,loaded,reset,load,select,orderFor,person,pet}
 }

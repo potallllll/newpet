@@ -21,12 +21,27 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
  }else{
   await click('我的');await click('进入门店工作台');await click('业务');await click('订单与收银')
   // Held bills belong to the current store: search the exact original, switch released/open, use the legacy row itself.
+  async function checkHoldCard(active){
+   const card=v('.fd-hold-row')+'.find(e=>e.textContent.includes('+JSON.stringify('订单 '+id)+'))'
+   await wait(card);await wait(card+'.querySelector(".fd-menu-name")?.textContent.includes("K1 豆豆")')
+   const facts=await ev('(()=>{const row='+card+';return {align:getComputedStyle(row).textAlign,title:row.querySelector(".fd-menu-name")?.textContent,detail:row.innerText,amount:row.querySelector(".fd-hold-amount")?.textContent,decoration:!!row.querySelector(".np-glyph.np-i-bath")&&!!row.querySelector(".np-i-right.fd-chevron")}})()')
+   A.equal(facts.align,'left');A.ok(facts.decoration);A.ok(facts.title.includes('洗护'));A.ok(facts.detail.includes(active?'挂单中':'已解除挂单'));A.match(facts.amount,/应收 ¥67\.25/);A.ok(!facts.detail.includes('按门店原单核对'))
+   for(const w of [320,375,430])await snap('ST55-held-card-'+(active?'open':'released'),w,'.fd-hold-row')
+   return card
+  }
+  if(phase==='released-list'){
+   const seen=traffic.length;await click('挂单');await wait(bodyHas('暂无记录'))
+   await click('查询与筛选');const filter=v('.fd-records-surface picker')+'.find(e=>["未解除","已解除"].includes(e.textContent.trim()))'
+   await pick(filter,1);await wait(v('.fd-hold-row')+'.length===1');await click('收起筛选');const card=await checkHoldCard(false)
+   await click('从已解除历史卡打开原账',card);await wait(present('办理挂单'));await click('返回原单上一级');await wait(card);await wait(card+'.innerText.includes("已解除挂单")');A.equal(writes(seen).length,0)
+   return
+  }
   if(phase==='contact'){
    await click('挂单');await click('查询与筛选')
    const search=v('.fd-records-surface input[aria-label="手机号、微信、宠物昵称或订单号"]')+'[0]',filter=()=>v('.fd-records-surface picker')+'.find(e=>["未解除","已解除"].includes(e.textContent.trim()))'
    await fill(search,id);await pick(filter(),1);await wait(bodyHas('暂无记录'));await pick(filter(),0)
    const old=v('.fd-records-surface button')+'.find(e=>e.textContent.includes("订单 '+id+'")&&e.textContent.includes("应收"))'
-   await wait(old);await click('查询');await wait(old)
+   await wait(old);await click('查询');await wait(old);await shots3('ST55-held-search-open');await click('收起筛选');await checkHoldCard(true)
    // Delayed real order GET after returning to business directory cannot publish an obsolete inline bill.
    await ev('window.holdReceipt='+JSON.stringify('/staff/orders/'+id));await click('暂缓读取这条原挂单',old);await wait('window.waitingReceipt===true')
    await click('返回业务目录');await ev("window.holdReceipt=''");await wait('!window.waitingReceipt');A.equal(await ev(v('#staff-settlement')+'.length'),0)
