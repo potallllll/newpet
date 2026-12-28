@@ -23,7 +23,7 @@ const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.jso
 assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
 const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
 const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
-assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[192,192,24])
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[195,195,25])
 for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
 const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
 // Exactly two signed 255-character free-text reasons change native presentation; all guards and bindings stay identical.
@@ -38,6 +38,8 @@ for(const c of mapped){
  // original keyed resource wrapper. Additional predicates cannot grant access.
  for(const v of a.originalGates.flat(1))assert.ok(c.ctx.flat(1).some(w=>pair(v,w)),c.file+' original ancestor '+v)
  for(const v of a.originalBehavior)assert.ok(c.behavior.some(w=>pair(v,w)) ||
+   // This one original held-row click still calls the same (order_id, settlement_id) after a scoped return check.
+   a.original==='e52fa87c546fabf87c89dbebc6080a709b6900b7ca1b6786d852752bf6383872' && c.id==='33f0087fcf8308b063b47a9ae03ffe5fdf3a153341dc7dad49dcac26fc58ceee' && pair(v,['on:click','cashier.open(row.order_id,row.settlement_id)']) && c.behavior.some(w=>pair(w,['on:click','openHeldOriginal(row)'])) ||
    // This exact employee ID field is an identifier, not a JS Number. Keep its original model/input event.
    a.original==='de8c5c4cb2d866995491229a5f82398626a463ecb2ac2b1103e9c797540073dc' && c.id==='cce9af90b7fc2558297d7b47c0ff8d82f0741c960d0f39b2df6d01e5a2d33989' && pair(v,['type','number']) && c.behavior.some(w=>pair(w,['type','text'])) && c.behavior.some(w=>pair(w,['maxlength','20'])) ||
    // Only these two exact busy→busy-or-missing-confirmation strengthenings are allowed.

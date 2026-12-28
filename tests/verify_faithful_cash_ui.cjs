@@ -26,7 +26,12 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
    const search=v('.fd-records-surface input[aria-label="手机号、微信、宠物昵称或订单号"]')+'[0]',filter=()=>v('.fd-records-surface picker')+'.find(e=>["未解除","已解除"].includes(e.textContent.trim()))'
    await fill(search,id);await pick(filter(),1);await wait(bodyHas('暂无记录'));await pick(filter(),0)
    const old=v('.fd-records-surface button')+'.find(e=>e.textContent.includes("订单 '+id+'")&&e.textContent.includes("应收"))'
-   await wait(old);await click('查询');await wait(old);await click('打开精确原挂单行',old);await wait(present('核对挂单跟进'))
+   await wait(old);await click('查询');await wait(old)
+   // Delayed real order GET after returning to business directory cannot publish an obsolete inline bill.
+   await ev('window.holdReceipt='+JSON.stringify('/staff/orders/'+id));await click('暂缓读取这条原挂单',old);await wait('window.waitingReceipt===true')
+   await click('返回业务目录');await ev("window.holdReceipt=''");await wait('!window.waitingReceipt');A.equal(await ev(v('#staff-settlement')+'.length'),0)
+   await click('订单与收银');await click('挂单');await wait(old);await click('打开精确原挂单行',old);await wait(present('核对挂单跟进'))
+   await click('返回原单上一级');await wait(old);await click('从原挂单再次进入同一结算',old);await wait(present('核对挂单跟进'))
   }
   const row=v('.fd-counter-order')+'.find(b=>b.innerText.includes("原单 '+id+' ·"))';if(phase!=='contact')await wait(row)
   if(phase==='price'){A.equal(await ev(v('.staff-nav')+'.length'),0);A.equal(await ev(v('.fd-work-head')+'.length'),0);await click('已结清');await wait(bodyHas('本店暂无此状态原单'));await click('待结算');await wait(row);await shots3('ST55')}if(phase!=='contact')await hit(row);await wait(v('#staff-settlement .fd-navtitle')+'[0]');const i=traffic.length

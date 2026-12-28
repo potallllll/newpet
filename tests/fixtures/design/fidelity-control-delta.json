@@ -988,6 +988,52 @@
         ]
       ],
       "reason": "核准的专用原备注从单行改为原稿多行，同一v-model、maxlength与逐项原权限/版本/绑定，不增加任何服务端字段。"
+    },
+    {
+      "original": "e52fa87c546fabf87c89dbebc6080a709b6900b7ca1b6786d852752bf6383872",
+      "updated": "33f0087fcf8308b063b47a9ae03ffe5fdf3a153341dc7dad49dcac26fc58ceee",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTab==='holds'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.settlement_id"
+          ],
+          [
+            "for:",
+            "row in holdRows"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "row.settlement_id"
+        ],
+        [
+          "on:click",
+          "cashier.open(row.order_id,row.settlement_id)"
+        ]
+      ],
+      "reason": "原挂单行仍准确请求原order及settlement；新适配仅在真实回读与任职/店/精确行都相同后进入独立账页。"
     }
   ],
   "extra": [
@@ -8247,6 +8293,102 @@
         ]
       ],
       "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "2fc5e4812030e961a28ea5c2aea912fcde3a18626a3778846f6e68491b9fdb79",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "washEditing=!washEditing"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "washQuery"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "1a967cf5f32e0c97ccf0c6901697a6b6891d1404a0afdba3d7cbdae734051993",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "openWashQuick('temporary')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'&&!washFilters"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "6aef7aaaf1381d18e5191e820629cefbbfe005d06bf315ec4599d01e7cd646d6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "openWashQuick('member')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'&&!washFilters"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
     }
   ]
 }

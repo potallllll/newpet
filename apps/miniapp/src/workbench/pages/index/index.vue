@@ -48,7 +48,7 @@
       <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" aria-label="返回业务目录" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{businessTitle}}</text></view>
+      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" :aria-label="washQuery?'返回洗美列表':'返回业务目录'" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{washQuery?'查询洗美':businessTitle}}</text></view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay" :class="{'fd-directory':staffTab==='customers','fd-quick-form-shell':staffTab==='quick'&&!!quickMode,'fd-off':walletOpen}">
         <view v-if="staffTab==='customers'&&directoryFace!=='list'" class="fd-navtitle"><button class="fd-back" aria-label="返回客户上一级" :disabled="manageBusy" @click="backDirectory"><view class="np-glyph np-i-back"/></button><text>{{directoryTitle}}</text></view>
         <template v-if="staffTab==='quick'">
@@ -202,10 +202,16 @@
       </view>
       <view v-if="staffTab==='business' && !stockPanel && !productOrderPanel" class="fd-records-surface fd-service-underlay" :class="{'fd-off':businessPane!=='records'}">
         <view v-if="businessTitle==='订单与收银'" class="fd-seg fd-wash-seg"><button v-for="t in cashLists" :key="t.key" class="fd-seg-btn" :class="{'fd-on':businessTab==='holds'?t.key==='holds':t.key===cashListMode}" @click="chooseCashList(t.key)">{{t.label}}</button></view>
-        <text v-if="businessTitle==='订单与收银'" class="fd-muted">线下交易在这里登记；挂单与已收款不是同一件事。</text>
-        <view v-if="businessTitle==='洗美'" class="fd-seg fd-wash-seg"><button v-for="g in washGroups" :key="g.key" class="fd-seg-btn" :class="{'fd-on':businessTab===g.key}" @click="business.select(g.key)">{{g.label}}</button></view>
-        <button v-if="businessTitle==='洗美' || businessTitle==='订单与收银'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
-        <view class="fd-card" :class="{'fd-off':(businessTitle==='洗美'||businessTitle==='订单与收银')&&!washFilters}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
+
+        <view v-if="businessTitle==='洗美'" class="fd-seg fd-wash-seg" :class="{'fd-off':washQuery}"><button v-for="g in washGroups" :key="g.key" class="fd-seg-btn" :class="{'fd-on':businessTab===g.key}" @click="business.select(g.key)">{{g.label}}</button></view>
+
+        <view v-if="washQuery" class="fd-wash-query"><text class="fd-section-name">本店记录</text><view class="fd-card">
+          <view class="fd-between"><text class="fd-menu-name">{{businessFrom||businessTo?'指定日期范围':businessTab==='history'?'最近 15 天':'当前查询'}}</text><text class="fd-flag" :class="businessError?'wait':businessBusy||!businessLoaded?'hint':washResultCount?'go':'neutral'">{{businessError?'读取失败':businessBusy?'正在读取':!businessLoaded?'待查询':washResultCount?'有记录':'无结果'}}</text></view>
+          <view class="fd-between"><text>手机号或关键词</text><text>{{businessPhone||'未限定'}}</text></view><view class="fd-between"><text>业务类型</text><text>{{businessTypes[businessTypeKeys.indexOf(businessType)]||'未限定'}}</text></view><view class="fd-between"><text>分组</text><text>{{businessLabels[businessViews.indexOf(businessTab)]}}</text></view>
+          <view v-if="businessFrom||businessTo" class="fd-between"><text>日期范围</text><text>{{businessFrom||'默认'}} 至 {{businessTo||'默认'}}</text></view>
+          </view><text class="fd-section-name">当前情况</text><text class="fd-muted">记录按门店实际查询显示；查询和读取不会更改原单。</text></view>
+        <view v-if="washQuery" class="fd-visit-choice fd-query-choices"><button class="fd-card-button" @click="washEditing=!washEditing">{{washEditing?'收起查询条件':'编辑查询条件'}}</button></view>
+        <view class="fd-card" :class="{'fd-off':(businessTitle==='洗美'||businessTitle==='订单与收银')&&(!washFilters||washQuery&&!washEditing)}"><text v-if="businessTab==='history' && !businessFrom && !businessTo" class="fd-muted">默认查询北京时间最近 15 天；可指定日期范围。</text>
         <text class="fd-section-name">查询与筛选</text>
 
         <view class="fd-related-records"><text class="fd-field-label">其他寄养查询</text>
@@ -239,7 +245,7 @@
         </picker>
         <button :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load()">查询</button>
         </view><template v-if="businessTab==='holds'">
-          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary" @click="cashier.open(row.order_id,row.settlement_id)">
+          <button v-for="row in holdRows" :key="row.settlement_id" class="secondary np-action np-secondary" @click="openHeldOriginal(row)">
             {{row.order_held_at?displayTime(row.order_held_at):'挂单时间待核对'}} · {{business.person(business.orderFor(row.order_id))}} · 订单 {{row.order_id}}
             · {{paymentLabel[row.payment_status]}} · 应收 ¥{{row.final_receivable_amount ?? '待确认'}}
           </button>
@@ -255,6 +261,9 @@
             <text class="fd-muted">{{business.person(business.orderFor(row.order_id))}} · 原单 {{row.order_id}} · {{orderTime(row.order_id)}}</text><text class="fd-muted">{{paymentLabel[business.orderFor(row.order_id)?.order.payment_status||''] || '待核对'}} · 整单应收 {{business.orderFor(row.order_id)?.order.final_receivable_amount!==null && business.orderFor(row.order_id)?.order.final_receivable_amount!==undefined?'¥'+business.orderFor(row.order_id)?.order.final_receivable_amount:'待确认'}}</text></view><text class="fd-flag">{{serviceStatus[row.service_internal_status]}}</text>
           </button></view>
         </template>
+        <button v-if="businessTitle==='洗美' || businessTitle==='订单与收银'" class="fd-text-link" @click="washFilters=!washFilters">{{washFilters?'收起筛选':'查询与筛选'}}</button>
+        <view v-if="businessTitle==='洗美'&&!washFilters" class="fd-wash-shortcuts"><button class="fd-card-button" @click="openWashQuick('temporary')">临时开单</button><button class="fd-card-button" @click="openWashQuick('member')">会员开单</button></view>
+        <text v-if="businessTitle==='订单与收银'" class="fd-notice fd-neutral fd-cash-list-note">线下交易在这里登记；挂单与已收款不是同一件事。</text>
         <button v-if="businessNext" :disabled="businessBusy" class="secondary np-action np-secondary" @click="business.load(true)">更多记录</button>
         <text class="np-empty" v-if="businessLoaded && !businessBusy && !(businessTab==='holds'?holdRows:businessTab==='orders'?businessOrders:businessServices).length">暂无记录</text>
         <text aria-live="polite" v-if="businessError" class="notice np-feedback">{{businessError}}</text>
@@ -808,7 +817,14 @@ function chooseCashList(kind:typeof cashLists[number]['key']){
 }
 const washFilters=ref(false),washGroups=[{key:'ready',label:'待接宠'},{key:'in_progress',label:'服务中'},{key:'pending_settlement',label:'待结算'},{key:'history',label:'历史'}] as const
 const businessPane=ref<'overview'|'trade'|'schedule'|'records'|'stays'>('overview'),businessTitle=ref('')
-function backBusiness(){if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
+const washEditing=ref(false),washQuery=computed(()=>staffTab.value==='business'&&businessPane.value==='records'&&businessTitle.value==='洗美'&&washFilters.value)
+const washResultCount=computed(()=>businessTab.value==='holds'?holdRows.value.length:businessTab.value==='orders'?businessOrders.value.length:businessServices.value.length)
+watch(washQuery,()=>{washEditing.value=false},{flush:'sync'})
+function openWashQuick(mode:'temporary'|'member'){
+ if(phase.value!=='ready'||!context.value?.staff_context||staffTab.value!=='business'||businessTitle.value!=='洗美'||businessPane.value!=='records'||washFilters.value)return
+ if(selectStaffTab('quick'))toggleQuick(mode)
+}
+function backBusiness(){if(washQuery.value){washFilters.value=false;return}if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
 async function openBusinessPane(key:BusinessMenuKey){
  if(phase.value!=='ready'||staffTab.value!=='business'||!context.value?.staff_context)return
  const item=businessMenu.flat().find(v=>v.key===key);if(!item)return
@@ -1173,6 +1189,14 @@ function orderTime(id:string){
 }
 function itemLabel(row:S['StaffService']){
   return business.orderFor(row.order_id)?.items.find(item=>item.order_item_id===row.order_item_id)?.item_name || serviceLabels[row.service_type]
+}
+async function openHeldOriginal(row:S['Settlement']){
+ const member=context.value?.staff_context,actor=deskActor(),active=()=>phase.value==='ready'&&deskActor()===actor&&staffTab.value==='business'&&businessPane.value==='records'&&businessTab.value==='holds'&&holdRows.value.includes(row)
+ if(!member||!active()||payBusy.value||!row.order_id||!row.settlement_id)return
+ const id=row.order_id,batch=row.settlement_id
+ await cashier.open(id,batch,active)
+ if(!active()||bill.value?.order.store_id!==member.store_id||bill.value?.order.order_id!==id||settlement.value?.order_id!==id||settlement.value?.settlement_id!==batch)return
+ serviceSurface.value=false;cashFrom.value='business';cashPane.value='detail';cashActive.value=true
 }
 async function openBusinessOrder(order:S['StaffOrder'],id?:string){
   const actor=deskActor()
