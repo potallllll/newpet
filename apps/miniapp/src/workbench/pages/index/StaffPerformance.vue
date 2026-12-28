@@ -4,7 +4,10 @@
     <button v-if="surface==='store' && owner" :class="{'fd-off':!!mode}" class="secondary np-action np-secondary np-link-row" @click="show('store')"><view class="np-glyph np-i-chart" aria-hidden="true"/>经营统计</button>
     <template v-if="mode">
       <view v-if="ordersOpen" class="fd-navtitle fd-report-nav"><button class="fd-back" aria-label="返回业绩概览" @click="closeOrders"><view class="np-glyph np-i-back"/></button><text>本人归属订单</text></view>
-      <view class="fd-card fd-perf-hero" :class="{'fd-off':ordersOpen}"><view class="fd-between"><text class="fd-section-name">{{mode==='store'?'本店账面统计':'按原单归属统计'}}</text><text class="fd-flag">{{['今天','昨天','本月','自定义'][period]}}</text></view><text class="fd-muted">按实际收退日期统计。开单、未结算和免单不当作收入；充值本金另计。</text></view>
+      <view class="fd-card fd-perf-hero" :class="{'fd-off':ordersOpen}"><view class="fd-between"><text class="fd-section-name">{{mode==='store'?'本店账面统计':'按原单归属统计'}}</text><text class="fd-flag">{{['今天','昨天','本月','自定义'][period]}}</text></view><text class="fd-muted">按实际收退日期统计。开单、未结算和免单不当作收入；充值本金另计。</text><template v-if="mode==='me' && loaded"><view class="fd-perf-shortcuts" :class="{'fd-off':ordersOpen}">
+        <button class="fd-card-button" :class="{'fd-off':ordersOpen}" @click="openOrders">本人归属订单</button>
+        <button class="fd-card-button" :disabled="busy" @click="openStoreList">查看本店订单</button>
+      </view></template></view>
       <view class="fd-between fd-report-range"><text>{{from || '不限开始'}} 至 {{to || '不限结束'}}</text><button class="fd-text-link" @click="filters=!filters">{{filters?'收起筛选':'筛选条件'}}</button></view>
       <view class="fd-card fd-report-filters" :class="{'fd-off':!filters}">      <picker class="np-field np-picker" :range="['今天','昨天','本月','自定义']" :value="period" @change="setPeriod(Number($event.detail.value))">期间　{{['今天','昨天','本月','自定义'][period]}}</picker>
       <picker class="np-field np-picker" mode="date" :value="from" @change="period=3;from=$event.detail.value;invalidate()">开始　{{from || '不限'}}</picker>
@@ -32,7 +35,7 @@
         <text class="fd-muted">充值只计实收本金，不含赠金，不计入净消费。</text>
       </view>
       <template v-if="mode==='me' && loaded">
-        <button class="fd-card-button" :class="{'fd-off':ordersOpen}" @click="openOrders">本人归属订单</button>
+
         <view class="fd-perf-orders" :class="{'fd-off':!ordersOpen}"><text class="fd-section-name">已限定本人 · 按开单日期</text>
         <view class="fd-seg fd-perf-seg"><button v-for="tab in stateTabs" :key="tab.id" class="fd-seg-btn" :class="{'fd-on':group===tab.id}" @click="group=tab.id">{{tab.name}}</button></view>
         <text class="fd-muted">状态取自最近核对的原单；金额为 0 不等同于免单。</text>
@@ -56,7 +59,7 @@ import {displayTime,type miniapp} from '../../../../../shared/k2'
 import type {components} from '../../../../../../contracts/generated/openapi'
 type S=components['schemas']
 const props=defineProps<{api:ReturnType<typeof miniapp>,surface:'me'|'store'}>()
-const emit=defineEmits<{(e:'order',row:S['StaffOrder']):void,(e:'report',active:boolean):void}>()
+const emit=defineEmits<{(e:'order',row:S['StaffOrder']):void,(e:'report',active:boolean):void,(e:'store-orders'):void}>()
 const ctx=()=>unref(props.api.context)?.staff_context
 const owner=computed(()=>ctx()?.role_key==='merchant_owner')
 const scope=()=>[unref(props.api.context)?.platform_user_id,ctx()?.store_id,ctx()?.staff_id,ctx()?.role_key].join(':')
@@ -146,14 +149,19 @@ async function open(id:string){
   try{const order=await props.api.call<S['StaffOrder']>('/staff/orders/'+id);if(valid(n)){if(!matches(order,id))throw Error('该原单归属已变，请重新查询。');emit('order',order)}}
   catch(e){if(valid(n))error.value=(e as Error).message}finally{if(valid(n))busy.value=false}
 }
+function captureOverview(){
+ if(mode.value!=='me'||ordersOpen.value||busy.value||!loaded.value||!valid(seq))return null
+ return {scope:initial,period:period.value,from:from.value,to:to.value,phone:phone.value,kind:kind.value,group:group.value}
+}
+function openStoreList(){if(props.surface==='me'&&captureOverview())emit('store-orders')}
 function captureReport(){
  if(mode.value!=='me'||!ordersOpen.value||!valid(seq))return null
  return {scope:initial,period:period.value,from:from.value,to:to.value,phone:phone.value,kind:kind.value,group:group.value}
 }
-async function restoreReport(saved:NonNullable<ReturnType<typeof captureReport>>){
+async function restoreReport(saved:NonNullable<ReturnType<typeof captureReport>>,restoreOrders=true){
  if(saved.scope!==initial || initial!==scope() || props.surface!=='me')return
  close();mode.value='me';period.value=saved.period;from.value=saved.from;to.value=saved.to;phone.value=saved.phone;kind.value=saved.kind
- ordersOpen.value=true;group.value=saved.group;await search()
+ ordersOpen.value=restoreOrders;group.value=saved.group;await search()
 }
-defineExpose({openOwnReport:()=>show('me'),closeReport:close,ordersOpen,captureReport,restoreReport})
+defineExpose({openOwnReport:()=>show('me'),closeReport:close,ordersOpen,captureReport,captureOverview,restoreReport})
 </script>

@@ -23,7 +23,7 @@ const approved=JSON.parse(read('tests/fixtures/design/fidelity-control-delta.jso
 assert.equal(approved.baseline,'63e8002abcb342230c9115ec1d900822651df51b')
 const approvedMap=new Map(approved.mapped.map(a=>[a.updated,a])),extraMap=new Map(approved.extra.map(a=>[a.id,a]))
 const extra=curr.filter(c=>extraMap.has(c.id)),mapped=curr.filter(c=>approvedMap.has(c.id))
-assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[195,195,25])
+assert.deepEqual([extra.length,new Set(extra.map(c=>c.id)).size,mapped.length],[196,196,26])
 for(const c of extra){const a=extraMap.get(c.id);assert.deepEqual([c.file,c.tag,c.ctx,c.behavior],[a.file,a.tag,a.gates,a.behavior])}
 const pair=(v,w)=>JSON.stringify(v)===JSON.stringify(w)
 // Exactly two signed 255-character free-text reasons change native presentation; all guards and bindings stay identical.

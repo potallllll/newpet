@@ -18,7 +18,15 @@ module.exports=async function({ev,wait,click,present,snap,traffic}){
  }
  A.ok(!await ev(present('老板管理')));await click('我的业绩');await wait(has('净消费'))
  if(phase==='departed'){await wait(has('¥0.00'));A.ok(!await ev(has('¥23.40')))}else await wait(has('¥23.40'))
- if(phase==='move')await frames('ST85')
+ if(phase==='move'){
+  await frames('ST85');const start=traffic.length
+  await ev("window.holdReceipt='/staff/orders'");await click('查看本店订单');await wait('window.waitingReceipt===true')
+  await click('返回我的业绩');await wait(has('按原单归属统计'));await ev("window.holdReceipt=''");await wait('!window.waitingReceipt');await wait(present('本人归属订单'));A.equal(await ev(vis('.fd-counter-order')+'.length'),0)
+
+  await click('查看本店订单');await wait(present('返回我的业绩'));await wait(has('订单与收银'));await wait(vis('.fd-counter-order')+'.length>=3')
+  A.ok(traffic.slice(start).some(r=>r[0]==='GET'&&r[1].includes('/staff/orders')&&r[2]===200));A.ok(!traffic.slice(start).some(r=>r[1].includes('/owner/performance')))
+  await click('返回我的业绩');await wait(present('本人归属订单'));await wait(has('净消费'));await wait(has('23.40'));A.equal(await ev(vis('.fd-counter-order')+'.length'),0);A.equal(mut().length,0)
+ }
  await click('本人归属订单');await wait(has('已限定本人'));await click('已结算')
  if(phase==='departed'){await wait(has('没有此状态'));A.ok(!await ev(present('查看本人原单 '+paid)));return}
  await wait(present('查看本人原单 '+paid))

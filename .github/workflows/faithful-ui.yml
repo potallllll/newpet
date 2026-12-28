@@ -22,7 +22,10 @@ jobs:
   fidelity:
     # Additional job: does not displace, filter, or shorten the existing business suites.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # All suites are serial here to avoid resource starvation. The previous fixed
+    # budget predated the later original-screen journeys and exact pointer checks.
+    # Each fixture still has its own startup, interaction and teardown timeouts.
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

@@ -1034,6 +1034,44 @@
         ]
       ],
       "reason": "原挂单行仍准确请求原order及settlement；新适配仅在真实回读与任职/店/精确行都相同后进入独立账页。"
+    },
+    {
+      "original": "aaa83776dbc3abc15b1b0313bbba0dbdba54e50bb7482ab6cdd64177a1462fb3",
+      "updated": "973e99af430da03c4721f43ecfb2be8b9d98825d9ba9a4428dc2ff3ea7000462",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':me'"
+          ],
+          [
+            "if:",
+            "staffTab==='me'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':me'"
+        ],
+        [
+          "on:order",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "在个人业绩已有原单事件旁另接正式当前门店订单列表；保留原作用域和原事件，不启用店长或老板汇总。"
     }
   ],
   "extra": [
@@ -8389,6 +8427,37 @@
         ]
       ],
       "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "e8ef5cf48579477e64527f420b58213a54e46a0aa310031478bae4f886e95b30",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ]
+      ],
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "openStoreList"
+        ]
+      ],
+      "name": "查看本店订单",
+      "reason": "ST85 以既有员工权限打开本店订单列表，不新设业务能力。"
     }
   ]
 }

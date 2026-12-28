@@ -1,7 +1,7 @@
 """Current actor's report, original order, actual attribution, separate authorized aggregates and unchanged money."""
 import os,subprocess
 from verify_k2 import main,ROOT
-from verify_m3_1_b import Shop,order_id
+from verify_m3_1_b import Shop,order_id,STORE
 def scenario(base,sql):
  assert base.startswith('http://127.0.0.1:');t=Shop(base,sql)
  seller,sid=t.staff('join');receiver,rid=t.staff('join-2')
@@ -26,6 +26,14 @@ def scenario(base,sql):
  assert sql('SELECT COUNT(*) FROM audit_log WHERE object_id='+oid+" AND audit_reason='核对原业绩归属'")=='1'
  assert total(seller)['consumption_paid']=='0.00' and total(receiver)['consumption_paid']=='23.40'
  web('departed');web('received');web('store')
+ # A shortcut is not permission to read all stores. A real owner of an unrelated store
+ # sees no Store A order in their directory and receives the ordinary object-not-found shape.
+ first=t.login('customer','founder')
+ second=t.write('registerOwnerStore','/owner/store','report-other-store',{'store_name':'隔离第二门店','store_address':'合成地址'},actor=first,want=201)
+ outside=t.login('staff','founder')
+ assert second['store_id']!=STORE and t.get('listStaffOrders','/staff/orders',actor=outside)['items']==[]
+ a=t.staff_order(oid,actor=outside,failure=(404,'NOT_FOUND'));b=t.staff_order('98765432198765',actor=outside,failure=(404,'NOT_FOUND'))
+ assert {k:v for k,v in a.items() if k!='request_id'}=={k:v for k,v in b.items() if k!='request_id'}
  t.get('getStorePerformance','/owner/performance',actor=seller,failure=(403,'ACTION_FORBIDDEN'))
  assert accounts()==before
  print('PASS own original/paid/due/waived separately, employee transfer moved ¥23.40 attribution only; both fresh personal totals and store totals verified. Original payer, payment split, inventory and missing regular-employee access to store statistics independently checked.')

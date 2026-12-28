@@ -8,6 +8,7 @@ from pathlib import Path
 
 # Canonical, reviewed suite-to-sample mapping. New screens must be reviewed here; a random screenshot cannot inflate coverage.
 SUITES={
+ 'asset_history_ui':('CU45 ST21 ST22 ST24 ST25','03c §4.1、4.2、8：本店充值原单、已赠权益、实收日期与录入日','有效店员、本人顾客，另有同店老板准备启用模板','两笔丢失真实201的充值/赠券原请求恢复无重复；21笔原充值、21模板与本人流水真实游标，分开收款/录入日期、客观余额23.60、历史撤回仅1张，不改原账。','PASS real member asset histories:'),
  'boarding_snack_paths_ui':('CU27 CU29','03j、03e：加餐先生成本人原购买需求','本人在住顾客','非加餐SKU不得混入；原生选择宿主、取舍数量、独立备注与丢真实201仅一次加餐需求，无喂食/收款/库存预占。','PASS true original controls:'),
  'customer_hub_paths_ui':('CU29','03、03b、03c、03j：本人原单与在住、门店公开页面','本人顾客','首页消息/营业时间/推荐真实入口，钱包刷新、20+2原单分页、原寄养和本批收款回读；人/店/单及库存无写。','PASS true original controls:'),
  'shop_estimates_ui':('CU30 CU31 CU32 CU33 CU34','03e、03d：本店商品需求不付款，门店确认后才有正式应收','本人顾客、本店经办','真实0.10×3+0.20×2参考合计0.70；更改数量或备注、取消/二次核实不产生交易。明确提交一次，两行原申请及最终备注，正式应收未确认、预占/付款0；实际缺货显示待核对不能提第二单','PASS exact cart preview only'),

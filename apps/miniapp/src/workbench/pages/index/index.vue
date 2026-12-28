@@ -48,7 +48,7 @@
       <view v-if="staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-business-menu fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}">
         <view v-for="(group,gi) in businessMenu" :key="gi" class="fd-card fd-list"><button class="fd-menurow" v-for="entry in group" :key="entry.key" @click="openBusinessPane(entry.key)"><view class="np-glyph" :class="'np-i-'+entry.icon" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">{{entry.title}}</text><text class="fd-muted">{{entry.note}}</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
       </view>
-      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" :aria-label="washQuery?'返回洗美列表':'返回业务目录'" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{washQuery?'查询洗美':businessTitle}}</text></view>
+      <view v-if="staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen" class="fd-navtitle fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated}"><button class="fd-back" :aria-label="washQuery?'返回洗美列表':storeListBack?'返回我的业绩':'返回业务目录'" @click="backBusiness"><view class="np-glyph np-i-back"/></button><text>{{washQuery?'查询洗美':businessTitle}}</text></view>
       <view v-if="staffTab==='quick' || staffTab==='customers'" class="card np-card fd-service-underlay" :class="{'fd-directory':staffTab==='customers','fd-quick-form-shell':staffTab==='quick'&&!!quickMode,'fd-off':walletOpen}">
         <view v-if="staffTab==='customers'&&directoryFace!=='list'" class="fd-navtitle"><button class="fd-back" aria-label="返回客户上一级" :disabled="manageBusy" @click="backDirectory"><view class="np-glyph np-i-back"/></button><text>{{directoryTitle}}</text></view>
         <template v-if="staffTab==='quick'">
@@ -487,7 +487,7 @@
         <view class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='security'"><view class="np-glyph np-i-shield"/><view class="fd-grow"><text class="fd-menu-name">账号与安全</text></view><view class="np-glyph np-i-right fd-chevron"/></button></view>
         <view v-if="context.staff_context.role_key==='merchant_owner'" class="fd-list fd-card"><button class="fd-menurow" @click="staffPane='owner'"><view class="np-glyph np-i-brief"/><view class="fd-grow"><text class="fd-menu-name">老板管理</text><text class="fd-muted">仅限本店老板</text></view><text>›</text></button></view>
       </view>
-      <view class="fd-service-underlay" :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder"/></view>
+      <view class="fd-service-underlay" :class="{'fd-off':staffPane!=='performance'}"><StaffPerformance v-if="staffTab==='me'" ref="personalReport" surface="me" :key="perfIdentity+':me'" :api="api" @order="openQuickOrder" @store-orders="openStoreListFromReport"/></view>
       <view v-if="staffTab==='me'" class="card np-card fd-card fd-staff-profile fd-service-underlay" :class="{'fd-off':staffPane!=='profile'}">
         <button class="secondary np-action np-secondary np-link-row fd-profile-return" @click="leaveWorkbench"><view class="np-glyph np-i-user" aria-hidden="true"/>返回顾客端</button>
         <view class="fd-facts fd-staff-profile-facts">
@@ -824,7 +824,7 @@ function openWashQuick(mode:'temporary'|'member'){
  if(phase.value!=='ready'||!context.value?.staff_context||staffTab.value!=='business'||businessTitle.value!=='洗美'||businessPane.value!=='records'||washFilters.value)return
  if(selectStaffTab('quick'))toggleQuick(mode)
 }
-function backBusiness(){if(washQuery.value){washFilters.value=false;return}if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
+function backBusiness(){if(storeListBack.value){void backToOwnPerformance();return}if(washQuery.value){washFilters.value=false;return}if(walletOpen.value&&!closeWallet())return;closeStock();closeProductOrders();boardPanel.value=false;boarding.clearSelection();businessPane.value='overview';businessTitle.value=''}
 async function openBusinessPane(key:BusinessMenuKey){
  if(phase.value!=='ready'||staffTab.value!=='business'||!context.value?.staff_context)return
  const item=businessMenu.flat().find(v=>v.key===key);if(!item)return
@@ -1151,7 +1151,7 @@ function closeStock(){stockPanel.value=false;stock.reset()}
 function selectStaffTab(tab:typeof staffTabs[number]['id']){
   if(tab!==staffTab.value){
     if(walletOpen.value&&!closeWallet())return false
-    reportOrigin.value=null;quickMemberTarget.value='';manage.closeCustomer();directoryFace.value='list';addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryContact.value=false
+    reportOrigin.value=null;storeListOrigin.value=null;quickMemberTarget.value='';manage.closeCustomer();directoryFace.value='list';addingCustomer.value=false;addingPet.value=false;couponCustomerId.value='';directoryContact.value=false
     cashActive.value=false;priceReviewed.value=null;cashPane.value='detail'
     closeStock();closeProductOrders();closeQuick();detailRequest++;detail.value=null;cashier.reset();work.reset();boardPanel.value=false;boarding.clearSelection()
     staffTab.value=tab;admissionLookup.value=false;lookupMode.value='customer';staffPane.value='overview';businessPane.value='overview';businessTitle.value='';if(tab==='workbench')void refreshDesk();if(tab==='customers')void manage.findCustomers()
@@ -1169,6 +1169,22 @@ function toggleQuick(mode:'temporary'|'member',initialCustomer=''){
 async function leaveForAppointment(id:string){selectStaffTab('business');await open(id)}
 type ReportBack=NonNullable<ReturnType<InstanceType<typeof StaffPerformance>['captureReport']>>
 const reportOrigin=ref<{actor:string,id:string,criteria:ReportBack}|null>(null)
+const storeListOrigin=ref<{actor:string,criteria:ReportBack}|null>(null)
+const storeListBack=computed(()=>!!storeListOrigin.value&&storeListOrigin.value.actor===deskActor()&&phase.value==='ready'&&staffTab.value==='business'&&businessPane.value==='records'&&businessTitle.value==='订单与收银')
+async function openStoreListFromReport(){
+ const actor=deskActor(),criteria=personalReport.value?.captureOverview()
+ if(phase.value!=='ready'||!context.value?.staff_context||staffTab.value!=='me'||staffPane.value!=='performance'||!criteria)return
+ if(!selectStaffTab('business')||deskActor()!==actor)return
+ storeListOrigin.value={actor,criteria};await openBusinessPane('orders')
+}
+async function backToOwnPerformance(){
+ const saved=storeListOrigin.value
+ if(!saved||!storeListBack.value||payBusy.value||cashierBlocked.value||!selectStaffTab('me'))return
+ if(saved.actor!==deskActor()||phase.value!=='ready')return
+ business.reset();staffPane.value='performance';await nextTick()
+ if(staffTab.value==='me'&&saved.actor===deskActor()&&staffPane.value==='performance')await personalReport.value?.restoreReport(saved.criteria,false)
+}
+
 const canReturnReport=computed(()=>{const t=reportOrigin.value
  if(!t||t.actor!==deskActor()||staffTab.value!=='business'||attributionFocused.value||payBusy.value||cashierBlocked.value||serviceBusy.value||productOrders.busy.value)return false
  if(productOrderPanel.value)return !cashActive.value&&!productOrders.edit.value&&!productOrders.cancelling.value&&!productOrders.returnForm.value&&productOrders.order.value?.order.order_id===t.id
@@ -1494,7 +1510,7 @@ async function confirm(){
     if(view+1===detailRequest)error.value=(e as Error).message
   }finally{busy.value=false}
 }
-function clearPrivate(keepWalletReceipts=false){quickMemberTarget.value='';directoryFace.value='list';directoryPetId.value='';directoryContact.value=false;directoryWallet.value=null;addingPet.value=false;addingCustomer.value=false;reportOrigin.value=null;cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
+function clearPrivate(keepWalletReceipts=false){storeListOrigin.value=null;quickMemberTarget.value='';directoryFace.value='list';directoryPetId.value='';directoryContact.value=false;directoryWallet.value=null;addingPet.value=false;addingCustomer.value=false;reportOrigin.value=null;cashAttributionOpen.value=false;serviceCashReturn=null;cashOriginService=null;cashActive.value=false;priceReviewed.value=null;cashPane.value='detail';careDisplayOwner.value=null;serviceSurface.value=false;servicePane.value='detail';lookupMode.value='customer';admissionLookup.value=false;businessPane.value='overview';businessTitle.value='';staffPane.value='overview';deskTitleRevision++;deskStore.value='';deskAddress.value='';couponCustomerId.value='';if(!keepWalletReceipts)walletReceipts.value={};walletOpen.value=false;walletCustomer.value=null;closeStock();closeProductOrders();boarding.reset();inbox.reset();boardPanel.value=false;manage.reset();panel.value='';closeQuick();business.reset();cashier.reset();if(!work.keepPhotoRecovery())work.reset();staffTab.value='workbench';revision++;detailRequest++;appointments.value=[];detail.value=null;proposalPetNames.value={};serviceNames.value={}}
 watch(phase,p=>{if(p!=='ready' && p!=='checking')clearPrivate()})
 function home(){return uni.reLaunch({url:'/pages/index/index'})}
 async function leaveWorkbench(){try{await api.rotate('customer');clearPrivate();await home()}catch(e){error.value=(e as Error).message}}
