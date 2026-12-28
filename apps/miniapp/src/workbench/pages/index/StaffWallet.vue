@@ -10,8 +10,8 @@
       <text v-if="walletBusy&&!wallet" class="fd-muted">正在核对本店钱包…</text>
       <view v-if="loaded&&rows.length" class="fd-card" :class="{'fd-off':face!=='overview'||!!pending}"><text class="fd-section-name">本次查询内的最近充值</text><text class="fd-muted">{{displayTime(rows[0].occurred_at)}} · 本金 ¥{{rows[0].recharge_paid_amount}} · 赠送 ¥{{rows[0].recharge_bonus_amount}}</text></view>
       <view class="fd-wallet-actions" :class="{'fd-off':face!=='overview'||!!pending}"><button class="fd-card-button" @click="openRecords">充值记录</button><button v-if="writable&&wallet" class="fd-card-button fd-primary" @click="openEntry">登记充值</button><text class="fd-muted">店内消费、充值、赠送各按原记录核对。这里不发起线上付款。</text></view>
-      <view v-if="writable&&wallet" class="wallet-row fd-card fd-recharge-entry" :class="{'fd-off':face!=='entry'||!!pending}"><text class="fd-section-name">{{customer.name}} · 本店</text>
-        <text class="fd-muted">登记已线下收款 · 不在小程序收钱</text>
+      <view v-if="writable&&wallet" class="wallet-row fd-card fd-recharge-entry" :class="{'fd-off':face!=='entry'||!!pending}"><text class="fd-menu-name">{{customer.name}} · 本店</text>
+        <text class="fd-muted">仅登记已收到的线下款项，不在小程序收钱。</text>
         <text class="fd-field-label">线下实收本金（元）</text><input aria-label="实收本金" class="np-field" v-model="principal" type="digit" :disabled="busy||!!pending" placeholder="实收本金"/>
         <text class="fd-field-label">赠送金额（元，选填）</text><input aria-label="赠送余额（选填）" class="np-field" v-model="bonus" type="digit" :disabled="busy||!!pending" placeholder="赠送余额（选填）"/>
         <text class="fd-field-label">本次备注（有赠送时必填）</text><input aria-label="赠送余额或优惠券时须填写备注" class="np-field" v-model="note" maxlength="255" :disabled="busy||!!pending" placeholder="赠送余额或优惠券时须填写备注"/>
@@ -19,6 +19,7 @@
         <picker class="np-field np-picker" mode="date" :value="happenedDay" :disabled="busy||!!pending" @change="happenedDay=$event.detail.value">实际收款日期：{{happenedDay}}</picker>
         <picker class="np-field np-picker" mode="time" :value="happenedTime" :disabled="busy||!!pending" @change="happenedTime=$event.detail.value">实际收款时间：{{happenedTime}}</picker>
         <CouponPicker v-model="bonusItems" :api="api" :store="store" :disabled="busy||!!pending"/>
+        <text class="fd-notice fd-neutral fd-recharge-boundary">充值不计普通消费业绩。请核对本金和赠送后再登记；退还须核对原充值，不能覆盖原记录。</text>
         <button class="np-action np-primary fd-recharge-commit" :disabled="busy||!!pending" @click="submit()">确认登记</button>
       </view>
       <text v-else-if="!writable">充值登记暂未对真实门店开放。</text>
@@ -27,7 +28,7 @@
     <view v-if="result" class="fd-card fd-recharge-result" :class="{'fd-off':face!=='receipt'}"><text class="fd-section-name">已记账 · 原充值单 {{result.recharge_id}}</text><view class="fd-between"><text>线下实收</text><text>¥{{result.recharge_paid_amount}}</text></view><view class="fd-between"><text>赠送余额</text><text>¥{{result.recharge_bonus_amount}}</text></view><view class="fd-between"><text>实际收款时间</text><text>{{displayTime(result.occurred_at)}}</text></view><button class="fd-card-button" @click="openRecords">查看充值记录</button></view>
     <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
     <view :class="{'fd-off':face!=='records'||!!pending}"><text class="fd-muted">{{customer?.name || '订单与收银'}} · 仅限本店</text>
-    <button class="fd-text-link" @click="filtersOpen=!filtersOpen">{{filtersOpen?'收起筛选':'日期或顾客筛选'}}</button><view class="wallet-row fd-card fd-register-filters" :class="{'fd-off':!filtersOpen}">
+    <text class="fd-muted fd-list-date-basis">按原单录入日期筛选；实际收款时间单独列示。</text><button class="fd-text-link" @click="filtersOpen=!filtersOpen">{{filtersOpen?'收起筛选':'日期或顾客筛选'}}</button><view class="wallet-row fd-card fd-register-filters" :class="{'fd-off':!filtersOpen}">
       <input aria-label="本店顾客联系手机号" class="np-field" v-model="mobile" placeholder="本店顾客联系手机号" maxlength="24"/>
       <picker class="np-field np-picker" :range="periodNames" :value="period" @change="setPeriod(Number($event.detail.value))">日期：{{periodNames[period]}}</picker>
       <template v-if="period===3">
@@ -39,14 +40,17 @@
     <text aria-live="polite" v-if="listError" class="notice np-feedback">{{listError}}</text>
     <text class="np-empty" v-if="loaded&&!rows.length">暂无符合条件的充值记录</text>
     <button v-for="r in rows" :key="r.recharge_id" class="secondary np-action np-secondary fd-card fd-recharge-record" :aria-label="'查看原充值 '+r.recharge_id" @click="detail=r">
-      {{displayTime(r.created_at)}} · {{names[r.customer_id]||'顾客 #'+r.customer_id}} · 实收 ¥{{r.recharge_paid_amount}}
-      <view>赠送 ¥{{r.recharge_bonus_amount}} · 赠券 {{couponCount(r)}} 张</view>
+      <view class="np-glyph np-i-wallet fd-recharge-icon" aria-hidden="true"/>
+      <view class="fd-grow"><text class="fd-menu-name">原充值 {{r.recharge_id}} · {{names[r.customer_id]||'顾客 #'+r.customer_id}}</text><text class="fd-muted">录入 {{displayTime(r.created_at)}}</text>
+        <text class="fd-muted">实际收款 {{displayTime(r.occurred_at)}}</text>
+        <text class="fd-muted">本金 ¥{{r.recharge_paid_amount}} · 赠送 ¥{{r.recharge_bonus_amount}} · 赠券 {{couponCount(r)}} 张</text></view>
+      <view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
     </button>
     <button v-if="next" class="secondary np-action np-secondary" :disabled="listBusy||busy||!!pending" @click="search(true)">更多记录</button>
     <button v-if="customer&&wallet&&writable" class="fd-card-button" @click="openEntry">登记充值</button></view><view v-if="detail" class="wallet-row fd-card fd-recharge-detail">
-      <view>原充值 {{detail.recharge_id}} · 只读</view>
-      <view>实际收款 {{displayTime(detail.occurred_at)}} · 录入 {{displayTime(detail.created_at)}}</view>
-      <view>实收 ¥{{detail.recharge_paid_amount}} · 赠送 ¥{{detail.recharge_bonus_amount}} · 赠券 {{couponCount(detail)}} 张</view>
+      <text class="fd-menu-name">原充值 {{detail.recharge_id}} · 只读</text>
+      <view class="fd-between"><text>实际收款时间</text><text>{{displayTime(detail.occurred_at)}}</text></view><view class="fd-between"><text>登记录入时间</text><text>{{displayTime(detail.created_at)}}</text></view>
+      <view class="fd-between"><text>线下实收本金</text><text>¥{{detail.recharge_paid_amount}}</text></view><view class="fd-between"><text>赠送余额</text><text>¥{{detail.recharge_bonus_amount}}</text></view><view class="fd-between"><text>本次赠券</text><text>{{couponCount(detail)}} 张</text></view>
       <view v-if="detail.wallet_note">备注：{{detail.wallet_note}}</view>
       <button v-if="refundReadable" class="secondary np-action np-secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
       <button class="secondary np-action np-secondary" @click="detail=null">关闭详情</button>
@@ -222,5 +226,5 @@ async function retry(){if(!inScope()||!props.writable||busy.value||!pending.valu
 onMounted(()=>Promise.all([search(),refresh()]))
 </script>
 <style scoped>
-.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row{padding:16rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}.muted{color:var(--np-color-text-secondary)}
+.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row.fd-card{padding:16px;border:1px solid var(--np-color-border-subtle)}.wallet-row.fd-recharge-entry{margin-bottom:calc(80px + env(safe-area-inset-bottom))}.fd-recharge-entry .np-field{width:100%;box-sizing:border-box}.fd-recharge-entry .fd-recharge-boundary{display:block;margin-top:14px}.fd-staff-wallet .fd-recharge-record.np-action{display:flex;align-items:center;gap:12px;text-align:left;justify-content:flex-start}.fd-recharge-record .fd-grow{min-width:0}.fd-recharge-record .fd-menu-name,.fd-recharge-record .fd-muted{display:block;overflow-wrap:anywhere}.fd-recharge-record .fd-muted{font-weight:400}.fd-recharge-record .fd-chevron{flex-shrink:0}.fd-recharge-icon{flex-shrink:0}.fd-staff-wallet .fd-text-link{background:transparent;color:var(--np-color-text-secondary);border:0;min-height:44px;font:inherit}.muted{color:var(--np-color-text-secondary)}
 </style>

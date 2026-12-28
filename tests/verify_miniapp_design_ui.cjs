@@ -153,6 +153,7 @@ async function run(){
  if(process.env.UI_DESIGN_SCENARIO==='per-pet-history'){await require('./verify_faithful_pet_history_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(['current-all','current-mixed','current-result','current-history'].includes(process.env.UI_DESIGN_SCENARIO)){await require('./verify_faithful_current_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(refundFixture||process.env.UI_DESIGN_SCENARIO==='refund-closed-real'){await require('./verify_faithful_refund_ui.cjs')({ev,wait,click,present,snap,traffic});return}
+ if(process.env.UI_DESIGN_SCENARIO==='asset-history'){await require('./verify_faithful_asset_history_ui.cjs')({ev,wait,click,present,snap,traffic,send});return}
  if(process.env.UI_DESIGN_SCENARIO==='member-assets'){await require('./verify_faithful_member_assets_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='directory-real'){await require('./verify_faithful_directory_ui.cjs')({ev,wait,click,present,snap,traffic});return}
  if(process.env.UI_DESIGN_SCENARIO==='customer-stay'){await require('./verify_faithful_customer_stay_ui.cjs')({ev,wait,click,present,snap,traffic});return}

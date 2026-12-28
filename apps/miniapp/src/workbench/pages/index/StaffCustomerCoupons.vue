@@ -10,8 +10,8 @@
     <checkbox-group @change="selected=$event.detail.value">
       <label v-for="c in rows" :key="c.coupon_instance_id" class="coupon-line fd-card" :class="{'fd-off':face==='remove'?c.coupon_status!=='available':historical?['available','locked'].includes(c.coupon_status):!['available','locked'].includes(c.coupon_status)}">
         <checkbox :class="{'fd-off':face!=='remove'}" v-if="c.coupon_status==='available'" :value="c.coupon_instance_id" :checked="selected.includes(c.coupon_instance_id)" :disabled="busy||!!pending"/>
-        <view class="fd-between"><text class="fd-coupon-value">{{c.terms?.discount_amount?'¥'+c.terms.discount_amount:c.terms?.discount_rate?'折扣比例 '+c.terms.discount_rate:'本店权益'}}</text><text class="fd-flag">{{stateNames[c.coupon_status]}}</text></view><text class="fd-menu-name">{{c.coupon_name}}</text>
-        <view>{{termsLabel(c.terms)||c.invite_code_activity_description}} · 有效至 {{displayTime(c.valid_until)}}</view>
+        <view class="fd-between"><text class="fd-coupon-value">{{c.terms?.discount_amount?'¥'+c.terms.discount_amount:c.terms?.discount_rate?'折扣比例 '+c.terms.discount_rate:'本店权益'}}</text><text class="fd-flag" :class="c.coupon_status==='available'?'go':c.coupon_status==='locked'?'wait':'neutral'">{{stateNames[c.coupon_status]}}</text></view><text class="fd-menu-name">{{c.coupon_name}}</text>
+        <text class="fd-muted fd-coupon-terms">{{termsLabel(c.terms)||c.invite_code_activity_description}} · 有效至 {{displayTime(c.valid_until)}}</text>
         <text class="fd-muted">{{sources[c.coupon_source_type]}} · 券号 {{c.coupon_instance_id}}</text>
       </label>
     </checkbox-group>
@@ -70,4 +70,4 @@ async function removeSelected(){
 }
 onMounted(refresh)
 </script>
-<style scoped>.coupon-line{display:block;padding:12rpx 0;border-bottom:1rpx solid var(--np-color-border-subtle)}</style>
+<style scoped>.coupon-line.fd-card{display:block;padding:16px;border:1px solid var(--np-color-border-subtle)}.coupon-line .fd-menu-name,.fd-coupon-terms,.coupon-line .fd-muted{display:block}.coupon-line .fd-menu-name{margin-top:6px}.fd-coupon-terms{margin:8px 0 4px;overflow-wrap:anywhere}</style>
