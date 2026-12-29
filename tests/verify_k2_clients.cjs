@@ -80,19 +80,21 @@ async function signInWorkbench(view,device='staff'){
   // Account switches now require explicitly ending the previous session.
   // Exercise its real logout, then the normal customer boot/login entry.
   if(global.k2Devices[device].getStorageSync('newpet:staff:token'))await view.api.logout()
-  const rootPage=(await loadPageFile('customer','index.vue',device)).setup({},{expose(){}})
-  await rootPage.api.boot()
-  if(['ready','phone','rebind'].includes(rootPage.api.phase.value))await rootPage.api.logout()
-  await rootPage.api.login()
-  if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
-  await rootPage.enterWorkbench()
+  const root=mountCompiledSfc(await loadPageFile('customer','index.vue',device)),rootPage=root.setup
+  try{
+    await rootPage.api.boot()
+    if(['ready','phone','rebind'].includes(rootPage.api.phase.value))await rootPage.api.logout()
+    await rootPage.api.login()
+    if(rootPage.api.phase.value!=='ready')throw Error('Use the enrollment page for an unverified person')
+    await rootPage.enterWorkbench()
+  }finally{root.unmount()}
   if(!storage.has('newpet:staff:token'))throw Error('Unable to enter workbench')
   if(view.refresh)await view.refresh();else await view.api.boot()
 }
 async function mount(role,options={},device=role==='staff'?'staff':'customer') {
   load=undefined;audience=role
   const component=await loadPageFile(role,'index.vue',device)
-  const page=component.setup({},{expose(){}})
+  const mounted=mountCompiledSfc(component),page=mounted.setup
   if(load)load(options)
   const onShow=show
   await onShow()
@@ -101,23 +103,29 @@ async function mount(role,options={},device=role==='staff'?'staff':'customer') {
     // person in through the real customer root and rotate; never mint or substitute a token.
     page.login=()=>signInWorkbench(page,device)
   }
-  return {page,onShow}
+  return {page,onShow,unmount:mounted.unmount}
 }
 
-async function mountComponent(role,name,props){
-  audience=role
-  const component=await loadPageFile(role,name)
-  const setup=component.setup
+// Call the compiled setup inside Vue's actual mount/effect scope: production page
+// code captures its own renderer/proxy for $nextTick. A bare setup invocation
+// cannot represent that contract. This narrow host tests setup, not native pixels.
+function mountCompiledSfc(component,props={}) {
+  const original=component.setup
   let bindings
-  component.setup=(values,context)=>{bindings=setup(values,context);return bindings}
-  component.render=()=>h('view')
+  const wrapped={...component,setup(values,context){bindings=original(values,context);return bindings},render:()=>h('view')}
   const renderer=createRenderer({createElement:()=>({}),createText:()=>({}),createComment:()=>({}),
     insert(){},remove(){},patchProp(){},setText(){},setElementText(){},parentNode(){return null},nextSibling(){return null}})
-  const app=renderer.createApp(component,props)
+  const app=renderer.createApp(wrapped,props)
   app.mount({})
-  await nextTick()
-  while(bindings.busy?.value)await new Promise(resolve=>setTimeout(resolve,10))
+  assert.ok(bindings,'compiled SFC setup did not run while mounted')
   return {setup:bindings,unmount:()=>app.unmount()}
+}
+async function mountComponent(role,name,props){
+  audience=role
+  const result=mountCompiledSfc(await loadPageFile(role,name),props)
+  await nextTick()
+  while(result.setup.busy?.value)await new Promise(resolve=>setTimeout(resolve,10))
+  return result
 }
 
 // Drive both actual Vue setup functions. A native phone callback may arrive
@@ -442,7 +450,7 @@ async function invitationPreview(){
     console.log('PASS invitation edits before/after preview require reapproval; exactly one accepted join')
   }finally{global.uni.login=login;global.uni.request=send}
 }
-module.exports={mount,mountComponent,storage,calls,signInWorkbench,nativeLoginRecovery}
+module.exports={mount,mountComponent,mountCompiledSfc,storage,calls,signInWorkbench,nativeLoginRecovery}
 if(require.main===module){
   let settled=false
   // An unresolved promise by itself does not keep Node alive. Never let a
