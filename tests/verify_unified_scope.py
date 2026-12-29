@@ -62,15 +62,43 @@ def viewed_delta(before,after):
         "required":["service_customer_status"]},"then":{"properties":{name:{"const":False}}}})
     assert after==expected, "unauthorized change outside the single exact read-only service-result field"
 
+def manual_delta(before,after):
+    # No financial/store capability gains: allow only an explicitly enumerated
+    # auth delta, and assert both new entry points still require the correct principals.
+    d=deepcopy(after)
+    new={"/auth/wechat/enter-phone":("enterCustomerMobile","WechatAccess","wechat","EnteredMobile"),
+         "/auth/wechat/verify-entered-phone":("verifyEnteredCustomerMobile","MiniappAccess","customer","WeChatPhone")}
+    for path,(op,security,policy,body) in new.items():
+        methods=d["paths"].pop(path); assert list(methods)==["post"]
+        x=methods["post"]; assert x["operationId"]==op and x["security"]==[{security:[]}]
+        assert x["x-access"]["policy"]==policy and x["x-access"]["audience"]==["customer"] and x["x-access"]["permission_key"] is None
+        assert x["requestBody"]["content"]["application/json"]["schema"]=={"$ref":"#/components/schemas/"+body}
+        assert x["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"]=={"$ref":"#/components/schemas/Session"}
+    for path in ("/owner/store","/staff-invitations/preview","/staff-invitations/accept","/auth/session/switch"):
+        assert d["paths"][path]["post"]["x-business-errors"].pop()=="VERIFIED_PHONE_REQUIRED"
+    d["paths"]["/auth/wechat/exchange"]["post"]["x-access"]["scope"]=before["paths"]["/auth/wechat/exchange"]["post"]["x-access"]["scope"]
+    schemas=d["components"]["schemas"]
+    assert schemas["Problem"]["properties"]["code"]["enum"][-2:]==["MOBILE_UNAVAILABLE","VERIFIED_PHONE_REQUIRED"]
+    del schemas["Problem"]["properties"]["code"]["enum"][-2:]
+    m=schemas.pop("EnteredMobile");assert m["required"]==["mobile"] and not m["additionalProperties"] and set(m["properties"])=={"mobile"}
+    assert m["properties"]["mobile"]["pattern"]=="^(?:[+]86)?1[3-9][0-9]{9}$"
+    ctx=schemas["UserContext"]
+    assert ctx["properties"].pop("phone_status")["const"]=="self_reported"
+    assert ctx.pop("allOf")==[{"if":{"required":["phone_status"]},"then":{"properties":{"entry_mode":{"const":"customer"},"staff_context":{"type":"null"}}}}]
+    assert d==before, "unapproved differences outside R65 phone policy"
+
 def check():
     source="contracts/openapi.batch-a.json"
     before=json.loads(original(source));after=json.loads(original(source,SINGLE))
     published=json.loads(original(source,OPENID));candidate=json.loads((ROOT/source).read_bytes())
     openid_delta(after,published)
-    viewed_delta(published,candidate)
+    r64="fc6a405c0cdc24847bdb99db4f7e1bab8fe43749"
+    prior_candidate=json.loads(original(source,r64))
+    viewed_delta(published,prior_candidate)
+    manual_delta(prior_candidate,candidate)
     def reject(fn):
         edited=deepcopy(candidate);fn(edited)
-        try:viewed_delta(published,edited)
+        try:manual_delta(prior_candidate,edited)
         except AssertionError:return
         raise AssertionError("negative scope mutation erroneously accepted")
     for mutation in (
@@ -82,13 +110,15 @@ def check():
     # No change to field transport or financial/auth data beyond the one derived read.
     trace="contracts/field-trace.csv"
     def parsed(raw):return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
-    prior,now=parsed(original(trace,OPENID)),parsed((ROOT/trace).read_bytes())
+    prior,now=parsed(original(trace,OPENID)),parsed(original(trace,r64))
+    fresh=parsed((ROOT/trace).read_bytes())
+    assert fresh[:len(now)]==now and [r["api_property"] for r in fresh[len(now):]]==["mobile","phone_status"]
     additions=[r for r in now if list(r.values())[0]=="service_result_viewed"]
     assert len(additions)==1 and list(additions[0].values())[1:5]==["F-SVC-024","S","registry","CustomerService"]
     assert [r for r in now if r not in additions]==prior
     frozen="backend/src/main/resources/db/migration"
     recorded=subprocess.check_output(["git","ls-tree","--name-only",OPENID+":"+frozen],cwd=ROOT,text=True).splitlines()
-    assert sorted(p.name for p in (ROOT/frozen).glob("V*__*.sql"))==sorted(n for n in recorded if n.startswith("V") and n.endswith(".sql"))
+    assert sorted(p.name for p in (ROOT/frozen).glob("V*__*.sql"))==sorted([n for n in recorded if n.startswith("V") and n.endswith(".sql")]+["V006__customer_self_reported_mobile.sql"])
     for n in recorded:
         if n.startswith("V") and n.endswith(".sql"):assert (ROOT/frozen/n).read_bytes()==original(frozen+"/"+n,OPENID),n
     switch=after["paths"].pop("/auth/session/switch")
@@ -107,6 +137,10 @@ def check():
     matrix="contracts/authorization-matrix.csv"
     def rows(b):return {r["operation_id"]:r for r in csv.DictReader(io.StringIO(b.decode("utf8")))}
     old=rows(original(matrix));new=rows(original(matrix,SINGLE));latest=rows((ROOT/matrix).read_bytes())
+    r64matrix=rows(original(matrix,r64)); assert set(latest)-set(r64matrix)=={"enterCustomerMobile","verifyEnteredCustomerMobile"}
+    assert all(latest[name]==r64matrix[name] for name in r64matrix if name!="exchangeWeChat")
+    assert latest["exchangeWeChat"]=={**r64matrix["exchangeWeChat"],"object_scope":candidate["paths"]["/auth/wechat/exchange"]["post"]["x-access"]["scope"]}
+    latest=r64matrix
     cancel=latest.pop("cancelWeChatRebind")
     assert cancel["method"]=="POST" and cancel["path"]=="/auth/wechat/rebind/cancel" and cancel["policy"]=="wechat"
     assert new.keys()==latest.keys()

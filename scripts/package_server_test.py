@@ -28,6 +28,7 @@ RESOURCES = (
     "db/migration/V003__settlement_receivable_fact.sql",
     "db/migration/V004__unified_wechat_issuer.sql",
     "db/migration/V005__restricted_wechat_identity_session.sql",
+    "db/migration/V006__customer_self_reported_mobile.sql",
 )
 FIXED = {
     "SPRING_PROFILES_ACTIVE": "integration",

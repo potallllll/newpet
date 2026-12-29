@@ -133,6 +133,17 @@ class K2Controller {
                         requestId()));
     }
 
+    @PostMapping("/auth/wechat/enter-phone")
+    ResponseEntity<?> enterPhone(@RequestBody JsonNode body) {
+        fields(body,"mobile");
+        return result(200,auth.enterPhone(authorization(),text(body,"mobile",14),request.getRemoteAddr(),client(),requestId()));
+    }
+
+    @PostMapping("/auth/wechat/verify-entered-phone")
+    ResponseEntity<?> verifyEntered(@RequestBody JsonNode body) {
+        return result(200,auth.verifyEnteredPhone(authorization(),code(body,"wx_phone_code"),request.getRemoteAddr(),client(),requestId()));
+    }
+
     @PostMapping("/auth/session/switch")
     @Transactional
     ResponseEntity<?> switchContext(@RequestBody JsonNode body) {

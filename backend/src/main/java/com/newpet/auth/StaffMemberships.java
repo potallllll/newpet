@@ -123,6 +123,7 @@ VALUES(?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3))
     }
 
     public Map<String, Object> register(Actor actor, JsonNode input, String key, String request) {
+        actor.requireVerifiedPhone();
         fields(
                 input,
                 "store_name",
@@ -256,6 +257,7 @@ FROM staff WHERE store_id=? AND platform_user_id=?
     }
 
     public Map<String, Object> preview(Actor actor, JsonNode input) {
+        actor.requireVerifiedPhone();
         fields(input, "invite_token");
         var row = invite(token(input), false);
         validInvite(row);
@@ -286,6 +288,7 @@ FROM staff WHERE store_id=? AND platform_user_id=?
     }
 
     public Map<String, Object> accept(Actor actor, JsonNode input, String key, String request) {
+        actor.requireVerifiedPhone();
         fields(input, "invite_token", "staff_display_name");
         String token = token(input),
                 name = text(input, "staff_display_name", 64).strip(),

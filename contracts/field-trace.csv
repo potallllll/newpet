@@ -335,3 +335,5 @@ wx_login_code,,,transport_or_projection,WeChatExchange,服务端获取微信会�
 wx_phone_code,,,transport_or_projection,WeChatPhone,微信手机号一次性核验凭证。请求秘密，禁止记录。
 target_context,,,transport_or_projection,ContextSwitch,用户请求的操作上下文；切换资格来自服务端实时任职。
 phone_bound,,,transport_or_projection,WechatSessionContext,服务端受限微信会话投影，固定 false；不得作为 Platform User、Customer 或任职证明。
+mobile,,,transport_or_projection,EnteredMobile,手工录入单次请求；不证明号码所有权，不得写入日志。
+phone_status,,,transport_or_projection,UserContext,自报号码未验证的顾客身份标志；不返回号码、不代表经营权限。

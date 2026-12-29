@@ -54,15 +54,15 @@ WHERE store_id=? AND store_status='active' FOR SHARE
                         store,
                         user);
         if (!bound.isEmpty()) return bound.getFirst().get("customer_id").toString();
-        String mobile =
+        Object verified =
                 db.one(
                                 "SELECT verified_mobile FROM platform_user WHERE platform_user_id=?"
                                         + " FOR UPDATE",
                                 user)
-                        .get("verified_mobile")
-                        .toString();
-        String national = mobile.startsWith("+86") ? mobile.substring(3) : mobile;
-        if (!db.rows(
+                        .get("verified_mobile");
+        String mobile = verified == null ? null : verified.toString();
+        String national = mobile != null && mobile.startsWith("+86") ? mobile.substring(3) : mobile;
+        if (mobile != null && !db.rows(
                         "SELECT 1 FROM store_customer WHERE store_id=? AND customer_contact_mobile"
                                 + " IN (?,?) FOR UPDATE",
                         store,
@@ -76,7 +76,7 @@ VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
 """,
                 store,
                 user,
-                "顾客" + mobile.substring(mobile.length() - 4),
+                mobile == null ? "微信顾客" : "顾客" + mobile.substring(mobile.length() - 4),
                 mobile);
         return db.lastId();
     }

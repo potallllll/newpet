@@ -5,6 +5,7 @@
       <text class="fd-auth-explainer">可先浏览公开内容。使用微信身份登录，无需立即绑定手机号。</text>
       <view class="fd-login-footer"><button class="np-action np-primary" :disabled="busy" @click="$emit('login')">微信一键登录</button></view>
     </template>
+    <button v-if="phase==='verify-entered'" class="secondary np-action np-secondary" :disabled="busy" open-type="getPhoneNumber" @getphonenumber="nativePhone">用微信核验已录入的号码</button>
     <template v-if="phase==='phone' || phase==='rebind'">
       <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shield"/></view>{{compact?'微信已登录':'账号与设置'}}</view>
       <view>微信身份已登录 · 手机号未绑定</view>
@@ -12,8 +13,15 @@
         <button class="secondary np-action np-secondary" :disabled="busy" @click="$emit('account')">账号与设置</button>
       </template>
       <template v-else>
-        <text>可以继续浏览公开内容。预约、个人资产、消息和门店身份等功能需要先绑定手机号。</text>
-        <button class="np-action np-primary" v-if="phase==='phone'" :disabled="busy" open-type="getPhoneNumber" @getphonenumber="nativePhone">绑定手机号</button>
+        <view v-if="phase==='phone'" class="fd-manual-phone">
+          <text class="fd-field-label">顾客手机号</text>
+          <text class="fd-muted">仅用于建立本微信的独立顾客账号，不会认领旧订单、资产或门店身份。</text>
+          <input class="np-field" aria-label="顾客手机号" type="number" maxlength="11" v-model="mobile" :disabled="busy" placeholder="输入11位手机号"/>
+          <button class="fd-card-button fd-primary" :disabled="busy" @click="submitMobile">录入并绑定</button>
+          <text class="fd-muted">无需验证码，号码将标记为未验证。已录入的号码不可重复使用。</text>
+        </view>
+        <text v-if="phase==='phone'" class="fd-proof-alternative">或使用微信授权，核验号码归属</text>
+        <button class="secondary np-action np-secondary" v-if="phase==='phone'" :disabled="busy" open-type="getPhoneNumber" @getphonenumber="nativePhone">绑定手机号</button>
         <view v-if="phase==='rebind'">
           <view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-shield"/></view>手机号异常</view>
           <text>该手机号已绑定其他微信，是否换绑？确认后将沿用原账号及历史资料，原微信登录会话将失效。取消不会更改原绑定。</text>

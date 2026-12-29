@@ -1,5 +1,5 @@
 原接口,新接口,HTTP,路径,原上下文,新上下文,鉴权,对象边界,权限标识,条件权限,幂等,版本,状态
-exchangeWeChat,exchangeWeChat,POST,/auth/wechat/exchange,customer | staff,customer,public,当前可信 AppID；已绑定有效认证手机签完整会话，否则签受限微信会话,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
+exchangeWeChat,exchangeWeChat,POST,/auth/wechat/exchange,customer | staff,customer,public,当前可信 AppID；按现有 OpenID 绑定恢复所属账号及其手机号证明级别，未绑定则签受限微信会话,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
 verifyWeChatPhone,verifyWeChatPhone,POST,/auth/wechat/phone,customer | staff,customer,wechat,当前有效未绑微信会话、真实且一次性手机号证明；安全返回换绑状态或原子提升,,,not_applicable,,原路由；先微信登录、独立绑定；受限身份不授予业务权
 confirmWeChatRebind,confirmWeChatRebind,POST,/auth/wechat/rebind,customer | staff,customer,challenge,当前有效受限会话对应已认证手机号的单次换绑挑战；无原身份访问权,,,required,,原路由；先微信登录、独立绑定；受限身份不授予业务权
 ,cancelWeChatRebind,POST,/auth/wechat/rebind/cancel,,customer,wechat,仅清除当前受限会话内与请求挑战摘要匹配的未过期换绑挑战；不透露匹配结果、不动原绑定及其他挑战,,,not_applicable,,新增受限会话的指定换绑挑战取消；无业务权
@@ -148,3 +148,5 @@ getStaffWorkbench,getStaffWorkbench,GET,/staff/workbench,staff,staff,staff,当�
 listOwnWalletLedger,listOwnWalletLedger,GET,/customer/stores/{store_id}/wallet/ledger,customer,customer,customer,本人现行本店 Customer 绑定；仅本人余额流水，关联订单再验权,,,not_applicable,,原路由；微信应用收敛，功能保留
 getStaffSettlementRefundSummary,getStaffSettlementRefundSummary,GET,/staff/orders/{order_id}/settlements/{settlement_id}/refund-summary,staff,staff,staff,当前有效 staff_id 与本店原单、原结算同时匹配；跨店、错原单或不存在同形 404。,,,not_applicable,,原路由；微信应用收敛，功能保留
 getStaffRechargeRefundSummary,getStaffRechargeRefundSummary,GET,/staff/customers/{customer_id}/recharges/{recharge_id}/refund-summary,staff,staff,staff,当前有效 staff_id 与本店顾客、原充值及关联原钱包同时匹配；跨店、错顾客或不存在同形 404。,,,not_applicable,,原路由；微信应用收敛，功能保留
+,enterCustomerMobile,POST,/auth/wechat/enter-phone,,customer,wechat,仅当前受限微信，新建独立顾客；已占用号码拒绝，不关联既有账号,,,not_applicable,,R65 新增；不得用自报号码证明身份
+,verifyEnteredCustomerMobile,POST,/auth/wechat/verify-entered-phone,,customer,customer,仅当前手填顾客、相同已录入号码、真实原生证明；不换绑或合并,,,not_applicable,,R65 新增；不得用自报号码证明身份

@@ -33,17 +33,18 @@
     <view v-if="activeTab==='home' && !productPanel && phase!=='ready'" class="fd-section-label"><text>当前服务</text></view>
     <view v-if="activeTab==='me' && phase!=='ready'" class="fd-navtitle"><button class="fd-back" aria-label="返回公开首页" :disabled="busy || authBusy" @click="selectTab('home')"><view class="np-glyph np-i-back"/></button><text>{{phase==='phone'||phase==='rebind'?'账号与设置':'登录'}}</text></view>
     <K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
-      :compact="activeTab==='home'" @login="login" @phone="phone" @retry="refresh" @rebind="rebind"
+      :compact="activeTab==='home'" @login="login" @phone="phone" @enter-phone="enterPhone" @retry="refresh" @rebind="rebind"
       @cancel-rebind="api.cancelRebind" @logout="signOut" @account="openAccount"/>
     <template v-if="phase==='ready'">
       <view v-show="activeTab==='me'" class="fd-my-screens">
       <button class="fd-account-head fd-card fd-account-entry" :class="{'fd-off':minePane!=='overview'}" aria-label="账号与设置" @click="openAccount">
-        <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}</text></view><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
+        <view class="fd-initial" aria-hidden="true"><view class="np-glyph np-i-user"/></view><view class="fd-grow"><text class="fd-profile-name">我的账号</text><text class="fd-muted">{{context?.staff_context?'顾客身份 · 可切换至门店工作台':context?.phone_status==='self_reported'?'顾客身份 · 手机号未验证':'顾客身份 · 已绑定手机号'}}</text></view><view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
       </button>
       <view class="fd-navtitle" v-if="minePane!=='overview'"><button aria-label="返回上一级" class="fd-back" :class="{'fd-off':minePane==='pets'&&adding}" @click="returnMine"><view class="np-glyph np-i-back"/></button><text>{{minePane==='pets'?(adding?(editing?'编辑个人档案':'添加宠物'):petProfile?'宠物档案':'我的宠物'):minePane==='inbox'&&inbox.opened.value?'消息详情':mineLabels[minePane]}}</text></view>
       <view v-if="minePane==='account'" class="fd-account-settings fd-card fd-list">
         <view class="fd-account-fact"><view class="np-glyph np-i-user" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">微信账号</text><text class="fd-muted">已登录</text></view></view>
-        <view class="fd-account-fact"><view class="np-glyph np-i-shield" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">手机号</text><text class="fd-muted">已绑定 · 不显示号码</text></view></view>
+        <view class="fd-account-fact"><view class="np-glyph np-i-shield" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">手机号</text><text class="fd-muted">{{context?.phone_status==='self_reported'?'已录入 · 未验证':'已绑定 · 不显示号码'}}</text></view></view>
+        <K2Login v-if="context?.phone_status==='self_reported'" :key="'verify:'+authPrompt" phase="verify-entered" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="false" @phone="api.verifyEntered"/>
         <view class="fd-account-fact"><view class="np-glyph np-i-clock" aria-hidden="true"/><view class="fd-grow"><text class="fd-menu-name">减少动态效果</text><text class="fd-muted">{{reducedMotion?'已开启 · 本机此账号':'跟随设备（若支持）'}}</text></view><switch class="fd-motion-switch" aria-label="减少动态效果" :checked="reducedMotion" @change="setReducedMotion"/></view>
         <text v-if="motionNotice" class="fd-muted" aria-live="polite">{{motionNotice}}</text>
       </view>
@@ -66,6 +67,7 @@
       <view class="card np-identity-card np-card fd-card fd-identity-switch" :class="{'fd-off':minePane!=='overview'}">
 
         <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" :disabled="busy || authBusy || switchingWorkbench" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>{{switchingWorkbench?'正在切换至门店工作台…':busy || authBusy?'正在核对当前身份与资料…':'进入门店工作台'}}</button>
+        <view v-else-if="context?.phone_status==='self_reported'" class="fd-muted">加入或开设门店前须先核验手机号。</view>
         <button v-else class="secondary np-link-row np-action np-secondary" @click="onboarding()"><view class="np-glyph np-i-userplus" aria-hidden="true"/>加入或开设门店</button>
       </view>
       <view class="fd-pets-surface" :class="{'fd-off':minePane!=='pets'}">
@@ -1175,6 +1177,7 @@ async function afterIdentity(){
   if(revision===publicRevision && productPanel.value && currentStore() && activeTab.value==='home')await products.showProducts(true)
 }
 async function login(){await safe(async()=>{rememberPublicReturn();await api.login();await afterIdentity()});await resumeWorkbench()}
+async function enterPhone(mobile:string,prompt:number){await safe(async()=>{await api.enterPhone(mobile,prompt);await afterIdentity()})}
 async function phone(code?:string,errMsg?:string,prompt?:number){await safe(async()=>{await api.phone(code,errMsg,prompt);await afterIdentity()});await resumeWorkbench()}
 async function rebind(){await safe(async()=>{await api.rebind();await afterIdentity()});await resumeWorkbench()}
 async function signOut(){

@@ -135,6 +135,7 @@ async function run(){
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
  await wait('document.body.innerText.includes("NewPet K1")')
+ if(process.env.UI_DESIGN_SCENARIO==='manual-phone'){await require('./verify_manual_phone_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='shop-estimates'){await require('./verify_faithful_shop_estimates_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='existing-snack-paths'){await require('./verify_faithful_boarding_snack_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='existing-customer-hub-paths'){await require('./verify_faithful_customer_hub_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}

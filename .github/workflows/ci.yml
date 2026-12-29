@@ -169,6 +169,11 @@ jobs:
       - name: Verify phone-unbound WeChat sessions and V004-to-V005 upgrade
         run: python -B -u tests/verify_openid_first.py
 
+      - name: Verify manual mobile entry, migration, isolation and concurrency
+        run: |
+          python -B -u tests/verify_manual_phone.py
+          python -B -u tests/verify_manual_phone_ui.py
+
       - name: Verify real current-service discovery and workbench grouping
         run: |
           python -B -u tests/verify_faithful_home.py

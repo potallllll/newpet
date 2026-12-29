@@ -48,6 +48,7 @@ WHERE store_id=? AND platform_user_id=? AND binding_state='bound' FOR SHARE
 """,store,a.user());
         if(!found.isEmpty()) return (String)found.getFirst().get("id");
         String mobile=(String)db.one("SELECT verified_mobile FROM platform_user WHERE platform_user_id=?",a.user()).get("verified_mobile");
+        if(mobile==null && a.selfReported())return null; // Never match unverified contact to pre-existing assets.
         if(mobile==null||mobile.isBlank()) throw new Fault(401,"AUTH_REQUIRED");
         if(!db.rows("SELECT 1 FROM store_customer WHERE store_id=? AND customer_contact_mobile IN (?,?) FOR SHARE",
                     store,mobile,national(mobile)).isEmpty()) throw new Fault(409,"CUSTOMER_LINK_REQUIRED");

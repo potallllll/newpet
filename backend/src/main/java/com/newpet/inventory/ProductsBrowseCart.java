@@ -108,16 +108,16 @@ FROM shopping_cart WHERE store_id=? AND customer_id=?
         // The write entry takes Sessions.Lock.USER before this lookup, serializing concurrent first use.
         var person=db.one("SELECT verified_mobile FROM platform_user WHERE platform_user_id=?",a.user());
         String mobile=(String)person.get("verified_mobile");
-        if(mobile==null||mobile.isBlank()) throw new Fault(401,"AUTH_REQUIRED");
-        String national=mobile.startsWith("+86")?mobile.substring(3):mobile;
-        if(!db.rows("SELECT customer_id FROM store_customer WHERE store_id=? AND customer_contact_mobile IN (?,?)"
+        if(mobile==null && !a.selfReported() || mobile!=null && mobile.isBlank()) throw new Fault(401,"AUTH_REQUIRED");
+        String national=mobile!=null && mobile.startsWith("+86")?mobile.substring(3):mobile;
+        if(mobile!=null && !db.rows("SELECT customer_id FROM store_customer WHERE store_id=? AND customer_contact_mobile IN (?,?)"
                      +(write?" FOR UPDATE":" FOR SHARE"),store,mobile,national).isEmpty())
             throw new Fault(409,"CUSTOMER_LINK_REQUIRED");
         if(!write) return null;
         db.write("""
 INSERT INTO store_customer(store_id,platform_user_id,customer_name,customer_contact_mobile,binding_state,created_at)
 VALUES(?,?,?,?,'bound',UTC_TIMESTAMP(3))
-""",store,a.user(),"顾客"+mobile.substring(Math.max(0,mobile.length()-4)),mobile);
+""",store,a.user(),mobile==null?"微信顾客":"顾客"+mobile.substring(Math.max(0,mobile.length()-4)),mobile);
         return db.lastId();
     }
 

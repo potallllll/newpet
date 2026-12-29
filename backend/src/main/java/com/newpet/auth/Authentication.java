@@ -52,13 +52,13 @@ public class Authentication {
                     var ns = appNamespace(app, audience);
                     var binding =
                             db.rows(
-                                    "SELECT platform_user_id FROM wechat_binding WHERE appid=? AND"
-                                            + " openid=? FOR UPDATE",
+                                    "SELECT b.platform_user_id,(u.verified_mobile IS NOT NULL) has_verified_mobile FROM wechat_binding b JOIN platform_user u USING(platform_user_id)"
+                                            + " WHERE b.appid=? AND b.openid=? FOR UPDATE",
                                     app,
                                     proof.openid());
                     if (!binding.isEmpty()) {
                         String user = binding.getFirst().get("platform_user_id").toString();
-                        linkGroup(ns, proof, user, app, false);
+                        if (Sessions.hasVerifiedMobile(binding.getFirst())) linkGroup(ns, proof, user, app, false);
                         return sessions.issue(app, audience, user);
                     }
                     return restricted.issue(app, proof);
@@ -187,14 +187,18 @@ WHERE b.appid=? AND b.openid=? FOR SHARE
                     if (!linked.isEmpty()
                             && !mobile.equals(linked.getFirst().get("verified_mobile")))
                         throw new Fault(409, "ACCOUNT_BINDING_CONFLICT");
-                    var priorAccount = db.rows("SELECT platform_user_id FROM platform_user WHERE verified_mobile=? FOR UPDATE", mobile);
+                    // A number reported by another identity is reserved but is NOT ownership evidence.
+                    // Never offer a rebind, even if the caller now possesses a provider proof.
+                    if (!db.rows("SELECT 1 FROM platform_user WHERE mobile_claim_key=? AND verified_mobile IS NULL FOR UPDATE",mobile).isEmpty())
+                        throw new Fault(409,"ACCOUNT_BINDING_CONFLICT");
+                    var priorAccount = db.rows("SELECT platform_user_id FROM platform_user WHERE mobile_claim_key=? AND verified_mobile IS NOT NULL FOR UPDATE", mobile);
                     if (priorAccount.isEmpty()) {
                         db.write("INSERT INTO platform_user(verified_mobile,mobile_verified_at,created_at) VALUES(?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))",mobile);
                     }
                     var account =
                             db.one(
                                     "SELECT platform_user_id uid,auth_version,account_status FROM"
-                                            + " platform_user WHERE verified_mobile=? FOR UPDATE",
+                                            + " platform_user WHERE mobile_claim_key=? AND verified_mobile IS NOT NULL FOR UPDATE",
                                     mobile);
                     if (!"active".equals(account.get("account_status")))
                         throw new Fault(403, "ACTION_FORBIDDEN");
@@ -266,6 +270,74 @@ VALUES('customer',?,'auth.bind','platform_user',?,JSON_OBJECT('audience',?,'mobi
                     restricted.revokeIdentity(row);
                     return sessions.issue(app, aud, user);
                 });
+    }
+
+    /** Direct entry proves only control of the current WeChat identity, not ownership of a phone. */
+    public Map<String,Object> enterPhone(String authorization,String raw,String ip,String hint,String requestId) {
+        String token=Sessions.bearer(authorization);
+        RestrictedSessions.customerHint(hint);
+        traffic.limit("enter-ip",ip,15,60,true);
+        String mobile=normalizeEnteredMobile(raw);
+        var seen=restricted.find(token,false,false);
+        if(seen==null) throw new Fault(401,"SESSION_REVOKED");
+        String app=seen.get("appid").toString();
+        if(!wx.app("customer").equals(app)) throw Fault.invalidProof();
+        // Unlike per-ticket budgets this survives logout, re-exchange and simultaneous sessions.
+        traffic.limit("enter-identity",Secrets.b64((byte[])seen.get("identity_digest")),5,900,true);
+        return tx.execute(status->{
+            appNamespace(app,"customer"); // serialize the trusted issuer and all binding writers
+            var row=restricted.find(token,false,true);
+            if(row==null) throw new Fault(401,"SESSION_REVOKED");
+            var proof=restricted.proof(row);
+            if(!db.rows("SELECT 1 FROM wechat_binding WHERE appid=? AND openid=? FOR UPDATE",app,proof.openid()).isEmpty())
+                throw new Fault(409,"ACCOUNT_BINDING_CONFLICT");
+            if(!db.rows("SELECT 1 FROM platform_user WHERE mobile_claim_key=? FOR UPDATE",mobile).isEmpty())
+                throw new Fault(409,"MOBILE_UNAVAILABLE");
+            try {
+                db.write("INSERT INTO platform_user(self_reported_mobile,created_at) VALUES(?,UTC_TIMESTAMP(3))",mobile);
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                throw new Fault(409,"MOBILE_UNAVAILABLE");
+            }
+            String user=db.lastId();
+            db.write("INSERT INTO wechat_binding(appid,openid,platform_user_id,bound_at) VALUES(?,?,?,UTC_TIMESTAMP(3))",
+                    app,proof.openid(),user);
+            // No grouping, membership lookup, store contact matching, or outbound communication.
+            auditMobile(user,"auth.mobile_entered",false,requestId);
+            restricted.revokeIdentity(row);
+            return sessions.issue(app,"customer",user);
+        });
+    }
+
+    static String normalizeEnteredMobile(String raw) {
+        if(raw==null || !raw.matches("(?:[+]86)?1[3-9][0-9]{9}"))throw Fault.bad();
+        return raw.startsWith("+86") ? raw : "+86"+raw;
+    }
+
+    private void auditMobile(String user,String action,boolean verified,String requestId) {
+        db.write("""
+INSERT INTO audit_log(actor_type,actor_id,action_key,object_type,object_id,new_state,related_request_id,audit_created_at)
+VALUES('customer',?,?,'platform_user',?,JSON_OBJECT('phone_status',?),?,UTC_TIMESTAMP(3))
+""",user,action,user,verified?"verified":"self_reported",requestId);
+    }
+
+    /** Upgrade only the caller's own existing reservation, never change or transfer a number. */
+    public Map<String,Object> verifyEnteredPhone(String authorization,String code,String ip,String hint,String requestId) {
+        traffic.limit("phone-ip",ip,15,60,true);
+        var before=tx.execute(s->sessions.require(authorization,hint,"customer"));
+        if(!before.selfReported()) throw new Fault(409,"STATE_CONFLICT");
+        traffic.limit("verify-entered-user",before.user(),5,300,true);
+        String app=wx.app("customer"),mobile=wx.phone("customer",app,code);
+        return tx.execute(status->{
+            appNamespace(app,"customer");
+            var actor=sessions.require(authorization,hint,"customer",Sessions.Lock.USER);
+            if(!before.user().equals(actor.user()) || !actor.selfReported())throw new Fault(409,"STATE_CONFLICT");
+            int changed=db.write("UPDATE platform_user SET verified_mobile=?,mobile_verified_at=UTC_TIMESTAMP(3),"
+                    +"self_reported_mobile=NULL,auth_version=auth_version+1 WHERE platform_user_id=? AND self_reported_mobile=?",
+                    mobile,actor.user(),mobile);
+            if(changed!=1)throw new Fault(409,"ACCOUNT_BINDING_CONFLICT");
+            auditMobile(actor.user(),"auth.mobile_verified",true,requestId);
+            return sessions.issue(app,"customer",actor.user());
+        });
     }
 
     public Map<String, Object> rebind(
