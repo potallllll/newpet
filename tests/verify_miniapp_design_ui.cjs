@@ -135,10 +135,12 @@ async function run(){
   if(output)fs.writeFileSync(path.join(output,'booking-no-store.json'),JSON.stringify({native_wechat:false,shots,traffic},null,2))
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
- await wait('document.body.innerText.includes("NewPet K1")')
+ // R66 cold start without a stored choice: a loaded public directory is not a selected shop.
+ await wait(present('手动选择门店'))
  if(process.env.UI_DESIGN_SCENARIO==='nearby-store'){await require('./verify_nearby_ui.cjs')({ev,wait,click,present,snap,traffic,visit,viewport});return}
  // Business scenarios below begin at the seeded shop, not an implicit default. Use its real chooser.
  await click('切换门店');await click('选择门店：NewPet K1 测试门店')
+ await wait('document.querySelector(".np-store-name")?.textContent==="NewPet K1 测试门店"')
  if(process.env.UI_DESIGN_SCENARIO==='manual-phone'){await require('./verify_manual_phone_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='shop-estimates'){await require('./verify_faithful_shop_estimates_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='existing-snack-paths'){await require('./verify_faithful_boarding_snack_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
