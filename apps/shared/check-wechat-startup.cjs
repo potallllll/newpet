@@ -61,6 +61,10 @@ function checkStartup(root) {
     if (source.parseDiagnostics.length) throw Error('Unparseable WeChat script ' + file)
     checkImportBindings(source, file)
     function visit(node) {
+      // The two native page shells must wait for their own $nextTick. The
+      // compiler emits nextTickMP for a global wait across unrelated pages.
+      if (native.has(file) && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === 'nextTickMP') throw Error('Global native render wait in page: ' + file)
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
         const args = node.arguments
         if (args.length !== 1 || !ts.isStringLiteralLike(args[0]) || !/^\.\.?\//.test(args[0].text)) {

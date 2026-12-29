@@ -598,7 +598,8 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,watch,computed,nextTick} from 'vue'
+import {usePageRenderTick} from '../../../../../shared/page-render-tick'
+import {ref,watch,computed} from 'vue'
 import {oneVersionAfter as nextActualServiceVersion} from '../../../../../shared/product-sales'
 import {deskPresentation} from './desk-present'
 import {orderPetTitle} from '../../../../../shared/order-pet-title'
@@ -631,6 +632,7 @@ import {refundWork} from './refund-work'
 import OwnerCouponTemplates from './OwnerCouponTemplates.vue'
 import StaffCustomerCoupons from './StaffCustomerCoupons.vue'
 type S=components['schemas']
+const nextTick=usePageRenderTick()
 const api=miniapp('staff')
 const refund=refundWork(api),{target:refundTarget,enabled:refundReadable}=refund
 async function openRefund(kind:'order'|'recharge',parent:string,id:string){

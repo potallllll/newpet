@@ -370,7 +370,8 @@
   </view>
 </template>
 <script setup lang="ts">
-import {ref,computed,watch,nextTick,getCurrentScope,onScopeDispose} from 'vue'
+import {usePageRenderTick} from '../../../../shared/page-render-tick'
+import {ref,computed,watch,getCurrentScope,onScopeDispose} from 'vue'
 import {launchTarget,messageQuery,type LaunchTarget} from '../../../../shared/launch-target'
 import {onShow,onLoad,onHide,onUnload} from '@dcloudio/uni-app'
 import type {components} from '../../api-types'
@@ -401,6 +402,7 @@ import CustomerWallet from './CustomerWallet.vue'
 import CustomerCoupons from './CustomerCoupons.vue'
 import {miniapp,actionKey,displayTime,statusLabel} from '../../../../shared/k2'
 type S=components['schemas']
+const nextTick=usePageRenderTick()
 const customerTabs=[{key:'book',label:'预约',icon:'calendar'},{key:'home',label:'首页',icon:'home'},{key:'me',label:'我的',icon:'user'}] as const
 type CustomerTab=typeof customerTabs[number]['key']
 const activeTab=ref<CustomerTab>('home')

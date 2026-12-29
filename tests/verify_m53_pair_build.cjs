@@ -43,6 +43,11 @@ function checkStartupControls(dir) {
     }
     fs.writeFileSync(helper, "const projection=require('./projection.js'); async function next(){await Promise.resolve().then(() => projection.readableAppointmentList());for(const value of []){const n=1}}")
     checkStartup(root)
+    const pageFile = join(folder, 'index.js'), pageBody = read(pageFile)
+    fs.writeFileSync(pageFile, pageBody + '\nasync function wrongQueue(){await vendor.nextTickMP()}')
+    assert.throws(() => checkStartup(root), /Global native render wait in page/)
+    fs.writeFileSync(pageFile, pageBody)
+    checkStartup(root)
     const styles = role === 'customer' ? [name] : [name, 'StaffStock']
     for (const css of styles) {
       const value = read(join(folder, css + '.wxss'))
