@@ -29,6 +29,7 @@ RESOURCES = (
     "db/migration/V004__unified_wechat_issuer.sql",
     "db/migration/V005__restricted_wechat_identity_session.sql",
     "db/migration/V006__customer_self_reported_mobile.sql",
+    "db/migration/V007__verified_store_coordinates.sql",
 )
 FIXED = {
     "SPRING_PROFILES_ACTIVE": "integration",

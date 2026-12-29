@@ -95,10 +95,20 @@ def check():
     r64="fc6a405c0cdc24847bdb99db4f7e1bab8fe43749"
     prior_candidate=json.loads(original(source,r64))
     viewed_delta(published,prior_candidate)
-    manual_delta(prior_candidate,candidate)
+    r65="8f3ea532da09ecd37e7ca612d12f50397592ef97"
+    registered=json.loads(original(source,r65))
+    manual_delta(prior_candidate,registered)
+    def geo_delta(doc):
+        changed=deepcopy(doc)
+        props=changed["components"]["schemas"]["StoreBrief"]["properties"]
+        for suffix,limit in [("latitude",90),("longitude",180)]:
+            column=props.pop("store_gcj02_"+suffix)
+            assert column["type"]==["number","null"] and (column["minimum"], column["maximum"])==(-limit,limit) and len(column["description"])>0
+        assert changed==registered, "unapproved differences beyond storefront position"
+    geo_delta(candidate)
     def reject(fn):
         edited=deepcopy(candidate);fn(edited)
-        try:manual_delta(prior_candidate,edited)
+        try:geo_delta(edited)
         except AssertionError:return
         raise AssertionError("negative scope mutation erroneously accepted")
     for mutation in (
@@ -112,13 +122,13 @@ def check():
     def parsed(raw):return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
     prior,now=parsed(original(trace,OPENID)),parsed(original(trace,r64))
     fresh=parsed((ROOT/trace).read_bytes())
-    assert fresh[:len(now)]==now and [r["api_property"] for r in fresh[len(now):]]==["mobile","phone_status"]
+    assert fresh[:len(now)]==now and [r["api_property"] for r in fresh[len(now):]]==["mobile","phone_status","store_gcj02_latitude","store_gcj02_longitude"]
     additions=[r for r in now if list(r.values())[0]=="service_result_viewed"]
     assert len(additions)==1 and list(additions[0].values())[1:5]==["F-SVC-024","S","registry","CustomerService"]
     assert [r for r in now if r not in additions]==prior
     frozen="backend/src/main/resources/db/migration"
     recorded=subprocess.check_output(["git","ls-tree","--name-only",OPENID+":"+frozen],cwd=ROOT,text=True).splitlines()
-    assert sorted(p.name for p in (ROOT/frozen).glob("V*__*.sql"))==sorted([n for n in recorded if n.startswith("V") and n.endswith(".sql")]+["V006__customer_self_reported_mobile.sql"])
+    assert sorted(p.name for p in (ROOT/frozen).glob("V*__*.sql"))==sorted([n for n in recorded if n.startswith("V") and n.endswith(".sql")]+["V006__customer_self_reported_mobile.sql","V007__verified_store_coordinates.sql"])
     for n in recorded:
         if n.startswith("V") and n.endswith(".sql"):assert (ROOT/frozen/n).read_bytes()==original(frozen+"/"+n,OPENID),n
     switch=after["paths"].pop("/auth/session/switch")

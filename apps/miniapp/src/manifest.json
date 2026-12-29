@@ -12,7 +12,15 @@
       "urlCheck": true,
       "ignoreDevUnusedFiles": false
     },
-    "usingComponents": true
+    "usingComponents": true,
+    "permission": {
+      "scope.userLocation": {
+        "desc": "仅在本机匹配附近门店，不保存或上传您的位置。"
+      }
+    },
+    "requiredPrivateInfos": [
+      "getLocation"
+    ]
   },
   "uniStatistics": {
     "enable": false

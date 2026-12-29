@@ -20,16 +20,24 @@
     <view class="np-storebar fd-head" :class="{'fd-off':productPanel || activeTab==='home' && homePane!=='overview' || activeTab==='book' && bookingPane!=='form'}">
       <view class="np-store-head">
         <view class="np-store-selector">
-          <text class="np-overline fd-eyebrow">{{ activeTab==='book'?(shop?.store_name || '预约门店'):(shop?.store_address || '当前门店') }}</text>
+          <text class="np-overline fd-eyebrow">{{ activeTab==='book'?'预约门店':(shop?.store_address || '当前门店') }}</text>
+          <view class="np-heading-actions" :class="{'fd-book-heading-group':activeTab==='book'}">
           <picker class="np-store-pick" :aria-label="shop?.store_name?'选择门店，当前：'+shop.store_name:'选择预约门店'" :range="stores" range-key="store_name" @change="chooseStore">
-            <view class="np-store-line fd-storeline"><text class="np-store-name">{{activeTab==='book'?'预约':(shop?.store_name || '选择门店')}}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
+            <view class="np-store-line fd-storeline"><text class="np-store-name">{{shop?.store_name || '选择门店'}}</text><view class="np-glyph np-i-down" aria-hidden="true"/></view>
           </picker>
           <button class="fd-subtle fd-store-chooser-button" aria-label="切换门店" @click="openStoreChooser">切换门店</button>
+          </view>
         </view>
         <button v-if="activeTab==='book'" class="fd-subtle" @click="openMyAppointments">我的预约</button>
         <button v-if="activeTab==='home'" class="secondary np-inbox np-action np-secondary" aria-label="消息" @click="openInbox"><view class="np-glyph np-i-bell" aria-hidden="true"/><text class="fd-bell-count" v-if="inbox.unreadCount.value">{{inbox.unreadCount.value>99?'99+':inbox.unreadCount.value}}</text></button>
       </view>
     </view>
+    <view v-if="activeTab==='home' && !productPanel && homePane==='overview' && catalogReady && !shop && !storeBarrier" class="fd-card fd-nearby">
+      <text class="fd-section-name">附近门店</text>
+      <text class="fd-muted" aria-live="polite">{{geoNotice || (geoBusy?'正在匹配附近门店…':!stores.length?'暂无可用门店。':!geoPinsAvailable?'暂无已核验位置的门店，可手动选店。':'授权后仅在本机用一次当前位置，自动选择 5 公里内最近门店；不上传或保存你的位置。')}}</text>
+      <view class="fd-nearby-actions"><button v-if="geoPinsAvailable" class="fd-card-button" :disabled="geoBusy" @click="findNearby(true)">使用当前位置选店</button><button class="fd-subtle" @click="openStoreChooser">手动选择门店</button></view>
+    </view>
+    <text v-if="shop && geoNotice && activeTab==='home' && !productPanel && homePane==='overview'" class="fd-muted" aria-live="polite">{{geoNotice}}</text>
     <view v-if="activeTab==='home' && !productPanel && phase!=='ready'" class="fd-section-label"><text>当前服务</text></view>
     <view v-if="activeTab==='me' && phase!=='ready'" class="fd-navtitle"><button class="fd-back" aria-label="返回公开首页" :disabled="busy || authBusy" @click="selectTab('home')"><view class="np-glyph np-i-back"/></button><text>{{phase==='phone'||phase==='rebind'?'账号与设置':'登录'}}</text></view>
     <K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
@@ -394,6 +402,7 @@ import {focusOpened as focusVerifiedTarget,messageInbox} from '../../../../share
 import MessageCenter from '../../components/MessageCenter.vue'
 import CustomerHistory from './CustomerHistory.vue'
 import ServicePhotos from './ServicePhotos.vue'
+import {validPoint,locateStore} from '../../../../shared/nearby-store'
 import {isId,isWashResult} from './service-photos'
 import type {PhotoScope,PhotoSlot} from './service-photos'
 import {readableOrder,readableOrderRow} from './customer-records'
@@ -421,6 +430,7 @@ function clearPublicReturn(){publicReturn=null;publicRevision++}
 let navigationEpoch=0
 function selectTab(tab:CustomerTab){
   ++navigationEpoch
+  cancelNearby()
   if(tab!=='me')bookingPetOrigin.value=null
   if(tab==='me'&&activeTab.value==='home'&&phase.value!=='ready')rememberPublicReturn()
   if(tab!=='me'){waitingForInbox=false;clearPublicReturn()}
@@ -634,13 +644,13 @@ async function resumeWorkbench(){
     if(t.store&&t.store!==currentStore()||!await inbox.openReference(t.id))error.value='消息已失效或不可访问，请在消息列表核对。'
   }else if(waitingForInbox && activeTab.value==='me'){waitingForInbox=false;await inbox.list()}
 }
-function onboarding(token=''){uni.reLaunch({url:'/workbench/pages/entry/index'+(token?'?invite_token='+encodeURIComponent(token):'')})}
+function onboarding(token=''){cancelNearby();uni.reLaunch({url:'/workbench/pages/entry/index'+(token?'?invite_token='+encodeURIComponent(token):'')})}
 const switchingWorkbench=ref(false)
 async function enterWorkbench(){
   // Never queue a role change for an identity that may change while loading.
   if(busy.value || authBusy.value || switchingWorkbench.value || phase.value!=='ready' || !context.value?.staff_context)return
   const t=messageTarget?.workbench?messageTarget:null
-  switchingWorkbench.value=true
+  cancelNearby();switchingWorkbench.value=true
   try{await safe(async()=>{await api.rotate('staff');messageTarget=null;await uni.reLaunch({url:'/workbench/pages/index/index'+(t?'?'+messageQuery(t):'')})})}
   finally{switchingWorkbench.value=false}
 }
@@ -974,6 +984,7 @@ let chooserRead=0,selectionSeq=0,barrierSubject=''
 const validStores=(items:S['StoreBrief'][])=>Array.isArray(items)&&items.every(s=>isId(s?.store_id)&&typeof s.store_name==='string'&&!!s.store_name.trim()&&typeof s.store_address==='string')&&new Set(items.map(s=>s.store_id)).size===items.length
 async function openStoreChooser(){
  if(storeSelecting.value)return
+ cancelNearby()
  const n=++chooserRead,who=storeSubject();storeChooser.value=true;storeListBusy.value=true;storeListError.value=''
  try{const list=await api.all<S['StoreBrief']>('/stores');if(n!==chooserRead||!storeChooser.value||who!==storeSubject())return
   if(!validStores(list))throw Error('stores');stores.value=list
@@ -1001,7 +1012,7 @@ function serviceLabel(pet:string){
   return item ? item.service_item_name+'　¥'+item.reference_price : '选择服务项目'
 }
 function setType(e:any){const type=(['wash','groom','boarding'] as const)[Number(e.detail.value)];if(type){kind.value=type;choices.value={}}}
-async function loadShop(id:string){
+async function loadShop(id:string,allow?:()=>boolean,pin?:S['StoreBrief']){
   const previous=shop.value?.store_id || requestedShop
   requestedShop=id
   if(previous!==id){
@@ -1013,7 +1024,7 @@ async function loadShop(id:string){
   shop.value=null;services.value=[];openHours.value=null;choices.value={}
   const [store,items,hours]=await Promise.all([api.call<S['StoreBrief']>('/stores/'+id),
     api.all<S['PublicServiceItem']>('/stores/'+id+'/appointment-services'),api.call<S['BusinessHours']>('/stores/'+id+'/business-hours')])
-  if(version===shopLoad&&subject===storeSubject()){if(!validStores([store])||store.store_id!==id)throw Error('门店资料尚未核对。');shop.value=store;shopSubject=subject;services.value=items;openHours.value=hours}
+  if(version===shopLoad&&subject===storeSubject()&&(!allow||allow())){if(!validStores([store])||store.store_id!==id||pin&&(store.store_address!==pin.store_address||store.store_gcj02_latitude!==pin.store_gcj02_latitude||store.store_gcj02_longitude!==pin.store_gcj02_longitude))throw Error('门店资料尚未核对。');shop.value=store;shopSubject=subject;services.value=items;openHours.value=hours}
 }
 function rememberedStore(){
   const user=context.value?.platform_user_id
@@ -1025,6 +1036,7 @@ async function chooseStore(e:any){
  if(storeSelecting.value||!(typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>=0||typeof raw==='string'&&/^(0|[1-9][0-9]*)$/.test(raw)))return
  const id=stores.value[Number(raw)]?.store_id,subject=storeSubject(),user=context.value?.platform_user_id
  if(!isId(id))return
+ cancelNearby()
  const seq=++selectionSeq;storeSelecting.value=true;storeListError.value=''
  try{
     target=null;messageTarget=null;workbenchTarget=false;clearPublicReturn();++catalogLoad;guestHandoff=null
@@ -1106,7 +1118,47 @@ async function safe(task:()=>Promise<void>){
   busy.value=true;error.value=''
   try{await task()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
 }
+const geoBusy=ref(false),geoNotice=ref(''),catalogReady=ref(false)
+let geoGeneration=0,geoAutoTried=false
+function cancelNearby(){++geoGeneration;geoBusy.value=false;geoNotice.value=''}
+function resetNearbyIdentity(){cancelNearby();geoAutoTried=false}
+watch([phase,()=>context.value?.platform_user_id],resetNearbyIdentity,{flush:'sync'})
+const geoPinsAvailable=computed(()=>stores.value.some(s=>validPoint(s.store_gcj02_latitude,s.store_gcj02_longitude)))
+async function findNearby(explicit:boolean){
+ if(!catalogReady.value||!geoPinsAvailable.value||geoBusy.value||!pageVisible||shop.value||storeChooser.value||storeBarrier.value||
+    target||messageTarget||workbenchTarget||publicReturn||activeTab.value!=='home'||rememberedStore()||switchingWorkbench.value)return
+ if(!explicit&&geoAutoTried)return
+ geoAutoTried=true
+ const seq=++geoGeneration,version=catalogLoad,nav=navigationEpoch,who=storeSubject(),auth=phase.value,bearer=customerToken()
+ const live=()=>seq===geoGeneration && version===catalogLoad && nav===navigationEpoch && pageVisible && !shop.value && !storeChooser.value &&
+   !storeBarrier.value && !target && !messageTarget && !workbenchTarget && !publicReturn && !switchingWorkbench.value &&
+   activeTab.value==='home' && who===storeSubject() && auth===phase.value && bearer===customerToken()
+ geoBusy.value=true;geoNotice.value=''
+ try{
+  // Only the public catalog crosses the network. An explicit retry also gets an up-to-date list.
+  const list=explicit?await api.all<S['StoreBrief']>('/stores'):stores.value
+  if(!live())return
+  if(!validStores(list))throw Error('directory')
+  if(explicit)stores.value=list
+  if(!list.some(s=>validPoint(s.store_gcj02_latitude,s.store_gcj02_longitude))){geoNotice.value='暂无已核验位置的门店，可手动选店。';return}
+  const result=await locateStore(list,explicit,live)
+  if(!live())return
+  if(result.kind!=='found'){
+    geoNotice.value=result.kind==='cancelled'?'':result.kind==='outside'?'5 公里内暂无已核验位置的门店，可手动选店。':result.kind==='ambiguous'?'多家门店距离相同，请手动选择。':'未能取得可靠位置，请手动选店，或稍后重试。'
+    return
+  }
+  const candidate=list.find(s=>s.store_id===result.id)!
+  await loadShop(candidate.store_id,live,candidate)
+  if(seq===geoGeneration && currentStore()===candidate.store_id && storeSubject()===who){
+    geoNotice.value='已按当前位置选择 5 公里内最近的门店。'
+    if(phase.value==='ready'){void loadCurrent();void resolveAvatars()}
+  }
+ }catch{if(live())geoNotice.value='门店资料或位置未能核实，请重试或手动选店。'}
+ finally{if(seq===geoGeneration)geoBusy.value=false}
+}
+
 async function restoreCatalog(){
+  cancelNearby();catalogReady.value=false
   const version=++catalogLoad,subject=storeSubject()
   const same=()=>version===catalogLoad&&subject===storeSubject()
   if(guestHandoff?.subject!==subject)guestHandoff=null
@@ -1124,7 +1176,7 @@ async function restoreCatalog(){
   const list=await api.all<S['StoreBrief']>('/stores')
   if(!same())return false
   if(!validStores(list))throw Error('可用门店列表暂未核实。')
-  stores.value=list
+  stores.value=list;catalogReady.value=true
   const explicit=target?.store||messageTarget?.store||publicReturn?.store
   const available=(id?:string)=>list.find(s=>s.store_id===id)?.store_id
   if(storeBarrier.value==='recent'&&barrierSubject!==subject){storeBarrier.value='';storeChooser.value=false}
@@ -1139,8 +1191,8 @@ async function restoreCatalog(){
     storeChooser.value=true;storeListBusy.value=false;storeListError.value='';shopSubject=subject;error.value='';return true
   }
   const id=available(explicit)||available(carryGuest)||
-    (shopSubject===subject&&available(shop.value?.store_id))||available(rememberedStore())||list[0]?.store_id
-  if(id)await loadShop(id);else{shop.value=null;requestedShop='';services.value=[];openHours.value=null}
+    (shopSubject===subject&&available(shop.value?.store_id))||available(rememberedStore())
+  if(id)await loadShop(id);else{++shopLoad;shop.value=null;requestedShop='';services.value=[];openHours.value=null;shopSubject=subject;if(!explicit)void findNearby(false)}
   if(!same())return false
   if(subject){guestSelection='';guestHandoff=null}
   return true
@@ -1266,6 +1318,7 @@ function reopenAppointment(){
 const resumeGate=ref<''|'checking'|'retry'>('')
 let suspended:{user:string,token:string,store:string}|null=null, resumeSeq=0
 function suspendResult(){
+  cancelNearby()
   if(petDetailReturn.value&&petProfile.value){activeTab.value='me';minePane.value='petHistory'}
   clearPetPath();pageVisible=false;feed.reset();avatars.reset();clearResult();resumeSeq++
   if(!suspended && phase.value==='ready' && context.value)
@@ -1309,6 +1362,7 @@ onShow(resumeVisible)
 <style>
 /* The mp-weixin page must emit one stylesheet: keep the legacy base and navigation together. */
 @import "../../../../shared/k2.css";
+.fd-nearby{display:flex;flex-direction:column;gap:8px;padding:16px;margin:12px 0}.fd-nearby-actions{display:flex;gap:8px;flex-wrap:wrap}.fd-nearby-actions button{min-height:44px;margin:0}
 /* Native WeChat button[size=mini] injects horizontal padding independent of
    the browser. Reserve a fixed slot and permit neither the label nor the store
    choice to squeeze its neighbour. Deliberately page-scoped, not a global reset. */

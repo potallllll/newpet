@@ -622,3 +622,11 @@
 .fd-hold-row .fd-grow{min-width:0;overflow-wrap:anywhere}
 .fd-hold-row>.np-glyph{flex-shrink:0}
 .fd-hold-row .fd-hold-amount{display:block;color:#6d4327;font-size:13px;line-height:1.5;font-weight:600}
+
+/* CU07 booking header: one intrinsic-width store title group; unchanged companion action styling. */
+.fd-customer.fd-book-page .fd-head .np-store-selector{padding-right:0;min-width:0}
+.fd-customer.fd-book-page .fd-book-heading-group{display:inline-flex;flex-direction:column;align-items:stretch;max-width:100%;vertical-align:top}
+.fd-customer.fd-book-page .fd-head .fd-book-heading-group .np-store-pick{display:block;flex:none;width:auto;max-width:100%}
+.fd-customer.fd-book-page .fd-head .fd-storeline .np-store-name{white-space:normal;overflow:visible;overflow-wrap:anywhere;word-break:break-word;text-overflow:clip}
+.fd-customer.fd-book-page .fd-book-heading-group .fd-store-chooser-button{position:static;align-self:flex-end;min-width:44px;min-height:44px;margin:0}
+.fd-customer.fd-book-page .np-store-head>.fd-subtle{flex:none;align-self:flex-start;margin-top:4px}

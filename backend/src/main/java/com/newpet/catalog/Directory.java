@@ -27,12 +27,17 @@ public class Directory {
 
     private static final String STORE =
             """
-SELECT CAST(store_id AS CHAR) store_id,store_name,store_address,store_front_photo_ref FROM store
+SELECT CAST(store.store_id AS CHAR) store_id,store_name,store_address,store_front_photo_ref,
+  pin.store_gcj02_latitude,pin.store_gcj02_longitude
+FROM store LEFT JOIN store_geo_pin pin
+  ON pin.pin_id=(SELECT MAX(p.pin_id) FROM store_geo_pin p WHERE p.store_id=store.store_id)
+  AND pin.verified_profile_version=store.store_profile_version
+  AND BINARY pin.verified_address=BINARY store.store_address
 WHERE store_status='active'
 """;
 
     public Map<String, Object> store(String id) {
-        return db.one(STORE + " AND store_id=?", id);
+        return db.one(STORE + " AND store.store_id=?", id);
     }
 
     public Map<String, Object> stores(String cursor, int limit, String audience) {
