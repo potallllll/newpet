@@ -34,6 +34,15 @@ function checkStartupControls(dir) {
     assert.throws(() => checkStartup(root), /page\/app used as a module/)
     fs.writeFileSync(helper, '// require("./index.js") is not an import')
     checkStartup(root)
+    // Valid JS still fails the native import constraint: the IDE's second
+    // transpilation captured the block-local name on the actual CU01 screen.
+    fs.writeFileSync(join(folder, 'projection.js'), 'exports.readableAppointmentList=()=>true')
+    for (const local of ['const n = 1', 'const {id:n} = value', 'function local(n) {}']) {
+      fs.writeFileSync(helper, "const n=require('./projection.js'); async function next(){await Promise.resolve().then(() => n.readableAppointmentList());for(const value of []){" + local + "}}")
+      assert.throws(() => checkStartup(root), /WeChat import shadowed by local binding/)
+    }
+    fs.writeFileSync(helper, "const projection=require('./projection.js'); async function next(){await Promise.resolve().then(() => projection.readableAppointmentList());for(const value of []){const n=1}}")
+    checkStartup(root)
     const styles = role === 'customer' ? [name] : [name, 'StaffStock']
     for (const css of styles) {
       const value = read(join(folder, css + '.wxss'))
