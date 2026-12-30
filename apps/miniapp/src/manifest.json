@@ -10,7 +10,8 @@
     "appid": "YOUR_UNIFIED_APPID",
     "setting": {
       "urlCheck": true,
-      "ignoreDevUnusedFiles": false
+      "ignoreDevUnusedFiles": false,
+      "es6": false
     },
     "usingComponents": true,
     "permission": {

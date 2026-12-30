@@ -5,6 +5,7 @@
 const { readFileSync, readdirSync } = require('node:fs')
 const { join, posix } = require('node:path')
 const ts = require('typescript')
+const acorn = require('acorn')
 
 // The WeChat IDE performs an additional block-scope / async lowering pass.
 // A CommonJS import and a local shadow inside an async block are valid JS,
@@ -78,6 +79,10 @@ function checkStartup(root) {
       ts.forEachChild(node, visit)
     }
     visit(source)
+    // The upload parser rejected optional chaining when the IDE ES6 pass was
+    // disabled. Require the exact emitted syntax target, without running code.
+    try { acorn.parse(read(file), { ecmaVersion: 2015, sourceType: 'script' }) }
+    catch (error) { throw Error('WeChat script exceeds ES2015 syntax: ' + file + ': ' + error.message) }
   }
   // Compare each emitted component edge, including subpackages: two SFCs sharing
   // one external template can otherwise compile successfully with one WXML missing.
@@ -99,6 +104,7 @@ function checkStartup(root) {
   if (setting?.urlCheck !== true || setting.ignoreDevUnusedFiles !== false) {
     throw Error('WeChat build must check domains and retain development dependencies')
   }
+  if (setting.es6 !== false) throw Error('WeChat IDE second ES6 pass must be disabled')
 }
 
 module.exports = checkStartup
