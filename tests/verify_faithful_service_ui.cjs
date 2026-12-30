@@ -45,8 +45,33 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await choose(v('.fd-service-list-row')+'.find(e=>e.innerText.includes("K1 豆豆"))')
  }else{await choose(v('.fd-desktop .fd-menurow')+'.find(e=>e.innerText.includes("服务 '+id+' ·"))')}
  await wait(v('#staff-service')+'[0]?.dataset.serviceId==='+JSON.stringify(id));const from=traffic.length
+ async function photoNext(expected){
+  const mark=traffic.length
+  await click('护理照片');await wait(present('保存并进入下一步'))
+  const cta=v('#staff-service .fd-photo-next')+'[0]'
+  await wait(cta);A.ok(await ev(cta+'.getBoundingClientRect().height>=44'))
+  A.ok(await ev('Math.abs(innerHeight-'+cta+'.getBoundingClientRect().bottom)<42'))
+  A.ok(await ev(v('#staff-service .fd-photo-next-bar .fd-muted')+'[0].innerText.includes("照片选填")'))
+  if(expected==='完成前复检'){
+   await ev("window.uni.chooseImage=async()=>({tempFilePaths:['synthetic-local-draft.jpg']})")
+   const select=v('#staff-service .fd-photo-pair button')+'.find(e=>e.innerText.trim()==="选图")'
+   await choose(select);await wait(v('#staff-service .fd-photo-next-bar .fd-muted')+'[0].innerText.includes("本次暂存 1 张，未上传")')
+  }
+  await mobile('ST39-next-'+expected)
+  await click('保存并进入下一步')
+  await wait(v('#staff-service .fd-navtitle')+'[0].innerText.includes('+JSON.stringify(expected)+')')
+  A.equal(traffic.slice(mark).filter(t=>t[0]!=='GET').length,0,'navigation-only, no media write or lifecycle change')
+  A.equal(await ev(v('#staff-service .fd-photo-next')+'.length'),0)
+  if(expected==='完成前复检'){
+   await click('返回服务上一级');await click('护理照片');await wait(v('#staff-service .fd-photo-next-bar .fd-muted')+'[0].innerText.includes("本次暂存 1 张，未上传")')
+   const remove=v('#staff-service .fd-photo-pair button')+'.find(e=>e.innerText.trim()==="移除")'
+   await choose(remove);await wait(v('#staff-service .fd-photo-next-bar .fd-muted')+'[0].innerText.includes("照片选填")')
+   await click('保存并进入下一步');await wait(v('#staff-service .fd-navtitle')+'[0].innerText.includes("完成前复检")')
+   A.equal(traffic.slice(mark).filter(t=>t[0]!=='GET').length,0,'synthetic picker draft survives navigation, remove before completion; no uploads')
+  }
+ }
  if(phase==='start'){
-  await click('服务前检查');await mobile('ST38');await click('开始服务');await wait('document.body.innerText.includes("六项洗前检查")')
+  await photoNext('服务前检查');await mobile('ST38');await click('开始服务');await wait('document.body.innerText.includes("六项洗前检查")')
   const p=v('#staff-service .fd-check-card picker');A.equal(await ev(p+'.length'),6)
   for(let i=0;i<6;i++)await pick(p+'['+i+']',i===2?1:0)
   await fill(v('#staff-service input[placeholder="检查情况（必填）"]')+'[0]','与主人当面核对眼周情况')
@@ -54,7 +79,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await pick(v('#staff-service .fd-check-card picker')+'[6]',0);await mobile('ST38-checked');await click('开始服务')
   await wait(present('完成前复检'));await mobile('ST36')
  }else if(phase==='care'){
-  await click('服务前检查记录');await wait('document.body.innerText.includes("眼周分泌物")');await click('返回服务上一级');await click('护理照片');await mobile('ST39-boundary');await click('返回服务上一级');A.ok(!traffic.slice(from).some(x=>x[1].includes('/media/')))
+  await click('服务前检查记录');await wait('document.body.innerText.includes("眼周分泌物")');await click('返回服务上一级');await photoNext('完成前复检');await click('返回服务上一级');A.ok(!traffic.slice(from).some(x=>x[1].includes('/media/')))
   await click('追加护理');const project=v('#staff-service picker[range-key="service_item_name"]')+'[0]';await pick(project,0);await wait(v('#staff-service input[aria-label="护理项目原价（元）"]')+'[0]?.value==="15.00"');await wait('document.body.innerText.includes("K1 豆豆") && document.body.innerText.includes("¥95.00")');await mobile('ST37')
   await click('加入原单');await wait(present('完成前复检'))
   await click('追加护理');await pick(project,0);await wait('document.body.innerText.includes("本宠原单已有此护理")')
@@ -71,7 +96,7 @@ module.exports=async function({ev,wait,click,present,snap,traffic,shots,output,n
   await wait(present('服务前检查'));await click('返回服务上一级');await wait(present('查看服务 #'+sibling))
   await click('返回原单上一级');await wait(present('更正普通说明'));A.equal(await ev(v('#staff-service')+'[0].dataset.serviceId'),id)
  }else if(phase==='edit'){
-  await click('更正普通说明');await fill(v('#staff-service textarea[aria-label="更正普通说明（可清空）"]')+'[0]','已复核普通说明');await mobile('ST41');await click('保存普通说明或补图');await wait(present('更正普通说明'))
+  await photoNext('更正普通说明');await fill(v('#staff-service textarea[aria-label="更正普通说明（可清空）"]')+'[0]','已复核普通说明');await mobile('ST41');await click('保存普通说明或补图');await wait(present('更正普通说明'))
  }else{
   await click('核对重新处理条件');const reason=v('#staff-service textarea[aria-label="重新处理原因（选填）"]')+'[0]'
   await wait(reason);A.equal(await ev(v('#staff-service input[aria-label="操作原因（选填）"]')+'.length'),0,'only the visible pane owns the reason field')
