@@ -336,6 +336,7 @@ wx_phone_code,,,transport_or_projection,WeChatPhone,微信手机号一次性核�
 target_context,,,transport_or_projection,ContextSwitch,用户请求的操作上下文；切换资格来自服务端实时任职。
 phone_bound,,,transport_or_projection,WechatSessionContext,服务端受限微信会话投影，固定 false；不得作为 Platform User、Customer 或任职证明。
 mobile,,,transport_or_projection,EnteredMobile,手工录入单次请求；不证明号码所有权，不得写入日志。
-phone_status,,,transport_or_projection,UserContext,自报号码未验证的顾客身份标志；不返回号码、不代表经营权限。
+phone_status,,,transport_or_projection,UserContext | InvitePreview | StaffDirectoryEntry,自报联系方式未核验标记；经营资格来自有效任职，不以手机号声明授权。
+contact_mobile,,,transport_or_projection,InvitePreview | StaffDirectoryEntry,仅未核验时按本人邀请预览或本店老板员工列表授权显示自报联系方式；不可充作verified_mobile。
 store_gcj02_latitude,F-STORE-003,C,registry,StoreBrief,仅匹配已核验的有效门店地址；非顾客位置。
 store_gcj02_longitude,F-STORE-003,C,registry,StoreBrief,仅匹配已核验的有效门店地址；非顾客位置。

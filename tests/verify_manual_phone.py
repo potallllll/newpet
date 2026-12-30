@@ -43,8 +43,11 @@ def lifecycle(base,sql):
     second=wx('conflict');enter(second,'+8619900000003',**dup)
     api('verifyWeChatPhone','POST','/auth/wechat/phone',token=second,body={'wx_phone_code':'local-new-phone'},want=409,error='ACCOUNT_BINDING_CONFLICT')
     assert ctx(second)['state']=='wechat_authenticated'
-    for name,path,body in [('previewStaffInvitation','/staff-invitations/preview',{'invite_token':'x'*43}),('acceptStaffInvitation','/staff-invitations/accept',{'invite_token':'x'*43,'staff_display_name':'fixture'}),('registerOwnerStore','/owner/store',{'store_name':'fixture','store_address':'fixture'}),('switchSessionContext','/auth/session/switch',{'target_context':'staff'})]:
-        api(name,'POST',path,token=me,body=body,key='r65-test-staff-deny',want=403,error='VERIFIED_PHONE_REQUIRED')
+    # R69 removed the blanket phone proof requirement, not the valid invite or membership gate.
+    for name,path,body in [('previewStaffInvitation','/staff-invitations/preview',{'invite_token':'x'*43}),('acceptStaffInvitation','/staff-invitations/accept',{'invite_token':'x'*43,'staff_display_name':'fixture'})]:
+        api(name,'POST',path,token=me,body=body,key='r65-test-staff-deny',want=404,error='NOT_FOUND')
+    api('switchSessionContext','POST','/auth/session/switch',token=me,body={'target_context':'staff'},want=403,error='ACTION_FORBIDDEN')
+    # Positive R69 register and invitation flows are exercised independently in verify_r69_manual_staff.py.
     api('getStaffWorkbench','GET','/staff/workbench',audience='staff',token=me,want=403,error='APP_AUDIENCE_MISMATCH')
     assert not api('listOwnedPets','GET','/customer/pets',token=me)['items']
     assert api('getOwnWallet','GET','/customer/stores/910001/wallet',token=me)['available_balance']=='0.00'
@@ -55,7 +58,7 @@ def lifecycle(base,sql):
     assert sql("SELECT CONCAT_WS(':',c.platform_user_id,c.customer_contact_mobile IS NULL,c.binding_state) FROM appointment a JOIN store_customer c ON c.store_id=a.store_id AND c.customer_id=a.customer_id WHERE appointment_id="+ap['appointment_id'])==uid+':1:bound'
     assert sql("SELECT COUNT(*) FROM store_customer WHERE customer_contact_mobile='+8619900000003' AND platform_user_id IS NULL AND binding_state='unbound'")=='1'
     assert start==business()
-    print('PASS own pet+appointment saved independently; no phone matching, no transfer of offline assets or membership; register/accept/preview/switch denied server-side, no financial writes',flush=True)
+    print('PASS own pet+appointment saved independently; no phone matching, no transfer of offline assets or membership; forged invite and unauthorized switch denied server-side, no financial writes',flush=True)
     verify(me,'local-conflict-phone',want=409,error='ACCOUNT_BINDING_CONFLICT')
     assert ctx(me)==c
     upgraded=verify(me,'local-new-phone')

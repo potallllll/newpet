@@ -10,7 +10,7 @@ type SessionContext = Schema['SessionContext']
 // entry_mode describes the user's membership, not the app used to sign in.
 function usableSession(ctx:SessionContext):ctx is Schema['UserContext']{
   if(!ctx || !('platform_user_id' in ctx) || !isId(ctx.platform_user_id) || 'state' in ctx)return false
-  if(ctx.phone_status!==undefined && (ctx.phone_status!=='self_reported' || ctx.entry_mode!=='customer' || ctx.staff_context!==null))return false
+  if(ctx.phone_status!==undefined && ctx.phone_status!=='self_reported')return false
   const staff=ctx.staff_context
   if(ctx.entry_mode==='customer')return staff===null
   return ctx.entry_mode==='staff' && isId(staff?.staff_id) && isId(staff?.store_id) &&
@@ -253,7 +253,7 @@ export function miniapp(audience: Audience) {
       const validContext = result.state==='authenticated'?usableSession(result.context):
         expected==='exchange' && audience==='customer' && restrictedSession(result.context)
       if(result.token_type!=='Bearer' || !/^[A-Za-z0-9_-]{43}$/.test(result.access_token) ||
-          !validContext || expected==='enter' && (result.state!=='authenticated' || result.context.phone_status!=='self_reported') ||
+          !validContext || expected==='enter' && (result.state!=='authenticated' || result.context.phone_status!=='self_reported' || result.context.entry_mode!=='customer' || result.context.staff_context!==null) ||
           expected==='verify-entered' && (result.state!=='authenticated' || result.context.phone_status==='self_reported'))throw Error('未能确认登录信息，请重新登录。')
       // The server has accepted this proof. Do not present the consumed rebind
       // button if device storage is full; a fresh login can recover the session.

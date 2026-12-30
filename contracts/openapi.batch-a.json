@@ -1406,7 +1406,7 @@
         "x-access": {
           "policy": "user",
           "authority": "微信已认证自然人",
-          "scope": "持有效邀请；仅显示邀请目标门店及本人认证号码",
+          "scope": "持有效邀请；仅显示邀请目标门店及本人已登记联系方式（核验状态真实标记）",
           "audience": [
             "customer",
             "staff"
@@ -1419,8 +1419,7 @@
         "x-idempotency": "not_applicable",
         "x-version": [],
         "x-business-errors": [
-          "PHONE_BINDING_REQUIRED",
-          "VERIFIED_PHONE_REQUIRED"
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -1632,8 +1631,7 @@
         "x-business-errors": [
           "INVITE_INELIGIBLE",
           "STATE_CONFLICT",
-          "PHONE_BINDING_REQUIRED",
-          "VERIFIED_PHONE_REQUIRED"
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -1843,8 +1841,7 @@
         "x-idempotency": "required",
         "x-version": [],
         "x-business-errors": [
-          "PHONE_BINDING_REQUIRED",
-          "VERIFIED_PHONE_REQUIRED"
+          "PHONE_BINDING_REQUIRED"
         ],
         "requestBody": {
           "required": true,
@@ -31090,8 +31087,7 @@
         "x-idempotency": "not_applicable",
         "x-version": [],
         "x-business-errors": [
-          "PHONE_BINDING_REQUIRED",
-          "VERIFIED_PHONE_REQUIRED"
+          "PHONE_BINDING_REQUIRED"
         ],
         "x-iteration": "A1_CORE",
         "requestBody": {
@@ -32435,7 +32431,7 @@
             "type": "string",
             "const": "self_reported",
             "readOnly": true,
-            "description": "手工录入的号码，未核验。仅独立顾客、不能进入经营身份；历史已核验账号沿用原响应。"
+            "description": "手工录入的本人联系方式，未核验。经营资格仅来自当前有效任职、合法创建新门店或本人确认有效入职邀请；不依据号码认领任何身份，历史已核验账号沿用原响应。"
           }
         },
         "required": [
@@ -32446,17 +32442,26 @@
         "allOf": [
           {
             "if": {
+              "properties": {
+                "entry_mode": {
+                  "const": "customer"
+                }
+              },
               "required": [
-                "phone_status"
+                "entry_mode"
               ]
             },
             "then": {
               "properties": {
-                "entry_mode": {
-                  "const": "customer"
-                },
                 "staff_context": {
                   "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "staff_context": {
+                  "$ref": "#/components/schemas/RoleContext"
                 }
               }
             }
@@ -32642,12 +32647,27 @@
             "maxLength": 255
           },
           "verified_mobile": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
-            "maxLength": 24
+            "maxLength": 24,
+            "description": "原生核验号码；未核验时为 null，绝不将自报号码冒充已核验。"
           },
           "staff_invitation_expires_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "contact_mobile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "仅手机号未核验的当前本人或本店员工存在时返回的联系方式，不是认证凭证。"
+          },
+          "phone_status": {
+            "type": "string",
+            "const": "self_reported",
+            "description": "仅未核验号码返回。历史已核验字段及形状不变。"
           }
         },
         "required": [
@@ -32656,6 +32676,42 @@
           "store_address",
           "verified_mobile",
           "staff_invitation_expires_at"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verified_mobile": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "verified_mobile"
+              ]
+            },
+            "then": {
+              "required": [
+                "contact_mobile",
+                "phone_status"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "contact_mobile"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "phone_status"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       },
       "StaffInvite": {
@@ -32731,9 +32787,13 @@
             "maxLength": 64
           },
           "verified_mobile": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
-            "maxLength": 24
+            "maxLength": 24,
+            "description": "原生核验号码；未核验时为 null，绝不将自报号码冒充已核验。"
           },
           "staff_status": {
             "type": "string",
@@ -32741,6 +32801,17 @@
               "active",
               "disabled"
             ]
+          },
+          "contact_mobile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "仅手机号未核验的当前本人或本店员工存在时返回的联系方式，不是认证凭证。"
+          },
+          "phone_status": {
+            "type": "string",
+            "const": "self_reported",
+            "description": "仅未核验号码返回。历史已核验字段及形状不变。"
           }
         },
         "required": [
@@ -32748,6 +32819,42 @@
           "staff_display_name",
           "verified_mobile",
           "staff_status"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verified_mobile": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "verified_mobile"
+              ]
+            },
+            "then": {
+              "required": [
+                "contact_mobile",
+                "phone_status"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "contact_mobile"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "phone_status"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       },
       "MemberList": {
