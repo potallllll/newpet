@@ -16,8 +16,8 @@
         <view v-if="phase==='phone'" class="fd-manual-phone">
           <text class="fd-field-label">顾客手机号</text>
           <text class="fd-muted">仅用于建立本微信的独立顾客账号，不会认领旧订单、资产或门店身份。</text>
-          <input class="np-field" aria-label="顾客手机号" type="number" maxlength="11" v-model="mobile" :disabled="busy" placeholder="输入11位手机号"/>
-          <button class="fd-card-button fd-primary" :disabled="busy" @click="submitMobile">录入并绑定</button>
+          <input class="np-field" aria-label="顾客手机号" type="number" maxlength="11" :value="mobile" :data-prompt="prompt" @input="editMobile" :disabled="busy" placeholder="输入11位手机号"/>
+          <button class="fd-card-button fd-primary" :data-prompt="prompt" :disabled="busy" @click="submitMobile">录入并绑定</button>
           <text class="fd-muted">无需验证码，号码将标记为未验证。已录入的号码不可重复使用。</text>
         </view>
         <text v-if="phase==='phone'" class="fd-proof-alternative">或使用微信授权，核验号码归属</text>
