@@ -84,7 +84,7 @@
 .fd-customer .fd-book-page .np-store-selector{min-width:130px}
 
 .fd-customer .fd-pets{grid-template-columns:repeat(3,minmax(0,1fr))}
-.fd-customer .fd-more-type{display:flex;align-items:center;justify-content:flex-end;min-height:44px;color:#8a431b;font-size:14px;font-weight:600;background:transparent;border:0;padding:0}
+.fd-customer .fd-more-type{display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:44px;color:#8a431b;font-size:14px;font-weight:600;background:transparent;border:0;padding:0}
 .fd-customer .fd-service-hint{margin-top:12px}
 .fd-wallet-summary .fd-all.fd-arrow{width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;margin:0;background:transparent;border:0;padding:0;color:#302820;font-size:20px}
 .fd-wallet-summary .fd-money{margin-top:1px}
