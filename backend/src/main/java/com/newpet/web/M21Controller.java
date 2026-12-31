@@ -452,6 +452,16 @@ class M21Controller {
         return response(200, serviceActions.addCare(staff(), id(service), body, key, requestId()));
     }
 
+    @org.springframework.beans.factory.annotation.Value("${newpet.media.enabled:false}")
+    private boolean photoSavingEnabled;
+
+    @PutMapping("/staff/service-records/{service}/photos")
+    ResponseEntity<?> saveServicePhotos(@PathVariable String service, @RequestBody JsonNode body,
+                                       @RequestHeader("Idempotency-Key") String key) {
+        if (!photoSavingEnabled) throw Fault.missing();
+        return response(200, serviceActions.savePhotos(staff(), id(service), body, key, requestId()));
+    }
+
     @PatchMapping("/staff/service-records/{service}/result")
     ResponseEntity<?> editServiceResult(@PathVariable String service, @RequestBody JsonNode body,
                                         @RequestHeader("Idempotency-Key") String key) {

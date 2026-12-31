@@ -1,0 +1,45 @@
+name: Approved one-time synthetic media source A
+on:
+  push:
+    branches: [audit/newpet-synthetic-r1-20261231]
+permissions:
+  contents: read
+concurrency:
+  group: newpet-synthetic-r1-single-source
+  cancel-in-progress: false
+jobs:
+  source:
+    if: github.repository == 'potallllll/newpet' && github.event_name == 'push' && github.ref == 'refs/heads/audit/newpet-synthetic-r1-20261231'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Capture synthetic public-safe test source only
+        env:
+          SOURCE_RUNNER_CLASS: ${{ runner.environment }}
+          NEWPET_AB_APPROVED_RECIPIENT_SHA: 7c2fe64862ca505d39bad83e138e56e8937256f7963e8b69ce53f8ef8ffb183a
+          PINNED_SOURCE_FIXTURE_SHA256: a55386b650e2ef5678fefffd19ec16371c079b52b16f9bf1e52b1edd2057f08a
+          NEWPET_AB_APPROVED_JAR_SHA: 'bde7b7f5874df28f95d9167fe00d6db650d177e2c7584e8af603c24d9297b706'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          bash qa-gh-ab/run-source.sh
+      - name: Publish only the five allowlisted encrypted/public-synthetic files (1 day)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: newpet-synthetic-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: false
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/newpet-synthetic-wire/snapshot.aead
+            ${{ runner.temp }}/newpet-synthetic-wire/wrapped-key.bin
+            ${{ runner.temp }}/newpet-synthetic-wire/receipt.json
+            ${{ runner.temp }}/newpet-synthetic-wire/a-wire.json
+            ${{ runner.temp }}/newpet-synthetic-wire/transfer.json

@@ -28,7 +28,9 @@ SELECT CAST(staff_id AS CHAR) staff_id,staff_display_name,staff_role role_key,st
     private final Secrets secrets;
     private final WeChat wx;
 
-    StaffMemberships(Data db, Writes writes, Pages pages, Secrets secrets, WeChat wx) {
+    private final com.newpet.media.TrustedMediaBindings trustedMedia;
+    StaffMemberships(Data db, Writes writes, Pages pages, Secrets secrets, WeChat wx,com.newpet.media.TrustedMediaBindings trustedMedia) {
+        this.trustedMedia=trustedMedia;
         this.db = db;
         this.writes = writes;
         this.pages = pages;
@@ -197,6 +199,7 @@ SELECT private_media_id FROM private_media WHERE private_media_id=? AND scope_ki
                 purpose);
         if (!db.rows("SELECT 1 FROM private_media_attachment WHERE private_media_id=?", media)
                 .isEmpty()) throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+        trustedMedia.require(media,"user",user,purpose,user,null);
         return media;
     }
 

@@ -12,7 +12,9 @@ public class ServiceRecords {
     private final Data db;
     private final Writes writes;
 
-    ServiceRecords(Data db, Writes writes) {
+    private final com.newpet.media.TrustedMediaBindings trustedMedia;
+    ServiceRecords(Data db, Writes writes,com.newpet.media.TrustedMediaBindings trustedMedia) {
+        this.trustedMedia=trustedMedia;
         this.db = db;
         this.writes = writes;
     }
@@ -282,7 +284,7 @@ UPDATE service_record SET service_internal_status='in_progress',service_record_v
 SELECT result_revision FROM service_record WHERE store_id=? AND service_record_id=?
 """, store, service);
                                     boolean replace = ((Number) result.get("result_revision")).longValue() > 0;
-                                    for (var photo : photos) attach(store, service, photo, replace);
+                                    for (var photo : photos) attach(actor,store, service, photo, replace);
                                 }
                                 db.write(
                                         """
@@ -360,7 +362,7 @@ VALUES(?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                 store, service);
     }
 
-    void attach(String store, String service, ServiceChecks.Photo photo, boolean replace) {
+    void attach(Actor actor,String store, String service, ServiceChecks.Photo photo, boolean replace) {
         db.one(
                 """
 SELECT private_media_id FROM private_media WHERE private_media_id=? AND scope_kind='store' AND scope_id=?
@@ -389,11 +391,14 @@ SELECT 1 FROM service_media WHERE store_id=? AND service_record_id=? AND compari
                 throw new Fault(409, "OBJECT_BINDING_CONFLICT");
             }
             if (!replace || !ownSlot || attached.size() != 1) throw new Fault(409, "OBJECT_BINDING_CONFLICT");
+        }
+        trustedMedia.require(photo.asset(),"store",store,"service_photo",actor.user(),actor.staff());
+        if(!attached.isEmpty()){
             db.write("""
 UPDATE private_media_attachment SET detached_at=UTC_TIMESTAMP(3)
 WHERE private_media_id=? AND scope_kind='store' AND scope_id=? AND resource_kind='service_record'
   AND resource_id=? AND media_purpose='service_photo' AND resource_slot=? AND detached_at IS NULL
-""", row.get("private_media_id"), store, service, photo.slot());
+""", attached.getFirst().get("private_media_id"), store, service, photo.slot());
         }
         db.write(
                 """

@@ -219,6 +219,31 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                 }, ignored -> {});
     }
 
+    /** Add/replace only the submitted slots. Saving photos never advances the service or its bill. */
+    public Map<String, Object> savePhotos(Actor actor, String service, JsonNode input, String key, String request) {
+        fields(input, "service_record_version", "media");
+        String version = version(input, "service_record_version"), store = actor.store();
+        var photos = ServiceChecks.photos(input.get("media"));
+        if (photos.isEmpty()) throw Fault.bad();
+        records.lock(store, service);
+        var before = records.staff(store, service);
+        var receipt = writes.recorded(actor, store, "service.save_photos", service, key, input, request,
+                null, "service_record", before, row -> service, () -> before, () -> {
+                    versionMatches(before, version);
+                    if (!Set.of("not_started", "in_progress", "completed").contains(before.get("service_internal_status")))
+                        throw new Fault(409, "STATE_CONFLICT");
+                    for (var photo : photos) {
+                        records.attach(actor,store, service, photo, true);
+                    }
+                    var changed = records.staff(store, service);
+                    if (Objects.equals(before.get("media"), changed.get("media"))) return changed;
+                    db.write("UPDATE service_record SET service_record_version=service_record_version+1 WHERE store_id=? AND service_record_id=?",
+                            store, service);
+                    return records.staff(store, service);
+                }, ignored -> {});
+        return ServiceRecords.receipt(receipt);
+    }
+
     public Map<String, Object> editResult(Actor actor, String service, JsonNode input, String key, String request) {
         var state = lock(actor.store(), service);
         fields(input, "service_record_version", "service_summary", "media", "audit_reason");
@@ -234,7 +259,7 @@ WHERE store_id=? AND order_id=? AND settlement_id=?
                     versionMatches(state.current(), version);
                     if (!"completed".equals(state.current().get("service_internal_status")))
                         throw new Fault(409, "STATE_CONFLICT");
-                    for (var photo : photos) records.attach(state.store(), service, photo, true);
+                    for (var photo : photos) records.attach(actor,state.store(), service, photo, true);
                     var current = records.staff(state.store(), service);
                     if (Objects.equals(summary, current.get("service_summary"))
                             && Objects.equals(current.get("media"), state.current().get("media"))) return current;
