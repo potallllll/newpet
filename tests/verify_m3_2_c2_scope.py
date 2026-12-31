@@ -22,7 +22,7 @@ M42_CONTRACT_SHA256 = {
 }
 C2_FROZEN = {NEW: "A"}
 M42_FROZEN = C2_FROZEN | dict.fromkeys(M42_CONTRACT_SHA256, "M")
-C2_STATE, M42_STATE, UNIFIED_STATE, OPENID_STATE = 0, 1, 2, 3
+C2_STATE, M42_STATE, UNIFIED_STATE, OPENID_STATE, R64_VIEWED_STATE = range(5)
 # Only the exact approved architecture delta; earlier migrations and earlier states stay frozen.
 UNIFIED_FROZEN = M42_FROZEN | {MIGRATIONS+"V004__unified_wechat_issuer.sql": "A"}
 UNIFIED_POSTIMAGES = {
@@ -42,6 +42,12 @@ OPENID_POSTIMAGES = UNIFIED_POSTIMAGES | {
     "contracts/authorization-matrix.csv": "3b59f08fdfd4853c1ccca82140cf3db981436e0dfc1f790d04bf43a9401a09b2",
     "contracts/field-trace.csv": "43af33a5a8642566fd316246fcc5cb16241d60ed24dead528e61d507849a0379",
     OPENID_MIGRATION: "1d2850af536d29c65f80a9804e2587c68ad1b134e92e284004e8b9a179c01aff",
+}
+# R64: user-approved read-only CustomerService.service_result_viewed projection
+# and its field trace. Keep every earlier contract/migration post-image pinned.
+R64_VIEWED_POSTIMAGES = OPENID_POSTIMAGES | {
+    "contracts/openapi.batch-a.json": "fdf1399f77d46650547a5b5528d54bf5e7952de2ec00238831135a5fed92fce5",
+    "contracts/field-trace.csv": "317dde0d2fad5fdd322e5aec2b87e2bd1649747d8d12fda522c06190be9604f3",
 }
 
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
@@ -102,7 +108,7 @@ def changes(revision, paths=()):
     return result
 
 
-def approved_bytes(revision, filename, sha256):
+def guarded_bytes(revision, filename):
     if revision == "WORKTREE":
         file = ROOT / filename
         require(file.is_file() and not file.is_symlink() and not file.stat().st_mode & 0o111,
@@ -112,6 +118,11 @@ def approved_bytes(revision, filename, sha256):
         entry = git("ls-tree", revision, "--", filename).decode().split("\t", 1)[0].split()
         require(entry[:2] == ["100644", "blob"], f"{filename} must be an ordinary nonexecutable file")
         raw = git("show", revision + ":" + filename)
+    return raw
+
+
+def approved_bytes(revision, filename, sha256):
+    raw = guarded_bytes(revision, filename)
     require(hashlib.sha256(raw).hexdigest() == sha256, f"approved {filename} bytes changed")
     return raw
 
@@ -123,8 +134,12 @@ def check_frozen(revision):
     openid = frozen_changes == OPENID_FROZEN
     require(openid or unified or is_m42 or frozen_changes == C2_FROZEN,
             f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
+    viewed = False
     if openid:
-        for filename, digest in OPENID_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
+        source = "contracts/openapi.batch-a.json"
+        viewed = hashlib.sha256(guarded_bytes(revision, source)).hexdigest() == R64_VIEWED_POSTIMAGES[source]
+        for filename, digest in (R64_VIEWED_POSTIMAGES if viewed else OPENID_POSTIMAGES).items():
+            approved_bytes(revision, filename, digest)
     elif unified:
         for filename, digest in UNIFIED_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
     elif is_m42:
@@ -136,12 +151,13 @@ def check_frozen(revision):
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
-    return OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
+    return R64_VIEWED_STATE if viewed else OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
 
 
 def advance_frozen(revision, previous):
     current = check_frozen(revision)
     require(current != OPENID_STATE or previous >= UNIFIED_STATE, f"{revision}: OpenID-first requires the unified issuer baseline")
+    require(current != R64_VIEWED_STATE or previous >= OPENID_STATE, f"{revision}: R64 read-only projection requires the OpenID-first baseline")
     require(current >= previous, f"{revision}: the approved M4.2 contract cannot be reverted")
     return current
 
