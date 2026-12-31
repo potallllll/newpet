@@ -53,11 +53,16 @@ mvn_bin=$(sed -n 's/^NEWPET_CI_MAVEN_BIN=//p' "$GITHUB_ENV"|tail -1)
 test -x "$mvn_bin"; java -version
 build_root="$RUNNER_TEMP/newpet-source-deps/audited-build"
 python3 qa-gh-ab/build_copy.py "$PWD" "$build_root"
-"$mvn_bin" --batch-mode --no-transfer-progress -f "$build_root/backend/pom.xml" -Dproject.build.outputTimestamp=2026-12-31T00:00:00Z -DskipTests clean package > "$RUNNER_TEMP/newpet-source-deps/build.log"
+# Reproduce the audited Maven-generated pom.properties EOL and ZIP NTFS extra timestamps.
+# Keep this packaging profile scoped to Maven. Runtime and integrity checks remain unchanged.
+archive_args="$RUNNER_TEMP/newpet-source-deps/audited-archive.args"
+printf '%s\n' '-Duser.timezone=Asia/Shanghai' '"-Dline.separator=\r\n"' > "$archive_args"
+TZ=Asia/Shanghai MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }@$archive_args" "$mvn_bin" --batch-mode --no-transfer-progress -f "$build_root/backend/pom.xml" -Dproject.build.outputTimestamp=2026-12-31T00:00:00Z -DskipTests clean package > "$RUNNER_TEMP/newpet-source-deps/build.log"
 jar="$(find "$build_root/backend/target" -maxdepth 1 -name 'newpet-backend-*.jar' -type f)"; test "$(printf '%s\n' "$jar" | wc -l)" = 1 && test -f "$jar"
 # The code tree and resulting standard-JAR digest are recorded; official sign-off must
 # match the approved source. If a byte-pinned release JAR is required, establish reproducible
 # upstream build or provision the audited artifact via an approved private read-only path.
+printf 'SOURCE_A_JAR_SHA256=%s\n' "$(sha256sum "$jar" | cut -d' ' -f1)"
 test -n "${NEWPET_AB_APPROVED_JAR_SHA:-}" && echo "$NEWPET_AB_APPROVED_JAR_SHA  $jar" | sha256sum -c -
 python3 -m venv "$RUNNER_TEMP/newpet-source-deps/py"
 py="$RUNNER_TEMP/newpet-source-deps/py/bin/python"
