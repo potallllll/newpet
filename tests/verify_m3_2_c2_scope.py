@@ -116,7 +116,7 @@ def changes(revision, paths=()):
     return result
 
 
-def approved_bytes(revision, filename, sha256):
+def guarded_bytes(revision, filename):
     if revision == "WORKTREE":
         file = ROOT / filename
         require(file.is_file() and not file.is_symlink() and not file.stat().st_mode & 0o111,
@@ -126,6 +126,11 @@ def approved_bytes(revision, filename, sha256):
         entry = git("ls-tree", revision, "--", filename).decode().split("\t", 1)[0].split()
         require(entry[:2] == ["100644", "blob"], f"{filename} must be an ordinary nonexecutable file")
         raw = git("show", revision + ":" + filename)
+    return raw
+
+
+def approved_bytes(revision, filename, sha256):
+    raw = guarded_bytes(revision, filename)
     require(hashlib.sha256(raw).hexdigest() == sha256, f"approved {filename} bytes changed")
     return raw
 
@@ -143,7 +148,7 @@ def check_frozen(revision):
         for filename,digest in MANUAL_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
     elif openid:
         name="contracts/openapi.batch-a.json"
-        data=(ROOT/name).read_bytes() if revision=="WORKTREE" else git("show",revision+":"+name)
+        data=guarded_bytes(revision,name)
         viewed=hashlib.sha256(data).hexdigest()==VIEWED_POSTIMAGES[name]
         for filename,digest in (VIEWED_POSTIMAGES if viewed else OPENID_POSTIMAGES).items(): approved_bytes(revision,filename,digest)
     elif unified:
@@ -163,6 +168,7 @@ def check_frozen(revision):
 def advance_frozen(revision, previous):
     current = check_frozen(revision)
     require(current != MANUAL_STATE or previous >= VIEWED_STATE, f"{revision}: manual registration requires the reviewed V005 and UI baseline")
+    require(current != VIEWED_STATE or previous >= OPENID_STATE, f"{revision}: R64 read-only projection requires the OpenID-first baseline")
     require(current != OPENID_STATE or previous >= UNIFIED_STATE, f"{revision}: OpenID-first requires the unified issuer baseline")
     require(current >= previous, f"{revision}: the approved M4.2 contract cannot be reverted")
     return current
