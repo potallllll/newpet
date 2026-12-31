@@ -64,10 +64,29 @@ jar="$(find "$build_root/backend/target" -maxdepth 1 -name 'newpet-backend-*.jar
 # upstream build or provision the audited artifact via an approved private read-only path.
 printf 'SOURCE_A_JAR_SHA256=%s\n' "$(sha256sum "$jar" | cut -d' ' -f1)"
 test -n "${NEWPET_AB_APPROVED_JAR_SHA:-}" && echo "$NEWPET_AB_APPROVED_JAR_SHA  $jar" | sha256sum -c -
+# Only the hash-verified public program is readable on the non-root, read-only bind mount.
+chmod 0444 -- "$jar"
 python3 -m venv "$RUNNER_TEMP/newpet-source-deps/py"
 py="$RUNNER_TEMP/newpet-source-deps/py/bin/python"
 "$py" -m pip install --disable-pip-version-check --require-hashes -r qa-gh-ab/approved-py-requirements.txt > "$RUNNER_TEMP/newpet-source-deps/pypi.log"
 driver=$("$py" qa-gh-ab/add_source_hook.py)
+"$py" - "$driver" <<'PREFLIGHT'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1]);s=p.read_text();old="   jstart();poll(ready)"
+if s.count(old)!=1:raise SystemExit("STOP: reviewed readiness anchor changed")
+new="""   if dc('exec','-u','npapi',me,'sh','-c','test -r /input/app.jar && test ! -w /input/app.jar && head -c4 /input/app.jar >/dev/null',check=False).returncode:raise RuntimeError('SOURCE_JAR_ROLE_CHECK_FAILED')
+   print('PASS actual npapi can read but cannot write the approved JAR',flush=True)
+   jstart()
+   try:poll(ready)
+   except RuntimeError:
+    def flag(*argv):return dc('exec',me,*argv,check=False).returncode==0
+    log='/tmp/newpet-media-it-api.log'
+    flags={'jvm_alive':flag('pgrep','-u','npapi','-x','java'),'jar_access_error':flag('grep','-Fq','Unable to access jarfile',log),'boot_error_marker':flag('grep','-Eq','APPLICATION FAILED TO START|Application run failed',log),'sql_error_marker':flag('grep','-Eq','Communications link failure|Access denied for user|Flyway.*Exception',log),'jvm_oom_marker':flag('grep','-Fq','OutOfMemoryError',log)}
+    flags.update({label:out('inspect','-f','{{.State.Running}}',obj,check=False)=='true' for label,obj in [('app_running',me),('db_running',db),('redis_running',rd)]})
+    print('READINESS_FLAGS '+json.dumps(flags,sort_keys=True),flush=True);raise"""
+p.write_text(s.replace(old,new),encoding='utf-8',newline=chr(10))
+PREFLIGHT
 "$py" -u "$driver" --jar "$jar" --deb "$RUNNER_TEMP/newpet-vendor/vendor.deb" --db "$RUNNER_TEMP/newpet-vendor/database" --runtime-lock qa-gh-ab/runtime-lock-qa.json --check-saves
 "$py" - <<'PY'
 import io,json,os,stat,zipfile
