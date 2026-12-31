@@ -24,16 +24,18 @@ for(const [before,after] of [
 ]){assert.ok(add.delete(before));add.add(after)}
 // R66 adds exactly one explicitly authorized nearby-location button and one manual fallback.
 for(const id of ['1450803fe18199ab10f59ab39a8620bc15bcaa08dc578308e4d21e46d378e6b1','8884b62de1a30aa8130a974bb41399a5852b562a4a6070b08a96c69917db60b7'])add.add(id)
+// R69 restores exactly the 12 original onboarding controls; only the two auth event adapters stay mapped.
+const keepAuth=new Set(['88b58214289e56adc0e6ffcadf399ef3db445dbecf2a688872c03bb9076598e2','de5a7f0324f610421e362e58bb0f155e912474daa0ebebf907945430e07e2fcd'])
 for(const file of new Set(r65.mapped.map(x=>x.file))){
  const prior=scan(file,cp.execFileSync('git',['show',r65.base+':'+file],{cwd:ROOT,encoding:'utf8'}))
  for(const m of r65.mapped.filter(x=>x.file===file)){
-  const prev=prior.find(x=>x.id===m.before),now=raw.find(x=>x.id===m.after)
+  const prev=prior.find(x=>x.id===m.before),now=raw.find(x=>x.id===(keepAuth.has(m.after)?m.after:m.before))
   assert.ok(prev&&now&&prev.tag===now.tag&&prev.file===now.file)
-  replacements.set(m.after,prev)
+  if(now.id!==prev.id)replacements.set(now.id,prev)
  }
 }
 const addedIds=raw.filter(c=>add.has(c.id)).map(c=>c.id)
-assert.deepEqual([replacements.size,raw.filter(c=>replacements.has(c.id)).length,add.size,addedIds.length,new Set(addedIds).size],[14,14,6,6,6])
+assert.deepEqual([replacements.size,raw.filter(c=>replacements.has(c.id)).length,add.size,addedIds.length,new Set(addedIds).size],[2,2,6,6,6])
 const curr=raw.filter(c=>!add.has(c.id)).map(c=>{
  const p=replacements.get(c.id);return p?{...p,line:c.line,occurrence:c.occurrence,currentControlId:c.id,actualGates:c.ctx,actualBehavior:c.behavior}:c
 })
