@@ -11,6 +11,8 @@
 > development_readiness: partial
 > blocked_by: [DEC-EXEC-01, DEC-EXEC-02]
 
+**2026-12-29 R65 已确认变更：** 先微信登录；自报未占用手机号（无验证码）只建立本微信的独立顾客身份，不能按号码继承历史资料或进入经营身份。原生微信核验、受限无号码状态、离职撤权与真实用户归属门槛保持。此前笼统要求“个人业务必须手机号已验证”的表述，以 [03g §3.1.1](03g-customer-identity-security.md) 与 [R65 迁移与验收](execution/r65-customer-mobile.md) 为准。
+
 本文件只记录当前阶段、正式基线与仍待后续阶段设计的范围，不保存已经失效的旧规则。
 
 

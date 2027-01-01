@@ -1,0 +1,97 @@
+{
+  "base": "fc6a405c0cdc24847bdb99db4f7e1bab8fe43749",
+  "mapped": [
+    {
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "before": "2a0abfd4d0cd5b9b9f871dd9aa4528b1367b34f35945b97088a134238f361430",
+      "after": "88b58214289e56adc0e6ffcadf399ef3db445dbecf2a688872c03bb9076598e2"
+    },
+    {
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "before": "83d5fd46bbf3d1a81ba4407b67caa30f8360e1c3be679ab542a150e7a8935580",
+      "after": "e5702ea70804090367d46e5a386b7784fd3b631a5a029656ae7660e4ea5b6c57"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "ba49f30614379cafe957fcae532864c88ac1065ac61f0f1d09b2c0315d057a12",
+      "after": "de5a7f0324f610421e362e58bb0f155e912474daa0ebebf907945430e07e2fcd"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "780f5a98f76931ae313eabbc36554707db523c125b75342869a7bfe95b73ecc1",
+      "after": "bcb84b3e84d6520ed405d198ea8714a17ee7cd7c89de7f1b88e52368ef851a88"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "bf97b8cb91027fc66ebd0004f545212822eb6b774c5460b4f8889a0005460e39",
+      "after": "6adf6d2592e75c86aab10f04cac91f2f75fb4bc30be8b2c002f21fa4526b86e9"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "b552b146b150e728428e94e302335a6ba4d745fde1bb5fe42685f06a233e9105",
+      "after": "f97225decbc0a6d2c8e8223c1cfa2b6f224459ac62e0e12b8e76c7b192dd3bf6"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "3d06262852b8d413b852996e2e1807c67b087a810471e2272dd185fe5b94f984",
+      "after": "be0e0e6aba47cc67229917246c3dd2a9a42f30cee3927f4e14bf66a40bbdb90e"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "54dcafaa5dc4c777a5ba5ed9be863d035ef75c6fca18511829c80020b68a6c3e",
+      "after": "8f029a925bc29c4598cddb731ea8f566c5b04ea4ece02973e5471f4142ae4566"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "f534c505b889d127d87567addc4aee91e42b469aaa3377b432e16ef3de006837",
+      "after": "4d7d9e380d430538c201093e2ab548cda6e4d3c32b66034795e34047270ab0ae"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "c0d944105debdad8af35dad2259ce6b9055f0fde3441170a2e473465885de6cf",
+      "after": "5cf3300019ffdfd2b0ab1d788a68508841dae9d45618f9a395bd5ee9cd694479"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "dc730f0448efb8769574bf6a11b714c435cf63414035999da007e121be9d96a2",
+      "after": "6d6ca5d162afb9a2d9ee0de8c87888447e78132578b364f3bbcbf0ab53524a48"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "b3840133089a501902fade5bbd531d71cb6e586f82c81d6e4470686ced8831ed",
+      "after": "cdd894b5b1dcea45627342110d42ccc794ddd5f22917266850ea7572ba8ede2a"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "5f29bec625966e0d0212b0a385e37ef1a87d57230101035562330cdbf5d657c2",
+      "after": "f7dbc8ce28ec415583135b94b951ea1546add199247da2dcec8003b3802165da"
+    },
+    {
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "before": "29ab16d6e6e5088597661785cc610ae066a77b803d399efa6362eaea8b10806a",
+      "after": "28cc28e85922fa7e063491aa839dbe9b72b4fcf344a0af34c4dfdd8e39b5e768"
+    }
+  ],
+  "added": [
+    {
+      "id": "7560267287fe9e90c51c46061e50aa3c96ac554505ccc25b8ffe8a520d01b871",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "K2Login"
+    },
+    {
+      "id": "1438e40697d763d4fcaa15f37700a1e629f3ba4931ba754f60d8beabc3340f54",
+      "file": "apps/shared/login.html",
+      "tag": "button"
+    },
+    {
+      "id": "e9fa619e63be294ebbaa72e46824e9a7bc09962e263bb7903d9c1d8599b3585a",
+      "file": "apps/shared/login.html",
+      "tag": "input"
+    },
+    {
+      "id": "cff576fb1f96c670b64e909154067bf2cb6fec835e0f3157c71e61ee541e6088",
+      "file": "apps/shared/login.html",
+      "tag": "button"
+    }
+  ]
+}

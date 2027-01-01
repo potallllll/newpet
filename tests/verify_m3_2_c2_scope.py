@@ -22,7 +22,7 @@ M42_CONTRACT_SHA256 = {
 }
 C2_FROZEN = {NEW: "A"}
 M42_FROZEN = C2_FROZEN | dict.fromkeys(M42_CONTRACT_SHA256, "M")
-C2_STATE, M42_STATE, UNIFIED_STATE, OPENID_STATE, R64_VIEWED_STATE = range(5)
+C2_STATE, M42_STATE, UNIFIED_STATE, OPENID_STATE = 0, 1, 2, 3
 # Only the exact approved architecture delta; earlier migrations and earlier states stay frozen.
 UNIFIED_FROZEN = M42_FROZEN | {MIGRATIONS+"V004__unified_wechat_issuer.sql": "A"}
 UNIFIED_POSTIMAGES = {
@@ -43,11 +43,19 @@ OPENID_POSTIMAGES = UNIFIED_POSTIMAGES | {
     "contracts/field-trace.csv": "43af33a5a8642566fd316246fcc5cb16241d60ed24dead528e61d507849a0379",
     OPENID_MIGRATION: "1d2850af536d29c65f80a9804e2587c68ad1b134e92e284004e8b9a179c01aff",
 }
-# R64: user-approved read-only CustomerService.service_result_viewed projection
-# and its field trace. Keep every earlier contract/migration post-image pinned.
-R64_VIEWED_POSTIMAGES = OPENID_POSTIMAGES | {
-    "contracts/openapi.batch-a.json": "fdf1399f77d46650547a5b5528d54bf5e7952de2ec00238831135a5fed92fce5",
-    "contracts/field-trace.csv": "317dde0d2fad5fdd322e5aec2b87e2bd1649747d8d12fda522c06190be9604f3",
+
+# Account result-view projection in 15a3553; previously only tracked by verify_unified_scope.py.
+VIEWED_STATE, MANUAL_STATE = 4, 5
+VIEWED_POSTIMAGES = OPENID_POSTIMAGES | {
+    "contracts/openapi.batch-a.json":"fdf1399f77d46650547a5b5528d54bf5e7952de2ec00238831135a5fed92fce5",
+    "contracts/field-trace.csv":"317dde0d2fad5fdd322e5aec2b87e2bd1649747d8d12fda522c06190be9604f3",
+}
+MANUAL_FROZEN = OPENID_FROZEN | {"backend/src/main/resources/db/migration/V006__customer_self_reported_mobile.sql":"A"}
+MANUAL_POSTIMAGES = VIEWED_POSTIMAGES | {
+    "contracts/openapi.batch-a.json": "2a5b646a660b115a20f3734622fa654ed992df17f2ff76fc689d4ef1892d9917",
+    "contracts/authorization-matrix.csv": "5d254311ff5198f7491cac0e30f05366438ccf11fefb171f08fbcc75a4581546",
+    "contracts/field-trace.csv": "2f54887c3e50132d19fe0217f3e984e61b99319bd64bc0a5ee22b3f25cfd0371",
+    "backend/src/main/resources/db/migration/V006__customer_self_reported_mobile.sql": "1ee0f722754b56cc3256f58d6ddb5f5cbc83a1aa96065eb26497e751a49b054e"
 }
 
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
@@ -132,14 +140,17 @@ def check_frozen(revision):
     is_m42 = frozen_changes == M42_FROZEN
     unified = frozen_changes == UNIFIED_FROZEN
     openid = frozen_changes == OPENID_FROZEN
-    require(openid or unified or is_m42 or frozen_changes == C2_FROZEN,
+    manual = frozen_changes == MANUAL_FROZEN
+    require(manual or openid or unified or is_m42 or frozen_changes == C2_FROZEN,
             f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
     viewed = False
-    if openid:
-        source = "contracts/openapi.batch-a.json"
-        viewed = hashlib.sha256(guarded_bytes(revision, source)).hexdigest() == R64_VIEWED_POSTIMAGES[source]
-        for filename, digest in (R64_VIEWED_POSTIMAGES if viewed else OPENID_POSTIMAGES).items():
-            approved_bytes(revision, filename, digest)
+    if manual:
+        for filename,digest in MANUAL_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
+    elif openid:
+        name="contracts/openapi.batch-a.json"
+        data=guarded_bytes(revision,name)
+        viewed=hashlib.sha256(data).hexdigest()==VIEWED_POSTIMAGES[name]
+        for filename,digest in (VIEWED_POSTIMAGES if viewed else OPENID_POSTIMAGES).items(): approved_bytes(revision,filename,digest)
     elif unified:
         for filename, digest in UNIFIED_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
     elif is_m42:
@@ -151,13 +162,14 @@ def check_frozen(revision):
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
-    return R64_VIEWED_STATE if viewed else OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
+    return MANUAL_STATE if manual else VIEWED_STATE if viewed else OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
 
 
 def advance_frozen(revision, previous):
     current = check_frozen(revision)
+    require(current != MANUAL_STATE or previous >= VIEWED_STATE, f"{revision}: manual registration requires the reviewed V005 and UI baseline")
+    require(current != VIEWED_STATE or previous >= OPENID_STATE, f"{revision}: R64 read-only projection requires the OpenID-first baseline")
     require(current != OPENID_STATE or previous >= UNIFIED_STATE, f"{revision}: OpenID-first requires the unified issuer baseline")
-    require(current != R64_VIEWED_STATE or previous >= OPENID_STATE, f"{revision}: R64 read-only projection requires the OpenID-first baseline")
     require(current >= previous, f"{revision}: the approved M4.2 contract cannot be reverted")
     return current
 

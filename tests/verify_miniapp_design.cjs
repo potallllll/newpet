@@ -12,7 +12,23 @@ const {scan}=require('./fidelity-control-source.cjs')
 const read=(file,old=false)=>old?cp.execFileSync('git',['show',ORIG+':'+file],{cwd:ROOT,encoding:'utf8'}):fs.readFileSync(path.join(ROOT,file),'utf8')
 const rows=old=>files.flatMap(f=>scan(f,read(f,old)))
 const key=xs=>({count:xs.length,sha256:sha(xs.map(x=>x.id).sort().join('\n'))})
-const curr=rows(false)
+// Compare existing controls in their reviewed R64 shape after checking the exact R65 structural delta:
+ // 2 auth event handlers; 12 stricter enrollment controls; 4 new input/submit/official-proof controls.
+const raw=rows(false),r65=JSON.parse(read('tests/fixtures/design/r65-mobile-entry-delta.json'))
+assert.equal(r65.base,'fc6a405c0cdc24847bdb99db4f7e1bab8fe43749')
+const replacements=new Map(),add=new Set(r65.added.map(a=>a.id))
+for(const file of new Set(r65.mapped.map(x=>x.file))){
+ const prior=scan(file,cp.execFileSync('git',['show',r65.base+':'+file],{cwd:ROOT,encoding:'utf8'}))
+ for(const m of r65.mapped.filter(x=>x.file===file)){
+  const prev=prior.find(x=>x.id===m.before),now=raw.find(x=>x.id===m.after)
+  assert.ok(prev&&now&&prev.tag===now.tag&&prev.file===now.file)
+  replacements.set(m.after,prev)
+ }
+}
+assert.deepEqual([replacements.size,raw.filter(c=>replacements.has(c.id)).length,add.size,raw.filter(c=>add.has(c.id)).length],[14,14,4,4])
+const curr=raw.filter(c=>!add.has(c.id)).map(c=>{
+ const p=replacements.get(c.id);return p?{...p,line:c.line,occurrence:c.occurrence,currentControlId:c.id,actualGates:c.ctx,actualBehavior:c.behavior}:c
+})
 // The original 583 are still checked byte-for-byte. Only these two approved
 // UI-only controls are additional: neither issues an appointment or bypasses auth.
 const additions=new Map([
@@ -51,7 +67,7 @@ const reportSource=read('apps/miniapp/src/workbench/pages/index/StaffPerformance
 assert.match(reportSource,/<input[^>]*v-model="historical" type="text" inputmode="numeric" maxlength="20"/)
 assert.ok(reportSource.includes("!/^[1-9]\\d{0,19}$/.test(selected)"),'historical staff ID still needs a complete strict positive-ID check')
 const added=curr.filter(c=>additions.has(c.id)),retained=curr.filter(c=>!additions.has(c.id)&&!extraMap.has(c.id)).map(c=>{
- const a=approvedMap.get(c.id);return a?{...c,currentControlId:c.id,id:a.original}:c
+ const a=approvedMap.get(c.id);return a?{...c,currentControlId:c.currentControlId||c.id,id:a.original}:c
 })
 assert.equal(new Set(added.map(c=>c.id)).size,2);assert.equal(added.length,2)
 for(const c of added){assert.equal(c.name,additions.get(c.id));assert.equal(c.tag,'button')}
@@ -64,7 +80,7 @@ if(process.argv.includes('--audit-original')){
  assert.deepEqual(key(retained),key(old),'events, native semantics, or gating changed')
  const outdir=path.join(ROOT,'docs/execution/complete-ui');fs.mkdirSync(outdir,{recursive:true})
  const csv=s=>'"'+String(s??'').replaceAll('"','""')+'"'
- fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据','原绑定指纹','候选源控件','候选同指纹序号','原同指纹序号'],...retained.map(c=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(originalOrdinal.get(m)).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；显式逐项核准的结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验',m.id,(c.currentControlId||c.id)+'-'+c.occurrence,c.occurrence,m.occurrence]}).sort((a,b)=>a[0].localeCompare(b[0]))].map(row=>row.map(csv).join(',')).join('\n')+'\n')
+ fs.writeFileSync(path.join(outdir,'controls.csv'),'\uFEFF'+[['编号','现有文件','原行','改后行','控件','原始功能','条件链（含身份/上下文）','事件及原生参数','双版本映射证据','原绑定指纹','候选源控件','候选同指纹序号','原同指纹序号'],...retained.map(c=>{const m=oldBy.get(c.id).shift(); return ['UI-'+String(originalOrdinal.get(m)).padStart(3,'0'),c.file,m.line,c.line,c.tag,m.name,JSON.stringify(c.actualGates||c.ctx),JSON.stringify(c.actualBehavior||c.behavior),c.actualGates?'R65 精确配对：仅新增自报操作或收紧经营门禁，保留原控件与原事件':approved.mapped.some(a=>a.original===c.id)?'AST 已校验原事件及每项原门禁；显式逐项核准的结构迁移之一，非真机全覆盖':'AST 原始绑定/上层守卫相同；不代表该控件已在真机逐项点验',m.id,(c.currentControlId||c.id)+'-'+c.occurrence,c.occurrence,m.occurrence]}).sort((a,b)=>a[0].localeCompare(b[0]))].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.writeFileSync(path.join(outdir,'booking-controls-added.csv'),'\uFEFF'+[['新增ID','文件','行','名称','完整父级/自身条件链','原生属性与事件','精确结构SHA256'],...added.map((c,i)=>['BOOK-PET-'+String(i+1).padStart(2,'0'),c.file,c.line,c.name,JSON.stringify(c.ctx),JSON.stringify(c.behavior),c.id])].map(row=>row.map(csv).join(',')).join('\n')+'\n')
  fs.mkdirSync(path.dirname(baseline),{recursive:true});fs.writeFileSync(baseline,JSON.stringify({baseline:ORIG,...key(old),byFile:Object.fromEntries(files.map(f=>[f,key(old.filter(x=>x.file===f))]))},null,2)+'\n')
 } else{

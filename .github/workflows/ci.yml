@@ -128,6 +128,9 @@ jobs:
         run: |
           docker version
           docker compose version
+          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$UI_CHROME_BIN"
+          printf 'UI_CHROME_BIN=%s\n' "$UI_CHROME_BIN" >> "$GITHUB_ENV"
 
       - name: Run K2 through M3.1-B regressions
         run: |
@@ -169,6 +172,11 @@ jobs:
       - name: Verify phone-unbound WeChat sessions and V004-to-V005 upgrade
         run: python -B -u tests/verify_openid_first.py
 
+      - name: Verify manual mobile entry, migration, isolation and concurrency
+        run: |
+          python -B -u tests/verify_manual_phone.py
+          python -B -u tests/verify_manual_phone_ui.py
+
       - name: Verify real current-service discovery and workbench grouping
         run: |
           python -B -u tests/verify_faithful_home.py
@@ -176,7 +184,4 @@ jobs:
 
       - name: Verify catalogue/cart review through the UI and check the saved order in SQL
         run: |
-          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          test -x "$UI_CHROME_BIN"
-          export UI_CHROME_BIN
           python -B -u tests/verify_faithful_shop.py

@@ -1,8 +1,9 @@
 <template>
   <view class="screen np-widget np-shell fd-staff fd-entry"><K2Login :key="authPrompt" :phase="phase" :message="message" :busy="authBusy || busy" :prompt="authPrompt" :cancel-pending="api.cancelPending.value"
-    @login="login" @phone="phone" @retry="boot" @rebind="rebind" @cancel-rebind="api.cancelRebind" @logout="signOut"/>
+    @login="login" @phone="phone" @enter-phone="api.enterPhone" @retry="boot" @rebind="rebind" @cancel-rebind="api.cancelRebind" @logout="signOut"/>
     <view class="fd-navtitle"><button class="fd-back" aria-label="返回顾客端" @click="home"><view class="np-glyph np-i-back" aria-hidden="true"/></button><text>{{context?.staff_context?'门店身份':entryMode==='join'?'加入门店':'开设门店'}}</text></view>
-    <view v-if="phase==='ready' && !context?.staff_context" class="fd-entry-choice">
+    <view v-if="phase==='ready' && context?.phone_status==='self_reported'" class="fd-card"><text>当前为独立顾客账号，加入或开设门店前请先在顾客端「账号与设置」用微信核验手机号。</text></view>
+    <view v-else-if="phase==='ready' && !context?.staff_context" class="fd-entry-choice">
       <view class="fd-seg"><button class="fd-seg-btn" :class="{'fd-on':entryMode==='join'}" :disabled="busy" @click="entryMode='join'">受邀加入</button><button class="fd-seg-btn" :class="{'fd-on':entryMode==='register'}" :disabled="busy" @click="entryMode='register'">开设门店</button></view>
       <view :class="{'fd-off':entryMode!=='join'}"><view class="fd-section-line"><text class="fd-section-name">入职邀请</text></view>
         <view class="fd-card" :class="{'fd-off':!!preview}"><text class="fd-field-label">邀请码</text>

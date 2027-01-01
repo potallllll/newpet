@@ -15,11 +15,11 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "contracts"
 MUTATIONS = {"post", "put", "patch", "delete"}
-NO_KEY_POSTS = {"cancelWeChatRebind", "switchSessionContext", "exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
+NO_KEY_POSTS = {"enterCustomerMobile", "verifyEnteredCustomerMobile", "cancelWeChatRebind", "switchSessionContext", "exchangeWeChat", "verifyWeChatPhone", "previewStaffInvitation", "matchQuickOrderAppointment"}
 PUBLIC = {"exchangeWeChat", "listPublicStores", "getPublicStore", "getPublicBusinessHours",
           "listPublicAppointmentServices", "listPublicProducts", "getPublicProduct"}
 CHALLENGE = {"confirmWeChatRebind"}
-WECHAT = {"verifyWeChatPhone", "cancelWeChatRebind"}
+WECHAT = {"enterCustomerMobile", "verifyWeChatPhone", "cancelWeChatRebind"}
 SESSION = {"getSessionContext", "logoutSession"}
 V001_SHA256 = "c340be6abd87501f07f57a169bb5895162f7f4bf46505196f7188eed9392f632"
 APPOINTMENT_PROJECTIONS = {"awaiting_customer", "awaiting_store"}

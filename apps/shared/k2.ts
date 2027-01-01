@@ -10,6 +10,7 @@ type SessionContext = Schema['SessionContext']
 // entry_mode describes the user's membership, not the app used to sign in.
 function usableSession(ctx:SessionContext):ctx is Schema['UserContext']{
   if(!ctx || !('platform_user_id' in ctx) || !isId(ctx.platform_user_id) || 'state' in ctx)return false
+  if(ctx.phone_status!==undefined && (ctx.phone_status!=='self_reported' || ctx.entry_mode!=='customer' || ctx.staff_context!==null))return false
   const staff=ctx.staff_context
   if(ctx.entry_mode==='customer')return staff===null
   return ctx.entry_mode==='staff' && isId(staff?.staff_id) && isId(staff?.store_id) &&
@@ -23,6 +24,8 @@ function restrictedSession(ctx:SessionContext):ctx is Schema['WechatSessionConte
 }
 const endpoint = (import.meta.env.VITE_NEWPET_API_BASE || '').replace(/\/$/, '')
 const messages: Record<string, string> = {
+  MOBILE_UNAVAILABLE:'此号码不可用于新账号，请核对号码或使用其他号码。',
+  VERIFIED_PHONE_REQUIRED:'经营身份需要微信核验手机号。',
   PHONE_BINDING_REQUIRED: '微信已登录，请先绑定手机号后使用此功能。',
   SESSION_REVOKED: '登录已失效，请重新登录。', AUTH_REQUIRED: '请先登录。',
   APP_AUDIENCE_MISMATCH: '操作身份已失效，请重新登录。', ACTION_FORBIDDEN: '当前账号没有此项权限。',
@@ -245,12 +248,13 @@ export function miniapp(audience: Audience) {
       message.value=(e as Error).message
     }
   }
-  async function accept(result:AuthResult,expected:'exchange'|'phone'|'rebind',parent='') {
+  async function accept(result:AuthResult,expected:'exchange'|'phone'|'rebind'|'enter'|'verify-entered',parent='') {
     if(result?.state==='authenticated' || result?.state==='wechat_authenticated'){
       const validContext = result.state==='authenticated'?usableSession(result.context):
         expected==='exchange' && audience==='customer' && restrictedSession(result.context)
       if(result.token_type!=='Bearer' || !/^[A-Za-z0-9_-]{43}$/.test(result.access_token) ||
-          !validContext)throw Error('未能确认登录信息，请重新登录。')
+          !validContext || expected==='enter' && (result.state!=='authenticated' || result.context.phone_status!=='self_reported') ||
+          expected==='verify-entered' && (result.state!=='authenticated' || result.context.phone_status==='self_reported'))throw Error('未能确认登录信息，请重新登录。')
       // The server has accepted this proof. Do not present the consumed rebind
       // button if device storage is full; a fresh login can recover the session.
       clearChallenge();contextEpoch++;sessionRevision++;authPrompt.value++;verifiedCredential=''
@@ -299,7 +303,7 @@ export function miniapp(audience: Audience) {
     }
     if(authBusy.value || phase.value!=='phone' || prompt!==authPrompt.value || !verifiedCredential)return
     if(!code){
-      message.value=/no permission/i.test(errMsg||'')?'当前小程序暂无微信手机号授权权限。微信登录仍有效，可继续浏览公开内容。':
+      message.value=/no permission/i.test(errMsg||'')?'当前小程序暂无微信手机号授权权限。微信登录仍有效，可直接录入未占用号码或继续浏览公开内容。':
         '未完成手机号授权。微信登录仍有效，可继续浏览公开内容或稍后再试。'
       return
     }
@@ -322,6 +326,42 @@ export function miniapp(audience: Audience) {
       }else if(String(phase.value)==='login')message.value=reason
     }
     finally {authBusy.value=false}
+  }
+  async function enterPhone(mobile:string,prompt=authPrompt.value) {
+    if(authBusy.value || prompt!==authPrompt.value || phase.value!=='phone' || !verifiedCredential)return
+    if(!/^1[3-9][0-9]{9}$/.test(mobile)){message.value='请输入11位中国大陆手机号码。';return}
+    const parent=verifiedCredential,active=authStamp()
+    authBusy.value=true;message.value=''
+    try{
+      if(parent!==uni.getStorageSync(storage))throw Error('登录状态已变化，请刷新核验。')
+      const r=await call<AuthResult>('/auth/wechat/enter-phone','POST',{mobile},undefined,parent)
+      if(active())await accept(r,'enter',parent)
+    }catch(e){
+      const reason=(e as Error).message
+      if(active())await boot(true)
+      if(phase.value==='phone')message.value=reason
+      else if(String(phase.value)==='login')message.value='请重新微信登录核对录入结果；已创建的账号不会重复创建。'
+    }finally{authBusy.value=false}
+  }
+  async function verifyEntered(code?:string,errMsg?:string,prompt=authPrompt.value) {
+    while(!authBusy.value && prompt===authPrompt.value && phase.value==='checking' && verifiedCredential && booting){
+      const checking=booting
+      await Promise.race([checking.done,checking.superseded])
+    }
+    if(authBusy.value || prompt!==authPrompt.value || phase.value!=='ready' || !verifiedCredential || context.value?.phone_status!=='self_reported')return
+    if(!code){message.value=/no permission/i.test(errMsg||'')?'当前小程序暂无微信手机号核验权限，顾客账号不变。':'未完成手机号核验，顾客账号不变。';return}
+    const parent=verifiedCredential,active=authStamp()
+    authBusy.value=true;message.value=''
+    try{
+      if(parent!==uni.getStorageSync(storage))throw Error('登录状态已变化，请刷新核验。')
+      const r=await call<AuthResult>('/auth/wechat/verify-entered-phone','POST',{wx_phone_code:code},undefined,parent)
+      if(active())await accept(r,'verify-entered',parent)
+    }catch(e){
+      const reason=(e as Error).message
+      if(active())await boot(true)
+      if(String(phase.value)==='ready')message.value=reason
+      else if(String(phase.value)==='login')message.value='请重新微信登录核对手机号核验结果。'
+    }finally{authBusy.value=false}
   }
   async function cancelRebind(){
     if(authBusy.value||phase.value!=='rebind'||!challenge||challenge.parent!==verifiedCredential)return
@@ -399,7 +439,7 @@ export function miniapp(audience: Audience) {
     }finally{switching=false}
   }
   function detach(){generation++;sessionRevision++;authPrompt.value++;verifiedCredential='';supersedeBoot();clearChallenge();context.value=null;phase.value='login'}
-  return {audience,phase,context,message,authBusy,authPrompt,cancelPending,call,detailWithServices,all,boot,login,phone,rebind,cancelRebind,logout,rotate,detach}
+  return {audience,phase,context,message,authBusy,authPrompt,cancelPending,call,detailWithServices,all,boot,login,phone,enterPhone,verifyEntered,rebind,cancelRebind,logout,rotate,detach}
 }
 
 export function actionKey() {

@@ -19,7 +19,15 @@ public class Sessions {
             String staff,
             String role,
             String staffDisplayName,
-            String staffVersion) {
+            String staffVersion,
+            boolean selfReported) {
+        // For internal permission-checked adapters and pre-V006 fixtures.
+        public Actor(String user, String audience, String store, String staff, String role, String display, String version) {
+            this(user,audience,store,staff,role,display,version,false);
+        }
+        public void requireVerifiedPhone() {
+            if (selfReported) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
+        }
         public Map<String, Object> context() {
             var staffContext =
                     staff == null
@@ -29,13 +37,16 @@ public class Sessions {
                 staffContext.put("staff_display_name", staffDisplayName);
                 staffContext.put("row_version", staffVersion);
             }
-            return map(
+            var result = map(
                     "platform_user_id",
                     user,
                     "entry_mode",
                     staff == null ? "customer" : "staff",
                     "staff_context",
                     staffContext);
+            // Existing verified-account response is unchanged. Never expose a claimed number.
+            if (selfReported) result.put("phone_status", "self_reported");
+            return result;
         }
     }
 
@@ -97,14 +108,16 @@ JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
         var account =
                 db
                         .rows(
-                                "SELECT auth_version FROM platform_user WHERE platform_user_id=?"
+                                "SELECT auth_version,(verified_mobile IS NOT NULL) has_verified_mobile FROM platform_user WHERE platform_user_id=?"
                                         + " AND account_status='active' FOR SHARE",
                                 user)
                         .stream()
                         .findFirst()
                         .orElseThrow(() -> new Fault(403, "ACTION_FORBIDDEN"));
-        var member = membership(user, Lock.NONE);
-        var actor = actor(user, audience, member);
+        boolean manual = !hasVerifiedMobile(account);
+        if (manual && !"customer".equals(audience)) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
+        var member = manual ? Map.<String,Object>of() : membership(user, Lock.NONE);
+        var actor = actor(user, audience, member, manual);
         boolean staff = "staff".equals(audience) && actor.staff() != null;
         String token = secrets.token();
         if ("staff".equals(audience) && !staff) throw new Fault(403, "ACTION_FORBIDDEN");
@@ -143,7 +156,12 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
                 actor.context());
     }
 
-    private Actor actor(String user, String audience, Map<String, Object> member) {
+    static boolean hasVerifiedMobile(Map<String,Object> row) {
+        Object v=row.get("has_verified_mobile");
+        return Boolean.TRUE.equals(v) || v instanceof Number n && n.intValue()==1;
+    }
+
+    private Actor actor(String user, String audience, Map<String, Object> member, boolean manual) {
         return new Actor(
                 user,
                 audience,
@@ -151,7 +169,7 @@ INSERT INTO auth_miniapp_session(token_digest,appid,app_audience,platform_user_i
                 (String) member.get("staff"),
                 (String) member.get("role"),
                 (String) member.get("staff_display_name"),
-                (String) member.get("row_version"));
+                (String) member.get("row_version"),manual);
     }
 
     public Actor require(String header, String audienceHint, String required) {
@@ -179,7 +197,7 @@ SELECT token_digest FROM auth_miniapp_session WHERE token_digest=? AND idle_expi
         var current =
                 db.rows(
                         """
-SELECT CAST(t.platform_user_id AS CHAR) uid,t.app_audience,CAST(t.staff_id AS CHAR) staff,
+SELECT CAST(t.platform_user_id AS CHAR) uid,(u.verified_mobile IS NOT NULL) has_verified_mobile,t.app_audience,CAST(t.staff_id AS CHAR) staff,
        CAST(t.store_id AS CHAR) store,t.staff_session_generation staff_gen,t.store_staff_session_generation store_gen
 FROM auth_miniapp_session t JOIN platform_user u ON u.platform_user_id=t.platform_user_id
 JOIN auth_wechat_app app ON app.appid=t.appid AND app.enabled
@@ -202,7 +220,9 @@ WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.acco
         if ((audienceHint != null && !audienceHint.equals(aud))
                 || (required != null && !required.equals(aud)))
             throw new Fault(403, "APP_AUDIENCE_MISMATCH");
-        var member = membership(user, lock);
+        boolean manual=!hasVerifiedMobile(row);
+        if(manual && !"customer".equals(aud)) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
+        var member = manual ? Map.<String,Object>of() : membership(user, lock);
         if (row.get("staff") != null) {
             for (String column : List.of("store", "staff", "staff_gen", "store_gen"))
                 if (!Objects.equals(row.get(column), member.get(column)))
@@ -217,7 +237,7 @@ WHERE token_digest=? AND idle_expires_at<hard_expires_at AND idle_expires_at<=UT
 """,
                     digest);
         }
-        return actor(user, aud, member);
+        return actor(user, aud, member, manual);
     }
 
     // Caller transaction holds the original session X lock through issuance and revocation.

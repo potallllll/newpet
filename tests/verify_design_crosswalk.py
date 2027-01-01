@@ -26,12 +26,12 @@ assert {r[2] for r in vue}=={str(p.relative_to(ROOT)).replace("\\","/") for p in
 assert sum(r[0].startswith("apps/") for r in vue)==28
 api=json.loads((ROOT/"contracts/openapi.batch-a.json").read_text(encoding="utf8"))
 ops={z["operationId"]:(m.upper(),p) for p,obj in api["paths"].items() for m,z in obj.items() if isinstance(z,dict) and "operationId" in z}
-mapped=rows("ops-diff.csv");assert len(mapped)==len(ops)==149 and set(ops)=={r[1] for r in mapped}
-assert {r[1] for r in mapped if not r[0]}=={"cancelWeChatRebind","switchSessionContext"}
+mapped=rows("ops-diff.csv");assert len(mapped)==len(ops)==151 and set(ops)=={r[1] for r in mapped}
+assert {r[1] for r in mapped if not r[0]}=={"cancelWeChatRebind","switchSessionContext","enterCustomerMobile","verifyEnteredCustomerMobile"}
 for r in mapped:
     assert tuple(r[10:12])==ops[r[1]]
     if r[0]:assert r[2:4]==r[10:12]
 assert len(rows("controls.csv"))==583
 delta=rows("booking-controls-added.csv")
 assert {(r[0],r[3]) for r in delta}=={("BOOK-PET-01","重新加载宠物"),("BOOK-PET-02","添加宠物后继续预约")} and len(delta)==2
-print("PASS 185 classified samples, 46 proposal and 7 gated distinct; 86 anchors incl three explicitly retired, 28 original prototypes, 28 old Vue entries, 26 current Vue files, 147 retained methods+paths plus 2 current operations, 21 single-AppID states, 583 mapped native controls/events.")
+print("PASS 185 classified samples, 46 proposal and 7 gated distinct; 86 anchors incl three explicitly retired, 28 original prototypes, 28 old Vue entries, 26 current Vue files, 147 retained methods+paths plus 4 current operations, 21 single-AppID states, 583 mapped native controls/events.")

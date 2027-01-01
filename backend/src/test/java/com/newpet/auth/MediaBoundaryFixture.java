@@ -85,7 +85,7 @@ final class MediaBoundaryFixture implements ServicePhotoCapability {
                 var session = subjects.get(ref);
                 if (session == null || revoked.contains(ref) || !clock.instant().isBefore(session.validUntil()))
                     return List.of();
-                return List.of(Data.map("uid", session.user(), "app_audience", session.audience(),
+                return List.of(Data.map("uid", session.user(), "has_verified_mobile", 1, "app_audience", session.audience(),
                         "store", session.store(), "staff", session.staff(), "staff_gen", 1L, "store_gen", 1L));
             }
             assertTrue(sql.contains("FROM active_staff_membership m JOIN staff s")
