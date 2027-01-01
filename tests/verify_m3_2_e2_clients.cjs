@@ -33,7 +33,14 @@ async function run(){
   await customer.login()
   assert.equal(customer.phase.value,'ready')
   const originalUser=customer.context.value.platform_user_id
-  if(customer.shop.value?.store_id!==store)await customer.loadShop(store)
+  // The remembered store belongs to the authenticated viewer, not the guest handoff.
+  const chooseFixture=async()=>{
+    await customer.openStoreChooser()
+    assert.ok(customer.stores.value.some(x=>x.store_id===store),'fixture store is available')
+    await customer.pickListedStore(store)
+    assert.equal(customer.shop.value?.store_id,store)
+  }
+  await chooseFixture()
   assert.equal(await customer.boarding.open(boarding),true)
   const w=customer.snacks, eventCount=customer.ownStay.value.care_timeline.length
   const ui=await mountComponent('customer','BoardingSnacks.vue',{work:w})
@@ -80,6 +87,8 @@ async function run(){
     if(customer.phase.value==='phone')await customer.phone('local-new-phone')
     assert.equal(customer.phase.value,'ready')
     assert.notEqual(customer.context.value.platform_user_id,originalUser)
+    // Choose through the real handler for this distinct viewer before asserting isolation.
+    await chooseFixture()
     assert.equal(w.pending.value,null);assert.deepEqual(w.recoveryIds.value,[])
     assert.equal(await customer.boarding.open(boarding),false)
     await w.retry();assert.equal(submissions.length,2)

@@ -66,6 +66,7 @@ enum ProductionRole {
         require(validBase64(env.getProperty("NEWPET_AUTH_KEY", ""), 32)
                 && validBase64(env.getProperty("NEWPET_SESSION_EPOCH", ""), 16), "session configuration");
         require(!env.containsProperty("management.server.port"), "separate management port");
+        checkForwarded(env,this == API);
         if (this == API) {
             require(privateIpv4(env.getProperty("server.address", "")), "API bind address");
             require("health".equals(env.getProperty("management.endpoints.web.exposure.include"))
@@ -75,6 +76,18 @@ enum ProductionRole {
         } else {
             require(List.of("NEWPET_APPID","NEWPET_APP_SECRET").stream().noneMatch(env::containsProperty), "Worker cannot receive API credentials");
         }
+    }
+
+    static void checkForwarded(Environment env, boolean api) {
+        var strategy = env.getProperty("server.forward-headers-strategy", "none");
+        if ("none".equals(strategy)) return;
+        require(api && "native".equals(strategy)
+                && "127.0.0.1".equals(env.getProperty("server.address"))
+                && "127\\.0\\.0\\.1".equals(env.getProperty("server.tomcat.remoteip.internal-proxies"))
+                && env.getProperty("server.tomcat.remoteip.trusted-proxies", "").isBlank()
+                && "X-Forwarded-For".equals(env.getProperty("server.tomcat.remoteip.remote-ip-header"))
+                && "X-Forwarded-Proto".equals(env.getProperty("server.tomcat.remoteip.protocol-header")),
+                "only a trusted same-host API reverse proxy may supply forwarding headers");
     }
 
     private static boolean validApiWechat(Environment env) {

@@ -1547,3 +1547,7 @@ UI 颜色、字号、间距等 Design Token 不属于本业务字段注册表。
 - API `WechatSessionContext` 是最小受限投影：`state=wechat_authenticated` 和 `phone_bound=false`，后者只表示本会话尚未绑定，不是用户任职、Customer 归属或永久手机号业务字段。`RebindCancel` 仅复用技术字段 `challenge_token` 指定要取消的单次挑战，与当前有效受限 Bearer 联合核验，不增加持久字段。`WechatSession` 复用技术传输字段 `access_token` / `token_type` / `expires_at` / `context`；完整 Session 和 UserContext 沿用原定义。
 - V005 `auth_wechat_session` 仅保存真实当前可信 AppID 微信身份登录证明与可撤销凭证；技术字段（非新增业务编号）见 [V005 追踪](v005-field-trace.csv)。`target_platform_user_id` 仅指一次性换绑待确认的目标（复用既有稳定 User 主键义），绝不授予当前未绑会话或外显该 ID。
 - 登录短码、手机号原生证明和微信原始身份不得回传；服务端随机 Bearer／挑战只在当前签发回包交付，所有裸凭证及原始身份不得进日志；身份摘要、密封上下文、阶段尝试摘要、换绑挑战、手机号证明摘要和版本均是认证服务端技术字段，不进入用户业务表或私有页面缓存。
+
+## R66 门店定位映射
+
+`store_gcj02_latitude`、`store_gcj02_longitude` 是 F-STORE-003 已核验生效门店地址的 GCJ-02 分量，不是顾客设备位置，不产生新的业务角色。仅 StoreBrief 的公共目录及详情返回；未登记、主动撤销、资料版本或生效地址不匹配时两者均为空。审核凭据、记录人及历史不随公开接口返回。

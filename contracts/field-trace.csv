@@ -337,3 +337,5 @@ target_context,,,transport_or_projection,ContextSwitch,用户请求的操作上�
 phone_bound,,,transport_or_projection,WechatSessionContext,服务端受限微信会话投影，固定 false；不得作为 Platform User、Customer 或任职证明。
 mobile,,,transport_or_projection,EnteredMobile,手工录入单次请求；不证明号码所有权，不得写入日志。
 phone_status,,,transport_or_projection,UserContext,自报号码未验证的顾客身份标志；不返回号码、不代表经营权限。
+store_gcj02_latitude,F-STORE-003,C,registry,StoreBrief,仅匹配已核验的有效门店地址；非顾客位置。
+store_gcj02_longitude,F-STORE-003,C,registry,StoreBrief,仅匹配已核验的有效门店地址；非顾客位置。

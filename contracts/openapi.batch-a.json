@@ -32910,6 +32910,24 @@
                 "type": "null"
               }
             ]
+          },
+          "store_gcj02_latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -90,
+            "maximum": 90,
+            "description": "经授权核验并匹配当前生效地址及资料版本的 GCJ-02 门店坐标；无记录、撤销或资料变更时为空。不是设备位置。"
+          },
+          "store_gcj02_longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -180,
+            "maximum": 180,
+            "description": "经授权核验并匹配当前生效地址及资料版本的 GCJ-02 门店坐标；无记录、撤销或资料变更时为空。不是设备位置。"
           }
         },
         "required": [

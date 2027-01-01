@@ -67,6 +67,22 @@ class ProductionRoleTest {
         return env.withProperty("spring.config.location", "classpath:/application.yml");
     }
 
+    @Test
+    void forwardingIsExplicitAndOnlyForTheExactLoopbackApiProxy() {
+        var env = new MockEnvironment();
+        ProductionRole.checkForwarded(env, false);
+        env.setProperty("server.forward-headers-strategy", "native");
+        assertThatThrownBy(() -> ProductionRole.checkForwarded(env, true)).isInstanceOf(IllegalStateException.class);
+        env.setProperty("server.address", "127.0.0.1");
+        env.setProperty("server.tomcat.remoteip.internal-proxies", "127\\.0\\.0\\.1");
+        env.setProperty("server.tomcat.remoteip.remote-ip-header", "X-Forwarded-For");
+        env.setProperty("server.tomcat.remoteip.protocol-header", "X-Forwarded-Proto");
+        ProductionRole.checkForwarded(env, true);
+        assertThatThrownBy(() -> ProductionRole.checkForwarded(env, false)).isInstanceOf(IllegalStateException.class);
+        env.setProperty("server.tomcat.remoteip.trusted-proxies", ".*");
+        assertThatThrownBy(() -> ProductionRole.checkForwarded(env, true)).isInstanceOf(IllegalStateException.class);
+    }
+
     private SpringApplication application(boolean worker) {
         var app = NewPetApplication.application(null, null,
                 worker ? "production-worker" : "production-api", String.valueOf(worker));

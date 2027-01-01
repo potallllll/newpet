@@ -98,6 +98,10 @@ async function mount(role,options={},device=role==='staff'?'staff':'customer') {
   if(load)load(options)
   const onShow=show
   await onShow()
+  // These existing journeys start at one known fixture shop. Select it through the real handler.
+  if(role==='customer' && !page.shop.value && !page.storeBarrier.value && !Object.keys(options).length){
+    const i=page.stores.value.findIndex(s=>s.store_id==='910001');if(i>=0)await page.chooseStore({detail:{value:i}})
+  }
   if(role==='staff'){
     // Existing business regressions use two fixture people/devices. Log the workbench
     // person in through the real customer root and rotate; never mint or substitute a token.

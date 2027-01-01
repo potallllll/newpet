@@ -58,6 +58,14 @@ MANUAL_POSTIMAGES = VIEWED_POSTIMAGES | {
     "backend/src/main/resources/db/migration/V006__customer_self_reported_mobile.sql": "1ee0f722754b56cc3256f58d6ddb5f5cbc83a1aa96065eb26497e751a49b054e"
 }
 
+GEO_STATE = 6
+GEO_FROZEN = MANUAL_FROZEN | {MIGRATIONS+"V007__verified_store_coordinates.sql":"A"}
+GEO_POSTIMAGES = MANUAL_POSTIMAGES | {
+    "contracts/openapi.batch-a.json":"f38a544f78ba4765d89d98a94277fd6496ecdd9f7af0f822cfe6484005742a0e",
+    "contracts/field-trace.csv":"9fecd9b4c0ea944ed7b2b5f921ed8d555afa85a6f0f25d7f8e327d223ae47ad1",
+    "backend/src/main/resources/db/migration/V007__verified_store_coordinates.sql":"ab5af2467a8400745f215ea66fc901e03a241ad955a9b365c0bec7761b14c96b",
+}
+
 # Approved v0.2 paths plus v0.3's one workflow edit; no docs/contract change.
 ADDED = {
     "apps/staff-miniapp/src/pages/index/LocalSupplement.vue",
@@ -141,10 +149,13 @@ def check_frozen(revision):
     unified = frozen_changes == UNIFIED_FROZEN
     openid = frozen_changes == OPENID_FROZEN
     manual = frozen_changes == MANUAL_FROZEN
-    require(manual or openid or unified or is_m42 or frozen_changes == C2_FROZEN,
+    geo = frozen_changes == GEO_FROZEN
+    require(geo or manual or openid or unified or is_m42 or frozen_changes == C2_FROZEN,
             f"{revision}: unauthorized contracts/ or migration scope: {frozen_changes}")
     viewed = False
-    if manual:
+    if geo:
+        for filename,digest in GEO_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
+    elif manual:
         for filename,digest in MANUAL_POSTIMAGES.items(): approved_bytes(revision,filename,digest)
     elif openid:
         name="contracts/openapi.batch-a.json"
@@ -162,11 +173,12 @@ def check_frozen(revision):
             and ddl.count(";") == 1
             and not re.search(r"\b(?:ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b", ddl, re.I),
             "V003 must add exactly one table, never rewrite data")
-    return MANUAL_STATE if manual else VIEWED_STATE if viewed else OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
+    return GEO_STATE if geo else MANUAL_STATE if manual else VIEWED_STATE if viewed else OPENID_STATE if openid else UNIFIED_STATE if unified else M42_STATE if is_m42 else C2_STATE
 
 
 def advance_frozen(revision, previous):
     current = check_frozen(revision)
+    require(current != GEO_STATE or previous >= MANUAL_STATE, f"{revision}: geo stage requires reviewed V006 phone baseline")
     require(current != MANUAL_STATE or previous >= VIEWED_STATE, f"{revision}: manual registration requires the reviewed V005 and UI baseline")
     require(current != VIEWED_STATE or previous >= OPENID_STATE, f"{revision}: R64 read-only projection requires the OpenID-first baseline")
     require(current != OPENID_STATE or previous >= UNIFIED_STATE, f"{revision}: OpenID-first requires the unified issuer baseline")

@@ -43,7 +43,7 @@ def upgrade(base,sql,start):
 
 def fresh(base,sql):
     api=http_client(base,set())
-    assert sql(VERS)=="001,002,003,004,005,006"
+    assert sql(VERS)=="001,002,003,004,005,006,007"
     assert sql("SELECT COUNT(*) FROM auth_miniapp_issuer")=="1"
     assert sql("SELECT COUNT(DISTINCT appid) FROM wechat_binding")=="1"
     api("listPublicStores","GET","/stores")

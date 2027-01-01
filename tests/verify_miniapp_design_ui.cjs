@@ -20,6 +20,7 @@ async function run(){
  window.uni={getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>JSON.parse(localStorage.getItem(k)||'null'),setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSync:k=>localStorage.removeItem(k),login:async()=>({code:sessionStorage.actor||'local-new'}),showToast:()=>{},reLaunch:async({url})=>location.assign(url),
  async request({url,method,header,data}){const u=new URL(url);if(u.hostname!=='127.0.0.1')throw Error('network isolation');
  if(sessionStorage.offline==='on')throw Error('test offline');const pause=sessionStorage.lag;if(pause&&u.pathname.endsWith(pause)){sessionStorage.removeItem('lag');await new Promise(ok=>setTimeout(ok,1800))}const r=await fetch(u.pathname+u.search,{method,headers:{...header,'Content-Type':'application/json'},body:method==='GET'?undefined:JSON.stringify(data)});if(window.holdReceipt&&u.pathname.endsWith(window.holdReceipt)){window.waitingReceipt=true;for(let n=0;window.holdReceipt&&n<160;n++)await new Promise(resolve=>setTimeout(resolve,100));window.waitingReceipt=false}if(sessionStorage.losePetList==='on'&&u.pathname.endsWith('/customer/pets')&&method==='GET'&&r.status===200){sessionStorage.removeItem('losePetList');throw Error('deliberately lost live pet list receipt')}if(sessionStorage.loseCancel==='on'&&u.pathname.endsWith('/rebind/cancel')&&r.status===204){sessionStorage.removeItem('loseCancel');throw Error('intentional loss after real 204')}return {statusCode:r.status,header:Object.fromEntries(r.headers),data:r.status===204?undefined:await r.json()}}};
+ if(sessionStorage.r66GpsMode){window.wx={getSetting:o=>o.success({authSetting:{'scope.userLocation':true}}),getPrivacySetting:o=>o.success({needAuthorization:false}),getLocation:o=>{window.geoCalls=(window.geoCalls||0)+1;o.success({latitude:sessionStorage.r66GpsMode==='far'?39:30,longitude:104,accuracy:6})}}}
  const app=createApp(path.includes('/entry/')?Entry:path.includes('/workbench/')?Staff:Customer);app.config.errorHandler=e=>window.failures.push(e.name);app.mount('#app');window.onUiLoad?.(query);window.onUiShow?.();`
  const refundFixture=process.env.UI_DESIGN_SCENARIO==='refund-local-real'
  const localFeatureEnv=refundFixture?{VITE_NEWPET_LOCAL_REFUND_READING:'true',VITE_NEWPET_LOCAL_REFUND_POSTING:'true'}:{}
@@ -144,7 +145,12 @@ async function run(){
   if(output)fs.writeFileSync(path.join(output,'booking-no-store.json'),JSON.stringify({native_wechat:false,shots,traffic},null,2))
   console.log('PASS no active store: authenticated customer gets store-specific guidance, no appointment submit, no pet CTA, no writes.');return
  }
- await wait('document.body.innerText.includes("NewPet K1")')
+ // R66 cold start without a stored choice: a loaded public directory is not a selected shop.
+ await wait(present('手动选择门店'))
+ if(process.env.UI_DESIGN_SCENARIO==='nearby-store'){await require('./verify_nearby_ui.cjs')({ev,wait,click,present,snap,traffic,visit,viewport});return}
+ // Business scenarios below begin at the seeded shop, not an implicit default. Use its real chooser.
+ await click('切换门店');await click('选择门店：NewPet K1 测试门店')
+ await wait('document.querySelector(".np-store-name")?.textContent==="NewPet K1 测试门店"')
  if(process.env.UI_DESIGN_SCENARIO==='manual-phone'){await require('./verify_manual_phone_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}
  if(process.env.UI_DESIGN_SCENARIO==='shop-estimates'){await require('./verify_faithful_shop_estimates_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap});return}
  if(process.env.UI_DESIGN_SCENARIO==='existing-snack-paths'){await require('./verify_faithful_boarding_snack_paths_ui.cjs')({ev,wait,click,present,snap,traffic,send,nap,visit});return}

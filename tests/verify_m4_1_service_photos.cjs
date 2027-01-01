@@ -64,9 +64,11 @@ function verifyPhotoStorage(saves,expectedPreferences){
   }
   assert.deepEqual(actualPreferences,expectedPreferences,'store preference missing, repeated or out of order')
 }
-async function setup({reader=true,role='customer',staffSurface=false,target=null}={}){
+async function setup({reader=true,role='customer',staffSurface=false,target=null,recent=true}={}){
   const calls=[],reads=[],frames=[],unknown=[],saves=[],keys=new Map([['newpet:customer:token','synthetic-A']])
   let user='501',token='synthetic-A',epoch=1;let initialTarget=target
+  // Most photo scenarios reopen a previously chosen shop; group 18 explicitly starts without one.
+  if(recent)for(const who of ['501','502'])keys.set('newpet:customer:last-store:'+who,'41')
   const expectedPreferences=[],confirmedAppointments=new Set();let selection=null,failNextCatalog=false
   const authLog=[],bytesLog=[],tmpLog=[],held=[]
   const sourcePixels=PNG.sync.write({width:1,height:1,data:Buffer.from([10,130,70,255])})
@@ -315,7 +317,7 @@ async function run(){
   await group('18 authenticated store preference is just the chosen public ID, never copied to another viewer or written for guests',async h=>{
     assert.deepEqual(h.preferences(),[]);await h.store(1)
     assert.deepEqual(h.preferences(),[['newpet:customer:last-store:501','42']])
-    await h.account('502','synthetic-C');assert.equal(h.storeLabel(),'门店41')
+    await h.account('502','synthetic-C');assert.equal(h.storeLabel(),'选择门店')
     await h.store(0);const pair=[['newpet:customer:last-store:501','42'],['newpet:customer:last-store:502','41']]
     assert.deepEqual(h.preferences(),pair)
     await h.account('501','synthetic-D');assert.equal(h.storeLabel(),'门店42')
@@ -330,7 +332,7 @@ async function run(){
     h.failNextCatalog();await h.account('502','synthetic-G')
     await h.account('501','synthetic-H');assert.equal(h.storeLabel(),'门店42','a pending guest target for 502 must not carry into 501')
     assert.deepEqual(h.preferences(),pair)
-  })
+  },{recent:false})
   // Prove this guard still rejects secret payloads, wrong owners and store
   // writes on passive paths, not just a renamed set of allowed prefixes.
   const subject='501',selection={subject,store:'42'},pref={key:'newpet:customer:last-store:501',value:'42',subject,authenticated:true,selection}

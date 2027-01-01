@@ -70,7 +70,7 @@ const deferred=()=>{let release,fail;const wait=new Promise((r,j)=>{release=r;fa
 let component
 async function fixture(options={}){
   let user=firstUser,token='fixture-a',sessionOutage=false,closed=false,selectedStore=null
-  const storage=new Map([[TOKEN,token]]),writes=[],reads=[],requests=[],toasts=[],storageWrites=[],unexpected=[],replies=[]
+  const storage=new Map([[TOKEN,token],['newpet:customer:last-store:'+firstUser,A],['newpet:customer:last-store:'+secondUser,A]]),writes=[],reads=[],requests=[],toasts=[],storageWrites=[],unexpected=[],replies=[]
   const own=new Map([[A,page([])],[B,page([])]]),details=new Map(options.details),rootNode=n('root'),decisions=[]
   if(options.stored)storage.set(RECEIPT+user,options.stored)
   global.uni={

@@ -12,7 +12,9 @@ module.exports=async function(h){
  for(const w of [320,375,430])await snap('manual-phone-duplicate',w)
  await fill('顾客手机号','19900000004');await click('录入并绑定');await wait(H('顾客身份 · 手机号未验证'))
  A.ok(!await ev(present('进入门店工作台')) && !await ev(present('加入或开设门店')))
- await click('我的宠物');await wait(H('还没有宠物'));await click('返回上一级')
+ // Promotion updates identity before the first private reads finish and reflow the menu.
+ await wait(`document.querySelector('button[aria-label="我的宠物"] .fd-muted')?.textContent.trim()==="0 只"`)
+ await click('我的宠物',undefined,true);await wait(H('还没有宠物'));await click('返回上一级')
  await click('账号与设置');await wait(H('已录入 · 未验证'))
  await wait(present('用微信核验已录入的号码'))
  const proof=v('button[open-type=getPhoneNumber]')+'[0]'

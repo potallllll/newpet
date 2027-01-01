@@ -63,3 +63,7 @@
 从审查提交构建一个未签名候选：`python -B scripts/build_unified_candidate.py --commit <完整40位SHA> --policy <外部policy.json> --out <不存在的外部目录>`。独立复核使用 `python -B scripts/check_miniapp_release.py --mode release --phase build --artifact <miniapp目录> --release-policy <policy> --backend-effective <effective>`，保存该步 JSON 原始字节。**这不是批准。** 独立受权签收方核对内容后用受控签名流程出具原文件的 detached SHA-256 签名。上传前离线重验才使用 `--phase upload --approved-receipt <原JSON> --receipt-signature <独立签名> --trusted-signoff-key <批准公钥PEM>`。该命令只验签和核包，不上传、不触发微信审核。无签名、密钥指纹不一致、冒用测试身份、虚假后端、域名不符、工件被改或缺失均应 HOLD。正式工程即使主请求入口正确，任一 JS 里夹带已知测试主机或第二个 API 地址也必须拒绝；已配置构建不保留本地回环回退地址。旧双产物／旧签收表是历史记录而非新版本授权。
 
 **边界：** 仓库原有关停的充值／券／AI／照片等能力不靠此次改造打开。某项在隔离合成设置下能走通，不代表生产业务、真实微信账号／手机、域名、设备或平台后台已获签收。
+
+## R66 定位、预约标题与同机反代
+
+增量迁移 V007 仅登记明确核准的门店位置，不回填模拟坐标。详见[定位选店与回退手册](r66-nearby-store.md)，隐私授权、真实设备、精确回环代理和门店数据均需独立核验。

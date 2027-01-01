@@ -17,6 +17,13 @@ const key=xs=>({count:xs.length,sha256:sha(xs.map(x=>x.id).sort().join('\n'))})
 const raw=rows(false),r65=JSON.parse(read('tests/fixtures/design/r65-mobile-entry-delta.json'))
 assert.equal(r65.base,'fc6a405c0cdc24847bdb99db4f7e1bab8fe43749')
 const replacements=new Map(),add=new Set(r65.added.map(a=>a.id))
+// R67 keeps both R65 manual-entry controls, but binds native input and the prompt epoch.
+for(const [before,after] of [
+ ['e9fa619e63be294ebbaa72e46824e9a7bc09962e263bb7903d9c1d8599b3585a','b6328ddd1753dffd4965c1bb2e2d84f2b68f1bc28cf0fb20bcc8411e29cde80f'],
+ ['cff576fb1f96c670b64e909154067bf2cb6fec835e0f3157c71e61ee541e6088','a6101a04747729e7b7642588319eaa5db06dce6ecfbb75a21f9aaf94411cfb59']
+]){assert.ok(add.delete(before));add.add(after)}
+// R66 adds exactly one explicitly authorized nearby-location button and one manual fallback.
+for(const id of ['1450803fe18199ab10f59ab39a8620bc15bcaa08dc578308e4d21e46d378e6b1','8884b62de1a30aa8130a974bb41399a5852b562a4a6070b08a96c69917db60b7'])add.add(id)
 for(const file of new Set(r65.mapped.map(x=>x.file))){
  const prior=scan(file,cp.execFileSync('git',['show',r65.base+':'+file],{cwd:ROOT,encoding:'utf8'}))
  for(const m of r65.mapped.filter(x=>x.file===file)){
@@ -25,7 +32,8 @@ for(const file of new Set(r65.mapped.map(x=>x.file))){
   replacements.set(m.after,prev)
  }
 }
-assert.deepEqual([replacements.size,raw.filter(c=>replacements.has(c.id)).length,add.size,raw.filter(c=>add.has(c.id)).length],[14,14,4,4])
+const addedIds=raw.filter(c=>add.has(c.id)).map(c=>c.id)
+assert.deepEqual([replacements.size,raw.filter(c=>replacements.has(c.id)).length,add.size,addedIds.length,new Set(addedIds).size],[14,14,6,6,6])
 const curr=raw.filter(c=>!add.has(c.id)).map(c=>{
  const p=replacements.get(c.id);return p?{...p,line:c.line,occurrence:c.occurrence,currentControlId:c.id,actualGates:c.ctx,actualBehavior:c.behavior}:c
 })
