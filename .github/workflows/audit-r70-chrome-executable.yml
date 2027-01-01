@@ -1,0 +1,113 @@
+name: R70 isolated browser executable diagnosis and manual phone regression
+on:
+  push:
+    branches: [audit/newpet-r70-chrome-executable-20270101]
+    paths: [.github/workflows/audit-r70-chrome-executable.yml]
+permissions:
+  contents: read
+env:
+  TZ: UTC
+  PYTHONUTF8: '1'
+jobs:
+  check:
+    if: github.repository == 'potallllll/newpet' && github.event_name == 'push' && github.ref == 'refs/heads/audit/newpet-r70-chrome-executable-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          ref: '699b0859f040c669cf4a1ca0bced9b522f032724'
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact audit candidate and parent
+        run: |
+          test "$(git rev-parse HEAD)" = '699b0859f040c669cf4a1ca0bced9b522f032724'
+          test "$(git rev-parse HEAD^)" = '164cc7fe1aaa4df059df80e8583a0fc41d18a3c8'
+          test "$(git diff HEAD^ HEAD --name-only)" = '.github/workflows/ci.yml'
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Browser-only diagnostic - same 12-second readiness predicate for default and chosen executable
+        run: |
+          set -euo pipefail
+          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$UI_CHROME_BIN"
+          export UI_CHROME_BIN
+          echo "chosen=$UI_CHROME_BIN"
+          for x in chromium google-chrome chromium-browser; do
+            if command -v "$x" >/dev/null; then
+              printf '%s path=%s resolved=%s\n' "$x" "$(command -v "$x")" "$(readlink -f "$(command -v "$x")")"
+              timeout 4s "$x" --version || true
+            fi
+          done
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict')
+          const nap=ms=>new Promise(r=>setTimeout(r,ms))
+          async function smoke(exe){
+            const profile=fs.mkdtempSync(path.join(os.tmpdir(),'newpet-ui-layout-'))
+            const args=['--headless=new','--disable-component-update','--disable-background-networking','--disable-extensions','--disable-sync','--no-first-run','--disable-default-apps','--disable-gpu','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank']
+            const start=Date.now(),deadline=start+12000,port=path.join(profile,'DevToolsActivePort')
+            const c=cp.spawn(exe,args,{stdio:['ignore','ignore','pipe'],detached:true})
+            let error='',spawnError='',ready=false
+            c.on('error',e=>spawnError=String(e.code||e.message))
+            c.stderr.on('data',x=>error=(error+x.toString()).slice(-4000))
+            try{
+              while(!ready&&!spawnError&&c.exitCode===null&&Date.now()<deadline){
+                if(fs.existsSync(port)){const p=fs.readFileSync(port,'utf8').split('\n')[0];if(/^\d{1,5}$/.test(p)&&Number(p)>0&&Number(p)<=65535){try{const r=await fetch('http://127.0.0.1:'+p+'/json/list',{signal:AbortSignal.timeout(Math.max(1,Math.min(500,deadline-Date.now())))});if(r.ok){const list=await r.json();ready=Array.isArray(list)&&list.some(x=>x.type==='page'&&x.webSocketDebuggerUrl)}}catch{}}}
+                if(!ready)await nap(75)
+              }
+              console.log(JSON.stringify({exe,ready,elapsed_ms:Date.now()-start,port_file:fs.existsSync(port),exit_code:c.exitCode,spawn_error:spawnError,stderr_tail:error.replaceAll(profile,'<disposable-profile>').slice(-1000)}))
+              return ready
+            }finally{
+              if(c.pid){try{process.kill(-c.pid,'SIGTERM')}catch{}await nap(900);try{process.kill(-c.pid,'SIGKILL')}catch{}}
+              fs.rmSync(profile,{recursive:true,force:true,maxRetries:2})
+            }
+          }
+          (async()=>{await smoke('chromium');assert.ok(await smoke(process.env.UI_CHROME_BIN),'selected browser must be ready within original 12s')})().catch(e=>{console.error(e);process.exitCode=1})
+          NODE
+      - name: Install locked dependencies and bootstrap
+        run: |
+          set -euo pipefail
+          python -m pip install --requirement tests/requirements-contract.txt
+          npm ci
+          bash .github/scripts/test-bootstrap-maven.sh
+          bash .github/scripts/bootstrap-maven.sh
+      - name: Build backend, miniapp with original steps
+        env:
+          MAVEN_SKIP_RC: 'true'
+        run: |
+          set -euo pipefail
+          "$NEWPET_CI_MAVEN_BIN" -f backend/pom.xml --batch-mode --no-transfer-progress clean verify
+          python -B scripts/generate_miniapp_theme.py --check
+          python -B tests/verify_design_crosswalk.py
+          npm run build:miniapp
+          node tests/verify_miniapp_design.cjs
+          node tests/verify_thumbnail_boundary.cjs
+      - name: Check isolated database runtime and select browser (candidate exact commands)
+        run: |
+          docker version
+          docker compose version
+          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$UI_CHROME_BIN"
+          printf 'UI_CHROME_BIN=%s\n' "$UI_CHROME_BIN" >> "$GITHUB_ENV"
+      - name: Complete original manual mobile entry, migration, isolation and concurrency
+        run: |
+          python -B -u tests/verify_manual_phone.py
+          python -B -u tests/verify_manual_phone_ui.py
+      - name: Complete original storefront selection, migration, UX and private positioning fallback
+        run: |
+          node tests/verify_nearby_distance.cjs
+          python -B -u tests/verify_nearby_store.py
+      - name: Complete original real current-service discovery and workbench grouping
+        run: |
+          python -B -u tests/verify_faithful_home.py
+          python -B -u tests/verify_faithful_desk.py
+      - name: Complete original catalogue/cart review and persisted SQL
+        run: python -B -u tests/verify_faithful_shop.py
