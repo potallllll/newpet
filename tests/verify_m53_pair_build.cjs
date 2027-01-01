@@ -38,15 +38,26 @@ function checkStartupControls(dir) {
     // transpilation captured the block-local name on the actual CU01 screen.
     fs.writeFileSync(join(folder, 'projection.js'), 'exports.readableAppointmentList=()=>true')
     for (const local of ['const n = 1', 'const {id:n} = value', 'function local(n) {}']) {
-      fs.writeFileSync(helper, "const n=require('./projection.js'); async function next(){await Promise.resolve().then(() => n.readableAppointmentList());for(const value of []){" + local + "}}")
+      fs.writeFileSync(helper, "const n=require('./projection.js'); function next(){Promise.resolve().then(() => n.readableAppointmentList());for(const value of []){" + local + "}}")
       assert.throws(() => checkStartup(root), /WeChat import shadowed by local binding/)
     }
-    fs.writeFileSync(helper, "const projection=require('./projection.js'); async function next(){await Promise.resolve().then(() => projection.readableAppointmentList());for(const value of []){const n=1}}")
+    fs.writeFileSync(helper, "const projection=require('./projection.js'); function next(){Promise.resolve().then(() => projection.readableAppointmentList());for(const value of []){const n=1}}")
     checkStartup(root)
     const pageFile = join(folder, 'index.js'), pageBody = read(pageFile)
-    fs.writeFileSync(pageFile, pageBody + '\nasync function wrongQueue(){await vendor.nextTickMP()}')
+    fs.writeFileSync(pageFile, pageBody + '\nfunction wrongQueue(){return vendor.nextTickMP()}')
     assert.throws(() => checkStartup(root), /Global native render wait in page/)
     fs.writeFileSync(pageFile, pageBody)
+    checkStartup(root)
+    // Reproduce both sides of the real-device compatibility failure: modern
+    // syntax cannot ship with the IDE pass off, and the pass must stay disabled.
+    fs.writeFileSync(helper, 'const unsafe = globalThis?.value')
+    assert.throws(() => checkStartup(root), /WeChat script exceeds ES2015 syntax/)
+    fs.writeFileSync(helper, 'const safe = 1')
+    const project = join(root, 'project.config.json'), original = read(project)
+    const config = JSON.parse(original); config.setting.es6 = true
+    fs.writeFileSync(project, JSON.stringify(config))
+    assert.throws(() => checkStartup(root), /second ES6 pass must be disabled/)
+    fs.writeFileSync(project, original)
     checkStartup(root)
     const styles = role === 'customer' ? [name] : [name, 'StaffStock']
     for (const css of styles) {
