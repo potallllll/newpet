@@ -289,6 +289,13 @@
 .fd-service-pages .fd-menurow.fd-svc-final-cta{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:5;width:auto;min-height:48px;justify-content:center;background:#f2be8d;border:1px solid #92532a;border-radius:12px;box-shadow:0 0 0 12px #fff}
 .fd-service-pages .fd-svc-final-cta .fd-muted,.fd-service-pages .fd-svc-final-cta>.np-glyph{display:none}
 .fd-service-pages .fd-svc-final-cta .fd-grow{text-align:center}
+/* Photo selections stay in the current service draft; use the same safe-area
+   primary action geometry as the adjacent check/completion screens. */
+.fd-service-pages.fd-photo-active{padding-bottom:calc(162px + env(safe-area-inset-bottom))}
+.fd-service-pages .fd-photo-next-bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 16px calc(10px + env(safe-area-inset-bottom));box-sizing:border-box;background:#fff}
+.fd-service-pages .fd-photo-next-bar .fd-muted{margin:0 0 7px;line-height:1.4;overflow-wrap:anywhere}
+.fd-service-pages .fd-photo-next-bar .fd-photo-next{margin:0;min-height:48px;width:100%}
+
 .fd-records-surface .fd-wash-seg{display:flex;gap:0}
 .fd-records-surface .fd-wash-seg button{flex:1;width:auto}
 .fd-records-surface .fd-service-list-row{padding:10px 0;text-align:left;min-height:76px}

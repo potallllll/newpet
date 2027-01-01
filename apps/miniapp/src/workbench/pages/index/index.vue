@@ -279,7 +279,7 @@
       <StaffBoarding id="staff-boarding" class="fd-boarding-component fd-service-underlay" v-if="boardPanel" :work="boarding" @close="leaveBoardingSurface" @admit="openAdmissionLookup" @pay="cashier.open" @appointment="leaveForAppointment"/>
       <view class="fd-service-underlay" :class="{'fd-off':boardPanel || visitIsolated || staffTab==='me' && staffPane!=='inbox'}"><MessageCenter v-if="staffTab==='workbench' || staffTab==='me'" :inbox="inbox"/></view>
 
-      <view id="staff-service" v-if="service" :data-service-id="service.service_record_id" class="fd-service-pages" :class="{'fd-off':!serviceIsolated}">
+      <view id="staff-service" v-if="service" :data-service-id="service.service_record_id" class="fd-service-pages" :class="{'fd-off':!serviceIsolated,'fd-photo-active':servicePane==='photos'&&!!photoNextPane}">
         <view class="fd-navtitle"><button class="fd-back" aria-label="返回服务上一级" :disabled="serviceBusy || payBusy" @click="leaveServicePage"><view class="np-glyph np-i-back"/></button><text>{{servicePageTitle}}</text></view>
         <view class="fd-card fd-svc-info" :class="{'fd-off':!['detail','check','check-read','care','photos','finish'].includes(servicePane)}">
           <view class="fd-between"><text class="fd-section-name">{{servicePetName}} · {{serviceLabels[service.service_type]}}</text><text class="fd-flag" :class="service.service_internal_status==='completed'?'hint':'go'">{{serviceStatus[service.service_internal_status]}}</text></view>
@@ -357,7 +357,7 @@
           </template>
         </template>
         <view :class="{'fd-off':servicePane!=='billing'}"><button class="secondary np-action np-secondary" :disabled="payBusy" @click="cashier.open(service.order_id)">重新核对原单与收款</button></view>
-        <view :class="{'fd-off':servicePane!=='photos'}"><text class="fd-muted">选图不会自动上传；以本次服务保存回执为准。</text><view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>洗护前后照片（选填）</view>
+        <view :class="{'fd-off':servicePane!=='photos'}"><text class="fd-muted">选图只暂存在本次服务，不会自动上传。照片选填，未收到服务端回执前不算已保存到服务器。</text><view class="heading np-heading"><view class="np-glyph-tile" aria-hidden="true"><view class="np-glyph np-i-photo"/></view>洗护前后照片（选填）</view>
         <view v-for="part in photoParts" :key="part.key" class="fd-card fd-photo-pair">
           <text>{{part.label}}</text>
           <view v-for="side in stages" :key="side">
@@ -367,6 +367,10 @@
               <button v-if="photoDrafts[service.service_record_id]?.[part.key+':'+side]" class="secondary np-action np-secondary np-inline" size="mini" :disabled="serviceBusy" @click="work.removePhoto(part.key,side)">移除</button>
             </template>
           </view>
+        </view>
+        <view v-if="photoNextPane" class="fd-photo-next-bar">
+          <text class="fd-muted" aria-live="polite">{{photoDraftCount?'本次暂存 '+photoDraftCount+' 张，未上传':'照片选填，可直接继续'}} · 下一步：{{photoNextLabel}}</text>
+          <button class="fd-card-button fd-primary fd-photo-next" aria-label="保存并进入下一步" :disabled="serviceBusy||payBusy" @click="savePhotoDraftAndNext">保存并进入下一步</button>
         </view>
       </view></view>
 
@@ -1047,6 +1051,20 @@ type ServicePane='detail'|'interrupt'|'check'|'check-read'|'finish'|'photos'|'ed
 const servicePane=ref<ServicePane>('detail'),serviceSurface=ref(false),serviceFrom=ref<'desk'|'business'|'visit'|'cash'|'source'>('source')
 const serviceIsolated=computed(()=>!!service.value && serviceSurface.value && !refundTarget.value && !boardPanel.value && !walletOpen.value && !stockPanel.value && !productOrderPanel.value)
 const servicePageTitle=computed(()=>({detail:'服务详情',interrupt:'中止服务',check:'服务前检查','check-read':'服务前检查记录',finish:'完成前复检',photos:'护理照片','edit-result':'更正普通说明',reopen:'重新处理',care:'追加护理',billing:'原单与收款'})[servicePane.value])
+// A navigation-only save of the already scoped, in-memory selections. Never
+// claim a server attachment or advance the service lifecycle from this button.
+const photoNextPane=computed<ServicePane|null>(()=>{
+ const state=service.value?.service_internal_status
+ return state==='not_started'?'check':state==='in_progress'?'finish':state==='completed'?'edit-result':null
+})
+const photoNextLabel=computed(()=>photoNextPane.value==='check'?'服务前检查':photoNextPane.value==='finish'?'完成前复检':photoNextPane.value==='edit-result'?'更正普通说明':'')
+const photoDraftCount=computed(()=>service.value?Object.keys(photoDrafts.value[service.value.service_record_id]||{}).length:0)
+function savePhotoDraftAndNext(){
+ if(servicePane.value!=='photos'||!serviceIsolated.value||!photoNextPane.value||serviceBusy.value||payBusy.value||phase.value!=='ready'||!context.value?.staff_context)return
+ servicePane.value=photoNextPane.value
+ if(typeof uni.pageScrollTo==='function')uni.pageScrollTo({scrollTop:0,duration:0})
+}
+
 type PetSummary={pet_id:string,pet_name:string,pet_type:string,pet_breed:string|null}
 const careDisplayOwner=ref<{actor:string,order:string,customer:string,pets:PetSummary[]}|null>(null)
 const safeServiceContact=computed(()=>service.value && careDisplayOwner.value?.actor===deskActor() && careDisplayOwner.value.order===service.value.order_id?careDisplayOwner.value:null)
