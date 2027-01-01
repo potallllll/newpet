@@ -51,14 +51,18 @@ async function run(){
  const origin='http://127.0.0.1:'+srv.address().port
  profile=fs.mkdtempSync(path.join(os.tmpdir(),'newpet-ui-layout-'))
  const exe=process.env.UI_CHROME_BIN||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium')
- chrome=cp.spawn(exe,['--headless=new','--disable-component-update','--disable-background-networking','--disable-extensions','--disable-sync','--no-first-run','--disable-default-apps','--disable-gpu','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true})
+ chrome=cp.spawn(exe,['--headless=new','--disable-component-update','--disable-background-networking','--disable-extensions','--disable-sync','--no-first-run','--disable-default-apps','--disable-gpu','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true})
+ let startupLog='',startupError='',probeState='no port file'
+ chrome.stderr.on('data',chunk=>{if(!targets&&startupLog.length<4000)startupLog=(startupLog+chunk.toString()).slice(0,4000)})
+ chrome.on('error',e=>{startupError=e.code||e.name})
  const port=path.join(profile,'DevToolsActivePort');let targets
  const deadline=Date.now()+12000
  while(!targets&&Date.now()<deadline){
-  if(chrome.exitCode!==null)throw Error('Chrome exited before DevTools readiness: '+chrome.exitCode)
-  if(fs.existsSync(port)){const p=fs.readFileSync(port,'utf8').split('\n')[0];if(/^\d{1,5}$/.test(p)&&Number(p)>0&&Number(p)<=65535){try{const r=await fetch('http://127.0.0.1:'+p+'/json/list',{signal:AbortSignal.timeout(Math.max(1,Math.min(500,deadline-Date.now())))});if(r.ok){const list=await r.json();if(Array.isArray(list)&&list.some(x=>x.type==='page'&&x.webSocketDebuggerUrl))targets=list}}catch{}}}
+  if(chrome.exitCode!==null||chrome.signalCode||startupError)break
+  if(fs.existsSync(port)){probeState='invalid port';const p=fs.readFileSync(port,'utf8').split('\n')[0];if(/^\d{1,5}$/.test(p)&&Number(p)>0&&Number(p)<=65535){try{const r=await fetch('http://127.0.0.1:'+p+'/json/list',{signal:AbortSignal.timeout(Math.max(1,Math.min(500,deadline-Date.now())))});probeState='http '+r.status;if(r.ok){const list=await r.json();probeState='no page';if(Array.isArray(list)&&list.some(x=>x.type==='page'&&x.webSocketDebuggerUrl))targets=list}}catch(e){probeState=e.name}}}
   if(!targets)await nap(75)
  }
+ if(!targets){const detail=startupLog.split('\n').filter(x=>/sandbox|zygote|namespace|fatal|permission|error:/i.test(x)).slice(0,8).join('\n').replaceAll(profile,'<disposable-profile>').replace(/(?:https?|wss?):\/\/[^\s]+/g,'<url>').slice(0,1800);console.error('Chrome startup evidence',JSON.stringify({exe:path.basename(exe),exit:chrome.exitCode,signal:chrome.signalCode,spawnError:startupError,probeState,detail}))}
  A.ok(targets,'Chrome DevTools did not become ready')
  cdp=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{cdp.onopen=ok;cdp.onerror=no})
  let seq=0;const queue=new Map()
