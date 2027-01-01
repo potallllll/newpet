@@ -52,8 +52,14 @@ async function run(){
  profile=fs.mkdtempSync(path.join(os.tmpdir(),'newpet-ui-layout-'))
  const exe=process.env.UI_CHROME_BIN||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium')
  chrome=cp.spawn(exe,['--headless=new','--disable-component-update','--disable-background-networking','--disable-extensions','--disable-sync','--no-first-run','--disable-default-apps','--disable-gpu','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true})
- const port=path.join(profile,'DevToolsActivePort');for(let t=0;t<160&&!fs.existsSync(port);t++)await nap(75)
- const targets=await(await fetch('http://127.0.0.1:'+fs.readFileSync(port,'utf8').split('\n')[0]+'/json/list')).json()
+ const port=path.join(profile,'DevToolsActivePort');let targets
+ const deadline=Date.now()+12000
+ while(!targets&&Date.now()<deadline){
+  if(chrome.exitCode!==null)throw Error('Chrome exited before DevTools readiness: '+chrome.exitCode)
+  if(fs.existsSync(port)){const p=fs.readFileSync(port,'utf8').split('\n')[0];if(/^\d{1,5}$/.test(p)&&Number(p)>0&&Number(p)<=65535){try{const r=await fetch('http://127.0.0.1:'+p+'/json/list',{signal:AbortSignal.timeout(Math.max(1,Math.min(500,deadline-Date.now())))});if(r.ok){const list=await r.json();if(Array.isArray(list)&&list.some(x=>x.type==='page'&&x.webSocketDebuggerUrl))targets=list}}catch{}}}
+  if(!targets)await nap(75)
+ }
+ A.ok(targets,'Chrome DevTools did not become ready')
  cdp=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{cdp.onopen=ok;cdp.onerror=no})
  let seq=0;const queue=new Map()
  cdp.onmessage=e=>{const v=JSON.parse(e.data);if(v.id&&queue.has(v.id)){queue.get(v.id)(v);queue.delete(v.id)}

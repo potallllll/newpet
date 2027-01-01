@@ -18,6 +18,12 @@ module.exports=async function({ev,wait,click,present,snap,traffic,visit}){
  if(actor==='owner')await frames('CU35-identity-loading',true)
  const subject=await active('customer');A.ok(subject);await mark('customer','testOldCU')
  await ev("window.holdReceipt=''");await wait(present('进入门店工作台'))
+ // No verified coordinate means no automatic store. Persist the actual logged-in viewer's
+ // explicit selection using the public directory and the real visible chooser, not storage.
+ await click('首页');await click('切换门店')
+ const fixtureName=await ev("(async()=>{const r=await fetch('/api/v1/stores/910001');if(!r.ok)throw Error('fixture store missing');return (await r.json()).data?.store_name})()")
+ A.ok(typeof fixtureName==='string'&&fixtureName.trim());await click('选择门店：'+fixtureName);await wait(present('查看本店商品'))
+ await click('我的');await wait(present('进入门店工作台'))
  if(actor==='join')await frames('CU35-employee-ready')
  await ev("window.holdReceipt='/auth/session/switch'")
  // Dispatch two immediate physical-control events, before Vue can paint its next disabled state.
