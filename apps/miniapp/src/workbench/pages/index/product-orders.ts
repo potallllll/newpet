@@ -33,6 +33,10 @@ const byDue=(a:StaffOrder,b:StaffOrder)=>{
   return (x&&y?compareTimestamp(x,y):Number(!x)-Number(!y)) || compareId(a.order.order_id,b.order.order_id)
 }
 
+// Only these local validation errors can disappear on a corrected field.
+// Unknown network or money-write outcomes stay explicit until their own recovery.
+type LocalIssue='attribution'|'resale'
+class ProductFormError extends Error{constructor(readonly issue:LocalIssue,message:string){super(message)}}
 type Change=S['AmountVersion']|S['ConfirmProductRequest']|S['ProductRequestEdit']
 function matchesChange(source:StaffOrder,body:Change,result:StaffOrder){
   if(result.order.order_id!==source.order.order_id||result.customer_id!==source.customer_id||
@@ -71,9 +75,16 @@ export function staffProductOrders(api:Miniapp){
   const orderNumber=ref(''),productName=ref(''),order=ref<DisplayOrder|null>(null)
   const edit=ref<Edit|null>(null),attribution=ref<{id:string,label:string}[]>([])
   const cancelReason=ref(''),cancelling=ref(false)
-  const productChoices=ref<Product[]>([])
+  const lineAvailability=ref<Record<string,number>>({}),productChoices=ref<Product[]>([])
   const counterLines=ref<{id:string,name:string,quantity:string}[]>([]),counterAmount=ref('')
   const returnForm=ref<{id:string,label:string,returned:string,resale:string,day:string,time:string,now:string}|null>(null)
+  const localIssue=ref<LocalIssue|null>(null)
+  function dismiss(issue:LocalIssue){if(localIssue.value===issue){localIssue.value=null;error.value=''}}
+  watch(()=>edit.value?.staff,staff=>{if(!edit.value||attribution.value.some(a=>a.id===staff))dismiss('attribution')},{flush:'sync'})
+  watch(()=>[returnForm.value?.returned,returnForm.value?.resale],()=>{const f=returnForm.value
+    if(!f){dismiss('resale');return}
+    try{if(integer(f.resale,0)<=integer(f.returned))dismiss('resale')}catch{/* invalid input still needs to be fixed */}
+  },{flush:'sync'})
   const returnReceipt=ref<S['ProductReturnResult']|null>(null)
   type CounterIntent={kind:'counter',owner:string,key:string,body:S['QuickProductOrder']}
   type ReturnIntent={kind:'return',owner:string,key:string,id:string,sku?:string,body:S['ProductReturnInput']}
@@ -127,7 +138,7 @@ export function staffProductOrders(api:Miniapp){
   function go(next:View){++epoch;view.value=next;loading.value=false;saving.value=false;error.value='';notice.value='';clearDetail()}
   function reset(){
     go('queue');group.value='pending';rows.value=[];loaded.value=false;phone.value='';customers.value=[];searched.value=false
-    selectedCustomer.value=null;orderNumber.value='';productName.value='';productChoices.value=[];counterLines.value=[];counterAmount.value=''
+    selectedCustomer.value=null;lineAvailability.value={};orderNumber.value='';productName.value='';productChoices.value=[];counterLines.value=[];counterAmount.value=''
     try{reloadPending()}catch(e){error.value=(e as Error).message}
   }
   watch(identity,reset,{flush:'sync',immediate:true})
@@ -140,8 +151,8 @@ export function staffProductOrders(api:Miniapp){
     if(busy.value)return
     const s=stamp();if(!s.ok())return
     const flag=mode==='read'?loading:saving
-    flag.value=true;error.value='';notice.value=''
-    try{await work(s)}catch(e){if(s.ok())error.value=(e as Error).message}
+    flag.value=true;localIssue.value=null;error.value='';notice.value=''
+    try{await work(s)}catch(e){if(s.ok()){localIssue.value=e instanceof ProductFormError?e.issue:null;error.value=(e as Error).message}}
     finally{if(s.ok())flag.value=false}
   }
   async function read<T>(s:Stamp,path:string){assertLive(s);const row=await api.call<T>(path);assertLive(s);return row}
@@ -259,7 +270,8 @@ export function staffProductOrders(api:Miniapp){
   }
   async function beginConfirm(){
     if(busy.value||!order.value||active(order.value)!=='pending')return
-    fillEdit('confirm')
+    const source=fillEdit('confirm');if(!source)return
+    const originalItems=source.items,originalId=source.order.order_id;lineAvailability.value={}
     await run('read',async s=>{
       const member=api.context.value?.staff_context
       if(!member)return
@@ -270,6 +282,26 @@ export function staffProductOrders(api:Miniapp){
         attribution.value=[self,...directory.filter(r=>r.staff_status==='active'&&r.staff_id!==self.id)
           .map(r=>({id:r.staff_id,label:r.staff_display_name}))]
       }
+      const draft=edit.value,names=[...new Set(originalItems.map(i=>i.item_name))].slice(0,12)
+      // Names only narrow a bounded catalogue page. Match the verified SKU of the
+      // original order; a rename, long order or unavailable read stays unknown.
+      const active=()=>s.ok()&&edit.value===draft&&order.value?.order.order_id===originalId
+      async function details(){
+        while(names.length&&active()){
+          const n=names.shift();if(!n)return
+          try{
+            const page=await api.call<S['ProductStaffList']>('/staff/products?q='+encodeURIComponent(n)+'&limit=50')
+            if(!active())return
+            checkCatalogue(page.items)
+            const values={...lineAvailability.value}
+            for(const line of originalItems){const match=page.items.find(i=>i.sku_id===line.sku_id)
+              if(match?.product_enabled && [match.on_hand_inventory_qty,match.reserved_inventory_qty,match.available_inventory_qty].every(n=>Number.isSafeInteger(n)&&n>=0)
+                 && match.on_hand_inventory_qty-match.reserved_inventory_qty===match.available_inventory_qty)values[line.order_item_id]=match.available_inventory_qty}
+            lineAvailability.value=values
+          }catch{/* Never substitute zero inventory for an unknown read. */}
+        }
+      }
+      await Promise.all([details(),details()])
     })
   }
   function beginEdit(){
@@ -302,7 +334,7 @@ export function staffProductOrders(api:Miniapp){
       const path=base+'/'+row.order.order_id
       if(mode==='confirm'){
         if(!items.some(x=>x.confirmed_quantity>0))throw new Error('确认至少需保留一项商品；整单不要，请取消原单。')
-        if(!attribution.value.some(x=>x.id===f.staff))throw new Error('请明确选择一位本店有效归属员工。')
+        if(!attribution.value.some(x=>x.id===f.staff))throw new ProductFormError('attribution','请明确选择一位本店有效归属员工。')
         const body:S['ConfirmProductRequest']={...rest,order_performance_staff_id:f.staff,final_receivable_amount:amount!}
         const result=await write(s,confirmKey,path+'/confirm','POST',body,row)
         await success(s,result,'已确认并预占商品。未登记收款，尚未出库。')
@@ -377,7 +409,7 @@ export function staffProductOrders(api:Miniapp){
       const source=order.value,f=returnForm.value
       if(!source||!f||source.order.customer_visible_status!=='completed')return
       const returned=integer(f.returned),resale=integer(f.resale,0)
-      if(resale>returned)throw new Error('可再售数量不能超过实际退回来数量。')
+      if(resale>returned)throw new ProductFormError('resale','可再售数量不能超过本次实际退回数量。')
       if(!/^\d{4}-\d\d-\d\d$/.test(f.day)||!/^\d\d:\d\d$/.test(f.time))throw new Error('请核对真实接收时间。')
       const time=displayTime(f.now)===f.day+' '+f.time?f.now:f.day+'T'+f.time+':00+08:00'
       const body:S['ProductReturnInput']={order_amount_version:source.order_amount_version,order_item_id:f.id,
@@ -399,7 +431,7 @@ export function staffProductOrders(api:Miniapp){
     })
   }
   return {view,group,rows,groups,loading,saving,busy,error,notice,loaded,phone,customers,selectedCustomer,searched,
-    orderNumber,productName,order,edit,attribution,cancelling,cancelReason,productChoices,counterLines,counterAmount,returnForm,returnReceipt,pendingCounter,pendingReturn,
+    orderNumber,productName,order,edit,lineAvailability,attribution,cancelling,cancelReason,productChoices,counterLines,counterAmount,returnForm,returnReceipt,pendingCounter,pendingReturn,
     reset,load,searchCustomers,selectCustomer,clearCustomer,openOrder,syncOrder,beginConfirm,beginEdit,abandonEdit,confirm,saveEdit,cancelOrder,
     showCounter,addCounterSku,dropCounterSku,createCounter,retryCounter,beginReturn,saveReturn,retryReturn}
 }

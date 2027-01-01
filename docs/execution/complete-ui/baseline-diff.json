@@ -1,0 +1,78 @@
+{
+  "catalog_sha256": "1efaf479e290110eae6a4736852c6b1b8dbbd593ff066a52a34c8431508bea9c",
+  "design_zip_sha256": "c21025aa5e1733861354ab53a6f54bdd13f89fb2bf73072846baefb3b5aae8db",
+  "catalog_source": "24089bc47e028242676eecc4691833e8ac0c0f02",
+  "catalog_candidate": "c6e2b0ec46a62a1cc55545ce39da2c61e980b88a",
+  "compared_main": "1cad5a4631c63a876a7d50f3c71df3ef851c03c8",
+  "old_vue_rows": 28,
+  "mapped_existing_unique_vue": 25,
+  "new_vue_without_old_path": [
+    "apps/miniapp/src/workbench/pages/entry/index.vue"
+  ],
+  "current_vue_files": 26,
+  "old_ops": 147,
+  "current_ops": 149,
+  "removed": [],
+  "added": [
+    "cancelWeChatRebind",
+    "switchSessionContext"
+  ],
+  "method_path_changes": {},
+  "audience_differences": {
+    "exchangeWeChat": [
+      "customer | staff",
+      [
+        "customer"
+      ]
+    ],
+    "verifyWeChatPhone": [
+      "customer | staff",
+      [
+        "customer"
+      ]
+    ],
+    "confirmWeChatRebind": [
+      "customer | staff",
+      [
+        "customer"
+      ]
+    ],
+    "previewStaffInvitation": [
+      "staff",
+      [
+        "customer",
+        "staff"
+      ]
+    ],
+    "acceptStaffInvitation": [
+      "staff",
+      [
+        "customer",
+        "staff"
+      ]
+    ],
+    "registerOwnerStore": [
+      "staff",
+      [
+        "customer",
+        "staff"
+      ]
+    ]
+  },
+  "design_sample_count": 185,
+  "presentation_counts": {
+    "联动": 67,
+    "示例": 40,
+    "对照": 25,
+    "门禁": 7,
+    "提案": 46
+  },
+  "active_anchors": 83,
+  "retired": [
+    "C-BOARDING-03",
+    "C-BOARDING-04",
+    "C-BOARDING-05"
+  ],
+  "prototype_paths": 28,
+  "business_data_or_prototype_JS_copied": false
+}

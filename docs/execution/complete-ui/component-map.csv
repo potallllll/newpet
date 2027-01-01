@@ -1,0 +1,30 @@
+﻿原设计文件或来源,当前源文件,职责,样本关联,原设计实施要点,本次处理
+apps/customer-miniapp/src/App.vue,apps/miniapp/src/App.vue,顾客主题与全局容器,CU01;CU03;CU07,只接入变量、字号、基础行高和底部安全区；不在 App.vue 写业务判断。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/components/K2Login.vue,apps/miniapp/src/components/K2Login.vue,登录与换号,CU07;CU10;CU11,保留号码冲突分支和原步骤；验证码、会话不进入界面存档。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/components/MessageCenter.vue,apps/miniapp/src/components/MessageCenter.vue,顾客消息,CU12;CU13,保留门店过滤、去重游标和业务目标校验；已读只影响阅读状态。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/BoardingSnacks.vue,apps/miniapp/src/pages/index/BoardingSnacks.vue,寄养加餐,CU24;CU27;CU33;CU34,先解释商品购买，再展示本宠、本店可选商品；响应不符先查原需求。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/CustomerCoupons.vue,apps/miniapp/src/pages/index/CustomerCoupons.vue,顾客券包,CU46;CU47,区分券状态、来源、限店、截止日期；对兑换关闭单独给出说明。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/CustomerHistory.vue,apps/miniapp/src/pages/index/CustomerHistory.vue,顾客历史,CU28;CU29;CU42,洗美复用结果，寄养回原批次，商品单独分类；金额与免单分开说。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/CustomerProducts.vue,apps/miniapp/src/pages/index/CustomerProducts.vue,商品与购物车,CU30;CU31;CU32;CU33;CU34,空、重复 SKU 或错店回执不得渲染为成功；回读前阻止重复提交。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/CustomerWallet.vue,apps/miniapp/src/pages/index/CustomerWallet.vue,顾客资产,CU35;CU44;CU45,钱包主卡整卡可点；本金、赠金、积分分别读，不用 0 代替加载失败。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/ServicePhotos.vue,apps/miniapp/src/pages/index/ServicePhotos.vue,洗护前后对比,CU19;CU21;CU22;CU23,保留一对一关联、单边缺图与无图；普通浏览不触发 AI 权益。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/customer-miniapp/src/pages/index/index.vue,apps/miniapp/src/pages/index/index.vue,顾客首页和页面编排,CU01;CU02;CU14;CU16;CU24;CU35,先抽实体行与状态块，保留统一会话、店铺和返回路径；提案不随主题上线。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/App.vue,apps/miniapp/src/App.vue,门店主题与全局容器,ST01;ST03;ST04;ST14;ST05,同一色彩语义，压缩非操作区留白，不缩小点击目标。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/components/BoardingTime.vue,apps/miniapp/src/workbench/components/BoardingTime.vue,寄养实际时间,ST46;ST50;ST51,不拿预计时间替代实际；展示北京 03:00 截点、0 晚与更正前后。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/components/K2Login.vue,apps/miniapp/src/components/K2Login.vue,员工登录与失效,ST06;ST10;ST11;ST13,核实身份和本店，失效清理旧申请；旧回执不能覆盖新身份。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/components/MessageCenter.vue,apps/miniapp/src/components/MessageCenter.vue,门店消息,ST08;ST09;ST53,业务异常与已读分开；只跳转本店仍有权限的原记录。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/CouponPicker.vue,apps/miniapp/src/workbench/pages/index/CouponPicker.vue,结算选券,ST56;ST57;ST58,显示适用范围、门槛和优惠金额；调价前保留券锁保护，不扩大可用范围。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/LocalSupplement.vue,apps/miniapp/src/workbench/pages/index/LocalSupplement.vue,本地补收,ST56;ST65;ST68,不把模拟凭证当正式入口。关闭时说明核实渠道，不接受原件。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/OrderAttribution.vue,apps/miniapp/src/workbench/pages/index/OrderAttribution.vue,归属信息,ST35;ST56;ST87,以原单的归属与版本为准；切勿把经手人自动当作业绩归属。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/OwnerCouponTemplates.vue,apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue,老板券模板,ST88;ST99;ST100,仅老板入口；停用影响新发放，不回写历史。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/QuickServiceForm.vue,apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue,快速开单,ST31;ST32;ST37;ST38,先选本店客户及宠物，再核对项目与检查；防止同宠重复开单。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffBoarding.vue,apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,寄养履约,ST45;ST46;ST47;ST50;ST51;ST52;ST53,在住、待结、已结分区；主单和批次分离；内部标记和通知分开。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffCustomerCoupons.vue,apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue,顾客券管理,ST15;ST24;ST25,核对具体顾客、模板、有效期和操作后状态，禁止跨店。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffPerformance.vue,apps/miniapp/src/workbench/pages/index/StaffPerformance.vue,本人业绩,ST85;ST86;ST87,日期与范围先行；合计和逐笔证据分层，权限异常不展示上次结果。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffProductOrders.vue,apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue,商品履约,ST66;ST67;ST68;ST69,先核对原需求、件数与金额；超时追回和退款后入库各自独立。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffRefunds.vue,apps/miniapp/src/workbench/pages/index/StaffRefunds.vue,退款,ST62;ST63;ST64,原渠道上限分列，一单一份草稿；关闭草稿不等于退款。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffStock.vue,apps/miniapp/src/workbench/pages/index/StaffStock.vue,库存,ST70;ST71;ST72;ST73;ST74,异常 SKU 不作可卖数，错误回执不生成成功提示；长按钮允许换行。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StaffWallet.vue,apps/miniapp/src/workbench/pages/index/StaffWallet.vue,充值和余额,ST20;ST21;ST22;ST23,入账与余额回读是两件事；回读失败不自动重记，原充值可单独核对。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/StockProductFields.vue,apps/miniapp/src/workbench/pages/index/StockProductFields.vue,商品字段,ST70;ST71;ST72;ST73,同商品只有一个 SKU；单位与计数相邻，非法金额就地说明。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+apps/staff-miniapp/src/pages/index/index.vue,apps/miniapp/src/workbench/pages/index/index.vue,门店页面总装,ST01;ST03;ST04;ST05;ST14;ST26;ST33;ST55,先统一工作台、原单、角色与公用表单，再分模块替换；保留已有动作和权限判定。,保持真实接口和原生控件；按主包/分包相对路径渲染统一主题
+新增统一 AppID 身份入口,apps/miniapp/src/workbench/pages/entry/index.vue,入职/开店,ST11;ST12;ST13,统一顾客认证后执行原入职/开店流程,原生编译验证；不添加旧双端登录

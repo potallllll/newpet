@@ -34,6 +34,20 @@ function checkStartupControls(dir) {
     assert.throws(() => checkStartup(root), /page\/app used as a module/)
     fs.writeFileSync(helper, '// require("./index.js") is not an import')
     checkStartup(root)
+    // Valid JS still fails the native import constraint: the IDE's second
+    // transpilation captured the block-local name on the actual CU01 screen.
+    fs.writeFileSync(join(folder, 'projection.js'), 'exports.readableAppointmentList=()=>true')
+    for (const local of ['const n = 1', 'const {id:n} = value', 'function local(n) {}']) {
+      fs.writeFileSync(helper, "const n=require('./projection.js'); async function next(){await Promise.resolve().then(() => n.readableAppointmentList());for(const value of []){" + local + "}}")
+      assert.throws(() => checkStartup(root), /WeChat import shadowed by local binding/)
+    }
+    fs.writeFileSync(helper, "const projection=require('./projection.js'); async function next(){await Promise.resolve().then(() => projection.readableAppointmentList());for(const value of []){const n=1}}")
+    checkStartup(root)
+    const pageFile = join(folder, 'index.js'), pageBody = read(pageFile)
+    fs.writeFileSync(pageFile, pageBody + '\nasync function wrongQueue(){await vendor.nextTickMP()}')
+    assert.throws(() => checkStartup(root), /Global native render wait in page/)
+    fs.writeFileSync(pageFile, pageBody)
+    checkStartup(root)
     const styles = role === 'customer' ? [name] : [name, 'StaffStock']
     for (const css of styles) {
       const value = read(join(folder, css + '.wxss'))
@@ -53,8 +67,8 @@ function checkBindings(dir) {
   const file = join(dir, 'miniapp/workbench/pages/index/StaffBoarding')
   const same = x => x
   const vendor = {
-    defineComponent: same, unref: x => x?.value ?? x, computed: fn => ({ get value() { return fn() } }),
-    t: same, o: same, p: same, localClock: same, e: (...parts) => Object.assign({}, ...parts),
+    defineComponent: same, unref: x => x && typeof x === 'object' && 'value' in x ? x.value : x, computed: fn => ({ get value() { return fn() } }),
+    t: same, o: same, p: same, localClock: value=>value||"2026-12-01 10:00:00", e: (...parts) => Object.assign({}, ...parts),
     f: (items, fn) => items.map((item, index) => fn(item, index, index))
   }
   const inputs = {}
@@ -71,25 +85,43 @@ function checkBindings(dir) {
     },
     wx: { createComponent(def) { component = def } }
   }, { timeout: 2000 })
-  const pets = [1, 2].map(id => ({ id, petId: id, selected: true, belongings: [], pictures: [] }))
+  const pets = [1, 2].map(id => ({ id, petId: id, name: 'Fixture '+id, selected: true, belongings: [], pictures: [] }))
+  // Model shape must match the runtime Vue refs. Two populated loops here intentionally
+  // stress distinct nested component IDs; this is compiler binding coverage, not a business fixture.
+  const box=value=>({value})
   const render = component.setup({ work: {
-    rows: [], matches: [], admission: { pets }, checkout: { items: pets }, petName: String,
-    siblings: { value: [] }, row: { care_timeline: [] }, order: { settlements: [] }, estimate: String
-  } })
+    rows: box([]), matches: box([]), admission: box({ pets }), admissionPosting: box(false), admissionFocus: box(1), focusAdmissionPet(){}, checkout: box({ items: pets }), petName: String, petSubtitle:()=>"",
+    siblings: box([]), row: box({pet_id:"1",care_timeline:[],boarding_belongings:[]}), order: box({ settlements: [] }), estimate: String,
+    rateOpen:box(false), view:box("in_store"), care:box(null)
+  } },{emit(){}})
   const data = render({}, [])
   const xml = read(file + '.wxml')
-  const loops = Array.from(xml.matchAll(/wx:for="{{(\w+)}}" wx:for-item="p"/g), m => data[m[1]])
-    .filter(rows => rows?.length)
-  assert.equal(loops.length, 2)
-  const bindings = Array.from(xml.matchAll(/<boarding-time [^>]*u-i="([^"]+)"/g), m => m[1])
-  assert.equal(bindings.length, 5)
-  bindings.forEach((binding, index) => {
-    const key = prefix('StaffBoarding') + '-' + index
-    if (index === 2) return assert.equal(binding, key)
-    const field = binding.match(/^{{p\.(\w+)}}$/)[1]
-    const rows = loops[index < 2 ? 0 : 1]
-    assert.equal(rows.length, 2)
-    rows.forEach((row, i) => assert.equal(row[field], key + '-' + i))
+  // Resolve each native component's closest *actual* WXML loop. ST50 has
+  // a separate list of selectable pets before the two per-pet time inputs;
+  // it must not be mistaken for the loop supplying the component IDs.
+  const ast=require('@vue/compiler-dom').parse(xml,{comments:false}),bindings=[]
+  const attr=(n,k)=>n.props.find(p=>p.type===6&&p.name===k)?.value?.content
+  function traverse(n,owner){
+    if(n.type===1){
+      if(attr(n,'wx:for-item')==='p'){
+        const source=attr(n,'wx:for')?.match(/^{{(\w+)}}$/);assert.ok(source,'unexpected pet loop source')
+        owner=source[1]
+      }
+      if(n.tag==='boarding-time')bindings.push({id:attr(n,'u-i'),owner})
+    }
+    for(const child of n.children||[])traverse(child,owner)
+  }
+  traverse(ast,null)
+  assert.equal(bindings.length,5)
+  assert.equal(bindings[0].owner,bindings[1].owner)
+  assert.equal(bindings[3].owner,bindings[4].owner)
+  assert.notEqual(bindings[0].owner,bindings[3].owner)
+  bindings.forEach(({id,owner},index)=>{
+    const key=prefix('StaffBoarding')+'-'+index
+    if(index===2){assert.equal(owner,null);assert.equal(id,key);return}
+    const match=id.match(/^{{p\.(\w+)}}$/);assert.ok(match,'per-pet native binding missing')
+    const mapped=data[owner];assert.equal(mapped.length,2)
+    mapped.forEach((item,i)=>assert.equal(item[match[1]],key+'-'+i))
   })
 }
 

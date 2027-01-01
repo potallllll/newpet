@@ -158,7 +158,13 @@ export function boardingSnacks(api:Miniapp,currentStore:()=>string,currentStay:(
       }else error.value=p?'尚未确认，请用原请求核实，不要重新提交。':(e as Error).message
     }finally{if(s.ok())sending.value=false}
   }
-  return {mode,products,catalogue,selected,note,cart,cartReady,pending,receipt,busy,loading,error,message,retryBlocked,
+  function leaveChoice(){if(busy.value||pending.value)return;mode.value='';selected.value=[];note.value='';cart.value=null;error.value=''}
+  function changeQuantity(sku:string,step:-1|1){
+    if(!mayStart.value||busy.value||pending.value||mode.value!=='direct'||!catalogue.value.some(p=>p.sku_id===sku))return
+    const row=selected.value.find(x=>x.sku_id===sku);if(!row){if(step===1)add(sku);return}
+    try{const next=integer(row.quantity,0)+step;if(next===0)drop(sku);else if(next>0&&next<=2147483647)row.quantity=String(next)}catch{/* leave invalid manual input for correction */}
+  }
+  return {leaveChoice,changeQuantity,mode,products,catalogue,selected,note,cart,cartReady,pending,receipt,busy,loading,error,message,retryBlocked,
     recoveryIds,mayStart,bySku,start,add,drop,submit,retry:()=>submit(true)}
 }
 export type BoardingSnacks=ReturnType<typeof boardingSnacks>

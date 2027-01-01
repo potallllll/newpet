@@ -1,4 +1,5 @@
-import {computed,ref,watch} from 'vue'
+import {invalidIntakeQuantity,validIntakeQuantity} from './stock-form'
+import {computed,ref,shallowRef,watch} from 'vue'
 import {actionKey,ApiError,miniapp} from '../../../../../shared/k2'
 import {blankLine,blankProduct,lineBody,productBody,productFormOf,localDraftNotice} from './stock-form'
 import type {Category,Product,Intake,Line} from './stock-form'
@@ -28,8 +29,16 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
     return ctx?.platform_user_id && m?.store_id && m.staff_id ? [ctx.platform_user_id,m.store_id,m.staff_id].join(':') : ''}
   const visible=computed(()=>products.value.filter(p=>!byCategory.value || p.product_category_id===byCategory.value))
   const fallback=()=>categories.value.find(c=>c.product_category_is_fallback)?.product_category_id??''
+  let quantityWarning:{draft:Intake,owner:string,identity:typeof api.context.value}|null=null
+  watch(()=>lines.value.map(line=>String(line.qty)),()=>{
+    const warning=quantityWarning
+    if(warning&&draft.value===warning.draft&&view.value==='intake'&&scope()===warning.owner&&api.context.value===warning.identity&&
+       error.value===invalidIntakeQuantity&&lines.value.every(line=>validIntakeQuantity(line.qty))){
+      quantityWarning=null;error.value=''
+    }
+  },{flush:'sync'})
   let epoch=0
-  function unbind(){remembering.value=false;draft.value=null;lines.value=[];adjustment.value=null}
+  function unbind(){quantityWarning=null;remembering.value=false;draft.value=null;lines.value=[];adjustment.value=null}
   function reset(){
     ++epoch;busy.value=false;error.value='';note.value='';view.value='products';products.value=[];categories.value=[];choices.value=[]
     query.value='';enabled.value='true';byCategory.value='';categoryForm.value=catEmpty();productForm.value=blankProduct()
@@ -51,7 +60,7 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
   async function run(fn:(s:Stamp)=>Promise<void>){
     if(busy.value)return
     const s=stamp();if(!s.ok())return
-    busy.value=true;error.value='';note.value=''
+    quantityWarning=null;busy.value=true;error.value='';note.value=''
     try{await fn(s)}catch(e){if(s.ok())error.value=(e as Error).message}
     finally{if(s.ok())busy.value=false}
   }
@@ -196,6 +205,30 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
     lines.value.push(blankLine('new',fallback()))
   }
   function dropLine(key:string){if(draft.value && !busy.value)lines.value=lines.value.filter(x=>x.key!==key)}
+  // Reviewing actual delivery is not posting it: retain the exact draft, owner
+  // and normalized line bodies in memory; never inflate inventory on navigation.
+  const review=shallowRef<{draft:Intake,owner:string,identity:typeof api.context.value,signature:string,rows:{name:string,qty:number,cost?:string}[]}|null>(null)
+  function cancelReview(){review.value=null}
+  watch([draft,lines,view,api.context],cancelReview,{flush:'sync',deep:true})
+  function prepareReview(){
+    quantityWarning=null;error.value='';const d=draft.value
+    if(!d||view.value!=='intake'||d.stock_intake_status!=='editing'||busy.value||!scope())return
+    try{
+      if(!lines.value.length)throw new Error('请先添加实际到货的商品。')
+      const items=lines.value.map(lineBody)
+      review.value={draft:d,owner:scope(),identity:api.context.value,signature:JSON.stringify([d.stock_intake_id,d.stock_intake_row_version,items]),
+        rows:items.map((item,i)=>({name:lines.value[i].kind==='existing'?lines.value[i].title:lines.value[i].product.name,
+          qty:item.stock_intake_quantity,...(item.purchase_unit_price!==undefined?{cost:item.purchase_unit_price}:{})}))}
+    }catch(e){cancelReview();error.value=(e as Error).message;if(error.value===invalidIntakeQuantity)quantityWarning={draft:d,owner:scope(),identity:api.context.value}}
+  }
+  async function postReviewed(){
+    const r=review.value,d=draft.value
+    if(!r||!d||r.draft!==d||r.owner!==scope()||r.identity!==api.context.value||api.phase.value!=='ready'||busy.value||view.value!=='intake')return
+    let sig=''
+    try{sig=JSON.stringify([d.stock_intake_id,d.stock_intake_row_version,lines.value.map(lineBody)])}catch{}
+    if(sig!==r.signature){cancelReview();error.value='到货内容已变化，请重新核对原入库单。';return}
+    await post()
+  }
   async function post(){await run(async s=>{
     const d=draft.value;if(!d || !lines.value.length)throw new Error('请至少添加一行商品。')
     const items=lines.value.map(lineBody),body={stock_intake_row_version:d.stock_intake_row_version,items}
@@ -223,6 +256,6 @@ export function stockWork(api:Api,newIntake:()=>components['schemas']['StockInta
   async function openHistory(id:string){go('history');await run(async s=>{detail.value=await read(s,intakes+'/'+id)})}
   return {view,busy,error,note,query,enabled,byCategory,visible,categories,products,choices,editing,editingCategory,productForm,categoryForm,
     draft,activeId,lines,history,detail,localDraftNotice,open:showProducts,showProducts,showCategories,editCategory,saveCategory,removeCategory,
-    editProduct,saveProduct,removeProduct,adjustment,beginAdjust,adjustInventory,start,resume,post,addExisting,addNew,dropLine,showHistory,openHistory,reset}
+    editProduct,saveProduct,removeProduct,adjustment,beginAdjust,adjustInventory,start,resume,post,review,prepareReview,cancelReview,postReviewed,addExisting,addNew,dropLine,showHistory,openHistory,reset}
 }
 export type StockWork=ReturnType<typeof stockWork>

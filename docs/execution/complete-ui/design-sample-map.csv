@@ -1,0 +1,186 @@
+﻿样本号,端,原样本名,分组,原呈现方式,原优先级,本次落地范围,原设计映射至当前文件,当前存在的关联接口,原依据,边界及差异
+CU01,顾客,首页,首页与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/pages/index/index.vue,getSessionContext;getPublicStore;listOwnAppointments;getOwnService;acknowledgeOwnService;listOwnBoardings;getOwnBoarding;listPublicProducts;listOwnMessages,10b · 03g,真实门店切换、状态、实际服务、推荐商品与顾客三导航；尚无已启用模块不虚构占位。
+CU02,顾客,全部当前服务,首页与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/index.vue,listOwnAppointments;getOwnService;listOwnBoardings,10b · 03g,现有本人服务/寄养列表及详情；不额外实现演示的综合列表路由。
+CU03,顾客,切换门店,首页与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue,listPublicStores;getPublicStore;getPublicBusinessHours,10b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU04,顾客,门店不可用,首页与身份,示例,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getPublicStore;getPublicBusinessHours;listPublicAppointmentServices,10b · 03g,沿用真实读取失败与空门店/重试分支，不假设门店停业。
+CU05,顾客,其他门店的预约入口,首页与身份,示例,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getPublicStore;getPublicBusinessHours;listPublicAppointmentServices,10b · 03g,沿用真实切店选择及预约上下文；无模拟跨店操作。
+CU06,顾客,门店失效,首页与身份,对照,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listPublicStores;getPublicStore,10b · 03g,保持当前后端作用域及错误恢复；不新造独立失效页。
+CU07,顾客,按需登录,首页与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/K2Login.vue;apps/miniapp/src/App.vue;apps/miniapp/src/components/K2Login.vue,exchangeWeChat;verifyWeChatPhone;confirmWeChatRebind;getSessionContext,10b · 03g,PR77 新规范：先微信一键登录获得受限身份，手机号另行明确授权，未绑不可读取私人或工作台业务。
+CU08,顾客,账号与设置,首页与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/K2Login.vue,getSessionContext;logoutSession,10b · 03g,依据现有账号、手机号绑定、冲突换绑与退出控件；不补造账户菜单。
+CU09,顾客,隐私说明,首页与身份,示例,P0,部分或独立示例；以当前正式实现为边界,,,10b · 03g,仅保留项目已有隐私告知，不新增未核实的独立隐私政策。
+CU10,顾客,更换手机号,首页与身份,示例,P0,部分或独立示例；以当前正式实现为边界,apps/miniapp/src/components/K2Login.vue;apps/miniapp/src/components/K2Login.vue,verifyWeChatPhone;confirmWeChatRebind,10b · 03g,保留原冲突换绑明确确认/取消；原型的已绑账户全新号码更换不能当成已有服务。
+CU11,顾客,注销前检查,首页与身份,示例,P0,部分或独立示例；以当前正式实现为边界,apps/miniapp/src/components/K2Login.vue,,10b · 03g,不新增无后端契约支撑的注销能力或破坏历史资料的操作。
+CU12,顾客,消息,消息,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/MessageCenter.vue,listOwnMessages;readOwnMessage,03f,未改权限和业务算法；原交互不构成本次真机验收。
+CU13,顾客,消息详情,消息,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/MessageCenter.vue,listOwnMessages;readOwnMessage,03f,未改权限和业务算法；原交互不构成本次真机验收。
+CU14,顾客,预约申请,预约,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/index.vue,getPublicBusinessHours;listPublicAppointmentServices;listOwnedPets;createAppointment,03a,未改权限和业务算法；原交互不构成本次真机验收。
+CU15,顾客,我的预约,预约,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listOwnAppointments;getOwnAppointment,03a,未改权限和业务算法；原交互不构成本次真机验收。
+CU16,顾客,预约详情,预约,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/index.vue,getOwnAppointment;decideCustomerReschedule,03a,未改权限和业务算法；原交互不构成本次真机验收。
+CU17,顾客,提出改期,预约,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,proposeCustomerReschedule,03a,未改权限和业务算法；原交互不构成本次真机验收。
+CU18,顾客,终止预约,预约,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,cancelCustomerAppointment,03a,未改权限和业务算法；原交互不构成本次真机验收。
+CU19,顾客,本次服务结果,洗美与护理,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/ServicePhotos.vue,getOwnService;acknowledgeOwnService;getAuthorizedMediaDownload,03 · 03i,未改权限和业务算法；原交互不构成本次真机验收。
+CU20,顾客,在途或后来完成的服务,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getOwnService;acknowledgeOwnService,03 · 03i,未改权限和业务算法；原交互不构成本次真机验收。
+CU21,顾客,服务相册,洗美与护理,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/ServicePhotos.vue,getOwnService;getAuthorizedMediaDownload,03 · 03i,未改权限和业务算法；原交互不构成本次真机验收。
+CU22,顾客,照片用途与授权,洗美与护理,门禁,P0,现有入口/受控状态适配（如已实现）；不解除门禁,apps/miniapp/src/pages/index/ServicePhotos.vue,createMediaUploadIntent;completeMediaUpload;getAuthorizedMediaDownload,03 · 03i,沿用本人的服务照片/原生授权与已有门禁；未开放后端不当作实传通过。
+CU23,顾客,AI 洗护报告,洗美与护理,门禁,P0,现有入口/受控状态适配（如已实现）；不解除门禁,apps/miniapp/src/pages/index/ServicePhotos.vue,getOwnWashAiReport;startOwnWashAiReport,03 · 03i,AI 提供方受控，样式不能解除门禁。
+CU24,顾客,芝麻的寄养动态,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/BoardingSnacks.vue;apps/miniapp/src/pages/index/index.vue,listOwnBoardings;getOwnBoarding,03 · 04,未改权限和业务算法；原交互不构成本次真机验收。
+CU25,顾客,雪球的寄养动态,寄养,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listOwnBoardings;getOwnBoarding,03 · 04,未改权限和业务算法；原交互不构成本次真机验收。
+CU26,顾客,照护图片,寄养,示例,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getOwnBoarding;getAuthorizedMediaDownload,03 · 04,只有原数据可见范围内的照护媒体；不填充原型图集。
+CU27,顾客,选择寄养加餐,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/BoardingSnacks.vue,getOwnBoarding;listPublicProducts;getPublicProduct;submitBoardingSnackRequest,03 · 04,未改权限和业务算法；原交互不构成本次真机验收。
+CU28,顾客,我的订单,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerHistory.vue,listOwnConsumptionHistory;listOwnOrders;getOwnOrder,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU29,顾客,原单详情,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerHistory.vue,getOwnOrder,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU30,顾客,本店商品,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerProducts.vue,listPublicProducts;getPublicProduct,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU31,顾客,商品详情,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerProducts.vue,getPublicProduct;replaceCart,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU32,顾客,购物车,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerProducts.vue,getCart;replaceCart,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU33,顾客,核对购买需求,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/BoardingSnacks.vue;apps/miniapp/src/pages/index/CustomerProducts.vue,submitProductRequest;submitBoardingSnackRequest,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU34,顾客,购买需求详情,订单与商品,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/BoardingSnacks.vue;apps/miniapp/src/pages/index/CustomerProducts.vue,listOwnOrders;getOwnOrder,03d · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+CU35,顾客,我的,个人与档案,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerWallet.vue;apps/miniapp/src/pages/index/index.vue,getSessionContext;listOwnedPets;getOwnWallet;listOwnCoupons,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU36,顾客,我的宠物,个人与档案,联动,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listOwnedPets,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU37,顾客,添加宠物,个人与档案,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,createOwnedPet,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU38,顾客,宠物档案,个人与档案,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listOwnedPets;editOwnedPet,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU39,顾客,编辑个人档案,个人与档案,对照,P1,部分或独立示例；以当前正式实现为边界,,editOwnedPet,03b · 03g,既有宠物资料与账号操作原样，示例里的独立个人档案编辑不新开接口。
+CU40,顾客,护理与寄养资料,个人与档案,示例,P1,部分或独立示例；以当前正式实现为边界,,editOwnedPet,03b · 03g,仅真实宠物/照护原记录；不增加无当前资料支持的详情。
+CU41,顾客,跨店服务信息共享,个人与档案,提案,P1,提案留档；不新增未经批准的功能或入口,,,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU42,顾客,服务记录,个人与档案,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerHistory.vue,getOwnService;getOwnBoarding;listOwnConsumptionHistory,03b · 03g,本人订单、服务与消费历史，从来源详情回看。
+CU43,顾客,当前食用食品,个人与档案,提案,P1,提案留档；不新增未经批准的功能或入口,,,03b · 03g,未改权限和业务算法；原交互不构成本次真机验收。
+CU44,顾客,我的钱包,资产与权益,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerWallet.vue,getOwnWallet;listOwnCoupons,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU45,顾客,余额明细,资产与权益,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerWallet.vue,listOwnWalletLedger,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU46,顾客,我的优惠券,资产与权益,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/pages/index/CustomerCoupons.vue,listOwnCoupons,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU47,顾客,邀请码兑换,资产与权益,门禁,P1,现有入口/受控状态适配（如已实现）；不解除门禁,apps/miniapp/src/pages/index/CustomerCoupons.vue,redeemInviteCode,03c · 03k · 03m,兑换保留当前服务开关及拒绝；不生成假码。
+CU48,顾客,平台积分,资产与权益,提案,P1,提案留档；不新增未经批准的功能或入口,,,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU49,顾客,积分记录,资产与权益,提案,P1,提案留档；不新增未经批准的功能或入口,,,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU50,顾客,签到激励确认,资产与权益,提案,P1,提案留档；不新增未经批准的功能或入口,,,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU51,顾客,广告状态与权益,资产与权益,对照,P1,部分或独立示例；以当前正式实现为边界,,,03c · 03k · 03m,不接入演示广告/模拟积分；正式权益及资质门禁不变。
+CU52,顾客,积分商城与自提,资产与权益,提案,P1,提案留档；不新增未经批准的功能或入口,,,03c · 03k · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU53,顾客,养宠顾问介绍,顾问,提案,P2,提案留档；不新增未经批准的功能或入口,,,03l · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU54,顾客,养宠顾问对话,顾问,提案,P2,提案留档；不新增未经批准的功能或入口,,,03l · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU55,顾客,顾问入口位置,顾问,提案,P2,提案留档；不新增未经批准的功能或入口,,,03l · 03m,未改权限和业务算法；原交互不构成本次真机验收。
+CU56,顾客,上门喂养列表,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU57,顾客,发布需求,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU58,顾客,我的上门喂养,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU59,顾客,上门需求详情,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU60,顾客,分享预览,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU61,顾客,撤销前确认,上门喂养,提案,P2,提案留档；不新增未经批准的功能或入口,,,03j,未改权限和业务算法；原交互不构成本次真机验收。
+CU62,顾客,附近门店反馈,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU63,顾客,宠物食品反馈,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU64,顾客,门店反馈详情,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU65,顾客,食品反馈详情,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU66,顾客,已解决反馈,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU67,顾客,投诉与建议,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU68,顾客,提交投诉,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU69,顾客,我的投诉,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU70,顾客,佐证邀请,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+CU71,顾客,联系客服,争议与客服,提案,P2,提案留档；不新增未经批准的功能或入口,,,03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST01,门店,工作台,工作与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/workbench/pages/index/index.vue,getStaffWorkbench,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST02,门店,今日预约 · 团子,工作与身份,示例,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStaffAppointments;getStaffAppointment;confirmAppointment;rejectAppointment,04 · 10d,从实际预约/待办原单进入，不写死“团子”或演示时钟。
+ST03,门店,业务,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/workbench/pages/index/index.vue,getStaffWorkbench,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST04,门店,快捷入口,工作与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/workbench/pages/index/index.vue,listStoreCustomers;createQuickServiceOrder;createBoardingOrder,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST05,门店,我的,工作与身份,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/workbench/pages/index/index.vue,getSessionContext;listStoreStaff;changeOwnDisplayName,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST06,门店,员工与门店,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/K2Login.vue,getSessionContext;changeOwnDisplayName,04 · 10d,实际有效任职与显示称呼；只显示已有门店身份。
+ST07,门店,通知设置,工作与身份,示例,P0,部分或独立示例；以当前正式实现为边界,,listOwnMessages;readOwnMessage,04 · 10d,消息阅读/刷新与通知设置不是同一功能；无正式实现的设置不补开。
+ST08,门店,站内消息,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/MessageCenter.vue,listOwnMessages,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST09,门店,通知详情,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/MessageCenter.vue,readOwnMessage,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST10,门店,账号与安全,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/K2Login.vue;apps/miniapp/src/components/K2Login.vue,exchangeWeChat;verifyWeChatPhone;confirmWeChatRebind;getSessionContext;logoutSession,04 · 10d,现有微信、原生绑定、换绑、退出统一账户；不恢复原双端凭证。
+ST11,门店,加入门店,工作与身份,对照,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/entry/index.vue;apps/miniapp/src/components/K2Login.vue,previewStaffInvitation;acceptStaffInvitation,04 · 10d,独立 workbench/entry 页，凭真实邀请核验，不沿用旧版店员小程序入口。
+ST12,门店,开通门店,工作与身份,对照,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/entry/index.vue,registerOwnerStore,04 · 10d,统一入口中的开店表单，不从前端授予老板。
+ST13,门店,身份失效,工作与身份,示例,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/entry/index.vue;apps/miniapp/src/components/K2Login.vue,getSessionContext,04 · 10d,后端任职校验与过期/离店处理不变；未授权内容不渲染。
+ST14,门店,客户查询,顾客与会员,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/App.vue;apps/miniapp/src/workbench/pages/index/index.vue,listStoreCustomers,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST15,门店,顾客详情,顾客与会员,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue,getLocalCustomer;getStaffWallet;listStaffCustomerCoupons,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST16,门店,本店宠物,顾客与会员,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getLocalCustomer,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST17,门店,新增顾客,顾客与会员,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,createLocalCustomer,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST18,门店,新建后的本店档案,顾客与会员,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getLocalCustomer,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST19,门店,本店新增宠物,顾客与会员,对照,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,createLocalPet,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST20,门店,本店余额概览,顾客与会员,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffWallet.vue,getStaffWallet,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST21,门店,登记充值,顾客与会员,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffWallet.vue,getStaffWallet;recordRecharge,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST22,门店,充值记录,顾客与会员,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffWallet.vue,listRecharges;getStaffRechargeRefundSummary,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST23,门店,充值退款核对,顾客与会员,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffWallet.vue,recordRechargeRefund;getStaffRechargeRefundSummary,04 · 03c,沿用原充值及退还凭证，不发起线上支付。
+ST24,门店,顾客的本店券,顾客与会员,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue,listStaffCustomerCoupons,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST25,门店,赠券与收回,顾客与会员,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue,listGrantableTemplates;listStaffCustomerCoupons;grantCustomerCoupons;removeUnusedCoupons,04 · 03c,未改权限和业务算法；原交互不构成本次真机验收。
+ST26,门店,预约管理,预约与到店,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/index.vue,listStaffAppointments;getStaffAppointment,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST27,门店,预约详情,预约与到店,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getStaffAppointment;confirmAppointment;rejectAppointment;decideStaffReschedule;convertAppointment,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST28,门店,提出改期,预约与到店,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,proposeStaffReschedule,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST29,门店,取消预约,预约与到店,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,cancelStaffAppointment,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST30,门店,标记未到店,预约与到店,对照,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,markAppointmentNoShow,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST31,门店,到店核对,预约与到店,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue,matchQuickOrderAppointment;convertAppointment,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST32,门店,开单,预约与到店,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue,listStoreCustomers;getLocalCustomer;matchQuickOrderAppointment;createQuickServiceOrder,04 · 03a,未改权限和业务算法；原交互不构成本次真机验收。
+ST33,门店,洗美与护理,洗美与护理,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/index.vue,listStaffServices;getStaffService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST34,门店,历史筛选,洗美与护理,对照,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStaffServices;listStaffOrders;getStaffOrder,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST35,门店,服务详情 · 已完成,洗美与护理,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/OrderAttribution.vue,getStaffService;editServiceResult,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST36,门店,服务详情 · 在途,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getStaffService;startService;cancelService;interruptService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST37,门店,追加护理,洗美与护理,对照,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue,addCareToWash,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST38,门店,服务前检查,洗美与护理,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue,createQuickServiceOrder;startService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST39,门店,护理前后照片,洗美与护理,门禁,P0,现有入口/受控状态适配（如已实现）；不解除门禁,,editServiceResult;createMediaUploadIntent;completeMediaUpload;getAuthorizedMediaDownload,04,不绕过媒体供应商/上传门禁，保留真实授权。
+ST40,门店,完成前复检,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,completeService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST41,门店,更正普通说明,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,editServiceResult,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST42,门店,重新处理,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,reopenService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST43,门店,中止服务,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,interruptService,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST44,门店,明确中止费用,洗美与护理,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,adjustSettlementReceivable,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST45,门店,寄养列表,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,listStaffBoarding;getStaffBoarding,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST46,门店,办理入住,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/components/BoardingTime.vue;apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,convertAppointment;createBoardingOrder,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST47,门店,芝麻的寄养详情,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,getStaffBoarding;recordBoardingCare,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST48,门店,雪球的寄养详情,寄养,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getStaffBoarding;recordBoardingCare,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST49,门店,更正日价,寄养,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,correctBoardingRate,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST50,门店,核对离店费用,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/components/BoardingTime.vue;apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,confirmBoardingCheckout,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST51,门店,更正实际时间,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/components/BoardingTime.vue;apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,correctBoardingCheckoutTimes,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST52,门店,记录照护,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,recordBoardingCare;editBoardingCare,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST53,门店,跟进异常,寄养,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/components/MessageCenter.vue;apps/miniapp/src/workbench/pages/index/StaffBoarding.vue,getStaffBoarding;recordBoardingCare;editBoardingCare,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST54,门店,查看照护图片,寄养,示例,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getStaffBoarding;getAuthorizedMediaDownload,04,原照护图示例不作为在线供应商回执。
+ST55,门店,订单与收银,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/index.vue,listStaffOrders;listStaffHolds;getStaffSettlement,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST56,门店,原单详情,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/CouponPicker.vue;apps/miniapp/src/workbench/pages/index/LocalSupplement.vue;apps/miniapp/src/workbench/pages/index/OrderAttribution.vue,getStaffOrder;getStaffSettlement;getCurrentRefundRequest;getStaffSettlementRefundSummary,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST57,门店,登记实收,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/CouponPicker.vue,recordInitialPayment;confirmWaiver;getStaffWallet;listSettlementCoupons;lockSettlementCoupon;releaseSettlementCoupon,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST58,门店,调整应收,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/CouponPicker.vue,adjustSettlementReceivable,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST59,门店,核对调价,原单与账务,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,adjustSettlementReceivable,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST60,门店,挂单,原单与账务,联动,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,holdSettlement;releaseSettlementHold,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST61,门店,挂单跟进,原单与账务,对照,P0,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,recordHoldContact,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST62,门店,登记退款,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffRefunds.vue,createRefundRequest;getCurrentRefundRequest;editRefundRequest;getStaffSettlementRefundSummary,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST63,门店,核对退款,原单与账务,联动,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffRefunds.vue,confirmConsumptionRefund;getStaffSettlementRefundSummary,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST64,门店,退款草稿,原单与账务,对照,P0,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffRefunds.vue,createRefundRequest;getCurrentRefundRequest;editRefundRequest;closeRefundRequest,04 · 03d,未改权限和业务算法；原交互不构成本次真机验收。
+ST65,门店,补收与凭证,原单与账务,门禁,P0,现有入口/受控状态适配（如已实现）；不解除门禁,apps/miniapp/src/workbench/pages/index/LocalSupplement.vue,recordSupplement;createExternalCollectionEvidence,04 · 03d,补记仅适用已具备原单、读写开关和契约的场景。
+ST66,门店,商品处理,商品与库存,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue,listStaffOrders;getStaffOrder;confirmProductOrder;editRequestedProductItems;cancelUnsettledProductOrder,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST67,门店,现场商品开单,商品与库存,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue,createCounterProductOrder,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST68,门店,超时售出核对,商品与库存,门禁,P1,现有入口/受控状态适配（如已实现）；不解除门禁,apps/miniapp/src/workbench/pages/index/LocalSupplement.vue;apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue,recoverExpiredProductSale,04 · 03e,超时提示不升级为实际售出入账；不额外开通未批准能力。
+ST69,门店,实物退回,商品与库存,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue,recordActualProductReturn,04 · 03e,沿用原退回契约/开关，不用前端计算真实入库。
+ST70,门店,商品与库存,商品与库存,联动,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffStock.vue;apps/miniapp/src/workbench/pages/index/StockProductFields.vue,listStaffProducts;listStoreProductCategories,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST71,门店,商品与分类,商品与库存,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffStock.vue;apps/miniapp/src/workbench/pages/index/StockProductFields.vue,listStaffProducts;createStoreProduct;updateStoreProduct;deleteUnusedProduct;listStoreProductCategories;createStoreProductCategory;editStoreProductCategory;removeStoreProductCategory,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST72,门店,手动入库,商品与库存,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffStock.vue;apps/miniapp/src/workbench/pages/index/StockProductFields.vue,adjustInventory,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST73,门店,核对进货,商品与库存,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffStock.vue;apps/miniapp/src/workbench/pages/index/StockProductFields.vue,listStockIntakes;startStockIntake;getStockIntake;postStockIntake,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST74,门店,库存调整,商品与库存,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffStock.vue,adjustInventory,04 · 03e,未改权限和业务算法；原交互不构成本次真机验收。
+ST75,门店,实物自提,商品与库存,提案,P1,提案留档；不新增未经批准的功能或入口,,,04 · 03e,实物自提提案不生成新操作。
+ST76,门店,上门喂养待办,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST77,门店,上门需求详情,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST78,门店,确认撤销,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST79,门店,消费争议,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST80,门店,正式回应,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST81,门店,食品反馈知悉,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST82,门店,顾客风险,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST83,门店,联系客服,上门、争议与风险,提案,P2,提案留档；不新增未经批准的功能或入口,,,04 · 03j · 03h,未改权限和业务算法；原交互不构成本次真机验收。
+ST84,门店,我的工作记录,业绩与归属,示例,P1,部分或独立示例；以当前正式实现为边界,,listOwnPerformanceOrders,04,已有本人业绩及关联原单不等于新增全量员工操作日志。
+ST85,门店,我的业绩,业绩与归属,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffPerformance.vue,getOwnPerformance,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST86,门店,本人归属订单,业绩与归属,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/StaffPerformance.vue,listOwnPerformanceOrders,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST87,门店,更正归属,业绩与归属,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/OrderAttribution.vue;apps/miniapp/src/workbench/pages/index/StaffPerformance.vue,changeOrderAttribution,04,未改权限和业务算法；原交互不构成本次真机验收。
+ST88,门店,老板管理,老板管理,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue,getSessionContext;listStoreStaff;getBusinessSettings,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST89,门店,门店资料,老板管理,示例,P1,部分或独立示例；以当前正式实现为边界,,getPublicStore,04 · 10d,保留现有员工/店铺资料操作；未实装的变更申请不伪造。
+ST90,门店,门店资料变更,老板管理,对照,P1,部分或独立示例；以当前正式实现为边界,,,04 · 10d,平台资料审批不因 UI 设计而实现。
+ST91,门店,营业与预约设置,老板管理,联动,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getBusinessSettings;replaceBusinessSettings,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST92,门店,营业日历,老板管理,对照,P1,部分或独立示例；以当前正式实现为边界,,getPublicBusinessHours;getBusinessSettings;replaceBusinessSettings,04 · 10d,营业时间与排班按已有营业设置/预约视图；独立完整日历示例不冒充生产页。
+ST93,门店,服务项目管理,老板管理,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStoreServiceItems,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST94,门店,洗护项目,老板管理,对照,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStoreServiceItems;createServiceItem;updateServiceItem;disableServiceItem;restoreServiceItem,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST95,门店,员工管理,老板管理,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStoreStaff,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST96,门店,员工详情,老板管理,对照,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,listStoreStaff;disableStaff;restoreStaff;removeStaff,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST97,门店,邀请员工,老板管理,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,createStaffInvitation,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST98,门店,经营统计,老板管理,示例,P1,原设计分类/演示状态；按真实已有入口复用，不增设独立页面,,getStorePerformance,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST99,门店,优惠券管理,老板管理,示例,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue,listGrantableTemplates,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST100,门店,优惠券模板,老板管理,对照,P1,对应现有组件/状态；共享视觉接入，不新增独立路由,apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue,createCouponTemplate;updateCouponTemplate,04 · 10d,未改权限和业务算法；原交互不构成本次真机验收。
+ST101,门店,创建邀请码,老板管理,门禁,P1,现有入口/受控状态适配（如已实现）；不解除门禁,,createInviteCode,04 · 10d,区分入职邀请与券/权益邀请码；已实现的入职邀请分享保留原生事件，受控券渠道不打开。
+ST102,门店,操作日志,老板管理,示例,P1,部分或独立示例；以当前正式实现为边界,,,04 · 10d,保留后端审计；没有现行 API 的门店审计列表不新做。
+OP01,平台,平台登录,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP02,平台,平台首页,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP03,平台,门店管理与资料审核,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP04,平台,门店与账号异常,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP05,平台,门店停用收尾,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP06,平台,消费争议与裁决,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP07,平台,食品风险与厂家回应,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP08,平台,顾客风险与授权审核,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP09,平台,原单异常与客服核实,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP10,平台,积分实物与总仓履约,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP11,平台,广告与 AI 权益,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。
+OP12,平台,操作日志,平台管理,提案,P2,独立平台范围；不改后台或将只读设计样本嵌入小程序,,,05,平台 Web 仍独立，未增加可交互管理能力。

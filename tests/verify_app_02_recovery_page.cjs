@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
 const root=path.resolve(__dirname,'..'),home=path.join(root,'apps/miniapp/src/pages/index/index.vue')
-const tags=new Set(['view','text','button','picker','input','textarea','checkbox','checkbox-group','label'])
+const tags=new Set(['view','text','button','picker','input','textarea','checkbox','checkbox-group','switch','label'])
 const origin='http://127.0.0.1:19027'
 async function compileHome(){
   const compiled=await build({entryPoints:[home],bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
@@ -20,7 +20,7 @@ async function compileHome(){
         const parsed=parse(fs.readFileSync(a.path,'utf8'),{filename:a.path})
         assert.deepEqual(parsed.errors,[])
         return {contents:compileScript(parsed.descriptor,{id:'app-02-home',inlineTemplate:true,
-          templateOptions:{compilerOptions:{isCustomElement:k=>tags.has(k)}}}).content,resolveDir:path.dirname(a.path),loader:'ts'}
+          templateOptions:{compilerOptions:{hoistStatic:false,isCustomElement:k=>tags.has(k)}}}).content,resolveDir:path.dirname(a.path),loader:'ts'}
       })
     }}]})
   const mod=new Module(home,module);mod.paths=Module._nodeModulePaths(root)
@@ -69,13 +69,17 @@ const problem=(statusCode,code,verified=true)=>({statusCode,data:verified?
 const deferred=()=>{let release,fail;const wait=new Promise((r,j)=>{release=r;fail=j});return {wait,release,fail}}
 let component
 async function fixture(options={}){
-  let user=firstUser,token='fixture-a',sessionOutage=false,closed=false
+  let user=firstUser,token='fixture-a',sessionOutage=false,closed=false,selectedStore=null
   const storage=new Map([[TOKEN,token]]),writes=[],reads=[],requests=[],toasts=[],storageWrites=[],unexpected=[],replies=[]
   const own=new Map([[A,page([])],[B,page([])]]),details=new Map(options.details),rootNode=n('root'),decisions=[]
   if(options.stored)storage.set(RECEIPT+user,options.stored)
   global.uni={
     getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),getStorageSync:k=>storage.get(k),
     setStorageSync:(k,v)=>{
+      if(k==='newpet:customer:last-store:'+user){
+        assert.ok(selectedStore && selectedStore.id===v && selectedStore.user===user && [A,B].includes(v),'only this explicit authenticated store preference may persist')
+        storage.set(k,v);return
+      }
       assert.ok(k===TOKEN || k.startsWith(RECEIPT),'unexpected persistent content')
       if(k.startsWith(RECEIPT)){
         assert.deepEqual(Object.keys(v).sort(),['id','store'])
@@ -99,6 +103,11 @@ async function fixture(options={}){
       }
       if(route==='/auth/session' && request.method==='DELETE')return ok(undefined,204)
       if(route==='/customer/pets')return ok(page(options.pets || [{pet_id:pet,pet_name:'测试宠物',pet_type:'cat'}]))
+      // Initial home discovery is a separate, strictly scoped read-only flow.
+      // Do not count it as the caller's explicit booking recovery/list/detail.
+      if(request.method==='GET'&&/^\/customer\/stores\/(41|42)\/(orders|boardings|appointments)$/.test(route)&&url.search==='?limit=50'){
+        assert.equal(request.header.Authorization,'Bearer '+token);assert.equal(request.data,undefined);assert.equal(request.header['Idempotency-Key'],undefined);return ok(page([]))
+      }
       const decision=route.match(/^\/customer\/stores\/(41|42)\/appointments\/([1-9][0-9]*)\/reschedule-proposals\/([1-9][0-9]*)\/decide$/)
       if(decision && options.onDecision){
         assert.equal(request.method,'POST');assert.ok(request.header['Idempotency-Key'])
@@ -136,7 +145,10 @@ async function fixture(options={}){
   const onShow=globalThis.appointmentFixtureShow
   await onShow();await tick()
   function all(){return flatten(rootNode)}
-  const button=label=>all().find(v=>v.type==='button' && content(v).trim()===label)
+  const flag=(v,c)=>flatten(v).find(n=>String(n.props.class||'').split(/\s+/).includes(c))
+  const button=label=>all().find(v=>v.type==='button' && (content(v).trim()===label||v.props['aria-label']===label||
+    (String(v.props.class||'').split(/\s+/).includes('fd-appt-row')&&flag(v,'fd-detail-title')&&flag(v,'fd-flag')&&
+     content(flag(v,'fd-detail-title')).trim()+' · '+content(flag(v,'fd-flag')).trim()===label)))
   const say=()=>content(rootNode)
   function press(label){
     const b=button(label);assert.ok(b,'Missing button: '+label);assert.equal(typeof b.props.onClick,'function')
@@ -149,10 +161,11 @@ async function fixture(options={}){
     assert.ok(field);assert.equal(typeof field.props['onUpdate:modelValue'],'function');field.props['onUpdate:modelValue'](value)
   }
   async function fill({when=date,remark=note,ids=[pet],boarding=false}={}){
+    await tap('预约')
     if(boarding){
       change(all().find(v=>v.type==='picker' && v.props.range?.[2]==='寄养'),2);await tick()
     }
-    change(all().find(v=>v.type==='checkbox-group'),ids);await tick()
+    change(all().find(v=>v.type==='checkbox-group' && String(v.props.class||'').split(/\s+/).includes('fd-pets')),ids);await tick()
     const services=all().filter(v=>v.type==='picker' && v.props['range-key']==='service_item_name')
     assert.equal(services.length,boarding?0:ids.length)
     services.forEach((v,i)=>change(v,i))
@@ -163,12 +176,12 @@ async function fixture(options={}){
     noteField(remark);await tick()
   }
   async function choose(store){
-    await change(all().find(v=>v.type==='picker' && v.props['range-key']==='store_name'),store===A?0:1);await tick()
+    selectedStore={user,id:store};try{await change(all().find(v=>v.type==='picker' && v.props['range-key']==='store_name'),store===A?0:1);await tick()}finally{selectedStore=null}
   }
   const awaiting=()=>{assert.ok(button(CHECK));assert.ok(button(RETRY));assert.equal(button(NORMAL),undefined)
     assert.match(say(),/提交结果待核对/)}
   const noAck=()=>{assert.deepEqual(toasts,[]);assert.deepEqual(storageWrites,[])}
-  return {storage,writes,reads,requests,toasts,storageWrites,button,fill,tap,press,noteField,choose,awaiting,noAck,say,own,details,decisions,
+  return {storage,writes,reads,requests,toasts,storageWrites,button,fill,tap,press,noteField,choose,awaiting,noAck,say,detailLabel:()=>content(all().find(v=>v.props.id==='own-appointment')),own,details,decisions,
     reply:val=>replies.push(val),scopeOutage:flag=>{sessionOutage=flag},
     async refresh(){await onShow();await tick()},
     async switchIdentity(id,access){
@@ -581,7 +594,7 @@ async function main(){
     gate.release();await old;await tick()
     assert.equal(f.decisions.length,1)
     assert.deepEqual(f.reads.slice(afterSelect).filter(([,id])=>id),[])
-    assert.match(f.say(),/到店时间\s+2032-02-12 10:45/)
+    assert.match(f.detailLabel(),/期望到店时间\s*2032-02-12 10:45/)
     assert.equal(f.writes.length,0)
   },{onDecision(attempt,details){const updated={...row(attempt.id,A,starts,'confirmed'),appointment_version:'3'}
        details.set(A+':256',updated);return updated}})
@@ -591,12 +604,13 @@ async function main(){
     f.details.set(A+':258',row('258'))
     f.details.set(A+':259',row('259',A,'2032-02-12T02:45:00Z'))
     f.own.set(A,page([summary('258'),summary('259',{requested_start_at:'2032-02-12T02:45:00Z'})]))
-    await f.tap('查看本店预约');await f.tap('2032-02-10 10:45 · 待门店确认')
-    const old=f.press('取消预约');await tick()
+    await f.tap('预约');await f.tap('我的预约');await f.tap('查看本店预约');await f.tap('2032-02-10 10:45 · 待门店确认')
+    await f.tap('取消预约');assert.deepEqual(f.requests.filter(([verb])=>verb==='POST'),[])
+    const old=f.press('确认取消');await tick()
     await f.tap('2032-02-12 10:45 · 待门店确认')
     modal.release({confirm:true});await old;await tick()
     assert.deepEqual(f.requests.filter(([verb])=>verb==='POST'),[])
-    assert.match(f.say(),/到店时间\s+2032-02-12 10:45/)
+    assert.match(f.detailLabel(),/期望到店时间\s*2032-02-12 10:45/)
   })
   assert.equal(checks,39)
   console.log('APP-02 Vue recovery: 39/39 deterministic groups, mocked uni only; no backend or concurrency/failure reproduction')

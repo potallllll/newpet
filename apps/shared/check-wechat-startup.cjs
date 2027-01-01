@@ -6,6 +6,43 @@ const { readFileSync, readdirSync } = require('node:fs')
 const { join, posix } = require('node:path')
 const ts = require('typescript')
 
+// The WeChat IDE performs an additional block-scope / async lowering pass.
+// A CommonJS import and a local shadow inside an async block are valid JS,
+// but that pass can hoist the local into the function containing a callback
+// that actually uses the *outer* import. Fail on any emitted import collision,
+// in either package, before an integrity check disappears at runtime.
+function checkImportBindings(source, file) {
+  const imports = new Set(), importDeclarations = new Set()
+  function bindingNames(name) {
+    if (!name) return []
+    if (ts.isIdentifier(name)) return [name.text]
+    if (ts.isArrayBindingPattern(name) || ts.isObjectBindingPattern(name))
+      return name.elements.flatMap(e => bindingNames(e.name))
+    return []
+  }
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue
+    for (const d of statement.declarationList.declarations) {
+      const v = d.initializer
+      if (v && ts.isCallExpression(v) && ts.isIdentifier(v.expression) && v.expression.text === 'require') {
+        importDeclarations.add(d)
+        for (const name of bindingNames(d.name)) imports.add(name)
+      }
+    }
+  }
+  if (!imports.size) return
+  function walk(node) {
+    if (!importDeclarations.has(node) && (ts.isVariableDeclaration(node) || ts.isParameter(node) ||
+      ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) || ts.isClassExpression(node))) {
+      for (const name of bindingNames(node.name))
+        if (imports.has(name)) throw Error('WeChat import shadowed by local binding: ' + file + ': ' + name)
+    }
+    ts.forEachChild(node, walk)
+  }
+  walk(source)
+}
+
 function checkStartup(root) {
   const read = file => readFileSync(join(root, file), 'utf8')
   const app = JSON.parse(read('app.json'))
@@ -22,7 +59,12 @@ function checkStartup(root) {
   for (const file of files) {
     const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS)
     if (source.parseDiagnostics.length) throw Error('Unparseable WeChat script ' + file)
+    checkImportBindings(source, file)
     function visit(node) {
+      // The two native page shells must wait for their own $nextTick. The
+      // compiler emits nextTickMP for a global wait across unrelated pages.
+      if (native.has(file) && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === 'nextTickMP') throw Error('Global native render wait in page: ' + file)
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
         const args = node.arguments
         if (args.length !== 1 || !ts.isStringLiteralLike(args[0]) || !/^\.\.?\//.test(args[0].text)) {

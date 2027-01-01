@@ -1,0 +1,22 @@
+﻿状态号,用户状态/触发,相对旧稿差量,当前真实入口/操作,产品表现及权限边界,本次对应证据；浏览器和后端测试不等于微信真机
+U01,访客首次启动,旧 CU01/CU07，现统一主包,pages/index/index → 公开门店、推荐及公开商品,不读私人宠物/钱包或工作台,guest-320/375/430；verify_single_appid.log
+U02,点击微信登录/忙碌,旧双端各自 exchange，现 customer 统一入口,K2Login → login → POST /auth/wechat/exchange,按钮忙时不能重复提交，先等官方 wx.login；界面不在这里强迫手机号,id-login-pending；verify_openid_first.log
+U03,已认证微信、未绑定手机号,旧只有 mobile_required；现 wechat_authenticated,apps/shared/login.html + k2.ts → GET /auth/session,展示受限账号/设置与公开内容；无平台用户，不能切 staff 或读私有业务,phone-unbound；verify_openid_first.log
+U04,点击受保护业务,未绑定微信身份与完整用户区分,顾客「我的」/预约/消息目标 → 独立绑定,保持已登录；受限 token 请求私人 API 403，不补造数据；绑定前不提交预约/购买,verify_single_appid.log；verify_openid_first.log
+U05,微信手机号权限不足,独立原生 getPhoneNumber 失败,K2Login 的 nativePhone → k2.phone,显示能力不可用，不调用手机号后端、不替换为 SMS、假手机号；登录仍有效,phone-permission-denied；真机主体资格未验收
+U06,用户拒绝/取消手机号,不与登录取消混淆,原生回调无 code → 提示可稍后再试,不影响公开浏览，不授予私有权限,id-native-denied；verify_single_appid.log
+U07,独立绑定成功/首次升为完整会话,新微信受限会话 → 完整 customer,POST /auth/wechat/phone → 原请求目标,后端原子升权并撤销同身份旧受限凭证；不把相同手机号自动跨账号合并,verify_openid_first.log；verify_single_appid.log；原生非资质通过
+U08,绑定上游拒绝或丢失回执,绑定动作与请求结果不确定,k2.phone → boot(true) → 原会话核对,明确展示需重试/重新登录，不以响应丢失当作成功,verify_openid_first.log、verify_k2.log；未单独拍摄真实上游超时
+U09,冲突：需明确换绑,保留历史账号，显式冲突分支,K2Login → rebind_required,解释沿用原账号、原微信会话失效；原子确认前不更名或转移资产,id-conflict；verify_openid_first.log
+U10,取消换绑与取消回执不确定,增加 cancelWeChatRebind,POST /auth/wechat/rebind/cancel → 取消待核对/重试取消,回执不确定时不渲染确认换绑，原凭证只允许取消及退出，204 后回到未绑定,id-cancel-uncertain / id-cancel-confirmed；verify_openid_first.log
+U11,明确确认换绑,同 AppID 显式确认保留原号,POST /auth/wechat/rebind → 新完整会话,不能把确认当作新业务规则；原始会话失效，不在前端假成功,id-rebound；verify_openid_first.log
+U12,已绑定普通顾客,一套 customer token，无有效任职,我的 → 加入或开设门店（不能进入工作台）,不显示老板相关字段/预约管理等，猜链接仍由后端拒绝,customer-me；verify_single_appid.log
+U13,门店入职/开设/返聘,旧独立店员入口 → 顾客会话的 entry 分包页,workbench/pages/entry/index → invitation preview/accept 或 /owner/store,原邀请/一次性确认/返聘与账号归属流程不变；不无条件创建经营令牌,id-onboarding；verify_m2_1.log
+U14,有效任职员工/老板进入,新增 switchSessionContext,顾客我的 → POST /auth/session/switch {target_context:staff} → workbench/pages/index/index,后端验有效任职；撤销原 token，顾客和工作台槽位分离；不能由 UI 赋权,owner-in-customer / staff-desk；verify_single_appid.log
+U15,员工工作台/老板专属菜单,同一 staff 分包，真实 role_key 限制,工作台五栏；我的 → 仅 merchant_owner 看到老板管理,无店长等新角色；员工/老板 UI 不能替代后端授权,employee-no-owner-menu / owner-team / owner-hours；verify_m2_1.log
+U16,返回顾客,身份切换不是另一个 AppID,工作台我的 → switchSessionContext {target_context:customer},清理经营草稿/经营缓存，保留个人身份；原工作台 token 不可重放,return-customer；verify_single_appid.log
+U17,直接进入工作台或工作台消息深链,从原小程序切换改为单码重新审查,受保护链接 → 顾客身份核对 → 工作台或回顾客首页,无任职不产生经营 token/请求；分享或参数不能切换门店/角色授权,id-no-membership；verify_single_appid.log
+U18,离职/停用/作用域变化,后端即时收回经营权限，顾客仍可用,staff 403/401 或 scope invalid → 清经营状态、重新核验,不同账号不继承旧任职/支付/宠物草稿；社区店规则不变,verify_m2_1.log 与 verify_single_appid.log；非单独真机离职截图
+U19,冷启动/前后台/断网,分别恢复 customer/staff 槽位,GET /auth/session → checking/retry/ready（或受限）,核验中不渲染旧私人数据；断网保留可恢复草稿，不自动写单,id-restoring / offline；verify_single_appid.log
+U20,退出/撤销/过期/换纪元,同一体系的完整/受限 session 各自安全退出,DELETE /auth/session → 重新登录；旧 token 401,受限票退出后敏感身份清空；旧时代、已消费、超时的凭证不恢复角色,id-explicitly-revoked；verify_openid_first.log；verify_k2.log
+U21,登录后恢复来源/手动离开目标,新受限态→绑定→原顾客页；切换菜单取消旧 intent,公开商品/消息/预约/工作台目标 → 用户显式登录/确认,取消或切门店不偷偷办理业务；迟到响应不能覆盖当前账号,verify_single_appid.log；verify_m3_1_b.log

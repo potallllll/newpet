@@ -50,13 +50,16 @@ async function main(){
   global.uni.showModal=async()=>({confirm:true,cancel:false})
   const original=global.uni.request
   const receipts=[]
-  let giftReceipt,dropGrant=true,drop=false, failRead=false
+  let tplReceipt,dropTemplate=true,giftReceipt,dropGrant=true,drop=false, failRead=false
   global.uni.request=async function(r){
     const u=new URL(r.url)
     if(failRead&&r.method==='GET'&&u.pathname.endsWith('/staff/customers/'+TARGET+'/wallet')){
       throw Error('B acceptance: wallet read failed after committed recharge')
     }
     const res=await original(r)
+    if(dropTemplate&&r.method==='POST'&&u.pathname.endsWith('/owner/coupon-templates')&&res.statusCode===201){
+      tplReceipt=res;dropTemplate=false;throw Error('test: original template stored, acknowledgement lost')
+    }
     if(dropGrant&&r.method==='POST'&&u.pathname.endsWith('/coupons/grants')&&res.statusCode===201){
       giftReceipt=res;dropGrant=false;throw Error('test: committed manual gift response lost')
     }
@@ -74,6 +77,12 @@ async function main(){
       name:'B 双端发券测试',type:'direct_discount',amount:'5.00',days:'14',businesses:['wash'],note:'B PRIVATE NOTE ONLY',
     })
     await tpl.save()
+    assert.ok(tpl.pending.value);const saved=tplReceipt.data.data,terms=saved.terms
+    await stillUnconfirmed(tpl.pending,tpl.retry,tplReceipt,[
+      {terms:{...terms,discount_amount:'50.00'}},{terms:{...terms,minimum_spend:'80.00'}},
+      {terms:{...terms,validity_days:99}},{terms:{...terms,applicable_scope:{business_types:['product']}}},
+      {coupon_note:'different private note'},{coupon_enabled:false}])
+    await tpl.retry();assert.equal(tpl.pending.value,null)
     const t=await waitFor(()=>currentRows(tpl).find(x=>x.coupon_name==='B 双端发券测试'),'created template not shown in owner Vue')
     assert.ok(t.coupon_template_id)
     const gift=[{coupon_template_id:t.coupon_template_id,coupon_grant_quantity:1}]

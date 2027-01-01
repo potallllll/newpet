@@ -62,7 +62,7 @@ async function loadAttribution(){
 async function run(){
   const shell=template('staff','index')
   assert.match(shell,/<StaffPerformance[^>]*surface="me"[^>]*@order="openQuickOrder"/)
-  assert.match(shell,/<view class="heading">老板管理<\/view>\s*<StaffPerformance surface="store"/)
+  require('./verify_owner_menu_structure.cjs')(shell) // Vue AST: actual owner guard, reachable store panel, 10d order and three failing mutations
   assert.match(shell,/<OrderAttribution[^>]*:order="attributionOrder"[^>]*@fresh="syncAttribution"/)
   assert.match(template('staff','OrderAttribution'),/@click="retry\(\)"/)
   assert.match(template('staff','StaffPerformance'),/total\.net_consumption/)

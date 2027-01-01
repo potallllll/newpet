@@ -1,0 +1,8463 @@
+{
+  "baseline": "63e8002abcb342230c9115ec1d900822651df51b",
+  "mapped": [
+    {
+      "original": "dbce5c2dd5f3a8986ff3bbad590816de74b1b82e0b6f00dd044464df5715ba8a",
+      "updated": "e9b85f2ee5221cd942652cb5f7cb4f5594ca5b668f4c669f8303c49a722dc0cb",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "context.platform_user_id+':'+shop.store_id"
+          ],
+          [
+            "if:",
+            "shop && context"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "context.platform_user_id+':'+shop.store_id"
+        ],
+        [
+          "bind:store",
+          "shop.store_id"
+        ],
+        [
+          "on:order",
+          "walletOrder"
+        ]
+      ],
+      "reason": "原四项绑定不变，新增首屏摘要与查看明细。 本轮新增以真实钱包明细及优惠券为目标的子页事件，原账单/本店绑定不变。"
+    },
+    {
+      "original": "39eef4c1ec01e5e0ef759e4e1e791a947651b24b2b8514c0d5302606b8cb3bad",
+      "updated": "e2aff0303b161a518843a83b4bb635402691a0bfa26cffba22ffa79cbdd9a45e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "open(entry.resource_id)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "ed70b91e8fad7a8872d1a017ae600358c82f55b27d21f6a30cae1460188df342",
+      "updated": "f0570d7f9df70adbd409398e16c22ee81b140a1884dd4d946e44241a9a652158",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "'stay'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.active_boarding"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "'stay'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "62b72daa9f92419ae8f12e52254df0b7d63929327f8734a4afc29e3673085d15",
+      "updated": "bdaa8019d81ba9df1ab98ccedb8a4a09a4aedd28d86b4312d02c773f763dc34b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.kind+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.exception_and_due"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "entry.kind+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "reason": "原任职、门店、队列、资源 key 和事件一致；分组容器/卡片重排。"
+    },
+    {
+      "original": "9857a6ca5ed0be38298af1a85961615aede1fb28d67bdb152e46e59b5299099e",
+      "updated": "cd8939b4a767d97c1d621ba34556427cf048226f8067d20347abf4e8f0ed0be0",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "boardPanel"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:work",
+          "boarding"
+        ],
+        [
+          "id",
+          "staff-boarding"
+        ],
+        [
+          "on:appointment",
+          "leaveForAppointment"
+        ],
+        [
+          "on:pay",
+          "cashier.open"
+        ]
+      ],
+      "reason": "保留有效任职及寄养面板门禁和全部原事件；新增返回与已有顾客查找入口，不自动办理入住。"
+    },
+    {
+      "original": "de81bb89fc358edfa3cc2e820c426003b13c703f42d2eb47c5edb95d36647bf0",
+      "updated": "52e28ed82f590326c43dbe2c785c0095d170c59e378c8097bfc83e9f0d2f8938",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "checkout"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.submitCheckout()"
+        ]
+      ],
+      "reason": "原 busy 条件保留，未选宠或没有有效应收预览时 additionally disabled；服务端仍必验。"
+    },
+    {
+      "original": "c024228aabd474e31936499f31785619cd06a70a93c4f3b89cc3fdc18ecbf876",
+      "updated": "5bc7f634ffda8c2e7f76eb9170bcc103af2bc0a00f4fc574b72afb146c9c2b65",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "on:click",
+          "convertVisit"
+        ]
+      ],
+      "reason": "同一原预约转单事件、同一权限和逐宠条件；确认核实前加强禁用，不因打开核对页自动开单。"
+    },
+    {
+      "original": "408634d62b55e83f1d11ab30c5e4b8b1f6c5b37fdd1904d49e7e7953fbb8205d",
+      "updated": "fe2ee4ddaacf8dda71e611678ed58f1561e3dbaea77cdd090ebac499890c4f23",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "resetPetForm"
+        ]
+      ],
+      "reason": "同一显式放弃表单操作通过编辑页导航返回提供；原事件、上层条件不变，仅提交中额外禁用。"
+    },
+    {
+      "original": "973e5febcacd338320e8d43e697171ab1dcb2ed1327a8e4c31a87992ca7287c0",
+      "updated": "7b65e137d62031c984ce5b992a8852226a6165608533d56a2973a37c305a619c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "context?.staff_context"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "enterWorkbench"
+        ]
+      ],
+      "reason": "CU35 保留当前顾客/有效任职及原切换事件，在核实资料或正在切换时禁用，不排队跨主体切换。"
+    },
+    {
+      "original": "de8c5c4cb2d866995491229a5f82398626a463ecb2ac2b1103e9c797540073dc",
+      "updated": "cce9af90b7fc2558297d7b47c0ff8d82f0741c960d0f39b2df6d01e5a2d33989",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "mode==='me'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "model:",
+          "historical"
+        ],
+        [
+          "on:input",
+          "invalidate()"
+        ],
+        [
+          "type",
+          "number"
+        ]
+      ],
+      "reason": "将编号按字符串接收以避免大 ID 被原生数值绑定转为浮点。保留原模型和失效处理；限 20 位、数字键盘、正整数字符串验证，原服务端授权不改。"
+    },
+    {
+      "original": "40acf3e781020b56e0d355c7b09ba3052734ed8a96d1b51d4d33066602ee9c87",
+      "updated": "8e45068841bb40624ac62a8665e2809523c8feba4ba1afb7ff1407067dde0933",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':'+attributionOrder.order.order_id"
+          ],
+          [
+            "if:",
+            "attributionOrder"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':'+attributionOrder.order.order_id"
+        ],
+        [
+          "bind:order",
+          "attributionOrder"
+        ],
+        [
+          "on:fresh",
+          "syncAttribution"
+        ]
+      ],
+      "reason": "保留原单账户、稳定键、按新版本回读；附加同单独立编辑页，不改写接口。"
+    },
+    {
+      "original": "274b6cda0bdcd11befe1c772dfcdddd97ea6f82ba9658b8dd7c644d2ac35e79d",
+      "updated": "33971eecb23d2216f107535fbabcd49b9ccc3ffcb08728e9d313b351938d2b67",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':store'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':store'"
+        ],
+        [
+          "on:order",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "保留原归属订单事件与老板权限；附加进入或退出真实经营统计的视图状态。"
+    },
+    {
+      "original": "f402736051dd1de4aa8ebcb76dd01bc516dbcf48aec3e8c9bbb3d461c6720bd9",
+      "updated": "26dac9486c866bef3d2a70dd0d21347ee2c9ef3408774437d079b3fbd96021a2",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && !productPanel"
+          ],
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.product_id"
+          ],
+          [
+            "for:",
+            "p in shopRecommendations"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "p.product_id"
+        ],
+        [
+          "on:click",
+          "showProducts(p.product_id)"
+        ]
+      ],
+      "reason": "登录核实和门店来源切换期间禁用，防止可点的商品入口被旧/新门店恢复覆盖。游客公开商品正常可达；保留原店、原商品和原点击事件。"
+    },
+    {
+      "original": "9369f8d79ed1fb1a7595876944fa7fb872da3023c2395ca1be0abd60e60cefe7",
+      "updated": "2d6858ca1ab9469ccb7cd04440629a2b89bcba102da40ea4ecaadaff4ff8c1c2",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && !productPanel"
+          ],
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "showProducts()"
+        ]
+      ],
+      "reason": "登录核实和门店来源切换期间禁用，防止可点的商品入口被旧/新门店恢复覆盖。游客公开商品正常可达；保留原店、原商品和原点击事件。"
+    },
+    {
+      "original": "df6553ff451ea3e5f4907ac01ee5c83c04039cbbbd3441ad28d0a6ff17a83b17",
+      "updated": "43bbf7f6fcd5be02df4a52d347f4d7b999b40ca8e7fde6aec492542291f1c206",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "quickMode"
+          ],
+          [
+            "if:",
+            "quickMode"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "quickMode"
+        ],
+        [
+          "bind:mode",
+          "quickMode"
+        ],
+        [
+          "on:appointment",
+          "leaveForAppointment"
+        ],
+        [
+          "on:created",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "保持原 mode、api、key、预约和原单事件。仅从当前授权本店详情显式带入原顾客 ID，新页面再 GET 核实；不创建订单。"
+    },
+    {
+      "original": "fc77abb69621e718ad28c938f2777c1dfb08b92783e6669aa8ffcbdda9d3b237",
+      "updated": "fe9c93093086c8fef803f539b3594e541c9bff2966d99d8ed05b3014bf66a352",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "model:",
+          "query"
+        ]
+      ],
+      "reason": "保留原搜索绑定，输入确认键使用与原查询按钮相同的本店读取。"
+    },
+    {
+      "original": "4347679568ae44f3ed5f0059c002b17e5b9aca64e5a0a95055587e81d6ba4d9b",
+      "updated": "c61a8053d4a33dcba7e4470cdf891ba70b8b3ec604ad2ce871b495bd9a08e02e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.findCustomers)"
+        ]
+      ],
+      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。；保持独立目录读取时的互斥。"
+    },
+    {
+      "original": "c19506e84829fd91236ee5a130631a5eef80d022ef4702f8b0d46e1973d9f79d",
+      "updated": "84882cceff8f5ae30ea0be8aea73a533f4335e52acfb7265b78242c3278666c6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.customer_id"
+          ],
+          [
+            "for:",
+            "row in people"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "row.customer_id"
+        ],
+        [
+          "on:click",
+          "manage.run(()=>manage.openCustomer(row.customer_id))"
+        ]
+      ],
+      "reason": "仅在当前真实任务进行中追加禁用，保留原查找/精确当前顾客 ID 与任职条件。"
+    },
+    {
+      "original": "ec78289d50a1b20451e80663fefe48c0b6cda274cce7fd6a227a761ddba4d87e",
+      "updated": "61ad454272567cf3640c5d298f9ef3677fd7cb11e6c8c24d0d6144244440ba38",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.loadDesk)"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
+    },
+    {
+      "original": "91605fb8674dbbdfa9eb183d2880b72f7943674f6e5ad0ef8e52c5d87e5e379e",
+      "updated": "02c343861761b474e567c142d3c7ea2eebda18eeb8c5f49e66241e3f57a017de",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "on:click",
+          "manage.run(manage.lookupAppointment)"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。"
+    },
+    {
+      "original": "3961698d1c7ee7053f6f890a1b6860842e02c472c345c802ec3a2b177f3dd356",
+      "updated": "03e397d509750ad45fff36c572d049571d1e4b502591665ef13cfc705796d8dc",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "context.staff_context.store_id+':'+(walletCustomer?.id||'all')"
+          ],
+          [
+            "if:",
+            "walletOpen"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:customer",
+          "walletCustomer"
+        ],
+        [
+          "bind:key",
+          "context.staff_context.store_id+':'+(walletCustomer?.id||'all')"
+        ],
+        [
+          "bind:refund-readable",
+          "refundReadable"
+        ],
+        [
+          "bind:resume",
+          "walletResume"
+        ],
+        [
+          "bind:store",
+          "context.staff_context.store_id"
+        ],
+        [
+          "bind:writable",
+          "walletWritable"
+        ],
+        [
+          "on:close",
+          "closeWallet"
+        ],
+        [
+          "on:receipt",
+          "rememberWalletReceipt"
+        ],
+        [
+          "on:refund",
+          "openRechargeRefund"
+        ]
+      ],
+      "reason": "保留原本店、任职、幂等与原动作；工作台并发读取给出正确忙态，钱包入口只选择本店已有子页，不改变写门禁。；增加当前钱包的只读回执通知，刷新同顾客目录余额。"
+    },
+    {
+      "original": "94f11cc279e6417eedf955c499f82f22306aafff6c64f7e2f51b5de88cc8aa48",
+      "updated": "ce758cd1c80107191d38b85a3febef8f8df765df74b6aee8311a8ceacb376bd9",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && productPanel"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:work",
+          "products"
+        ],
+        [
+          "on:close",
+          "exitProducts"
+        ]
+      ],
+      "reason": "原work与关闭事件/身份门禁保留，显式传递当前已读门店名称，仅展示用。"
+    },
+    {
+      "original": "b1f3778e7cb3f352e4ffe57f1955bbde7fd256154b856466c51303ef1cc742f3",
+      "updated": "9f14016ccbdc014df8a51685125303dbf1b695909f1e9a1291ba192a6b404ef0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "originalTag": "input",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "rateReason"
+        ]
+      ],
+      "reason": "核准的专用原备注从单行改为原稿多行，同一v-model、maxlength与逐项原权限/版本/绑定，不增加任何服务端字段。"
+    },
+    {
+      "original": "b716a301cfe0f2263e3d8919f3d49ab09e2a651112f31f2744c57a122570b8de",
+      "updated": "9b6e821310b826a1acf98ef6f04348e3b4c51f33ab55788c2785cbc0774a0a00",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalTag": "input",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:placeholder",
+          "bill.order.order_type==='product'?'更改应收原因（选填）':'改应收／挂单原因（选填）'"
+        ],
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "settlementReason"
+        ]
+      ],
+      "reason": "核准的专用原备注从单行改为原稿多行，同一v-model、maxlength与逐项原权限/版本/绑定，不增加任何服务端字段。"
+    },
+    {
+      "original": "e52fa87c546fabf87c89dbebc6080a709b6900b7ca1b6786d852752bf6383872",
+      "updated": "33f0087fcf8308b063b47a9ae03ffe5fdf3a153341dc7dad49dcac26fc58ceee",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTab==='holds'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.settlement_id"
+          ],
+          [
+            "for:",
+            "row in holdRows"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:key",
+          "row.settlement_id"
+        ],
+        [
+          "on:click",
+          "cashier.open(row.order_id,row.settlement_id)"
+        ]
+      ],
+      "reason": "原挂单行仍准确请求原order及settlement；新适配仅在真实回读与任职/店/精确行都相同后进入独立账页。"
+    },
+    {
+      "original": "aaa83776dbc3abc15b1b0313bbba0dbdba54e50bb7482ab6cdd64177a1462fb3",
+      "updated": "973e99af430da03c4721f43ecfb2be8b9d98825d9ba9a4428dc2ff3ea7000462",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "originalGates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "perfIdentity+':me'"
+          ],
+          [
+            "if:",
+            "staffTab==='me'"
+          ]
+        ]
+      ],
+      "originalBehavior": [
+        [
+          "bind:api",
+          "api"
+        ],
+        [
+          "bind:key",
+          "perfIdentity+':me'"
+        ],
+        [
+          "on:order",
+          "openQuickOrder"
+        ]
+      ],
+      "reason": "在个人业绩已有原单事件旁另接正式当前门店订单列表；保留原作用域和原事件，不启用店长或老板汇总。"
+    }
+  ],
+  "extra": [
+    {
+      "id": "f170e207f8d1d51187ce9aecfe546c14921815f36af18a0e85c1b14f39c6fdb2",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "backProduct"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view!=='catalog'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d8ffa51e184c893422809bbffc137706a6bc76b23156a863ffe224c44dd6c4ed",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "bind:key",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "bind:src",
+          "mediaURLs[p.product_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropFailed(p.product_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='catalog'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.product_id"
+          ],
+          [
+            "for:",
+            "p in catalog"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "mediaURLs[p.product_id]"
+          ],
+          [
+            "if:",
+            "mediaURLs[p.product_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "70e16e91f91d4d76c838d12805cf41636597e9b7256531854bae53d9084a57a0",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "bind:key",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "bind:src",
+          "mediaURLs[product.product_id]"
+        ],
+        [
+          "mode",
+          "aspectFit"
+        ],
+        [
+          "on:error",
+          "dropFailed(product.product_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "mediaURLs[product.product_id]"
+          ],
+          [
+            "if:",
+            "mediaURLs[product.product_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "06b1e9d58d4adcdf85bac43b2bf86f1d8d57cb3fee113151e68e85f5e7e7a544",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "name": "核对购买需求",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || !!pending"
+        ],
+        [
+          "on:click",
+          "beginReview('direct')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a0742c1c6c5fe7d2144878a1becea7282b52ec843177b8ecbbda33f542a401ca",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "name": "核对购物车需求",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || !!pending || !lines.length"
+        ],
+        [
+          "on:click",
+          "beginReview('cart')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "556b4598cd3b0d2a1250d5c20f198b6885c0dda21810777f21fcf2b5fd30c00b",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "›",
+      "behavior": [
+        [
+          "on:click",
+          "emit('open-wallet')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "summaryOnly"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b8c7a60ed1c54a7095ce59df149d22a6839b21d597ce3104067aea919ac45f22",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "重新读取",
+      "behavior": [
+        [
+          "on:click",
+          "refresh()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "summaryOnly"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "error"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c2792ad495027af020c1511727dc08a2fb663bffaf19533a3c8327e25eafb953",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的预约",
+      "behavior": [
+        [
+          "on:click",
+          "openMyAppointments"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "activeTab==='book'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5dcd5248b0886ed167c6c5d4c6bd5d3808864015cd3a9a60071bafd2b707207a",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "returnMine"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "09d7517349141ac20acc3cc06d27b4600bd97ac0c44ba98f64bb69b8da15f424",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{entry.title}} {{pets.length}} 只 {{inbox.unreadCount.value}} 条未读",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.id"
+        ],
+        [
+          "on:click",
+          "openMineSection(entry.id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='overview'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.id"
+          ],
+          [
+            "for:",
+            "entry in myEntries"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "cf697b3efde1672fa049a3f9ed27f88005a18fafefc3ddee4e076751dd72baad",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(pet.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[pet.pet_id]"
+          ],
+          [
+            "if:",
+            "avatarURLs[pet.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c75b0106157e0400adae0e8bbe02c217503bbc8aab2687774752129cfb94d8be",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回预约",
+      "behavior": [
+        [
+          "on:click",
+          "bookingPane='form'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bookingPane==='appointments'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d2ad2704fbdab6fa739f8dd4d3bfcf576046dde2089285cdaf08c03e9e346a17",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看预约详情",
+      "behavior": [
+        [
+          "on:click",
+          "openBookingDetail"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "submittedId && !busy"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment?.appointment_id===submittedId"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f898133583de3e39db49c74d2f1dbe0a8a39b39cee24abea27b2fe8cc15f284c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "添加宠物",
+      "behavior": [
+        [
+          "on:click",
+          "goAddFromBooking"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "db4f896318724ca964037cb140d58e21f223d2bf275993294e16f73a460ba66a",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(pet.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[pet.pet_id]"
+          ],
+          [
+            "if:",
+            "avatarURLs[pet.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1f7c9bd5b721e74a44d74e2033dfabbb572d3ca62f13ef78c112dddb70d682df",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{label}}",
+      "behavior": [
+        [
+          "bind:aria-pressed",
+          "types[kind]===label"
+        ],
+        [
+          "bind:key",
+          "label"
+        ],
+        [
+          "on:click",
+          "setType({detail:{value:idx}})"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "label"
+          ],
+          [
+            "for:",
+            "(label,idx) in ['洗护','美容','寄养']"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e3f6cd0da1c25e1ed6c476aac55b5d2966ac9e761770a74dd2e7c9064d0d8984",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{bookingNoteOpen?'收起特殊要求':note?'查看已填特殊要求':'添加特殊要求（选填）'}}",
+      "behavior": [
+        [
+          "on:click",
+          "bookingNoteOpen=!bookingNoteOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "appointmentPending"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1f68771afbd859b599f658aaed3280c714c218706407e7332b12424d901638c6",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的订单",
+      "behavior": [
+        [
+          "on:click",
+          "openMyOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "81fad25cb8e51edae17a35ccd34f24d68d39a993c36eac0d1b2a7bd2f5cb8748",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[row.pet]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[row.pet]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[row.pet]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(row.pet,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.key"
+          ],
+          [
+            "for:",
+            "row in displayCurrent"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "row.kind==='appointment'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[row.pet]"
+          ],
+          [
+            "if:",
+            "avatarURLs[row.pet]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "0b2b402e249c3ba176a13377fb5cf1ac13bcd902b0af64b1271e504c1ef2adff",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "稍后查看",
+      "behavior": [
+        [
+          "on:click",
+          "feed.defer(row.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.key"
+          ],
+          [
+            "for:",
+            "row in displayCurrent"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.done && !deferredCards.includes(row.key)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "cee4603b840cc72c2d2dd80632f3ec08db8b1eefae691d34ecf0e87b67710c88",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{row.action}}",
+      "behavior": [
+        [
+          "on:click",
+          "openCurrent(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.key"
+          ],
+          [
+            "for:",
+            "row in displayCurrent"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a5733978eb5d598633cedf87c2f94a26e6e8eca4a7737425f450146d95ba93eb",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取",
+      "behavior": [
+        [
+          "on:click",
+          "loadCurrent"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "feedError"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2e9828077470ace5a43b1755f6340a520a2095af2de33c609d139dcfa605e0f7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "去预约",
+      "behavior": [
+        [
+          "on:click",
+          "selectTab('book')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "feedReady && !feedRows.length && !feedMore"
+          ],
+          [
+            "else-of",
+            "feedError|feedBusy"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8028c1bf3f702a929892bf0b799ff676500f1eabc78b0c470e86c816075f2905",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{homePane==='all'?'继续读取服务':'查看全部当前服务'}}",
+      "behavior": [
+        [
+          "on:click",
+          "showAllCurrent"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane==='overview'||homePane==='all'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!feedBusy && !feedError && (feedMore || homePane!=='all' && feedRows.length>3)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e09d5d8019d0759cd0b0ea222fa224687ef939381378244cd8bf2a6629323060",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[ownResult.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[ownResult.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[ownResult.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(ownResult.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownResult"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[ownResult.pet_id]"
+          ],
+          [
+            "if:",
+            "avatarURLs[ownResult.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "02e0bb4bef1fa854ea40a6d471c5881fb534f282fd0183e897a2a73b27c65303",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[ownStay.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[ownStay.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[ownStay.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(ownStay.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownStay"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[ownStay.pet_id]"
+          ],
+          [
+            "if:",
+            "avatarURLs[ownStay.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e6d581e1f5130e0b87beaec6ed321a7ba652f284f36694e75d314d197a30fe31",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看详情",
+      "behavior": [
+        [
+          "on:click",
+          "openDeskAppointment(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3c0139b27a6b02301d0e94c92631125e10fdb25ae638ca6eb8b345f352b885e3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "确认预约",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || changeBusy"
+        ],
+        [
+          "on:click",
+          "confirmDeskAppointment(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_appointment"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f4a71bdfbd88e074fb6cb04d2d595d64a6e81214b6ef59db09e07de3a0fcbaed",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "待处理商品订单 {{displayTime(entry.occurred_at)}} ›",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "showProductOrders(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.pending_product.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.pending_product"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "410c0afb16280934b34459b9af92f83f4faa105d32ba3352144e0176a0a284ff",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "待结算 经原结算记录核对 · 未挂单 {{deskDue.length}} 笔",
+      "behavior": [
+        [
+          "on:click",
+          "expandedDue=!expandedDue"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskDue.length"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f7e666af023707696e5be12d24ad402efb0cb16fca9bbdc60b973d83af35c981",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{deskUI.fact(entry)?.scope==='boarding_batch'?'离店批次':'整单结算'}} 订单 {{entry.order_id}} · {{displayTime(entry.occurred_at)}} {{deskUI.fact(entr",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.order_id+':'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskDue.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.order_id+':'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in deskDue"
+          ],
+          [
+            "if:",
+            "expandedDue"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f4a320cc9ec59d2277516b7dbb978fc40211c40287fb0059cfd77410f00d521d",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "洗护与护理服务 {{displayTime(entry.occurred_at)}} ›",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openDeskService(entry.resource_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.active_service.length || desk.active_boarding.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in desk.active_service"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3e259f89e31022119c14832f2d13f8f305d920deda0aa07b58e22cf45cbe94fc",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "在住寄养 {{deskPetNames.length?deskPetNames.join('、'):'查看在住记录'}} {{deskStays}} 只",
+      "behavior": [
+        [
+          "on:click",
+          "expandedBoard=!expandedBoard"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk.active_service.length || desk.active_boarding.length"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskStays"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "05ec197ecb763694ca1d8cebd1c2a507d2b8ba04eacfce4180cf922206e7161b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看原结算 订单 {{entry.order_id}}",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.order_id+':'+entry.resource_id"
+        ],
+        [
+          "on:click",
+          "openTask(entry)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='workbench'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "desk"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "deskUncertain.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.order_id+':'+entry.resource_id"
+          ],
+          [
+            "for:",
+            "entry in deskUncertain"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c0634c5d1b474c212ab9f02e1d2e97bc44ba3a5f55c515789493f872efb84a96",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{entry.title}} {{entry.note}}",
+      "behavior": [
+        [
+          "bind:key",
+          "entry.key"
+        ],
+        [
+          "on:click",
+          "openBusinessPane(entry.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && businessPane==='overview' && !stockPanel && !productOrderPanel && !walletOpen"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "gi"
+          ],
+          [
+            "for:",
+            "(group,gi) in businessMenu"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "entry.key"
+          ],
+          [
+            "for:",
+            "entry in group"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7068ac8fe541936abd0030bfdbb5289d7a1d37c13160ab0498be39b858d35292",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "backBusiness"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && businessPane!=='overview' && !stockPanel && !productOrderPanel && !walletOpen"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "fe9551d35d405eb14391e08be64a99bcbd9cf07e61263cf46b654bbf2fbf21e6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "寄养入住 核对到店与本次日价",
+      "behavior": [
+        [
+          "on:click",
+          "openAdmissionLookup"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f69ba6eb0934b8d2f721242bda32cc3413a0c54f07ddd89a285d35efd7a11d76",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "按顾客",
+      "behavior": [
+        [
+          "on:click",
+          "lookupMode='customer'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "191e3cacf5d34517194dfb3dd2c10f432a7f48e382301ef71aa0844c5918c564",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "按宠物",
+      "behavior": [
+        [
+          "on:click",
+          "lookupMode='pet'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "29c99c52d96af66f28c61292290b9129739a53e91d17444c358959ace994191f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='overview';panel=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "97dfac080f02d4b28b92ee2126376c9b76a4461efdcfa70b2a3eaa623a22a458",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{context.staff_context.staff_display_name}} · {{context.staff_context.role_key==='merchant_owner'?'老板':'店员'}} {{deskStore||'本店'}} · 在职 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='profile'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2e4900fe080c03db8ade08fe917fae18b6b21691499b5fa43766b422dd7df7c0",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的业绩 ›",
+      "behavior": [
+        [
+          "on:click",
+          "openOwnPerformance"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5f30637c68bf810a76eb5059f2b121a2f7859ad136445c2a2ed9efb88b91489c",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "站内消息 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='inbox'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3f2c04f56743a8394ed7a7ecc361b655d05fb46ef8dcae9995c68ebf670c8eb5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回顾客端 ›",
+      "behavior": [
+        [
+          "on:click",
+          "leaveWorkbench"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c552a154eef3d3ed19d988f12900b60a853d2921887ee384706a15708b5c1cb3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "老板管理 仅限本店老板 ›",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='owner'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "75ba23e37f973531a6bfd2db9973f5a6aad2d9791a6e86fc56e1f7327c4ad551",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "门店资料",
+      "behavior": [
+        [
+          "on:click",
+          "openOwnerStore"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "113006014abf0887157305047733cc42a7244140db49fe19e27a9916412391e8",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "创建邀请码",
+      "behavior": [
+        [
+          "on:click",
+          "openOwnerInvitation"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "780f5a98f76931ae313eabbc36554707db523c125b75342869a7bfe95b73ecc1",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "受邀加入",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "entryMode='join'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "bf97b8cb91027fc66ebd0004f545212822eb6b774c5460b4f8889a0005460e39",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "开设门店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "entryMode='register'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5309c72d7737f6f1d7d56ab386a8022378dd9e1e4efe00976912bf6b94271dad",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "back"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "00912e01945f4e8e7c5b90231a4bd049a082455329467fb871e1863dc8e491c9",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "办理入住",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "emit('admit')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "34d59554babb1cd13f816482b432758debc882984a9ca999e92e19efef5c2767",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "{{event.pet}} · {{event.label}} {{displayTime(event.at)}} 待处理",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "event.id"
+        ],
+        [
+          "on:click",
+          "w.open(event.stay)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "pendingCare.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "event.id"
+          ],
+          [
+            "for:",
+            "event in pendingCare"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3a8e5c9b1f75601eed46357c243ab2ebd1cbdb5c096f5c2bd37d6f8fe3546c34",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "name": "{{rateOpen?'收起日价更正':'更正本次日价'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "rateOpen=!rateOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "row.boarding_status==='in_store' && !row.boarding_checkout_confirmed_at"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8cfaecb7244120b3cc245f2f006da94cd7d69a5ad2b9806098b68ec02cd2ad4c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看档案",
+      "behavior": [
+        [
+          "on:click",
+          "openPetProfile(pet)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3343fac2b88607d3523c7396934f31bec932e358b85b28246c9232d978d3eee7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "input",
+      "name": "未填写",
+      "behavior": [
+        [
+          "maxlength",
+          "24"
+        ],
+        [
+          "model:",
+          "petSex"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "49d2ec79a62ec6aa1fd2b78095db05d8d62caae694cbf8990944ddcfd22238ec",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "picker",
+      "name": "{{petBirth || '选择日期'}}",
+      "behavior": [
+        [
+          "bind:value",
+          "petBirth"
+        ],
+        [
+          "mode",
+          "date"
+        ],
+        [
+          "on:change",
+          "petBirth=$event.detail.value"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b6b9b1672b0ea900b3675c133bf8b49a98be16fa8a3801423c8b4569e418cc7c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "清除出生日期",
+      "behavior": [
+        [
+          "on:click",
+          "petBirth=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "adding"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "editing"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petBirth"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c4617ac22a2015127ebbfca784ab9fdba18ca6f495d58cee53ee00d56d0be8bb",
+      "file": "apps/miniapp/src/pages/index/CustomerWallet.vue",
+      "tag": "button",
+      "name": "我的优惠券 {{summary.available_coupon_count}} 张可用",
+      "behavior": [
+        [
+          "on:click",
+          "emit('open-coupons')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "54dcafaa5dc4c777a5ba5ed9be863d035ef75c6fca18511829c80020b68a6c3e",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "{{revealPhone?preview.verified_mobile:masked(preview.verified_mobile)}}",
+      "behavior": [
+        [
+          "on:click",
+          "revealPhone=!revealPhone"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "preview"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f534c505b889d127d87567addc4aee91e42b469aaa3377b432e16ef3de006837",
+      "file": "apps/miniapp/src/workbench/pages/entry/index.vue",
+      "tag": "button",
+      "name": "换一个邀请码",
+      "behavior": [
+        [
+          "on:click",
+          "inviteToken=''"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && !context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "preview"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ebd7f7999be5ae18785f16bb38956f561631ddea5f087071ac78ef088eb4d456",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "leaveOwnVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bookingPane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c388ab1af80cc1cc9d6acb177df9fe6abba5204787c96a95d0368f4047afa3be",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "列表",
+      "behavior": [
+        [
+          "on:click",
+          "scheduleTab(false)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d99a389cc8ac05240a71bf360631f082f5368af84f2c45955e7fe2dab60a6983",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "今日时段",
+      "behavior": [
+        [
+          "on:click",
+          "scheduleTab(true)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e71843a70ab177ca8dd4d851be8450358cccce4a0e6dac0ed79c629eb1ae0db6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy || busy || serviceBusy"
+        ],
+        [
+          "on:click",
+          "leaveStaffVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a55d6b3af0da538db5413acd36d0e0c4cf065ad9b40c404ab2c74b809b4e1b36",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{staffNoteOpen?'收起说明':'添加说明（选填）'}}",
+      "behavior": [
+        [
+          "on:click",
+          "staffNoteOpen=!staffNoteOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b827a162351e233d081e3b0ede80df4a42ce7c33a82053426f1d72e9f323f6ce",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "留空也可提交",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "changeNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "showReschedule"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "264354fdeb8ef9b3eeeaad6cd6b5e5fd2d6989f6ade8828b9e8f725ec1b7b7c4",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{arrivalAttested?'✓':''}} 已逐宠核对，确实到店",
+      "behavior": [
+        [
+          "bind:aria-checked",
+          "arrivalAttested"
+        ],
+        [
+          "on:click",
+          "arrivalAttested=!arrivalAttested"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview==='arrive'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "704fbcd0c2b6c9477f28d3819e305bdc7daa9b20da70b21310758f208c53f91b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "可记录本次核实情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "changeNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "visitReview==='arrive'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7144004e11ac188fdc8678c6bbb04d7f8d36b2f62a86c79e28d9b39c6730da38",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "取消预约",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('cancel')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail.confirmed_start_at"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e3d00a5b64ce452f3e2e458186336d1591fb2f30b6746fbe1ed8b90398d6d18a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "标记未到店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('no-show')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "canMarkNoShow"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "97434f7de1be4f506d0e9928d81aafd5f9dbf4557f3db5421288101774087b7a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核实到店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "on:click",
+          "beginVisitReview('arrive')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable && detail.confirmed_start_at && detail.appointment_type!=='boarding' && !serviceIds.length"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ef2cb3620627cde007be92de118169db2e136a75c87a7f9e7b838e52e8603924",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "image",
+      "name": "image",
+      "behavior": [
+        [
+          "bind:data-source",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:key",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "bind:src",
+          "avatarURLs[pet.pet_id]"
+        ],
+        [
+          "mode",
+          "aspectFill"
+        ],
+        [
+          "on:error",
+          "dropPetFrame(pet.pet_id,$event)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "avatarURLs[pet.pet_id]"
+          ],
+          [
+            "if:",
+            "petProfile?.pet_id===pet.pet_id && avatarURLs[pet.pet_id]"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ce77caa2ecc016f7b915fa7aa2ce9b0fecbdcd84fa415794dab968f03b51c575",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "本店寄养记录 按当次入住查看；不改长期寄养资料",
+      "behavior": [
+        [
+          "on:click",
+          "openMineSection('boarding')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d92ed154c1076d6be7091f26253414d282846f67297b1ab8636f02da36acb9df",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{g.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "g.key"
+        ],
+        [
+          "on:click",
+          "business.select(g.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "g.key"
+          ],
+          [
+            "for:",
+            "g in washGroups"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "646e7a93e82410b2e666378aba56311957eb1971500bc87d5870019606fca609",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy || payBusy"
+        ],
+        [
+          "on:click",
+          "leaveServicePage"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ae47057850359be031c1350ba34d655acea3c729e89e41fd3a5d797b4a15570d",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务前检查 核对本宠；未选择不等于正常",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='check'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='not_started'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "daca3620dcf3cdff4cb0852b61e5b0c0b01f9a159c074d76c958a79d501c92c4",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务前检查记录 {{Object.keys(checks).length?'本次已记录 '+Object.keys(checks).length+' 项':'暂无本次可读检查记录'}}",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='check-read'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='in_progress'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "f9d0ffa3b743d4c1e19211ac5d3d1a51321d8441524c75446fe89af6f58afe36",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "护理照片 七部位前后独立选填；未上传不作已保存",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='photos'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2b0783e6e0230f68d3b22276ebf30c11a6afffd4139b2d22affaecb34a0912d5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "完成前复检 只完成本次本宠，不登记收款",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='finish'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='in_progress'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "52078d5a28578f4961645f1e0d6bb05b844caa2441cb77f76b7013d2713f72e3",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "更正普通说明 仅更新当前允许的普通说明或补图",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='edit-result'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "1717be08935260b5cc92cbb504e7585da5a990e50c1cadb1b01720bc2e2b356e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "本次结算 核对原单与实际收款状态",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy"
+        ],
+        [
+          "on:click",
+          "openServiceSettlement"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e782e9f0f1d9d6ae8305d3e92d6d18838b9cef457c54955dbc7ee55bcf6010e5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对重新处理条件",
+      "behavior": [
+        [
+          "on:click",
+          "servicePane='reopen'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!settlement || settlement.order_id!==service.order_id || settlement.settlement_status==='pending'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "4a91dac834b23ede8992903a4cbb5d1a32433a41b92a88e3c5b8b9101a303738",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "on:click",
+          "backOwnerSection"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "962733616feb86621d4c14c8e3200fa3af59c3f2ff1b2dc0360f0ab10d9e3d7e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{row.staff_display_name.slice(0,1)}} {{row.staff_display_name}} {{maskStaffMobile(row.verified_mobile)}} {{row.staff_id===context.staff_con",
+      "behavior": [
+        [
+          "on:click",
+          "ownerOpenStaff(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.staff_id"
+          ],
+          [
+            "for:",
+            "row in team"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d5cf1cb575027cd437a6af3845595a6d544795fa685ce0f42eb5dcd1e3b8b740",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "认证手机号 {{ownerShowContact?row.verified_mobile:maskStaffMobile(row.verified_mobile)}} {{ownerShowContact?'收起':'查看'}}",
+      "behavior": [
+        [
+          "on:click",
+          "ownerShowContact=!ownerShowContact"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.staff_id"
+          ],
+          [
+            "for:",
+            "row in team"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "267b7ab613e783864fe27fb6ed4ee5e05e7066fbd0b0b37f38e5aeff4aa120a6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "邀请员工",
+      "behavior": [
+        [
+          "on:click",
+          "ownerTeamMode='invite'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='team'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownerTeamMode==='list'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "afd6f8fe1673a0020078f2ab98838ba28bc7b73e8b00f108c6a410df5dacbaae",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "picker",
+      "name": "核对日期 {{ownerDay}}",
+      "behavior": [
+        [
+          "bind:value",
+          "ownerDay"
+        ],
+        [
+          "mode",
+          "date"
+        ],
+        [
+          "on:change",
+          "ownerDay=$event.detail.value"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "hoursFace==='calendar'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "31db5ec4a170138629cc509c8e0435845ab7fe593cdb33961212c9f7f1366bae",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看营业日历",
+      "behavior": [
+        [
+          "on:click",
+          "hoursFace='calendar'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a40fb65da82255e8e3448812f1a33783ee7c19f57c1ce5ff3706ed891116a5ce",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "调整营业与临休",
+      "behavior": [
+        [
+          "on:click",
+          "hoursFace='edit'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='hours' && hours"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "hoursFace==='config'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "e9f5ef7b83f59c6627b3a19516242c9343d8027de4c991d18700189f996e9669",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "新增服务项目",
+      "behavior": [
+        [
+          "on:click",
+          "beginOwnerNewItem"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && context.staff_context.role_key==='merchant_owner'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "panel==='items'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!selectedItem&&!ownerItemCreating"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5732170376745d080d506efe07535f95442a5a8f49c92471e8c58615894e8de7",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{seg.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "seg.key"
+        ],
+        [
+          "on:click",
+          "orderKind=seg.key"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "seg.key"
+          ],
+          [
+            "for:",
+            "seg in ownOrderSegments"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "9e2c7189850b1d4be872d2c3caffc630d27060683c32f4f7d7471444eddcb32c",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店消费历史",
+      "behavior": [
+        [
+          "on:click",
+          "minePane='history'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "64521c1dd7764a7a75d79f9177b242e998b3061dce771b22e461297efd003035",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{t.label}}",
+      "behavior": [
+        [
+          "bind:key",
+          "t.key"
+        ],
+        [
+          "on:click",
+          "chooseCashList(t.key)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='订单与收银'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "t.key"
+          ],
+          [
+            "for:",
+            "t in cashLists"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "39442f2a2e97b61144a10f628e563c744f02f7e301e9691e4705ab59160ec9bf",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{washFilters?'收起筛选':'查询与筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "washFilters=!washFilters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美' || businessTitle==='订单与收银'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "88a5fd58c61a3ca6dd495102cbf2dbf5bc45e735f4aa983996482e7c6f2b50f6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy"
+        ],
+        [
+          "on:click",
+          "backCashScreen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashFocused"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "36d6520256b205da45bcc23599fbf7484359e7ba61111ab74d7e99659b83fbcd",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{bill.service_record_ids.length===1?'查看本次服务':'查看服务 #'+id}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy || serviceBusy"
+        ],
+        [
+          "bind:key",
+          "id"
+        ],
+        [
+          "on:click",
+          "showCashService(id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "id"
+          ],
+          [
+            "for:",
+            "id in bill.service_record_ids"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2695b88e7da464f3909af846be130b325614167a35f5bed177f6d538e8b651b7",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{cashAttributionOpen?'收起业绩归属':'核对业绩归属'}}",
+      "behavior": [
+        [
+          "on:click",
+          "cashAttributionOpen=!cashAttributionOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "attributionOrder"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c0aa2766e1a2735b85955f00ecb2e95ca44f56c47352d77e7a66b0b458e86db5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "调整应收",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked || !!settlement.coupon_instance_id"
+        ],
+        [
+          "on:click",
+          "openCashScreen('price')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "10793343ebb0733b575b19fe30e5c8aca80a29caa042bac69e71f0be5976a5f1",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对调前和调后",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked || !!settlement.coupon_instance_id"
+        ],
+        [
+          "on:click",
+          "reviewCashAmount"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashPane==='price'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "54757efebe2ddcb57e815629683dd47d6a0ba4792504fad572facea2d9a08ab5",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "办理挂单",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || (cExtended && !!settlement.coupon_instance_id) || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('hold')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill.order.order_type!=='product' && !settlement.order_on_hold && dueForPayment && settlement.final_receivable_amount!==null"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d078de09bf21f8ae0bdd4361cbcc69511d9807b72b79425c8302b2ce33ded13c",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对挂单跟进",
+      "behavior": [
+        [
+          "on:click",
+          "openCashScreen('contact')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill.order.order_type!=='product' && settlement.order_on_hold"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ff485694900ead6aed4f30be4bd4575b96823af6b3834075e26c944eb9260f7b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "登记实收",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('pay')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "117807bf196cdaa4db8a1920e488c8e51c12d2f7830aeaadbf436e4ce40df31a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "核对免单",
+      "behavior": [
+        [
+          "bind:disabled",
+          "cashierBlocked || couponBlocked"
+        ],
+        [
+          "on:click",
+          "openCashScreen('pay')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount==='0.00'"
+          ],
+          [
+            "else-of",
+            "settlement.settlement_status==='pending' && dueForPayment && settlement.final_receivable_amount && settlement.final_receivable_amount!=='0.00'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8c89a44d96c18499b59e13009a9b1520286639ddfdb6f160645b74557f82e782",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "backProduct"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "nested"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3f76abba0cc96ecfdbe4cd763cfcd5abb1091195010b827a54d697d7d20653c0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "{{lookupOpen?'收起顾客筛选':selectedCustomer?'已选 '+selectedCustomer.customer_name:(view==='counter'?'选择本店顾客（选填）':'按顾客筛选')}}",
+      "behavior": [
+        [
+          "on:click",
+          "lookupOpen=!lookupOpen"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view!=='detail'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "597fdb0b330c404a1c97467254ea1885ececbcbbddb3b8bea5f1511c085a85f1",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "{{queueFilters?'收起搜索':'搜索原单或商品'}}",
+      "behavior": [
+        [
+          "on:click",
+          "queueFilters=!queueFilters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='queue'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "cfe4e3adbd181b22389306559ef0285435db572cf55c965fc91be22f31f71181",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "−",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || qtyStep(i,-1)===null"
+        ],
+        [
+          "on:click",
+          "adjustQty(i,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='detail' && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "edit"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "i.id"
+          ],
+          [
+            "for:",
+            "i in edit.items"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "29a756e470b14f025d8cbb08bc2c76db2fd682160f11c75e4cbdc1d2f9c6e31a",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffProductOrders.vue",
+      "tag": "button",
+      "name": "＋",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || qtyStep(i,1)===null"
+        ],
+        [
+          "on:click",
+          "adjustQty(i,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='detail' && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "edit"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "i.id"
+          ],
+          [
+            "for:",
+            "i in edit.items"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c532d0d9fd75cb473df9b9e8ea4199105be9a62305f9284d0bf2792e12ebda0c",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "backStock"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "inner"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "baad11f683b7ba1736bf03d9794e93aac07833be65520a2c72d85e1e7d7542ec",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "{{filters?'收起筛选':'搜索与筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filters=!filters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='products'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3789283fdbba566a9a7a32aa4ffb1f73fde8d197f149b5b26fa54a9045105be4",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "查看商品资料",
+      "behavior": [
+        [
+          "on:click",
+          "selectedSku=p.sku_id"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='products'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in visible"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "63e8dc30d779ed2ebfb606136b95dbd281392d9974934998938e9398a9926ec9",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffStock.vue",
+      "tag": "button",
+      "name": "核对实际到货",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || !lines.length"
+        ],
+        [
+          "on:click",
+          "w.prepareReview()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='intake'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5abd90614e10eda193ea8d2f401f0c5e326343f2f3fc9155c1f588d41b4c574c",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "closeOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ordersOpen"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7a63115d7d2345e11cf60046a06ca80fbe040780f3a396c09a3d09a86a03f789",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "{{filters?'收起筛选':'筛选条件'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filters=!filters"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5a8963f82d89758e00fe03d462bb77c87b5d69c1877ef43d94474a812da6f180",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "本人归属订单",
+      "behavior": [
+        [
+          "on:click",
+          "openOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5f697b0457613497daf221e4e1dffbe8d58ee60a8b2cf112ddd4d1bf1aeda137",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "name": "{{tab.name}}",
+      "behavior": [
+        [
+          "bind:key",
+          "tab.id"
+        ],
+        [
+          "on:click",
+          "group=tab.id"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "tab.id"
+          ],
+          [
+            "for:",
+            "tab in stateTabs"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a0c9ea7e698cc5d9453959fbf1549c66278067f014785fb14ac2a9ccea0d087f",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "返回本人归属订单",
+      "behavior": [
+        [
+          "on:click",
+          "backReportOrder"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "canReturnReport"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d1b84de212505bcdafdd083803287c022e67694fc1dd6b33f97ea2379973f2ee",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "attributionEditor?.working"
+        ],
+        [
+          "on:click",
+          "exitAttribution"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "attributionFocused"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "daceb692d5441f93262f917df66abc9434e00a2743e546995eee9c87317cbf5c",
+      "file": "apps/miniapp/src/workbench/pages/index/OwnerCouponTemplates.vue",
+      "tag": "button",
+      "name": "查看模板状态",
+      "behavior": [
+        [
+          "on:click",
+          "viewTemplate(row)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "bind:key",
+            "row.coupon_template_id"
+          ],
+          [
+            "for:",
+            "row in rows"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3440e9622538873ab9253aaa91fa93c140414df76b7fb66072bbcb5385380063",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "−",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!selected.some(r=>r.sku_id===p.sku_id)"
+        ],
+        [
+          "on:click",
+          "w.changeQuantity(p.sku_id,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in catalogue"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "721327c6f8026a47ed5567c15f0a09847ee98b220164cf61cd2f453338cb7757",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "＋",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.changeQuantity(p.sku_id,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.sku_id"
+          ],
+          [
+            "for:",
+            "p in catalogue"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "2c057f83577e98194e8021870688b36d97365d1c27aed833d93abd3e348507b1",
+      "file": "apps/miniapp/src/pages/index/BoardingSnacks.vue",
+      "tag": "button",
+      "name": "{{advanced?'收起数量与更多选项':'其他选择方式与精确数量'}}",
+      "behavior": [
+        [
+          "on:click",
+          "advanced=!advanced"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "mayStart || pending || receipt || message"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mayStart && !pending && !retryBlocked"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='direct'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b2db854b15f0fed35f0c9641a30b41ff490d390fea1f236bf7cc924b63106695",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "homePane==='boarding'&&snackFocused&&snacks.busy.value"
+        ],
+        [
+          "on:click",
+          "closeHomePane"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "homePane!=='overview'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "3cf73d1f7ee19d4994bbeaade20a1a7d023e5efff5948f7f0f9c290a13304df0",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{petLabel(other.pet_id).slice(0,1)}} {{petLabel(other.pet_id)}} {{stayStatus[other.boarding_status]}}",
+      "behavior": [
+        [
+          "bind:key",
+          "other.boarding_id"
+        ],
+        [
+          "on:click",
+          "openSibling(other.boarding_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownStay"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staySiblings.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "other.boarding_id"
+          ],
+          [
+            "for:",
+            "other in staySiblings"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "afc2e53c80fcaf5470d0ea29a80907d0a6c410a22ec97c62720ba20ba668963a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "on:click",
+          "backDirectory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='customers'&&directoryFace!=='list'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b2b3b6e6f6254f8a9ad70879c783053904ed7cd22dcc205c025258f68f981b2e",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "清空",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy||!query"
+        ],
+        [
+          "on:click",
+          "clearDirectorySearch"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8f37f0c8eddeb75a124f8ed6ec487513e81b28ccd369edc89c1286477d999968",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{p.name}} {{p.owner}} · {{p.breed || '未填品种'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "manageBusy"
+        ],
+        [
+          "bind:key",
+          "p.customer+':'+p.id"
+        ],
+        [
+          "on:click",
+          "openDirectoryPet(p.customer,p.id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "lookupMode==='pet'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.customer+':'+p.id"
+          ],
+          [
+            "for:",
+            "p in petSearchRows"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "8051fa52d627bb65a8d7b671c7df4ef1250fe0cc84eae1c2063ceb80fbae0b26",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{directoryContact?'收起':'查看'}}",
+      "behavior": [
+        [
+          "on:click",
+          "directoryContact=!directoryContact"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "016144753b550f0106e11126fcf7bef6ac92bda860e7f92ed24ff3a004fea791",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "会员开单",
+      "behavior": [
+        [
+          "on:click",
+          "memberFromDirectory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "c4719487d2ae8c1d302d5783adf9267524b29d6bf5384961a6878c5a1abdca2a",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "寄养入住",
+      "behavior": [
+        [
+          "on:click",
+          "directoryFace='admission'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "66c8fd8f688307ff7b1d499fa4f2fba4c49b0c7f33c170033925395470b4e174",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{p.pet_name.slice(0,1)}} {{p.pet_name}} {{directoryPetKind(p)}} · {{p.pet_breed||'未填写品种'}}",
+      "behavior": [
+        [
+          "bind:key",
+          "p.pet_id"
+        ],
+        [
+          "on:click",
+          "selectDirectoryPet(p.pet_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.pet_id"
+          ],
+          [
+            "for:",
+            "p in person.pets"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "73964c89acc8bd945026f241a8407ae092a85a46bedfe8ee7e938e6722001f17",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看关联顾客 · {{person.customer_name}}",
+      "behavior": [
+        [
+          "on:click",
+          "directoryFace='profile'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "directoryPet && directoryFace==='pet'"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "659445f2f661bce4ebb690c1e761b82d49792d358a510030c5f6984bef033b40",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "可使用",
+      "behavior": [
+        [
+          "on:click",
+          "historical=false"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "5f84736d922c8cab7c2abbecfe951bb8a9f290d3a6e42e68d112c606b05c3cee",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "历史券",
+      "behavior": [
+        [
+          "on:click",
+          "historical=true"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "b9779b063d58f3e799989ac0984cf1461b4b30c606e75d48d45c61b4448f6bc0",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "单独赠送优惠券",
+      "behavior": [
+        [
+          "on:click",
+          "chooseFace('grant')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "cd6a37fcd585431caf1fc065ac8183347f403f99a39a51396fd04a98dc4a72c7",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffCustomerCoupons.vue",
+      "tag": "button",
+      "name": "减少未用券",
+      "behavior": [
+        [
+          "on:click",
+          "chooseFace('remove')"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "598d283158cc410862e482deae48ec49901fcfb0d54e30e9d07bf19b50f8bee4",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "on:click",
+          "backWallet"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "innerWallet"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "d26f875abad5d4ac3c55ec95480de60de171cad4b07d5dc518fa2f42441753d5",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "充值记录",
+      "behavior": [
+        [
+          "on:click",
+          "openRecords"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "7521cc254a85e77dfe294e509c2f5db290256c558d093f296bb98a7b7b94569b",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "登记充值",
+      "behavior": [
+        [
+          "on:click",
+          "openEntry"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable&&wallet"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "43ef05477942e6a0e25105aa6ddbf977f68e18c0eb8921352a63fc7612bb59cf",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "查看充值记录",
+      "behavior": [
+        [
+          "on:click",
+          "openRecords"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "result"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "4eecfdbb1eac0ad0f3603c35122ec24160afd1c7795123a803e680da738b1e6a",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "{{filtersOpen?'收起筛选':'日期或顾客筛选'}}",
+      "behavior": [
+        [
+          "on:click",
+          "filtersOpen=!filtersOpen"
+        ]
+      ],
+      "gates": []
+    },
+    {
+      "id": "d2f12421b4c7dc7d518a02dbd1e084dc5c9d06123816f3865e4e256609047efb",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffWallet.vue",
+      "tag": "button",
+      "name": "登记充值",
+      "behavior": [
+        [
+          "on:click",
+          "openEntry"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "customer&&wallet&&writable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "146094b9f76e551180af78e36c7c0dafe1829af22813e2740d8fe6d196e8f909",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "登记本店充值",
+      "behavior": [
+        [
+          "on:click",
+          "openWallet(person.customer_id,person.customer_name,'entry')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "else:",
+            ""
+          ],
+          [
+            "else-of",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "person"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "walletWritable"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "5149f3789d728509d264557f6f3e6ed9bd6bd42514fc8565934653ccbb6ccc13",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "leaveReview"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing||editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ae1eabaef4188f3aa0b33092d51777657d14d78397bd8153c16f0bcc3f73afe7",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "填入各原渠道可退金额",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked||a.total_refundable_amount==='0.00'"
+        ],
+        [
+          "on:click",
+          "fillRemaining"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!draft||editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "9c80b5abc63c1b02341d2975c6ec5c4229d271f62cb810981ee9c097125ccb02",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "{{showChannels?'收起原渠道上限':'查看原渠道上限'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||reading"
+        ],
+        [
+          "on:click",
+          "showChannels=!showChannels"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "45578f913c21d039148ac5ff741f97276a0382027602f35eb0d11837ac007e6e",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "修改草稿分配",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "editing=true"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ee0f3bd0ffa64fb3acd27a9aede679904bc439237d7245f98e319d6b6982ba3d",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffRefunds.vue",
+      "tag": "button",
+      "name": "继续核对本次退款",
+      "behavior": [
+        [
+          "bind:disabled",
+          "blocked"
+        ],
+        [
+          "on:click",
+          "reviewing=true"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "enabled && target"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "a"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "writable && !receipt"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft&&!reviewing&&!editing"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "a940a4148225e96afbd739de13e8dae521bf76de9e4f78017837f4f97786517f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{petProfile.pet_name}} · {{r.title}} {{r.kind==='boarding'?'实际入住':'原单日期'}} {{localClock(r.at).slice(0,10)}} · {{r.status}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "petOpening"
+        ],
+        [
+          "bind:key",
+          "r.kind+':'+r.id"
+        ],
+        [
+          "on:click",
+          "openPetRecord(r)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petRecords.rows.value.length"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "r.kind+':'+r.id"
+          ],
+          [
+            "for:",
+            "r in petRecords.rows.value"
+          ]
+        ]
+      ],
+      "reason": "本人本店逐宠 ID 启动原服务/寄养详情；原始服务打开行为不改。"
+    },
+    {
+      "id": "f400c5e056c9b7ea316c2602b8a1575acffa1e50372569374c3cb9407d7dca4f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取记录",
+      "behavior": [
+        [
+          "on:click",
+          "reloadPetHistory"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "petRecords.error.value || petOpenError"
+          ],
+          [
+            "else-of",
+            "petRecords.busy.value || petOpening"
+          ]
+        ]
+      ],
+      "reason": "重新读取既有本人本店只读资源。"
+    },
+    {
+      "id": "a934d33ed002b60f3e32cb0dbdd0bfd0f9e14bfebeb8b31b60e20dcb66f7d163",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "继续读取记录",
+      "behavior": [
+        [
+          "bind:disabled",
+          "petRecords.busy.value || petOpening"
+        ],
+        [
+          "on:click",
+          "petRecords.load(true)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='petHistory' && petProfile"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "petRecords.more.value"
+          ]
+        ]
+      ],
+      "reason": "只在有效会话及既有分页游标下继续；不自动登记已看。"
+    },
+    {
+      "id": "1a65c2b79f6ccfb9b5c643b182df9f1680f2825bf8c05c23732d219b78e87003",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "服务记录 查看这只宠物在本店的真实记录",
+      "behavior": [
+        [
+          "on:click",
+          "openPetHistory(pet.pet_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in pets"
+          ]
+        ]
+      ],
+      "reason": "替换此前新增的笼统全部订单跳转；原始我的订单入口不改。"
+    },
+    {
+      "id": "d44a7d564709f97829b734b15eb167f73fbbbd5bd3f0a97166168d72688c7859",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy || authBusy"
+        ],
+        [
+          "on:click",
+          "selectTab('home')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "activeTab==='me' && phase!=='ready'"
+          ]
+        ]
+      ],
+      "reason": "未绑定/未登录的独立账号页可返回真实公开首页；不发身份写入。"
+    },
+    {
+      "id": "f331d76d360b7d529a1eb96e8b035fa9a178465e801e363fe7a6e910db9cb272",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "我的账号 {{context?.staff_context?'顾客身份 · 可切换至门店工作台':'顾客身份 · 已绑定手机号'}}",
+      "behavior": [
+        [
+          "on:click",
+          "openAccount"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ]
+      ],
+      "reason": "本地已核实的本人会话设置；不暴露电话，不增加换绑/注销能力。"
+    },
+    {
+      "id": "5b2e8dcc07ad75e24b17090ac7665d2a89fd9a6378215df928542fb6ac0514aa",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "switch",
+      "name": "switch",
+      "behavior": [
+        [
+          "bind:checked",
+          "reducedMotion"
+        ],
+        [
+          "on:change",
+          "setReducedMotion"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='me'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "minePane==='account'"
+          ]
+        ]
+      ],
+      "reason": "10a §13.3设备/本人视觉偏好；只显式存储本机当前用户选择，不触达后端。"
+    },
+    {
+      "id": "fddc2610103623ba27a085526c5ecd22a703c644719ef6610c90de4127a51d30",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本次服务的宠物档案",
+      "behavior": [
+        [
+          "on:click",
+          "openResultPet"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='home' && !productPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "ownResult"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "resultStore"
+          ]
+        ]
+      ],
+      "reason": "只返回已核实的当前服务个人宠物档案；不会读取媒体或放开M4。后续已有本次相册继续核对本人/门店/原宠物/原服务。"
+    },
+    {
+      "id": "1b1285c11efe02a96bd60b6310d44918f4d7c8104dd819a83c8baf0f5e7a1efd",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "storeSelecting"
+        ],
+        [
+          "on:click",
+          "closeStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "!storeBarrier"
+          ]
+        ]
+      ],
+      "reason": "仅关闭选择层，保留未改门店的原表单。"
+    },
+    {
+      "id": "7d8079a897ff81b7ef406a44c241a9c18d435f6d02e498da6f9b8267892b7ae6",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "重新读取门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "storeListError"
+          ],
+          [
+            "else-of",
+            "storeListBusy"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "db350b5483bb1e0dbd00baeb85e35517b5c2ad5c5eef44a3a0ff94ec9f56056a",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{s.store_name}} {{s.store_address}} 当前门店",
+      "behavior": [
+        [
+          "bind:disabled",
+          "storeSelecting"
+        ],
+        [
+          "bind:key",
+          "s.store_id"
+        ],
+        [
+          "on:click",
+          "pickListedStore(s.store_id)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "!resumeGate && storeChooser"
+          ]
+        ],
+        [
+          [
+            "else-if:",
+            "stores.length"
+          ],
+          [
+            "else-of",
+            "storeListBusy|storeListError"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "s.store_id"
+          ],
+          [
+            "for:",
+            "s in stores"
+          ]
+        ]
+      ],
+      "reason": "只按真实公开ID、主体及本次选择代次切换；失败不映射到别店。"
+    },
+    {
+      "id": "2300e24f5c2b8110cb22e2cecf92a8656ab889c0ea38f6f05ad437306216de72",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "切换门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "ee406a98f7dc0cf95945dbbb4ebf14f8e597c3d7dd2999124fbd9d003be4dc44",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "selectTab('home')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "从无可预约项目页回到已核实当前店。"
+    },
+    {
+      "id": "84779b43cff582a8867d5df5c680dc946a0fc65766add7488b36ee723b874296",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "切换门店",
+      "behavior": [
+        [
+          "on:click",
+          "openStoreChooser"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "检查现行公开有效门店清单；不建立客户或读取其他店私有业务。"
+    },
+    {
+      "id": "419b2fec94e7e21115b85b35ecf933e83a807bc713172548218685764c1cb936",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店订单",
+      "behavior": [
+        [
+          "on:click",
+          "openMyOrders"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "读取本人本店原单，已停的服务项目不抹历史。"
+    },
+    {
+      "id": "61f7143874516a4cf9779622024ec977dd6d5a9abbcc88ad329a66296b5bfd65",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "查看本店预约",
+      "behavior": [
+        [
+          "on:click",
+          "openMyAppointments"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "读取本人本店预约历史。"
+    },
+    {
+      "id": "fbc52a09209bd83b1f04fcea3693c66b5e065c43e89bd99d7041ac6deb6aa816",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "name": "其他预约类型",
+      "behavior": [
+        [
+          "on:click",
+          "bookingPane='form'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "shop && bookingPane==='unavailable'"
+          ]
+        ]
+      ],
+      "reason": "公开洗护项目未提供时仍保留寄养和原表单入口。"
+    },
+    {
+      "id": "2254ce4351dd90e96b7dc0e360b8b28abe92bfd46bb88f8446d507781fc5e781",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "账号与安全",
+      "behavior": [
+        [
+          "on:click",
+          "staffPane='security'"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='me' && staffPane==='overview'"
+          ]
+        ]
+      ],
+      "reason": "已授权工作台账号与安全入口；保留原退出，说明不授予额外能力。"
+    },
+    {
+      "id": "e67e70ae7b42b908f8319b4624c7c00276cb678cffc011cd31b13175d11b0350",
+      "file": "apps/shared/message-center.html",
+      "tag": "button",
+      "name": "{{opened.jump_target.kind==='appointment'?'查看预约':opened.jump_target.kind==='boarding'?'查看寄养原记录':opened.jump_target.kind==='service'?'查看服务原记录",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.reopenOriginal()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "visible"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "opened"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "opened.read_status && opened.jump_target"
+          ]
+        ]
+      ],
+      "reason": "仅已读的同一合法消息、同主体、同店目标可重新导航；不再写已读或完成业务。"
+    },
+    {
+      "id": "f33d0f798825400a652dac45914487a22e9d9f52261adc92441aa713e1951d8f",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "{{changingCustomer?'保留此顾客':'更换顾客'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "changingCustomer=!changingCustomer"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "已选顾客可显式重新打开原查询控件，未选择不改变当前人。"
+    },
+    {
+      "id": "6575bba1909d978ac9e020f8746f6becd78272a85be353d1a5a34bcd2c097e7e",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "{{label}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "label"
+        ],
+        [
+          "on:click",
+          "chooseCategory(pet.pet_id,String(idx))"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "pet.pet_id"
+          ],
+          [
+            "for:",
+            "pet in selected.pets"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "draft.pets[pet.pet_id]"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "label"
+          ],
+          [
+            "for:",
+            "(label,idx) in categories"
+          ]
+        ]
+      ],
+      "reason": "逐宠选择原有项目类别，原生picker和实际项目绑定均保留。"
+    },
+    {
+      "id": "b096ee85d7035abc9e89dc75472fe58cbd99f9b8190bc7293c1edbd8216e3dd1",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "checkbox-group",
+      "name": "宠物已到店，准备完成前检查",
+      "behavior": [
+        [
+          "on:change",
+          "acknowledgeArrival"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "记录当前所选宠物的本次到店核对；不向后端生成到店/订单。"
+    },
+    {
+      "id": "dddfd2191a5194439173295d109ba4f36230a4d050f8beaa35451436bd1e7f55",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "checkbox",
+      "name": "checkbox",
+      "behavior": [
+        [
+          "bind:checked",
+          "!!arrivalKey && arrivalKey===selectionKey"
+        ],
+        [
+          "value",
+          "arrived"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "局部实际到店核对，同一所选宠物范围；不是数据库授权字段。"
+    },
+    {
+      "id": "913eaefbff623e0632502019d90d94360720e32cf8781a64dac30c55bed1e5a5",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "继续填写检查",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "continueChecks"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "检查前的本地核对步骤，绝不发出创建订单。"
+    },
+    {
+      "id": "de3e06ef80911e36030b62ec5786ab01fcb00f9601b377ebcfb1e481edb74651",
+      "file": "apps/miniapp/src/workbench/pages/index/QuickServiceForm.vue",
+      "tag": "button",
+      "name": "返回选择宠物及项目",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "returnToItems"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "else-if:",
+            "!blocked"
+          ],
+          [
+            "else-of",
+            "pending"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "selected"
+          ]
+        ]
+      ],
+      "reason": "明确回到当单相同宠物和项目，不生成订单。"
+    },
+    {
+      "id": "7fbefb43cf82d94b16a1628afe957c7eaab86db5956bc44be4ed0f1ad668cd81",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "button",
+      "behavior": [
+        [
+          "on:click",
+          "closeQuick"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick' || staffTab==='customers'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='quick'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "quickMode"
+          ]
+        ]
+      ],
+      "reason": "离开快开表单，已发未确认原单保持现有恢复语义。"
+    },
+    {
+      "id": "7a1646e7b49dc8f517b3e9b483f5afd23521bea21fdd0726c1d51d78c0101730",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "只记本次实际情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "serviceReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ]
+      ],
+      "reason": "原有后端选填的中止说明，仅当前被核验的服务及宠物。"
+    },
+    {
+      "id": "0395557c6dd7e1682ddee82a972885811cc04fd2b1e42d416fce957013369090",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "input",
+      "name": "可在原单稍后确认",
+      "behavior": [
+        [
+          "maxlength",
+          "20"
+        ],
+        [
+          "model:",
+          "stopAmount"
+        ],
+        [
+          "type",
+          "digit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "singleStopPet"
+          ]
+        ]
+      ],
+      "reason": "仅已核实单宠原单可写本地应收草稿；不代表调价或付款。"
+    },
+    {
+      "id": "44fa1b914defeba904861628784b636119c17023cba29418fb52e026dbdf2937",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "{{stopConfirming?'正在核对中止…':'确认本次中止'}}",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy||stopConfirming"
+        ],
+        [
+          "on:click",
+          "confirmStop"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='interrupt' && service.service_internal_status==='in_progress' && stopDraft"
+          ]
+        ]
+      ],
+      "reason": "明确中止、同一真实原服务版本且输入未变；不修改财务。"
+    },
+    {
+      "id": "63be21ba6f55c20eecc99cfa779e8d6d2a1ba953b21c473b3d1e4f1aaf0d6070",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "name": "明确中止费用",
+      "behavior": [
+        [
+          "bind:disabled",
+          "payBusy||serviceBusy"
+        ],
+        [
+          "on:click",
+          "openStoppedFee()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='detail' && service.service_internal_status==='interrupted'"
+          ]
+        ]
+      ],
+      "reason": "独立打开原整单费用核对，受原权限、批次和锁定限制。"
+    },
+    {
+      "id": "a6118edbc65f1449cac8701c2d24bc3072a28f969bd9eec207503739787d2246",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "name": "只记录当次实际情况",
+      "behavior": [
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "settlementReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "bill && settlement"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "settlement.settlement_status==='pending' && (bill.order.order_type!=='product' || dueForPayment)"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "cashPane==='price'&&stoppedFeeActive"
+          ]
+        ]
+      ],
+      "reason": "明确中止费用的独立可选说明，保留原整单应收复核/原说明字段，不新增契约。"
+    },
+    {
+      "id": "a75a4b89c1caed4798b05d7d53dfdc3ce2461debdabac7138a3e008db42ab239",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "bind:key",
+          "p.petId"
+        ],
+        [
+          "on:click",
+          "w.focusAdmissionPet(p.petId)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "admission"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "p.petId"
+          ],
+          [
+            "for:",
+            "p in admission.pets"
+          ]
+        ]
+      ],
+      "reason": "ST46在本次真实到店宠物间定位，选卡不代表接收或取消其他宠物。"
+    },
+    {
+      "id": "6ad3359a7c4111bbb8050dc0686350bc286878e5d74022afe354f52fa4007c82",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "serviceBusy"
+        ],
+        [
+          "maxlength",
+          "255"
+        ],
+        [
+          "model:",
+          "serviceReason"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "service.service_internal_status==='completed'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "servicePane==='reopen'"
+          ]
+        ]
+      ],
+      "reason": "ST42原服务重新处理的可选多行原因，使用现有serviceReason/255限制；原单行输入保留于其他原操作，零新增契约。"
+    },
+    {
+      "id": "55a72cd8501d1d612c03269c0d2b2e9bc4dca1850bc7a2add52b7303679be214",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "saving"
+        ],
+        [
+          "on:click",
+          "clearKeyword"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='catalog'"
+          ]
+        ]
+      ],
+      "reason": "清空已输入的搜索词后重新读取真实商品，不重置门店。"
+    },
+    {
+      "id": "9648e1f5c3214dc8193cc483b327d0dc3da1c698c20d0bc01610504e7e05d013",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(quantity,-1)===null"
+        ],
+        [
+          "on:click",
+          "stepDirect(-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "25e2448dfff118e2025705d32175fcf9577df30bddf1fce56ad6e5579de3026b",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(quantity,1)===null"
+        ],
+        [
+          "on:click",
+          "stepDirect(1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "9f9d1ea4bac9a1fbe4bb79bfa23751f42d50ae501c3fa2d69c82c3f969606a1c",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "maxlength",
+          "500"
+        ],
+        [
+          "model:",
+          "directNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='product' && product"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "signedIn && product.inventory_status==='available'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing==='direct'"
+          ]
+        ]
+      ],
+      "reason": "核对页可编辑的原备注，同一请求字段与500字上限。"
+    },
+    {
+      "id": "c9d32e8d23cfe35b7a1b4691455f5bb5c54c8254ee44deee558ffc0ad1f37849",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(row.quantity,-1)===null"
+        ],
+        [
+          "on:click",
+          "stepCart(row,-1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.sku_id"
+          ],
+          [
+            "for:",
+            "row in lines"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "584b38a63c285351ac8e844c20fae16cda1169271e8dc6875818923011bacdac",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||nextRequestedQuantity(row.quantity,1)===null"
+        ],
+        [
+          "on:click",
+          "stepCart(row,1)"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "bind:key",
+            "row.sku_id"
+          ],
+          [
+            "for:",
+            "row in lines"
+          ]
+        ]
+      ],
+      "reason": "可见数量加减，只更新本次草稿，遵守原正整数与上限，不自动保存/开单。"
+    },
+    {
+      "id": "99720427827b3d4cf801220c38aec08b2a102a080f3aaa5ce2998edfa54fe2d8",
+      "file": "apps/miniapp/src/pages/index/CustomerProducts.vue",
+      "tag": "textarea",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy||!!pending"
+        ],
+        [
+          "maxlength",
+          "500"
+        ],
+        [
+          "model:",
+          "cartNote"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "view==='cart' && cart"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "reviewing==='cart'"
+          ]
+        ]
+      ],
+      "reason": "核对页可编辑的原备注，同一请求字段与500字上限。"
+    },
+    {
+      "id": "a5e0993790f6f29b8551ad02501bbc2fc2de3a63e36bc87935508cb05b321bcd",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffBoarding.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "w.toggleFollowupSource()"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "row && order"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "care"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "incident"
+          ]
+        ]
+      ],
+      "reason": "只展开当前原寄养照护事件已有字段以供核对或更正；不写入、不改变异常状态。"
+    },
+    {
+      "id": "6b6ec2fb58dc3bf1985e3d3b6a3c979bfca0c8e082bdc6c77b4681333d26b35f",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "beginCancelReview"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "apptEditable"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "88901331d6a0e41276282d6f3139883d365bf7d6d5b63c6db24d0753861e5f76",
+      "file": "apps/miniapp/src/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy"
+        ],
+        [
+          "on:click",
+          "leaveOwnVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "show:",
+            "!resumeGate"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "phase==='ready'"
+          ]
+        ],
+        [
+          [
+            "show:",
+            "activeTab==='book'"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointment"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "apptEditable"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "99a8c546246c74aca2ab5dbbf813ec1c550753fdb3b0f534343c12e37dec3b5b",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "bind:disabled",
+          "changeBusy || busy || serviceBusy"
+        ],
+        [
+          "on:click",
+          "leaveStaffVisit"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "detail"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "appointmentEditable"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "visitReview==='cancel'"
+          ]
+        ]
+      ],
+      "reason": "当前合法预约的取消核对/返回，不写入；仍须原退出作用域检查及再次确认。"
+    },
+    {
+      "id": "2fc5e4812030e961a28ea5c2aea912fcde3a18626a3778846f6e68491b9fdb79",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "washEditing=!washEditing"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "washQuery"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "1a967cf5f32e0c97ccf0c6901697a6b6891d1404a0afdba3d7cbdae734051993",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "openWashQuick('temporary')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'&&!washFilters"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "6aef7aaaf1381d18e5191e820629cefbbfe005d06bf315ec4599d01e7cd646d6",
+      "file": "apps/miniapp/src/workbench/pages/index/index.vue",
+      "tag": "button",
+      "behavior": [
+        [
+          "on:click",
+          "openWashQuick('member')"
+        ]
+      ],
+      "gates": [
+        [
+          [
+            "if:",
+            "phase==='ready' && context?.staff_context"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "staffTab==='business' && !stockPanel && !productOrderPanel"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "businessTitle==='洗美'&&!washFilters"
+          ]
+        ]
+      ],
+      "reason": "原稿洗美查询条件展开或跳转本店既有临时／会员现场开单；导航不写原单，不自动登记到店。"
+    },
+    {
+      "id": "e8ef5cf48579477e64527f420b58213a54e46a0aa310031478bae4f886e95b30",
+      "file": "apps/miniapp/src/workbench/pages/index/StaffPerformance.vue",
+      "tag": "button",
+      "gates": [
+        [
+          [
+            "if:",
+            "mode"
+          ]
+        ],
+        [
+          [
+            "if:",
+            "mode==='me' && loaded"
+          ]
+        ]
+      ],
+      "behavior": [
+        [
+          "bind:disabled",
+          "busy"
+        ],
+        [
+          "on:click",
+          "openStoreList"
+        ]
+      ],
+      "name": "查看本店订单",
+      "reason": "ST85 以既有员工权限打开本店订单列表，不新设业务能力。"
+    }
+  ]
+}

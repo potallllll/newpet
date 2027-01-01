@@ -1,16 +1,17 @@
-page { background: #f5f7f4; color: #1c3029; font-size: 32rpx; }
-.screen { padding: 32rpx 28rpx 80rpx; }
-.card,.gate { background: #fff; padding: 26rpx; border-radius: 18rpx; margin-bottom: 22rpx; }
-.heading { font-size: 38rpx; font-weight: 650; margin-bottom: 18rpx; }
-.row { min-height: 88rpx; display: flex; align-items: center; border-bottom: 1rpx solid #e7ede9; }
-button { margin: 20rpx 0; background: #25614c; color: white; font-size: 32rpx; min-height: 88rpx; }
-input,textarea,picker { box-sizing: border-box; min-height: 88rpx; padding: 18rpx 12rpx; border-bottom: 1rpx solid #e2e8e3; }
-textarea { width: 100%; height: 140rpx; }
-.secondary { color: #245944; background: #e6eee9; }
-.notice { display: block; margin: 16rpx 0; color: #803d23; }
+/* The three native page entries and the authentication component each retain
+   this foundation. Shared visual tokens live in newpet-theme.css (app.wxss). */
+page { background: var(--np-color-canvas); color: var(--np-color-text-primary); font-family: var(--np-font-family-ui); font-size: var(--np-type-body-size); line-height: 1.5; }
+.screen { box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; color: var(--np-color-text-primary); }
+.card,.gate { box-sizing: border-box; background: var(--np-color-surface); padding: 16px; border-radius: var(--np-radius-card); margin-bottom: 16px; border: 1px solid var(--np-color-border-subtle); }
+.heading { display: block; font-size: var(--np-type-section-size); line-height: 1.5; font-weight: 700; margin-bottom: 12px; }
+.row { min-height: 44px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid var(--np-color-border-subtle); }
+button { box-sizing: border-box; margin: 8px 0; padding: 10px 14px; color: var(--np-color-brand-ink); background: var(--np-color-brand-fill); font-size: var(--np-type-button-size); line-height: 1.43; font-weight: 600; border-radius: var(--np-radius-control); min-height: 44px; }
+input,textarea,picker { box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--np-color-border-control); border-radius: var(--np-radius-control); background: var(--np-color-surface); color: var(--np-color-text-primary); }
+textarea { width: 100%; height: 88px; resize: none; }
+.secondary { color: var(--np-color-text-primary); background: var(--np-color-surface-subtle); }
+.notice { display: block; margin: 8px 0; color: var(--np-color-status-danger-ink); }
 
-/* 10a §13.2 / 10d: 88rpx is <44 logical px below the 375px design width.
-   Expand the control's own box in flow; never overlay a neighbour or change its handler. */
+/* 10a §13.2 / 10d: hit areas do not shrink below 44 logical px on 320px devices. */
 @media (max-width: 374.99px) {
   button, input, textarea, picker, slider, switch, .row, checkbox-group label {
     box-sizing: border-box;

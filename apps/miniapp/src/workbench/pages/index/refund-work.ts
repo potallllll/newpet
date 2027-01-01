@@ -27,9 +27,9 @@ function positive(raw:string){
 }
 // Values are canonical decimal strings. Never calculate posting splits, bonus recovery or caps on the client.
 const greater=(a:string,b:string)=>a.length!==b.length?a.length>b.length:a>b
-function occurred(day:string,time:string,second:string){
+function occurred(day:string,time:string,second:string|number){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^\d{2}:\d{2}$/.test(time))throw Error('请填写实际发生日期和北京时间。')
-  const sec=second.trim()||'0';if(!/^(?:[0-5]?\d)$/.test(sec))throw Error('秒数须为 0 到 59。')
+  const sec=String(second).trim()||'0';if(!/^(?:[0-5]?\d)$/.test(sec))throw Error('秒数须为 0 到 59。')
   const t=day+'T'+time+':'+sec.padStart(2,'0')+'+08:00',ms=Date.parse(t)
   if(!Number.isFinite(ms)||ms>Date.now()||displayTime(t)!==day+' '+time)throw Error('实际发生时间无效或晚于现在。')
   return t

@@ -65,15 +65,15 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
   function originalStore(row:S['StaffOrder'],id:string){
     return isId(id)&&row?.order?.order_id===id&&row.order.store_id===api.context.value?.staff_context?.store_id
   }
-  async function open(id:string,settlementId?:string){
+  async function open(id:string,settlementId?:string,sourceCurrent?:()=>boolean){
     reset()
-    if(!canAccess())return
+    if(!canAccess() || (sourceCurrent && !sourceCurrent()))return
     if(settlementId)posting.bind({orderId:id,settlementId})
     const seq=generation
     busy.value=true
     try{
       const row=await api.call<S['StaffOrder']>('/staff/orders/'+id)
-      if(seq!==generation)return
+      if(seq!==generation || (sourceCurrent && !sourceCurrent()))return
       if(!originalStore(row,id))throw Error('订单或门店不一致，请重新打开原单。')
       const target=row.settlements.find(s=>settlementId?s.settlement_id===settlementId:s.settlement_scope==='whole_order')
       if(!target){
@@ -83,12 +83,12 @@ export function settlementWork(api:ReturnType<typeof miniapp>,enhanced=newSettle
       if(!isId(target.settlement_id)||target.order_id!==id)throw Error('批次与原单不一致，请重新打开原单。')
       posting.bind({orderId:id,settlementId:target.settlement_id})
       const settlement=await api.call<S['Settlement']>('/staff/orders/'+id+'/settlements/'+target.settlement_id)
-      if(seq!==generation)return
+      if(seq!==generation || (sourceCurrent && !sourceCurrent()))return
       if(settlement?.order_id!==id||settlement.settlement_id!==target.settlement_id)throw Error('结算详情与原批次不一致，请重新打开原单。')
       order.value=row;applySettlement(settlement);posting.checkOriginal(settlement)
       const local=displayTime(new Date().toISOString())
       day.value=local.slice(0,10);time.value=local.slice(11,16)
-    }catch(e){if(seq===generation)error.value=(e as Error).message}
+    }catch(e){if(seq===generation&&(!sourceCurrent||sourceCurrent()))error.value=(e as Error).message}
     finally{if(seq===generation)busy.value=false}
   }
   // The standard offline cashier receives the same authoritative settlement

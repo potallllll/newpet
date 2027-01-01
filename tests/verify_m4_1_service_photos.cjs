@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {createHash}=require('node:crypto'),{PNG}=require('pngjs')
 const {parse,compileScript}=require('@vue/compiler-sfc'),{build}=require('esbuild'),Vue=require('vue')
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'apps/miniapp/src/pages/index')
-const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider'.split(' '))
+const custom=new Set('view text button picker input textarea checkbox checkbox-group label image slider switch'.split(' '))
 async function load(){
   const r=await build({stdin:{contents:"export {default as Home} from './index.vue'; export * from './service-photos'; export * from './authorized-service-photo-reader'",resolveDir:dir},bundle:true,write:false,platform:'node',format:'cjs',external:['vue'],
     define:{'import.meta.env.VITE_NEWPET_API_BASE':'"http://127.0.0.1:9090/api/v1"'},
@@ -18,7 +18,7 @@ async function load(){
         'export default {render(){return null}}'}))
       b.onLoad({filter:/.*/,namespace:'sfc'},a=>{
         const p=parse(fs.readFileSync(a.path,'utf8'),{filename:a.path,templateParseOptions:{isCustomElement:k=>custom.has(k)}});assert.deepEqual(p.errors,[])
-        return {contents:compileScript(p.descriptor,{id:path.basename(a.path),inlineTemplate:true,templateOptions:{compilerOptions:{isCustomElement:k=>custom.has(k)}}}).content,loader:'ts',resolveDir:path.dirname(a.path)}
+        return {contents:compileScript(p.descriptor,{id:path.basename(a.path),inlineTemplate:true,templateOptions:{compilerOptions:{hoistStatic:false,isCustomElement:k=>custom.has(k)}}}).content,loader:'ts',resolveDir:path.dirname(a.path)}
       })
     }}]})
   const m=new Module(__filename,module);m.paths=Module._nodeModulePaths(root);m._compile(r.outputFiles[0].text,__filename+'.out');return m.exports
@@ -30,11 +30,16 @@ const renderer=Vue.createRenderer({createElement:node,createText:t=>node('#text'
  insert:(v,p,anchor)=>{detach(v);v.parent=p;const i=anchor?p.children.indexOf(anchor):-1;p.children.splice(i<0?p.children.length:i,0,v)},remove:detach,parentNode:v=>v.parent,
  nextSibling:v=>v.parent?.children[v.parent.children.indexOf(v)+1]||null,patchProp:(v,k,_p,x)=>v.props[k]=x})
 const flatten=v=>[v,...v.children.flatMap(flatten)],content=v=>[typeof v.text==='string'?v.text:'',...v.children.map(content)].join('')
+// The UI may use a title + scope subtitle. Keep an exact title/accessible name;
+ // never accept a substring, a generic photo action, or a label from another pet.
+const named=(v,label)=>v.type==='button'&&(content(v).trim()===label||v.props['aria-label']===label||
+ flatten(v).some(c=>String(c.props?.class||'').split(/\s+/).includes('fd-menu-name')&&content(c).trim()===label))
+const petAncestor=v=>{for(let p=v.parent;p;p=p.parent)if(String(p.props?.class||'').split(/\s+/).includes('fd-owned-pet'))return p;return null}
 const tick=async()=>{for(let i=0;i<10;i++){await Promise.resolve();await Vue.nextTick()}}
 const data=(v,header={})=>({statusCode:200,data:{data:v},header}),denied=()=>({statusCode:404,data:{code:'NOT_FOUND',detail:'DO-NOT-SHOW'},header:{}})
 const page=items=>({items,next_cursor:null}),stamp='2026-12-01T05:00:00Z'
 const photo=(part,side,id)=>({comparison_group:part,media_stage:side,media_asset_ref:id})
-const base=(id='201',pet='301',media=[])=>({service_record_id:id,order_id:'901',pet_id:pet,service_type:'wash',service_customer_status:'completed',service_result_version:'1',service_summary:'普通服务完成',media})
+const base=(id='201',pet='301',media=[])=>({service_record_id:id,order_id:'901',pet_id:pet,service_type:'wash',service_customer_status:'completed',service_result_version:'1',service_result_viewed:false,service_summary:'普通服务完成',media})
 const two=[photo('coat','after','4'),photo('skin','after','2'),photo('coat','before','3'),photo('skin','before','1')]
 const resultLink=(store,id)=>'</api/v1/customer/stores/'+store+'/service-records/'+id+'>; rel="related"'
 let mod,groups=0,openedFrames=0,disposedFrames=0,totalCalls=0
@@ -99,6 +104,14 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
         boarding_checkout_at:null,items:[{pet_id:'301',service_item_id:'17'},{pet_id:'302',service_item_id:'17'}],
         active_proposal:null,store_response_reason:null,appointment_cancel_reason:null,special_request:null},
         {Link:['201','202'].map(id=>resultLink(store,id)).join(',')})}
+      // The home now discovers current services while this isolated component
+      // exercise deep-links to a specific result. These three empty lists are
+      // closed to the two fixture stores, currently authenticated token and GET.
+      // All service/detail/media/write assertions below remain independent.
+      if(/^\/customer\/stores\/(?:41|42)\/(?:orders|boardings|appointments)$/.test(p)){
+        assert.equal(method,'GET');assert.equal(r.header.Authorization,'Bearer '+token);assert.equal(u.searchParams.get('limit'),'50')
+        return data(page([]))
+      }
       if(p.endsWith('/viewed')){assert.equal(method,'POST');assert.ok(r.header['Idempotency-Key']);assert.equal(r.header.Authorization,'Bearer '+token);return data({acknowledged:true})}
       if(/^\/customer\/stores\/\d+\/service-records\/\d+$/.test(p)){assert.equal(method,'GET');assert.equal(r.header.Authorization,'Bearer '+token)
         if(initialTarget){const d=initialTarget;initialTarget=null;return data(d.row)}
@@ -136,7 +149,7 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
   const life=global.__photoEvents
   life.Load(target?{store_id:target.store,service_record_id:target.row.service_record_id}:{})
   await life.Show();await tick()
-  const all=()=>flatten(host),find=label=>all().find(v=>v.type==='button'&&content(v).trim()===label)
+  const all=()=>flatten(host),find=label=>all().find(v=>named(v,label))
   function click(label){const v=find(label);assert.ok(v,'missing '+label);v.props.onClick()}
   const ok=async(i,row)=>{reads[i].resolve(data(row));await tick()}
   const frame=async(i,changes={})=>{const f=frames[i];openedFrames++;f.resolve({slot:f.slot,src:'wxfile://tmp_synthetic_'+i,release:()=>{f.released++;disposedFrames++;assert.equal(f.released,1)},...changes});await tick()}
@@ -145,7 +158,7 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
     bad:async i=>{reads[i].resolve(denied());await tick()},
     failNextCatalog:()=>{failNextCatalog=true},
     preferences:()=>[...keys].filter(([k])=>k.startsWith('newpet:customer:last-store:')),
-    storeLabel:()=>content(all().find(v=>v.type==='picker'&&v.props['range-key']==='store_name')).trim(),
+    storeLabel:()=>content(all().find(v=>String(v.props?.class||'').split(/\s+/).includes('np-store-name'))).trim(),
     store:async i=>{
       const id=['41','42'][i],signedIn=keys.get('newpet:customer:token')===token
       assert.equal(selection,null)
@@ -163,13 +176,13 @@ async function setup({reader=true,role='customer',staffSurface=false,target=null
 }
 async function group(name,work,options){const h=await setup(options);try{await work(h)}finally{h.close()}groups++;console.log('PASS '+name)}
 async function compiledBindings(){
-  const dist=path.join(root,'apps/miniapp/dist/build/mp-weixin/pages/index')
+  const dist=path.join(process.env.UNI_OUTPUT_DIR||path.join(root,'apps/miniapp/dist/build/mp-weixin'),'pages/index')
   const files=ext=>fs.readFileSync(path.join(dist,'ServicePhotos.'+ext),'utf8')
   assert.equal(JSON.parse(fs.readFileSync(path.join(dist,'index.json'))).usingComponents['service-photos'],'./ServicePhotos')
   let def,cleanup,freed=0
   const source={open:slot=>({cancel(){},result:Promise.resolve({slot,src:'wxfile://tmp_compiled_'+slot.side,release:()=>freed++})})}
   const uni={...Vue,inject:()=>source,onBeforeUnmount:f=>cleanup=f,defineComponent:x=>x,_export_sfc:x=>x,
-    t:x=>String(x),s:x=>x,e:Object.assign,o:x=>x,f:(a,fn)=>a.map(fn)}
+    t:x=>String(x),n:Vue.normalizeClass,s:x=>x,e:Object.assign,o:x=>x,f:(a,fn)=>a.map(fn)}
   require('node:vm').runInNewContext(files('js'),{require:n=>n.endsWith('vendor.js')?uni:mod,wx:{createComponent:c=>def=c}})
   const wxml=files('wxml')
   const use=(label)=>{const match=wxml.match(new RegExp('<button\\b[^>]*bindtap="{{(\\w+)}}"[^>]*>'+label+'</button>'));assert.ok(match,label);return match[1]}
@@ -188,7 +201,7 @@ async function run(){
   assert.equal(process.versions.node.split('.')[0],'22');mod=await load()
   await group('01 zero and two different original services from real home',async h=>{
     h.click('查看服务 1');await h.ok(0,base());assert.ok(h.text().includes('本次服务未记录照片'));assert.equal(h.frames.length,0);assert.equal(h.viewed(),1)
-    h.click('查看服务 2');await h.ok(1,base('202','302',[photo('full_body','after','9')]));assert.ok(h.text().includes('乙宠的服务'));assert.ok(h.text().includes('仅护理后'));assert.equal(h.viewed(),2)
+    h.click('查看服务 2');await h.ok(1,base('202','302',[photo('full_body','after','9')]));assert.ok(h.text().includes('乙宠 · 洗护'));assert.ok(h.text().includes('仅护理后'));assert.equal(h.viewed(),2)
   })
   await group('02 two unordered pairs, independent drag and click alternatives',async h=>{
     h.click('查看服务 1');await h.ok(0,base('201','301',two));assert.equal(h.frames.length,0);h.click('查看本组照片');await tick()
@@ -206,7 +219,9 @@ async function run(){
   })
   await group('04 current pet album rechecks exact parent; no viewed write or AI',async h=>{
     h.click('查看服务 1');await h.ok(0,base('201','301',two));const count=h.viewed()
-    const buttons=h.all().filter(v=>v.type==='button'&&content(v).trim()==='本次服务照片');assert.equal(buttons.length,1);assert.ok(content(buttons[0].parent).includes('甲宠'))
+    h.click('查看本次服务的宠物档案');await tick()
+    const buttons=h.all().filter(v=>named(v,'本次服务照片'));assert.equal(buttons.length,1)
+    const correct=petAncestor(buttons[0]);assert.ok(correct&&content(correct).includes('甲宠')&&!content(correct).includes('乙宠'),'album entry must belong to exactly the original pet profile')
     h.click('本次服务照片');await tick();assert.equal(h.reads[1].p,'/customer/stores/41/service-records/201');assert.equal(h.img().length,0)
     await h.ok(1,{...base('201','301',two),service_result_version:'2'});assert.ok(h.text().includes('不是宠物的全部历史照片'))
     h.click('查看本组照片');await tick();assert.deepEqual(h.frames.map(f=>[f.slot.store,f.slot.user,f.slot.pet,f.slot.service,f.slot.version]),[0,1].map(()=>['41','501','301','201','2']))
@@ -216,7 +231,7 @@ async function run(){
     h.click('查看服务 1');await h.ok(0,base('201','301',two));h.click('查看本组照片');await tick();h.click('查看服务 2');await tick()
     assert.ok(h.frames.every(f=>f.cancelled===1));await h.ok(1,base('202','302',[photo('mouth','before','6')]))
     await h.frame(0);h.frames[1].reject(Error('private'));await tick();assert.equal(h.frames[0].released,1);assert.ok(!h.text().includes('private'));assert.equal(h.img().length,0)
-    h.click('查看服务 1');h.click('查看服务 2');await h.ok(3,base('202','302'));await h.bad(2);assert.ok(!h.text().includes('请重试'));assert.ok(h.text().includes('乙宠的服务'))
+    h.click('查看服务 1');h.click('查看服务 2');await h.ok(3,base('202','302'));await h.bad(2);assert.ok(!h.text().includes('请重试'));assert.ok(h.text().includes('乙宠 · 洗护'))
   })
   await group('06 store switch cancels, drops late service; no old photo or error',async h=>{
     h.click('查看服务 1');await h.ok(0,base('201','301',two));h.click('查看本组照片');await h.frame(1);h.click('本次服务照片');await tick()
@@ -258,7 +273,7 @@ async function run(){
     h.click('查看服务 1');await tick();assert.equal(h.reads.length,0);assert.ok(!h.find('本次服务照片'));assert.equal(h.viewed(),0)
   },{role:'staff',staffSurface:true})
   await group('13 explicit deep link uses its actual catalog store, current pet and parent',async h=>{
-    assert.ok(h.text().includes('乙宠的服务'));assert.ok(h.calls.some(c=>c[1]==='/customer/stores/42/service-records/202'));h.click('本次服务照片');await tick();assert.equal(h.reads[0].p,'/customer/stores/42/service-records/202');await h.bad(0)
+    assert.ok(h.text().includes('乙宠 · 洗护'));assert.ok(h.calls.some(c=>c[1]==='/customer/stores/42/service-records/202'));h.click('本次服务照片');await tick();assert.equal(h.reads[0].p,'/customer/stores/42/service-records/202');await h.bad(0)
   },{target:{store:'42',row:base('202','302',two)}})
   await group('14 actual home uses isolated authorized byte adapter, with a missing side and explicit retry',async h=>{
     const {authLog,bytesLog,tmpLog,withdraw}=h.adapter

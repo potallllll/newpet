@@ -170,9 +170,27 @@ def exercise(base, sql):
 
     finished = complete(service, "finish-quick")
     owned = get("getOwnService", own_path, customer)
+    assert owned["service_result_viewed"] is False
+    # Two separately exchanged local-device sessions read the persisted fact; a GET
+    # must create neither a receipt nor a write even when both read at once.
+    second_device = login("customer", "customer")
+    assert second_device["token"] != customer["token"]
+    get("getOwnService", f"/customer/stores/{other_store}/service-records/{service}", second_device, want=404, error="NOT_FOUND")
+    get("getOwnService", own_path, another_customer, want=404, error="NOT_FOUND")
+    audit_reads = lambda: sql(f"SELECT COUNT(*) FROM audit_log WHERE action_key='service.viewed' AND object_id={service}")
+    initial_audits = audit_reads()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda actor: get("getOwnService", own_path, actor)["service_result_viewed"], (second_device,customer))) == [False,False]
+    assert audit_reads() == initial_audits
+    before_read = sql(f"SELECT COALESCE(viewed_result_revision,0) FROM service_record WHERE service_record_id={service}")
+    assert get("getOwnService", own_path, customer)["service_result_viewed"] is False
+    assert sql(f"SELECT COALESCE(viewed_result_revision,0) FROM service_record WHERE service_record_id={service}") == before_read
     post("acknowledgeOwnService", own_path + "/viewed", customer, "view-1",
          {"service_result_version": owned["service_result_version"]})
     assert sql(f"SELECT viewed_result_revision FROM service_record WHERE service_record_id={service}") == "1"
+    assert get("getOwnService", own_path, customer)["service_result_viewed"] is True
+    assert get("getOwnService", own_path, second_device)["service_result_viewed"] is True
+    assert int(audit_reads()) == int(initial_audits) + 1
     post("acknowledgeOwnService", f"/customer/stores/{other_store}/service-records/{service}/viewed",
          customer, "other-store-view", {"service_result_version": "1"}, want=404, error="NOT_FOUND")
     post("acknowledgeOwnService", own_path + "/viewed", another_customer, "other-person-view",
@@ -227,6 +245,7 @@ FROM (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3) rows_for_media
     assert reopened["service_internal_status"] == "in_progress"
     in_progress = get("getOwnService", own_path, customer)
     assert in_progress["service_result_version"] is None and in_progress["service_summary"] is None
+    assert in_progress["service_result_viewed"] is False
     assert in_progress["media"] == [before_photo]
     replay_args = {"service_result_version": "1"}
     assert post("acknowledgeOwnService", own_path + "/viewed", customer, "view-1", replay_args) == {"acknowledged": True}
@@ -242,7 +261,8 @@ FROM (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3) rows_for_media
             want=409, error="STATE_CONFLICT")
     complete(service, "finish-after-reopen")
     owned = get("getOwnService", own_path, customer)
-    assert owned["service_result_version"] == "2"
+    assert owned["service_result_version"] == "2" and owned["service_result_viewed"] is False
+    assert get("getOwnService", own_path, second_device)["service_result_viewed"] is False
     assert post("acknowledgeOwnService", own_path + "/viewed", customer, "view-1", replay_args) == {"acknowledged": True}
     assert sql(f"SELECT viewed_result_revision FROM service_record WHERE service_record_id={service}") == "1"
     post("acknowledgeOwnService", own_path + "/viewed", customer, "stale-view",

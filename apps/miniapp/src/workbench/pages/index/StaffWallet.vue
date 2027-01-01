@@ -1,56 +1,65 @@
 <template>
-  <view class="card">
-    <view class="wallet-title">{{customer?.name || '订单与收银'}} · 充值记录</view>
-    <button class="secondary" :disabled="busy||!!pending" @click="emit('close')">返回</button>
+  <view class="fd-staff-wallet">
+    <view class="fd-navtitle"><button class="secondary np-action np-secondary fd-back" aria-label="返回" :class="{'fd-off':innerWallet}" :disabled="busy||!!pending" @click="emit('close')"><view class="np-glyph np-i-back"/></button><button v-if="innerWallet" class="fd-back" aria-label="返回钱包上一级" :disabled="busy||!!pending" @click="backWallet"><view class="np-glyph np-i-back"/></button><text>{{walletTitle}}</text></view>
+    <view v-if="pending" class="fd-card"><text class="fd-section-name">{{busy?'正在登记本次充值…':'本次充值结果须核实'}}</text><text class="fd-muted">原申请：实收本金 ¥{{pending.body.recharge_paid_amount}}，赠送 ¥{{pending.body.recharge_bonus_amount || '0.00'}}。未取得匹配回执前不是到账证明，也不要另开一笔。</text></view>
     <template v-if="customer">
-      <view v-if="wallet">可用 ¥{{wallet.available_balance}} · 本金 ¥{{wallet.principal_balance}} · 赠送 ¥{{wallet.bonus_balance}} · 券 {{wallet.available_coupon_count}} 张</view>
-      <text v-if="walletError" class="notice">{{walletError}}</text>
-      <button class="secondary" :disabled="busy||walletBusy" @click="refresh()">刷新钱包</button>
-      <view v-if="writable&&wallet" class="wallet-row">
-        <view>登记已线下收款 · 不在小程序收钱</view>
-        <input v-model="principal" type="digit" :disabled="busy||!!pending" placeholder="实收本金"/>
-        <input v-model="bonus" type="digit" :disabled="busy||!!pending" placeholder="赠送余额（选填）"/>
-        <input v-model="note" maxlength="255" :disabled="busy||!!pending" placeholder="赠送余额或优惠券时须填写备注"/>
-        <picker :range="paymentLabels" :value="method" :disabled="busy||!!pending" @change="method=Number($event.detail.value)">实收渠道：{{paymentLabels[method]}}</picker>
-        <picker mode="date" :value="happenedDay" :disabled="busy||!!pending" @change="happenedDay=$event.detail.value">实际收款日期：{{happenedDay}}</picker>
-        <picker mode="time" :value="happenedTime" :disabled="busy||!!pending" @change="happenedTime=$event.detail.value">实际收款时间：{{happenedTime}}</picker>
+      <view class="fd-card fd-wallet-person" :class="{'fd-off':face!=='overview'||!!pending}"><text class="fd-section-name">{{customer.name}}</text><text class="fd-muted">本店余额 · 与其他门店分开</text></view>
+      <view v-if="wallet" class="fd-card fd-wallet-overview" :class="{'fd-off':face!=='overview'||!!pending}"><text class="fd-muted">本店可用</text><text class="fd-wallet-sum">¥{{wallet.available_balance}}</text><view class="fd-between"><text>本金</text><text>¥{{wallet.principal_balance}}</text></view><view class="fd-between"><text>赠送</text><text>¥{{wallet.bonus_balance}}</text></view><view class="fd-between"><text>可用券</text><text>{{wallet.available_coupon_count}} 张</text></view></view>
+      <text aria-live="polite" v-if="walletError" class="notice np-feedback">{{walletError}}</text>
+      <button class="secondary np-action np-secondary" :class="{'fd-off':face!=='overview'||!!pending}" :disabled="busy||walletBusy" @click="refresh()">刷新钱包</button>
+      <text v-if="walletBusy&&!wallet" class="fd-muted">正在核对本店钱包…</text>
+      <view v-if="loaded&&rows.length" class="fd-card" :class="{'fd-off':face!=='overview'||!!pending}"><text class="fd-section-name">本次查询内的最近充值</text><text class="fd-muted">{{displayTime(rows[0].occurred_at)}} · 本金 ¥{{rows[0].recharge_paid_amount}} · 赠送 ¥{{rows[0].recharge_bonus_amount}}</text></view>
+      <view class="fd-wallet-actions" :class="{'fd-off':face!=='overview'||!!pending}"><button class="fd-card-button" @click="openRecords">充值记录</button><button v-if="writable&&wallet" class="fd-card-button fd-primary" @click="openEntry">登记充值</button><text class="fd-muted">店内消费、充值、赠送各按原记录核对。这里不发起线上付款。</text></view>
+      <view v-if="writable&&wallet" class="wallet-row fd-card fd-recharge-entry" :class="{'fd-off':face!=='entry'||!!pending}"><text class="fd-menu-name">{{customer.name}} · 本店</text>
+        <text class="fd-muted">仅登记已收到的线下款项，不在小程序收钱。</text>
+        <text class="fd-field-label">线下实收本金（元）</text><input aria-label="实收本金" class="np-field" v-model="principal" type="digit" :disabled="busy||!!pending" placeholder="实收本金"/>
+        <text class="fd-field-label">赠送金额（元，选填）</text><input aria-label="赠送余额（选填）" class="np-field" v-model="bonus" type="digit" :disabled="busy||!!pending" placeholder="赠送余额（选填）"/>
+        <text class="fd-field-label">本次备注（有赠送时必填）</text><input aria-label="赠送余额或优惠券时须填写备注" class="np-field" v-model="note" maxlength="255" :disabled="busy||!!pending" placeholder="赠送余额或优惠券时须填写备注"/>
+        <picker class="np-field np-picker" :range="paymentLabels" :value="method" :disabled="busy||!!pending" @change="method=Number($event.detail.value)">实收渠道：{{paymentLabels[method]}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="happenedDay" :disabled="busy||!!pending" @change="happenedDay=$event.detail.value">实际收款日期：{{happenedDay}}</picker>
+        <picker class="np-field np-picker" mode="time" :value="happenedTime" :disabled="busy||!!pending" @change="happenedTime=$event.detail.value">实际收款时间：{{happenedTime}}</picker>
         <CouponPicker v-model="bonusItems" :api="api" :store="store" :disabled="busy||!!pending"/>
-        <button :disabled="busy||!!pending" @click="submit()">确认登记</button>
+        <text class="fd-notice fd-neutral fd-recharge-boundary">充值不计普通消费业绩。请核对本金和赠送后再登记；退还须核对原充值，不能覆盖原记录。</text>
+        <button class="np-action np-primary fd-recharge-commit" :disabled="busy||!!pending" @click="submit()">确认登记</button>
       </view>
       <text v-else-if="!writable">充值登记暂未对真实门店开放。</text>
-      <button v-if="writable&&pending" :disabled="busy" @click="retry()">核实上次提交</button>
+      <button class="np-action np-primary" v-if="writable&&pending" :disabled="busy" @click="retry()">核实上次提交</button>
     </template>
-    <view v-if="result">已记账 · 原充值单 {{result.recharge_id}} · 实收 ¥{{result.recharge_paid_amount}}</view>
-    <text v-if="error" class="notice">{{error}}</text>
-    <view class="wallet-row">
-      <input v-model="mobile" placeholder="本店顾客联系手机号" maxlength="24"/>
-      <picker :range="periodNames" :value="period" @change="setPeriod(Number($event.detail.value))">日期：{{periodNames[period]}}</picker>
+    <view v-if="result" class="fd-card fd-recharge-result" :class="{'fd-off':face!=='receipt'}"><text class="fd-section-name">已记账 · 原充值单 {{result.recharge_id}}</text><view class="fd-between"><text>线下实收</text><text>¥{{result.recharge_paid_amount}}</text></view><view class="fd-between"><text>赠送余额</text><text>¥{{result.recharge_bonus_amount}}</text></view><view class="fd-between"><text>实际收款时间</text><text>{{displayTime(result.occurred_at)}}</text></view><button class="fd-card-button" @click="openRecords">查看充值记录</button></view>
+    <text aria-live="polite" v-if="error" class="notice np-feedback">{{error}}</text>
+    <view :class="{'fd-off':face!=='records'||!!pending}"><text class="fd-muted">{{customer?.name || '订单与收银'}} · 仅限本店</text>
+    <text class="fd-muted fd-list-date-basis">按原单录入日期筛选；实际收款时间单独列示。</text><button class="fd-text-link" @click="filtersOpen=!filtersOpen">{{filtersOpen?'收起筛选':'日期或顾客筛选'}}</button><view class="wallet-row fd-card fd-register-filters" :class="{'fd-off':!filtersOpen}">
+      <input aria-label="本店顾客联系手机号" class="np-field" v-model="mobile" placeholder="本店顾客联系手机号" maxlength="24"/>
+      <picker class="np-field np-picker" :range="periodNames" :value="period" @change="setPeriod(Number($event.detail.value))">日期：{{periodNames[period]}}</picker>
       <template v-if="period===3">
-        <picker mode="date" :value="from" @change="from=$event.detail.value">从 {{from}}</picker>
-        <picker mode="date" :value="to" @change="to=$event.detail.value">到 {{to}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="from" @change="from=$event.detail.value">从 {{from}}</picker>
+        <picker class="np-field np-picker" mode="date" :value="to" @change="to=$event.detail.value">到 {{to}}</picker>
       </template>
-      <button class="secondary" :disabled="listBusy||busy||!!pending" @click="search()">查询充值记录</button>
+      <button class="secondary np-action np-secondary" :disabled="listBusy||busy||!!pending" @click="search()">查询充值记录</button>
     </view>
-    <text v-if="listError" class="notice">{{listError}}</text>
-    <text v-if="loaded&&!rows.length">暂无符合条件的充值记录</text>
-    <button v-for="r in rows" :key="r.recharge_id" class="secondary" @click="detail=r">
-      {{displayTime(r.created_at)}} · {{names[r.customer_id]||'顾客 #'+r.customer_id}} · 实收 ¥{{r.recharge_paid_amount}}
-      <view>赠送 ¥{{r.recharge_bonus_amount}} · 赠券 {{couponCount(r)}} 张</view>
+    <text aria-live="polite" v-if="listError" class="notice np-feedback">{{listError}}</text>
+    <text class="np-empty" v-if="loaded&&!rows.length">暂无符合条件的充值记录</text>
+    <button v-for="r in rows" :key="r.recharge_id" class="secondary np-action np-secondary fd-card fd-recharge-record" :aria-label="'查看原充值 '+r.recharge_id" @click="detail=r">
+      <view class="np-glyph np-i-wallet fd-recharge-icon" aria-hidden="true"/>
+      <view class="fd-grow"><text class="fd-menu-name">原充值 {{r.recharge_id}} · {{names[r.customer_id]||'顾客 #'+r.customer_id}}</text><text class="fd-muted">录入 {{displayTime(r.created_at)}}</text>
+        <text class="fd-muted">实际收款 {{displayTime(r.occurred_at)}}</text>
+        <text class="fd-muted">本金 ¥{{r.recharge_paid_amount}} · 赠送 ¥{{r.recharge_bonus_amount}} · 赠券 {{couponCount(r)}} 张</text></view>
+      <view class="np-glyph np-i-right fd-chevron" aria-hidden="true"/>
     </button>
-    <button v-if="next" class="secondary" :disabled="listBusy||busy||!!pending" @click="search(true)">更多记录</button>
-    <view v-if="detail" class="wallet-row">
-      <view>原充值 {{detail.recharge_id}} · 只读</view>
-      <view>实际收款 {{displayTime(detail.occurred_at)}} · 录入 {{displayTime(detail.created_at)}}</view>
-      <view>实收 ¥{{detail.recharge_paid_amount}} · 赠送 ¥{{detail.recharge_bonus_amount}} · 赠券 {{couponCount(detail)}} 张</view>
+    <button v-if="next" class="secondary np-action np-secondary" :disabled="listBusy||busy||!!pending" @click="search(true)">更多记录</button>
+    <button v-if="customer&&wallet&&writable" class="fd-card-button" @click="openEntry">登记充值</button></view><view v-if="detail" class="wallet-row fd-card fd-recharge-detail">
+      <text class="fd-menu-name">原充值 {{detail.recharge_id}} · 只读</text>
+      <view class="fd-between"><text>实际收款时间</text><text>{{displayTime(detail.occurred_at)}}</text></view><view class="fd-between"><text>登记录入时间</text><text>{{displayTime(detail.created_at)}}</text></view>
+      <view class="fd-between"><text>线下实收本金</text><text>¥{{detail.recharge_paid_amount}}</text></view><view class="fd-between"><text>赠送余额</text><text>¥{{detail.recharge_bonus_amount}}</text></view><view class="fd-between"><text>本次赠券</text><text>{{couponCount(detail)}} 张</text></view>
       <view v-if="detail.wallet_note">备注：{{detail.wallet_note}}</view>
-      <button v-if="refundReadable" class="secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
-      <button class="secondary" @click="detail=null">关闭详情</button>
+      <button v-if="refundReadable" class="secondary np-action np-secondary" :disabled="busy||!!pending" @click="openRefund(detail)">核对这笔原充值的退款</button>
+      <button class="secondary np-action np-secondary" @click="detail=null">关闭详情</button>
     </view>
-    <view class="muted">经办人、历史支付渠道及当时余额目前不在记录接口中提供。</view>
+    <view class="muted np-note" :class="{'fd-off':!detail}">经办人、历史支付渠道及当时余额目前不在记录接口中提供。</view>
   </view>
 </template>
 <script setup lang="ts">
-import {ref,unref,onMounted,onBeforeUnmount} from 'vue'
+import {computed,ref,unref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {isId} from '../../../../../shared/product-sales'
 import {actionKey,type ApiError,displayTime,rejectedWrite} from '../../../../../shared/k2'
 import type {miniapp} from '../../../../../shared/k2'
@@ -59,11 +68,25 @@ import CouponPicker from './CouponPicker.vue'
 import type {components} from '../../../../../../contracts/generated/openapi'
 type S=components['schemas']
 type Attempt={body:S['RechargeInput'],key:string,scope:string,customer:string}
-const props=defineProps<{api:ReturnType<typeof miniapp>,customer:{id:string,name:string}|null,store:string,writable:boolean,resume?:Attempt|null,refundReadable?:boolean}>()
-const emit=defineEmits<{(e:'close'):void;(e:'refund',customer:string,recharge:string):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
+const props=defineProps<{api:ReturnType<typeof miniapp>,customer:{id:string,name:string}|null,store:string,writable:boolean,resume?:Attempt|null,refundReadable?:boolean,initialPane?:'overview'|'entry'|'records'}>()
+const emit=defineEmits<{(e:'close'):void;(e:'summary',store:string,customer:string,row:S['StaffWallet']|null):void;(e:'refund',customer:string,recharge:string):void;(e:'receipt',attempt:Attempt,unresolved:boolean):void}>()
 const wallet=ref<S['StaffWallet']|null>(null),result=ref<S['Recharge']|null>(null),detail=ref<S['Recharge']|null>(null)
 const rows=ref<S['Recharge'][]>([]),next=ref<string|null>(null),names=ref<Record<string,string>>({})
 const busy=ref(false),walletBusy=ref(false),listBusy=ref(false),loaded=ref(false)
+type Face='overview'|'entry'|'records'|'detail'|'receipt'
+const entryOrigin=ref<'overview'|'records'>('overview')
+const face=ref<Face>(props.customer?(props.initialPane==='entry'&&!props.writable?'overview':props.initialPane||'overview'):'records'),filtersOpen=ref(false)
+const innerWallet=computed(()=>!pending.value&&(props.customer?face.value!=='overview':face.value==='detail'))
+const walletTitle=computed(()=>pending.value?'核对原充值':({overview:'本店钱包',entry:'登记充值',records:'充值记录',detail:'原充值详情',receipt:'充值回执'})[face.value])
+function openRecords(){if(!inScope()||busy.value||pending.value)return;face.value='records';filtersOpen.value=false;void search()}
+function openEntry(){if(inScope()&&props.customer&&wallet.value&&props.writable&&!busy.value&&!pending.value){entryOrigin.value=face.value==='records'?'records':'overview';result.value=null;error.value='';face.value='entry'}}
+function backWallet(){if(busy.value||pending.value)return
+ if(face.value==='detail'){detail.value=null;face.value='records';return}
+ if(face.value==='entry'){face.value=entryOrigin.value;error.value='';return}
+ face.value=props.customer?'overview':'records';error.value=''
+}
+watch(detail,row=>{if(row)face.value='detail';else if(face.value==='detail')face.value='records'},{flush:'sync'})
+watch(result,row=>{if(row)face.value='receipt'},{flush:'sync'})
 const error=ref(''),walletError=ref(''),listError=ref('')
 const bonusItems=ref<S['CouponGrantLine'][]>([])
 const principal=ref(''),bonus=ref(''),note=ref(''),method=ref(0),mobile=ref(''),period=ref(0)
@@ -71,6 +94,7 @@ const now=()=>displayTime(new Date().toISOString())
 const from=ref(now().slice(0,10)),to=ref(from.value),happenedDay=ref(from.value),happenedTime=ref(now().slice(11,16))
 const periodNames=['今天','昨天','本月','自定义'],paymentLabels=['微信','支付宝','现金','其他']
 const methods=['wechat','alipay','cash','other'] as const
+watch(note,v=>{if(!pending.value&&v.trim()&&error.value==='赠送余额或优惠券时必须填写备注。')error.value=''},{flush:'sync'})
 // A staff/customer impression must never be used to send or display data in a different session scope.
 function scope(){
   const ctx=unref(props.api.context),staff=ctx?.staff_context
@@ -91,7 +115,7 @@ function remember(attempt:Attempt,unresolved:boolean){
   emit('receipt',attempt,unresolved)
 }
 onBeforeUnmount(()=>{active=false})
-defineExpose({blocked:()=>busy.value||!!pending.value})
+defineExpose({blocked:()=>busy.value||!!pending.value,readAfterRefund:(customer:string)=>inScope()&&props.customer?.id===customer?refresh():Promise.resolve()})
 function setPeriod(v:number){
   const today=now().slice(0,10)
   const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10)
@@ -108,9 +132,9 @@ async function refresh(){
   walletBusy.value=true;walletError.value=''
   try{
     const data=await props.api.call<S['StaffWallet']>('/staff/customers/'+customer+'/wallet')
-    if(current())wallet.value=data
+    if(current()){if(data?.customer_id!==customer||![data.available_balance,data.principal_balance,data.bonus_balance].every(v=>typeof v==='string'&&/^\d+\.\d{2}$/.test(v)))throw Error('未能核实当前顾客的钱包，请刷新。');wallet.value=data;emit('summary',props.store,customer,data)}
   }catch(e){
-    if(current()){wallet.value=null;walletError.value=(e as Error).message}
+    if(current()){wallet.value=null;walletError.value=(e as Error).message;emit('summary',props.store,customer,null)}
   }finally{if(current())walletBusy.value=false}
 }
 async function search(more=false){
@@ -202,5 +226,5 @@ async function retry(){if(!inScope()||!props.writable||busy.value||!pending.valu
 onMounted(()=>Promise.all([search(),refresh()]))
 </script>
 <style scoped>
-.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row{padding:16rpx 0;border-bottom:1rpx solid #dfe8e3}.muted{color:#52645b}
+.wallet-title{font-size:33rpx;font-weight:600;margin:12rpx 0}.wallet-row.fd-card{padding:16px;border:1px solid var(--np-color-border-subtle)}.wallet-row.fd-recharge-entry{margin-bottom:calc(80px + env(safe-area-inset-bottom))}.fd-recharge-entry .np-field{width:100%;box-sizing:border-box}.fd-recharge-entry .fd-recharge-boundary{display:block;margin-top:14px}.fd-staff-wallet .fd-recharge-record.np-action{display:flex;align-items:center;gap:12px;text-align:left;justify-content:flex-start}.fd-recharge-record .fd-grow{min-width:0}.fd-recharge-record .fd-menu-name,.fd-recharge-record .fd-muted{display:block;overflow-wrap:anywhere}.fd-recharge-record .fd-muted{font-weight:400}.fd-recharge-record .fd-chevron{flex-shrink:0}.fd-recharge-icon{flex-shrink:0}.fd-staff-wallet .fd-text-link{background:transparent;color:var(--np-color-text-secondary);border:0;min-height:44px;font:inherit}.muted{color:var(--np-color-text-secondary)}
 </style>

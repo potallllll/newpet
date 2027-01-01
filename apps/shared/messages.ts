@@ -4,12 +4,14 @@ import {isId} from './product-sales'
 import {actionKey,miniapp} from './k2'
 type S=components['schemas']
 type Message=S['Message']
-export async function focusOpened(ok:boolean,section:string,stillCurrent:()=>boolean){
+export async function focusOpened(ok:boolean,section:string,stillCurrent:()=>boolean,reduce=false){
   if(!ok || !stillCurrent())return false
   await nextTick()
   if(!stillCurrent())return false
   // Scrolling is presentation only; a missing selector never turns a denied target into a successful read.
-  if(typeof uni.pageScrollTo==='function')uni.pageScrollTo({selector:'#'+section,duration:220,fail:()=>{}})
+  let deviceReduced=false
+  try{deviceReduced=typeof globalThis.matchMedia==='function'&&globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches}catch{/* unavailable hosts keep the local setting */}
+  if(typeof uni.pageScrollTo==='function')uni.pageScrollTo({selector:'#'+section,duration:reduce||deviceReduced?0:220,fail:()=>{}})
   return true
 }
 export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>string,openTarget:(t:S['MessageTarget'],stillCurrent:()=>boolean)=>Promise<boolean>){
@@ -123,6 +125,17 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
     }catch(e){if(valid())error.value=(e as Error).message;return false}
     finally{if(valid())busy.value=false}
   }
+  // Reopen only the just-read, still scoped original. This is navigation,
+  // never a second read receipt, arrival, handling action, or staff privilege.
+  async function reopenOriginal(){
+    const m=opened.value,owner=scope(),store=currentStore()
+    if(!owner||busy.value||!m?.jump_target||!m.read_status||!allowed(m,store))return false
+    const seq=++action,valid=()=>seq===action&&owner===scope()&&opened.value?.message_id===m.message_id
+    busy.value=true;error.value=''
+    try{const ok=await openTarget(m.jump_target,valid);if(valid()&&!ok)error.value='原记录暂时不可访问。';return valid()&&ok}
+    catch{if(valid())error.value='原记录暂时不可访问。';return false}
+    finally{if(valid())busy.value=false}
+  }
   async function markAll(){
     const owner=scope(),store=currentStore();if(!owner || busy.value)return
     // Snapshot before writing. New notices or a store/account change cannot extend this explicit action.
@@ -161,7 +174,7 @@ export function messageInbox(api:ReturnType<typeof miniapp>,currentStore:()=>str
     }
     return false
   }
-  return {visible,rows,opened,next,loaded,unread,priority,busy,error,unreadCount,scope,count,reset,list,open,openReference,markAll}
+  return {reopenOriginal,visible,rows,opened,next,loaded,unread,priority,busy,error,unreadCount,scope,count,reset,list,open,openReference,markAll}
 }
 export type Inbox=ReturnType<typeof messageInbox>
 

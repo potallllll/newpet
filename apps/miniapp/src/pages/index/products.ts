@@ -1,5 +1,6 @@
 import {checkCart,purchaseReceipt,readableOrder,readableOrderRow} from './customer-records'
 import {computed,ref,watch} from 'vue'
+import {scopedThumbnails,type ThumbnailSubject} from './published-thumbnails'
 import type {components} from '../../api-types'
 import {actionKey,ApiError,rejectedWrite} from '../../../../shared/k2'
 import {assertLive,checkCatalogue,integer,isId,listEvery,oneVersionAfter} from '../../../../shared/product-sales'
@@ -15,6 +16,14 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
   const view=ref<View>('catalog'),loading=ref(false),saving=ref(false),error=ref(''),notice=ref('')
   const catalog=ref<Product[]>([]),product=ref<Product|null>(null),lookup=ref<Record<string,Product>>({})
   const query=ref(''),category=ref(''),categoryTitle=ref(''),recommended=ref(false),loaded=ref(false)
+  const thumbnails=scopedThumbnails(),mediaURLs=thumbnails.urls,dropMedia=thumbnails.drop
+  watch([catalog,product,view,()=>api.phase.value,()=>api.context.value?.platform_user_id,currentStore],()=>{
+    const viewer=api.context.value?.platform_user_id,store=currentStore()
+    if(!viewer||!store||api.phase.value!=='ready'){thumbnails.reset();return}
+    const visible=()=>view.value==='product'&&product.value?[product.value]:view.value==='catalog'?catalog.value.slice(0,12):[]
+    const refs:ThumbnailSubject[]=visible().filter(p=>isId(p.product_image_refs?.[0])).map(p=>({purpose:'product-thumbnail',viewer,store,resource:p.product_id,asset:p.product_image_refs[0]}))
+    void thumbnails.replace(refs,q=>api.phase.value==='ready'&&api.context.value?.platform_user_id===viewer&&currentStore()===store&&visible().some(p=>p.product_id===q.resource&&p.product_image_refs?.[0]===q.asset))
+  },{flush:'sync'})
   const cart=ref<S['Cart']|null>(null),lines=ref<DraftLine[]>([]),cartNote=ref('')
   const quantity=ref('1'),directNote=ref('')
   const orders=ref<S['OrderListRow'][]>([]),order=ref<S['CustomerOrder']|null>(null)
@@ -300,7 +309,7 @@ export function customerProducts(api:Miniapp,currentStore:()=>string){
       order.value=row
     })
   }
-  return {publicNavigation,requestedProduct,view,loading,saving,busy,error,notice,catalog,product,query,category,categoryTitle,recommended,loaded,
+  return {publicNavigation,requestedProduct,view,loading,saving,busy,error,notice,catalog,product,mediaURLs,dropMedia,query,category,categoryTitle,recommended,loaded,
     cart,cartSize,lines,cartNote,quantity,directNote,orders,order,signedIn,pending,pendingAdd,bySku,close,showProducts,openProduct,
     sameCategory,clearCategory,showCart,addToCart,retryAdd,drop,saveCart,submitCart,submitDirect,retrySubmission,showOrders,openOrder}
 }

@@ -141,6 +141,8 @@ async function verifyProductBindings(p,w){
   const product={product_id:'41',sku_id:'42',product_category_id:'43',product_name:'模拟商品',
     sku_spec_values:null,sale_price:'3.00',inventory_status:'available',product_image_refs:[],
     product_description:null,is_recommended:false,boarding_feed_enabled:false}
+  const staffProduct={...product,on_hand_inventory_qty:11,reserved_inventory_qty:3,available_inventory_qty:8,product_enabled:true,row_version:'1'}
+  let availability=staffProduct,availabilityGets=0
   let row=read,reply,listing,detail=product,unexpected=0
   const keys=[],editedKeys=[],confirmKeys=[]
   const cartItem={cart_item_id:'71',sku_id:'42',cart_quantity:1}
@@ -154,6 +156,12 @@ async function verifyProductBindings(p,w){
       if(req.method==='GET'){
         if(route==='/customer/stores/'+STORE+'/cart')return ok(cart)
         if(route==='/owner/staff')return ok({items:[],next_cursor:null})
+        if(route==='/staff/products'){
+          const q=new URL(req.url).searchParams
+          if(req.header['X-Miniapp-Client']==='staff'&&Object.hasOwn(req.header,'Authorization')&&q.size===2&&q.get('q')===item.item_name&&q.get('limit')==='50'){
+            availabilityGets++;return ok({items:[availability],next_cursor:null})
+          }
+        }
         if(route===PUBLIC+'/41')return ok(detail)
         if(route===PUBLIC||route===staffPath)return ok(listing)
         if(route===staffPath+'/185')return ok(row)
@@ -229,7 +237,11 @@ async function verifyProductBindings(p,w){
       await w.openOrder('185');await w.beginConfirm()
       w.edit.value.staff=w.attribution.value[0].id;w.edit.value.amount='3.00'
     }
-    await confirm()
+    for(const partial of [{...staffProduct,sku_id:'444'}, {...staffProduct,product_enabled:false},{...staffProduct,available_inventory_qty:9}]){
+      availability=partial;await confirm();expect(!Object.hasOwn(w.lineAvailability.value,item.order_item_id),'unmatched, inactive or inconsistent SKU must remain unknown')
+    }
+    availability=staffProduct;await confirm()
+    expect(availabilityGets===4&&w.lineAvailability.value[item.order_item_id]===8,'only a verified SKU and coherent inventory may supply recently available count')
     const confirmed={...edited,order_amount_version:'101',order_performance_staff_id:w.edit.value.staff,
       order:{...order,customer_visible_status:'pending_settlement',original_receivable_amount:'3.00',final_receivable_amount:'3.00'}}
     for(const bad of [{...confirmed,order_performance_staff_id:'555'},{...confirmed,order:{...confirmed.order,final_receivable_amount:'5.00'}}]){

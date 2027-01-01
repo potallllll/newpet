@@ -271,6 +271,7 @@ service_record_id,F-PET-037 | F-SVC-001,C | S,registry,CustomerService | Message
 service_record_ids,,,transport_or_projection,StaffOrder | StaffOrderRead,DTO 容器／视图或技术名称，纳入接口评审；业务字段发布前按注册规则。
 service_record_version,F-SVC-019,S,registry,FinishService | ServiceCancelInput | ServiceResultEdit | ServiceTransition | StaffService | StartService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 service_result_version,F-SVC-023,S,registry,CustomerService | ServiceViewed,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
+service_result_viewed,F-SVC-024,S,registry,CustomerService,当前已发布版本是否已由同一授权顾客查看的只读布尔投影；不返回旧版号或产生写入。
 service_started_at,F-SVC-005,S,registry,StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 service_summary,F-SVC-008,C,registry,CustomerService | FinishService | ServiceResultEdit | StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。
 service_type,F-SVC-002,C,registry,CustomerService | StaffService,按对象上下文选定原唯一字段；多 ID 时只复用所属业务域。

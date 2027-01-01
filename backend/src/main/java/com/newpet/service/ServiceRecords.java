@@ -107,7 +107,7 @@ SELECT CAST(r.service_record_id AS CHAR) service_record_id,CAST(r.order_id AS CH
   IF(r.service_internal_status='not_started','pending',r.service_internal_status) service_customer_status,
   IF(r.service_internal_status='completed',CAST(r.result_revision AS CHAR),NULL) service_result_version,
   IF(r.service_internal_status='completed',r.service_summary,NULL) service_summary,
-  r.result_revision
+  r.result_revision, r.viewed_result_revision
 FROM service_record r JOIN consumption_order o ON r.store_id=o.store_id AND r.order_id=o.order_id
 JOIN store_customer c ON o.store_id=c.store_id AND o.customer_id=c.customer_id
 JOIN store_pet p ON p.store_pet_id=r.store_pet_id AND p.store_id=c.store_id AND p.customer_id=c.customer_id
@@ -117,7 +117,11 @@ WHERE r.store_id=? AND r.service_record_id=? AND c.platform_user_id=? AND c.bind
                         store,
                         service,
                         user);
-        boolean previouslyCompleted = ((Number) row.remove("result_revision")).longValue() > 0;
+        long version = ((Number) row.remove("result_revision")).longValue();
+        boolean previouslyCompleted = version > 0;
+        Object viewed = row.remove("viewed_result_revision");
+        row.put("service_result_viewed", "completed".equals(row.get("service_customer_status"))
+                && previouslyCompleted && viewed instanceof Number n && n.longValue() == version);
         var status = row.get("service_customer_status");
         var media = Set.of("in_progress", "completed").contains(status)
                 ? photos(store, service) : List.<Map<String, Object>>of();

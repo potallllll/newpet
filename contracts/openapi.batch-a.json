@@ -34592,6 +34592,11 @@
               "$ref": "#/components/schemas/ServicePhoto"
             },
             "minItems": 0
+          },
+          "service_result_viewed": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "仅当顾客本人已查看当前已发布的完成版本时为 true。读取此字段不更新查看事实。"
           }
         },
         "required": [
@@ -34602,7 +34607,8 @@
           "service_customer_status",
           "service_result_version",
           "service_summary",
-          "media"
+          "media",
+          "service_result_viewed"
         ],
         "allOf": [
           {
@@ -34626,6 +34632,27 @@
                 },
                 "media": {
                   "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "service_customer_status": {
+                  "not": {
+                    "const": "completed"
+                  }
+                }
+              },
+              "required": [
+                "service_customer_status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "service_result_viewed": {
+                  "const": false
                 }
               }
             }

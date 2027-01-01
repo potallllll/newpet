@@ -88,7 +88,12 @@ jobs:
           "$NEWPET_CI_MAVEN_BIN" --batch-mode --no-transfer-progress clean verify
 
       - name: Build unified miniapp (customer main + workbench subpackage)
-        run: npm run build:miniapp
+        run: |
+          python -B scripts/generate_miniapp_theme.py --check
+          python -B tests/verify_design_crosswalk.py
+          npm run build:miniapp
+          node tests/verify_miniapp_design.cjs
+          node tests/verify_thumbnail_boundary.cjs
 
       - name: Check OpenAPI contract and release guards
         run: |
@@ -163,3 +168,15 @@ jobs:
 
       - name: Verify phone-unbound WeChat sessions and V004-to-V005 upgrade
         run: python -B -u tests/verify_openid_first.py
+
+      - name: Verify real current-service discovery and workbench grouping
+        run: |
+          python -B -u tests/verify_faithful_home.py
+          python -B -u tests/verify_faithful_desk.py
+
+      - name: Verify catalogue/cart review through the UI and check the saved order in SQL
+        run: |
+          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$UI_CHROME_BIN"
+          export UI_CHROME_BIN
+          python -B -u tests/verify_faithful_shop.py
