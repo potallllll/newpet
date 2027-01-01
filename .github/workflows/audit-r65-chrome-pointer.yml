@@ -1,0 +1,89 @@
+name: R65 isolated full original manual identity and browser regression
+on:
+  push:
+    branches: [audit/newpet-r65-chrome-pointer-20270101]
+    paths: [.github/workflows/audit-r65-chrome-pointer.yml]
+permissions:
+  contents: read
+env:
+  TZ: UTC
+  PYTHONUTF8: '1'
+jobs:
+  check:
+    if: github.repository == 'potallllll/newpet' && github.event_name == 'push' && github.ref == 'refs/heads/audit/newpet-r65-chrome-pointer-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          ref: '9d9d971262fcb80cfc6c563e9720d9447c49727d'
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact audit candidate and parent
+        run: |
+          test "$(git rev-parse HEAD)" = '9d9d971262fcb80cfc6c563e9720d9447c49727d'
+          test "$(git rev-parse HEAD^^^)" = '89708bdcc54d21f5913d00c580c71b6dedfb006c'
+          test "$(git diff 89708bdcc54d21f5913d00c580c71b6dedfb006c HEAD --name-only | wc -l)" = '3'
+          test "$(git rev-parse HEAD:tests/verify_manual_phone_ui.cjs)" = '82b3f7bb340ea54aa5ffc24d44d32b9e9f51202a'
+          test "$(git diff 89708bdcc54d21f5913d00c580c71b6dedfb006c HEAD --name-only | sort | paste -sd,)" = '.github/workflows/ci.yml,tests/verify_manual_phone_ui.py,tests/verify_miniapp_design_ui.cjs'
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies and bootstrap
+        run: |
+          set -euo pipefail
+          python -m pip install --requirement tests/requirements-contract.txt
+          npm ci
+          bash .github/scripts/test-bootstrap-maven.sh
+          bash .github/scripts/bootstrap-maven.sh
+      - name: Build backend, miniapp with original steps
+        env:
+          MAVEN_SKIP_RC: 'true'
+        run: |
+          set -euo pipefail
+          "$NEWPET_CI_MAVEN_BIN" -f backend/pom.xml --batch-mode --no-transfer-progress clean verify
+          python -B scripts/generate_miniapp_theme.py --check
+          python -B tests/verify_design_crosswalk.py
+          npm run build:miniapp
+          node tests/verify_miniapp_design.cjs
+          node tests/verify_thumbnail_boundary.cjs
+      - name: Check isolated database runtime and select browser (candidate exact commands)
+        run: |
+          docker version
+          docker compose version
+          UI_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$UI_CHROME_BIN"
+          printf 'UI_CHROME_BIN=%s\n' "$UI_CHROME_BIN" >> "$GITHUB_ENV"
+      - name: Snapshot allocated runner resources before manual backend
+        run: |
+          node --check tests/verify_miniapp_design_ui.cjs
+          printf 'installed Chrome '; "$UI_CHROME_BIN" --version
+          ps -eo stat,comm | awk '$2 ~ /chrome|chromium/ {print}' | sort | uniq -c
+          free -m
+      - name: Complete original manual mobile backend
+        run: python -B -u tests/verify_manual_phone.py
+      - name: Snapshot allocated runner resources before manual UI
+        run: |
+          ps -eo stat,comm | awk '$2 ~ /chrome|chromium/ {print}' | sort | uniq -c
+          free -m
+          for f in /proc/pressure/cpu /proc/pressure/memory; do test ! -r "$f" || cat "$f"; done
+      - name: Complete original manual phone UI and SQL checks
+        run: python -B -u tests/verify_manual_phone_ui.py
+      - name: Snapshot allocated runner resources after manual UI
+        if: always()
+        run: |
+          ps -eo stat,comm | awk '$2 ~ /chrome|chromium/ {print}' | sort | uniq -c
+          free -m
+      - name: Complete original real current-service discovery and workbench grouping
+        run: |
+          python -B -u tests/verify_faithful_home.py
+          python -B -u tests/verify_faithful_desk.py
+      - name: Complete original catalogue/cart review and persisted SQL
+        run: python -B -u tests/verify_faithful_shop.py
