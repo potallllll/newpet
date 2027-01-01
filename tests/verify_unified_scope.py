@@ -105,10 +105,31 @@ def check():
             column=props.pop("store_gcj02_"+suffix)
             assert column["type"]==["number","null"] and (column["minimum"], column["maximum"])==(-limit,limit) and len(column["description"])>0
         assert changed==registered, "unapproved differences beyond storefront position"
-    geo_delta(candidate)
+    r68="8fdd89433f16ebea84fb664484b4dcac4333bd4c"
+    geo=json.loads(original(source,r68))
+    geo_delta(geo)
+    def r69_delta(doc):
+        expected=deepcopy(geo)
+        schemas=expected["components"]["schemas"]
+        ctx=schemas["UserContext"]
+        ctx["properties"]["phone_status"]["description"]="手工录入的本人联系方式，未核验。经营资格仅来自当前有效任职、合法创建新门店或本人确认有效入职邀请；不依据号码认领任何身份，历史已核验账号沿用原响应。"
+        ctx["allOf"]=[{'if': {'properties': {'entry_mode': {'const': 'customer'}}, 'required': ['entry_mode']}, 'then': {'properties': {'staff_context': {'type': 'null'}}}, 'else': {'properties': {'staff_context': {'$ref': '#/components/schemas/RoleContext'}}}}]
+        for name in ("InvitePreview","StaffDirectoryEntry"):
+            schema=schemas[name];mobile=schema["properties"]["verified_mobile"]
+            mobile["type"]=["string","null"]
+            mobile["description"]="原生核验号码；未核验时为 null，绝不将自报号码冒充已核验。"
+            schema["properties"]["contact_mobile"]={"type":"string","minLength":1,"maxLength":24,"description":"仅手机号未核验的当前本人或本店员工存在时返回的联系方式，不是认证凭证。"}
+            schema["properties"]["phone_status"]={"type":"string","const":"self_reported","description":"仅未核验号码返回。历史已核验字段及形状不变。"}
+            schema["allOf"]=[{"if":{"properties":{"verified_mobile":{"type":"null"}},"required":["verified_mobile"]},"then":{"required":["contact_mobile","phone_status"]},"else":{"not":{"anyOf":[{"required":["contact_mobile"]},{"required":["phone_status"]}]}}}]
+        for path in ("/staff-invitations/preview","/staff-invitations/accept","/owner/store","/auth/session/switch"):
+            op=expected["paths"][path]["post"]
+            op["x-business-errors"].remove("VERIFIED_PHONE_REQUIRED")
+        expected["paths"]["/staff-invitations/preview"]["post"]["x-access"]["scope"]="持有效邀请；仅显示邀请目标门店及本人已登记联系方式（核验状态真实标记）"
+        assert doc==expected, "unapproved differences beyond R69 operating identity/contact projection"
+    r69_delta(candidate)
     def reject(fn):
         edited=deepcopy(candidate);fn(edited)
-        try:geo_delta(edited)
+        try:r69_delta(edited)
         except AssertionError:return
         raise AssertionError("negative scope mutation erroneously accepted")
     for mutation in (
@@ -122,7 +143,14 @@ def check():
     def parsed(raw):return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
     prior,now=parsed(original(trace,OPENID)),parsed(original(trace,r64))
     fresh=parsed((ROOT/trace).read_bytes())
-    assert fresh[:len(now)]==now and [r["api_property"] for r in fresh[len(now):]]==["mobile","phone_status","store_gcj02_latitude","store_gcj02_longitude"]
+    geo_trace=parsed(original(trace,r68))
+    assert geo_trace[:len(now)]==now and [r["api_property"] for r in geo_trace[len(now):]]==["mobile","phone_status","store_gcj02_latitude","store_gcj02_longitude"]
+    expected_trace=deepcopy(geo_trace)
+    i=next(i for i,r in enumerate(expected_trace) if r["api_property"]=="phone_status")
+    expected_trace[i]["schemas"]="UserContext | InvitePreview | StaffDirectoryEntry"
+    expected_trace[i]["note"]="自报联系方式未核验标记；经营资格来自有效任职，不以手机号声明授权。"
+    expected_trace.insert(i+1,dict(api_property="contact_mobile",registered_field_ids="",status="",mapping_class="transport_or_projection",schemas="InvitePreview | StaffDirectoryEntry",note="仅未核验时按本人邀请预览或本店老板员工列表授权显示自报联系方式；不可充作verified_mobile。"))
+    assert fresh==expected_trace, "unapproved field trace mutation"
     additions=[r for r in now if list(r.values())[0]=="service_result_viewed"]
     assert len(additions)==1 and list(additions[0].values())[1:5]==["F-SVC-024","S","registry","CustomerService"]
     assert [r for r in now if r not in additions]==prior
@@ -147,6 +175,11 @@ def check():
     matrix="contracts/authorization-matrix.csv"
     def rows(b):return {r["operation_id"]:r for r in csv.DictReader(io.StringIO(b.decode("utf8")))}
     old=rows(original(matrix));new=rows(original(matrix,SINGLE));latest=rows((ROOT/matrix).read_bytes())
+    old_geo_matrix=rows(original(matrix,r68))
+    expected_geo_matrix=deepcopy(old_geo_matrix)
+    expected_geo_matrix["previewStaffInvitation"]["object_scope"]="持有效邀请；仅显示邀请目标门店及本人已登记联系方式（核验状态真实标记）"
+    assert latest==expected_geo_matrix, "unapproved authorization matrix change"
+    latest=old_geo_matrix # continue checking all historical identity changes against their pinned snapshots
     r64matrix=rows(original(matrix,r64)); assert set(latest)-set(r64matrix)=={"enterCustomerMobile","verifyEnteredCustomerMobile"}
     assert all(latest[name]==r64matrix[name] for name in r64matrix if name!="exchangeWeChat")
     assert latest["exchangeWeChat"]=={**r64matrix["exchangeWeChat"],"object_scope":candidate["paths"]["/auth/wechat/exchange"]["post"]["x-access"]["scope"]}
@@ -170,5 +203,5 @@ def check():
         relative = migration.relative_to(ROOT).as_posix()
         assert subprocess.check_output(["git","check-attr","text","--",relative],cwd=ROOT,text=True).rstrip().endswith(": text: unset"),relative
         assert migration.read_bytes() == subprocess.check_output(["git","show","HEAD:"+relative],cwd=ROOT),relative
-    print("PASS exact baseline: all",len(old),"original operations, 5 frozen SQL files, financial schemas, owner permissions, object guards and idempotency: unchanged outside the enumerated identity changes, including restricted sessions, explicit phone gates and the one exact read-only customer result projection.")
+    print("PASS exact baseline: all",len(old),"original operations, 5 frozen SQL files, financial schemas, owner permissions, object guards and idempotency: unchanged outside the enumerated identity changes, including restricted sessions, exact phone registration, read-only customer result, geo and R69 operating identity deltas.")
 if __name__=="__main__":check()

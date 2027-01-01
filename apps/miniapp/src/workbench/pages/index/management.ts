@@ -55,7 +55,7 @@ export function management(api:ReturnType<typeof miniapp>){
     if(!token)throw Error('请先填写入职邀请码。')
     const current=await api.call<S['InvitePreview']>('/staff-invitations/preview','POST',{invite_token:token})
     if(revision!==previewRevision||scope()!==owner||inviteToken.value.trim()!==token)return
-    if(!current?.store_id||!current.store_name?.trim()||!current.store_address?.trim()||!current.verified_mobile?.trim())
+    if(!current?.store_id||!current.store_name?.trim()||!current.store_address?.trim()||!(current.verified_mobile?.trim() || current.phone_status==='self_reported' && current.contact_mobile?.trim()))
       throw Error('邀请信息不完整，请重新查看。')
     preview.value=current;reviewed=token
     if(!inviteName.value.trim()&&current.staff_display_name)inviteName.value=current.staff_display_name

@@ -75,7 +75,6 @@
       <view class="card np-identity-card np-card fd-card fd-identity-switch" :class="{'fd-off':minePane!=='overview'}">
 
         <button v-if="context?.staff_context" class="secondary np-link-row np-action np-secondary" :disabled="busy || authBusy || switchingWorkbench" @click="enterWorkbench"><view class="np-glyph np-i-brief" aria-hidden="true"/>{{switchingWorkbench?'正在切换至门店工作台…':busy || authBusy?'正在核对当前身份与资料…':'进入门店工作台'}}</button>
-        <view v-else-if="context?.phone_status==='self_reported'" class="fd-muted">加入或开设门店前须先核验手机号。</view>
         <button v-else class="secondary np-link-row np-action np-secondary" @click="onboarding()"><view class="np-glyph np-i-userplus" aria-hidden="true"/>加入或开设门店</button>
       </view>
       <view class="fd-pets-surface" :class="{'fd-off':minePane!=='pets'}">

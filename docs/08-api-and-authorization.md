@@ -15,7 +15,7 @@
 
 **2026-12-29 R65 已确认变更：** 先微信登录；自报未占用手机号（无验证码）只建立本微信的独立顾客身份，不能按号码继承历史资料或进入经营身份。原生微信核验、受限无号码状态、离职撤权与真实用户归属门槛保持。此前笼统要求“个人业务必须手机号已验证”的表述，以 [03g §3.1.1](03g-customer-identity-security.md) 与 [R65 迁移与验收](execution/r65-customer-mobile.md) 为准。
 
-本文与 [OpenAPI 0.3.0](../contracts/openapi.batch-a.json) 是首批客户端与店员端的正式契约。已确认接口按本版执行。§9 的依赖条件及 §10 的联调和开发准入仍适用。0.3.0 收紧了部分请求、拆分预约读 DTO，并增加响应头及筛选声明。联调端须用本版本重新生成 API 类型。URL 前缀仍为 `/api/v1`。2026-12-27 登录顺序变更新增受限微信会话响应（取代 MobileChallenge）、独立手机号绑定权限与会话恢复联合投影，原完整认证结果、业务路径及手机号门槛保持；调用端必须同步重新生成 API 类型。
+本文与 [OpenAPI 0.3.0](../contracts/openapi.batch-a.json) 是首批客户端与店员端的正式契约。已确认接口按本版执行。§9 的依赖条件及 §10 的联调和开发准入仍适用。0.3.0 收紧了部分请求、拆分预约读 DTO，并增加响应头及筛选声明。联调端须用本版本重新生成 API 类型。URL 前缀仍为 `/api/v1`。2026-12-27 登录顺序变更新增受限微信会话响应（取代 MobileChallenge）、独立手机号绑定权限与会话恢复联合投影，当时原完整认证结果、业务路径及手机号门槛保持；R65/R69 已更新自报登记及经营入口规则，详见03g§3.1.1；调用端必须同步重新生成 API 类型。
 
 
 **统一小程序边界（2026-12-24 决议）**：每个环境只运行一个微信小程序、一个可信 AppID。顾客主包和门店工作台分包是同一应用内的两个业务上下文，不是两套登录。普通启动从顾客入口开始；工作台凭证只能由后端核实有效任职后签发。原老板专属权限、退出／返聘／换绑、邀请明确确认及租户隔离规则不变。平台 Web 独立。
@@ -49,12 +49,12 @@
 ### 3.1 微信登录和换绑
 
 1. 同一小程序调用微信登录获取短码，服务端仅用本环境注册的统一 AppID 验真，按手机号绑定状态签发完整顾客凭证或独立受限微信凭证。请求头只校验上下文。有效任职者通过 POST /auth/session/switch 取得工作台凭证，旧凭证同事务失效。普通用户持有效邀请可预览并主动确认，不因扫码取得权限。
-2. 微信绑定已有有效认证手机号时直接返回 `authenticated`（原完整 Session / UserContext 不变）。否则返回 `WechatSession`：`state=wechat_authenticated`、不透明 `access_token`、`token_type=Bearer`、`expires_at`，以及仅含 `state=wechat_authenticated`、`phone_bound=false` 的 `WechatSessionContext`；不建立 Platform User、Customer 或任职。`GET /auth/session` 对受限凭证仅返回这个最小上下文，对完整凭证返回原 UserContext；`DELETE /auth/session` 退出并撤销当前凭证，受限凭证退出时一并撤销换绑挑战。`POST /auth/wechat/phone` 独立以受限 Bearer 加 `wx_phone_code` 调用，使用真实微信原生授权凭证验真，归一化号码后查唯一 Platform User。成功原子提升并换发完整会话；失败、取消保持未过期受限会话且不泄露账号信息。只有完整凭证才可查询有效经营身份与申请工作台切换。
+2. 微信绑定已完成有效账号登记时直接返回 `authenticated`（原完整 Session / UserContext 不变）。否则返回 `WechatSession`：`state=wechat_authenticated`、不透明 `access_token`、`token_type=Bearer`、`expires_at`，以及仅含 `state=wechat_authenticated`、`phone_bound=false` 的 `WechatSessionContext`；不建立 Platform User、Customer 或任职。`GET /auth/session` 对受限凭证仅返回这个最小上下文，对完整凭证返回原 UserContext；`DELETE /auth/session` 退出并撤销当前凭证，受限凭证退出时一并撤销换绑挑战。`POST /auth/wechat/phone` 独立以受限 Bearer 加 `wx_phone_code` 调用，使用真实微信原生授权凭证验真，归一化号码后查唯一 Platform User。成功原子提升并换发完整会话；失败、取消保持未过期受限会话且不泄露账号信息。只有完整凭证才可查询有效经营身份与申请工作台切换。
 3. 认证手机号已由另一微信绑定时，发 rebind_required 及对应挑战。两端显示“手机号异常”“该手机号已绑定其他微信，是否换绑？”。选择更换号码重新认证新的手机号，并使之前待确认的换绑挑战失效；取消换绑使用 `POST /auth/wechat/rebind/cancel`，以当前有效受限 Bearer 加 JSON `{challenge_token}` 指定当前这次换绑挑战（不使用 Idempotency-Key）。服务端只取消该会话内匹配且未过期的指定挑战；匹配、已过期、重复、错配统一无响应体 204，不透露匹配结果、不清除其他更新挑战、不动原账号绑定。受限会话失效返回 401 `SESSION_REVOKED`，受众不匹配返回 403，非法请求格式返回 400。取消不撤销仍有效的受限登录态。冲突提示不回传旧微信、姓名、历史、门店或资产。
 4. 换绑只有在当前手机号认证成功并明确确认后执行。锁原 User、绑定关系与版本，沿用原 ID、员工归属、Customer、订单与余额。在同一 MySQL 事务推进 auth_version、迁移绑定、审计、撤销同一微信下所有受限凭证／挑战并签发完整新会话。下一请求读最新版本，旧微信两端旧会话均立即失效；Redis 撤销加速，不承担唯一安全边界。若新微信关联另一份有业务历史的账号、匹配异常或归组无法验证，关闭本次操作并交正式异常路径，无自动合并。
 5. 微信一次性交换在失去响应时重新取微信短码。换绑重复请求不再次迁移，响应遗失可凭新微信重新交换确认状态；通用幂等记录不保存裸 session token、挑战或手机号凭证。受限微信会话、完整业务会话与一次性换绑挑战分别授权，旧手机预认证挑战不能升权。认证用途挑战不能进入业务路由；受限 session 可恢复但不能用作任何 Platform User 身份。
 6. 店员停用、移出、门店停用同时关闭原任职会话。恢复从新登录或明确入职处取得当前资格，旧会话不能因角色恢复重新有效。无需让同一自然人的无关顾客身份失效。会话存储、任职撤销代次和时长见 §9 与阶段 11。有效签名或缓存命中不能替代当前状态。敏感读／写获取决定当前会话和授权的可靠数据；会话依赖不可用时仅能返回暂不可用或公开数据。
-7. 老板发 12 小时邀请，受邀者先微信和手机号认证，确认页只展示目标门店名称、地址与本人认证手机号，填写自身称呼并明确加入。加入以资格重验、单次消费、原 staff_id 复用或首次生成及审计原子完成。老板只有当前员工管理资格。原移出身份须走新邀请，不产生第二份员工历史。称呼只本人改。 [身份安全](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/03g-customer-identity-security.md#L80) · [角色与账号](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/02-roles-and-accounts.md)
+7. 老板发 12 小时邀请，受邀者先真实微信登录及独立账号登记，确认页只展示目标门店名称、地址、本人登记手机号及验证状态（R69 不强制原生核验），填写自身称呼并明确加入。加入以资格重验、单次消费、原 staff_id 复用或首次生成及审计原子完成。老板只有当前员工管理资格。原移出身份须走新邀请，不产生第二份员工历史。称呼只本人改。 [身份安全](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/03g-customer-identity-security.md#L80) · [角色与账号](https://github.com/potallllll/newpet/blob/2227fc03a698ee8f1180e04a4aa93c7c6bfe6ec1/docs/02-roles-and-accounts.md)
 
 ### 3.2 每个请求的判定顺序
 

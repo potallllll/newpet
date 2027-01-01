@@ -40,13 +40,26 @@ SELECT CAST(staff_id AS CHAR) staff_id,staff_display_name,staff_role role_key,st
         return new Actor(actor.user(), "customer", null, null, null, null, null);
     }
 
-    private String mobile(String user) {
-        return db.one(
-                        "SELECT verified_mobile FROM platform_user WHERE platform_user_id=? AND"
-                            + " account_status='active'",
-                        user)
-                .get("verified_mobile")
-                .toString();
+    private Map<String,Object> accountContact(String user) {
+        return db.one("SELECT verified_mobile,self_reported_mobile FROM platform_user WHERE platform_user_id=? AND account_status='active'", user);
+    }
+
+    private String registrationContact(String user) {
+        var account=accountContact(user);
+        Object contact=account.get("verified_mobile");
+        if(contact==null) contact=account.get("self_reported_mobile");
+        if(contact==null) throw new Fault(403,"PHONE_BINDING_REQUIRED");
+        // Contact for a new store only; never a key for existing identity lookup.
+        return contact.toString();
+    }
+
+    private void renderContact(Map<String,Object> row) {
+        Object reported=row.remove("self_reported_mobile");
+        if(row.get("verified_mobile")==null) {
+            if(reported==null)throw Fault.unavailable();
+            row.put("contact_mobile",reported);
+            row.put("phone_status","self_reported");
+        }
     }
 
     private void ensureFree(String user) {
@@ -123,7 +136,6 @@ VALUES(?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3))
     }
 
     public Map<String, Object> register(Actor actor, JsonNode input, String key, String request) {
-        actor.requireVerifiedPhone();
         fields(
                 input,
                 "store_name",
@@ -151,7 +163,7 @@ VALUES(?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),UTC_TIMESTAMP(3))
                     String license =
                             checkMedia(
                                     user, input, "store_business_license_ref", "business_license");
-                    String store = insertStore(user, name, address, mobile(user));
+                    String store = insertStore(user, name, address, registrationContact(user));
                     db.write("""
 INSERT INTO product_category(store_id,product_category_name,product_category_sort_order,product_category_is_fallback)
 VALUES(?,'其他',0,TRUE)
@@ -257,7 +269,6 @@ FROM staff WHERE store_id=? AND platform_user_id=?
     }
 
     public Map<String, Object> preview(Actor actor, JsonNode input) {
-        actor.requireVerifiedPhone();
         fields(input, "invite_token");
         var row = invite(token(input), false);
         validInvite(row);
@@ -273,8 +284,11 @@ FROM staff WHERE store_id=? AND platform_user_id=?
                         row.get("store_address"),
                         "staff_invitation_expires_at",
                         row.get("staff_invitation_expires_at"),
-                        "verified_mobile",
-                        mobile(actor.user()));
+                        "verified_mobile",null);
+        var contact=accountContact(actor.user());
+        result.put("verified_mobile",contact.get("verified_mobile"));
+        result.put("self_reported_mobile",contact.get("self_reported_mobile"));
+        renderContact(result);
         previousMember(row.get("store_id").toString(), actor.user(), false).stream()
                 .filter(
                         member ->
@@ -288,7 +302,6 @@ FROM staff WHERE store_id=? AND platform_user_id=?
     }
 
     public Map<String, Object> accept(Actor actor, JsonNode input, String key, String request) {
-        actor.requireVerifiedPhone();
         fields(input, "invite_token", "staff_display_name");
         String token = token(input),
                 name = text(input, "staff_display_name", 64).strip(),
@@ -495,17 +508,18 @@ WHERE r.store_id=? AND r.creator_staff_id=? AND r.staff_invitation_id=? AND r.re
 
     public Map<String, Object> list(Actor actor, String cursor, int limit) {
         String store = actor.store(), scope = "staff-directory:" + store + ":" + actor.user();
-        return pages.page(
-                db.rows(
+        var rows=db.rows(
                         """
-SELECT CAST(s.staff_id AS CHAR) staff_id,s.staff_display_name,u.verified_mobile,s.staff_status,CAST(s.row_version AS CHAR) row_version
+SELECT CAST(s.staff_id AS CHAR) staff_id,s.staff_display_name,u.verified_mobile,u.self_reported_mobile,s.staff_status,CAST(s.row_version AS CHAR) row_version
 FROM staff s JOIN platform_user u ON u.platform_user_id=s.platform_user_id WHERE s.store_id=?
   AND s.staff_status IN ('active','disabled') AND s.staff_id>?
 ORDER BY s.staff_id LIMIT ?
 """,
                         store,
                         pages.after(cursor, scope),
-                        limit + 1),
+                        limit + 1);
+        rows.forEach(this::renderContact);
+        return pages.page(rows,
                 "staff_id",
                 limit,
                 scope);

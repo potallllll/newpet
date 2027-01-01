@@ -25,9 +25,6 @@ public class Sessions {
         public Actor(String user, String audience, String store, String staff, String role, String display, String version) {
             this(user,audience,store,staff,role,display,version,false);
         }
-        public void requireVerifiedPhone() {
-            if (selfReported) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
-        }
         public Map<String, Object> context() {
             var staffContext =
                     staff == null
@@ -115,8 +112,10 @@ JOIN store t ON t.store_id=m.store_id WHERE m.platform_user_id=?
                         .findFirst()
                         .orElseThrow(() -> new Fault(403, "ACTION_FORBIDDEN"));
         boolean manual = !hasVerifiedMobile(account);
-        if (manual && !"customer".equals(audience)) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
-        var member = manual ? Map.<String,Object>of() : membership(user, Lock.NONE);
+        // The 2026-12-30 policy permits registered, self-reported contacts to
+        // acquire a NEW or explicitly invited membership. Only authoritative
+        // current membership (not a phone value) determines operating identity.
+        var member = membership(user, Lock.NONE);
         var actor = actor(user, audience, member, manual);
         boolean staff = "staff".equals(audience) && actor.staff() != null;
         String token = secrets.token();
@@ -221,8 +220,7 @@ WHERE t.token_digest=? AND t.session_epoch=? AND t.revoked_at IS NULL AND u.acco
                 || (required != null && !required.equals(aud)))
             throw new Fault(403, "APP_AUDIENCE_MISMATCH");
         boolean manual=!hasVerifiedMobile(row);
-        if(manual && !"customer".equals(aud)) throw new Fault(403,"VERIFIED_PHONE_REQUIRED");
-        var member = manual ? Map.<String,Object>of() : membership(user, lock);
+        var member = membership(user, lock);
         if (row.get("staff") != null) {
             for (String column : List.of("store", "staff", "staff_gen", "store_gen"))
                 if (!Objects.equals(row.get(column), member.get(column)))

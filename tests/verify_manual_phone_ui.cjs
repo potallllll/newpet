@@ -11,7 +11,7 @@ module.exports=async function(h){
  await fill('顾客手机号','19900000001');await click('录入并绑定');await wait(H('此号码不可用于新账号'))
  for(const w of [320,375,430])await snap('manual-phone-duplicate',w)
  await fill('顾客手机号','19900000004');await click('录入并绑定');await wait(H('顾客身份 · 手机号未验证'))
- A.ok(!await ev(present('进入门店工作台')) && !await ev(present('加入或开设门店')))
+ A.ok(!await ev(present('进入门店工作台')));await wait(present('加入或开设门店'))
  // Promotion updates identity before the first private reads finish and reflow the menu.
  await wait(`document.querySelector('button[aria-label="我的宠物"] .fd-muted')?.textContent.trim()==="0 只"`)
  await click('我的宠物',undefined,true);await wait(H('还没有宠物'));await click('返回上一级')
@@ -21,8 +21,9 @@ module.exports=async function(h){
  await ev(proof+'.dispatchEvent(new CustomEvent("getphonenumber",{detail:{errMsg:"getPhoneNumber:fail no permission"},bubbles:true}))')
  await wait(H('顾客账号不变'))
  A.ok(!traffic.some(x=>x[1].endsWith('/verify-entered-phone')))
- await visit('/workbench/pages/entry/index');await wait(H('当前为独立顾客账号'))
- A.ok(!await ev(present('创建门店'))&&!await ev(present('查看邀请')));await click('返回顾客端');await wait(H('当前服务'))
+ await visit('/workbench/pages/entry/index');await wait(H('本人手机号尚未核验，仅作联系方式'))
+ await wait(present('查看邀请'));await click('开设门店');await wait(present('创建门店'))
+ await click('受邀加入');await wait(present('查看邀请'));await click('返回顾客端');await wait(H('当前服务'))
  await click('我的');await wait(H('顾客身份 · 手机号未验证'))
  await click('账号与设置');await wait(present('用微信核验已录入的号码'))
  for(const w of [320,375,430])await snap('manual-phone-account',w)
@@ -31,5 +32,5 @@ module.exports=async function(h){
  A.ok(!await ev(present('用微信核验已录入的号码')))
  A.deepEqual(traffic.filter(x=>x[1].endsWith('/enter-phone')).map(x=>x[2]),[409,200])
  A.deepEqual(traffic.filter(x=>x[1].endsWith('/verify-entered-phone')).map(x=>x[2]),[200])
- console.log('PASS actual Vue form: invalid local/no HTTP, duplicate 409, new 200, personal pets, no store entry/deep link, provider refusal then matching proof 200, refreshed verified account. 3 widths.')
+ console.log('PASS actual Vue form: invalid local/no HTTP, duplicate 409, new 200, personal pets, onboarding entry without unauthorized workbench, direct onboarding link, provider refusal then matching proof 200, refreshed verified account. 3 widths.')
 }

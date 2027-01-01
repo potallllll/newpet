@@ -6,7 +6,7 @@ cancelWeChatRebind,POST,/auth/wechat/rebind/cancel,customer,wechat,仅清除当�
 getSessionContext,GET,/auth/session,customer | staff,session,当前本人会话；未绑票仅返回微信登录及未绑状态；已绑票重验当前有效经营关系,,not_applicable,,A_AUTH,A1_CORE,02 §6；03g §3.1,"auth_wechat_session, auth_miniapp_session, platform_user, active_staff_membership, staff, store",
 switchSessionContext,POST,/auth/session/switch,customer | staff,user,当前本人会话，顾客转工作台需有效任职；原 token 在事务内撤销,,not_applicable,,A_AUTH,A1_CORE,02 §6；03g §3.1,"platform_user, active_staff_membership, staff, store",
 logoutSession,DELETE,/auth/session,customer | staff,session,仅当前 app 的本人会话；受限票连同换绑挑战一并撤销,,not_applicable,,A_AUTH,A1_CORE,02 §6；03g §3.1,"auth_wechat_session, auth_miniapp_session",
-previewStaffInvitation,POST,/staff-invitations/preview,customer | staff,user,持有效邀请；仅显示邀请目标门店及本人认证号码,,not_applicable,,A_AUTH,A2_ENABLER,02 §6.0–6.1；04 §3.0.4,"staff_invitation, store, platform_user",
+previewStaffInvitation,POST,/staff-invitations/preview,customer | staff,user,持有效邀请；仅显示邀请目标门店及本人已登记联系方式（核验状态真实标记）,,not_applicable,,A_AUTH,A2_ENABLER,02 §6.0–6.1；04 §3.0.4,"staff_invitation, store, platform_user",
 acceptStaffInvitation,POST,/staff-invitations/accept,customer | staff,user,认证本人；邀请单次有效、当前店资格及一人一店,,required,,A_AUTH,A2_ENABLER,02 §6.0–6.1；04 §3.0.4,"staff_invitation, staff, active_staff_membership, audit_log",
 registerOwnerStore,POST,/owner/store,customer | staff,user,本人无当前经营关系；提交资料及媒体有权,,required,,A_AUTH,A2_ENABLER,02；03g §3.1；04 §3.0.6,"platform_user, store, staff, active_staff_membership, audit_log",
 createStaffInvitation,POST,/owner/staff-invitations,staff,owner,当前本店老板；生成 12 小时单人单次邀请,staff_owner.invite_employee,required,,A_AUTH,A2_ENABLER,02 §6.0–6.1；04 §3.0.4,"staff_invitation, audit_log",
